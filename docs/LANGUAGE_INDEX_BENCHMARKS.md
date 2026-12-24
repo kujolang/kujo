@@ -107,6 +107,7 @@ Leave the source emitter, reference answers and scoring untouched.
 
 ```sh
 export CPU=3
+export ALI_MODE=timed
 mkdir -p "$LAB/tools/Kujo" "$LAB/results"
 export AGENT_TOOLS="$LAB/tools"
 cp "$KUJO_BIN" "$AGENT_TOOLS/Kujo/kujo"
@@ -121,11 +122,21 @@ kujo.DIGEST = hashlib.sha256(exe.read_bytes()).hexdigest()
 kujo.VERSION = subprocess.check_output([exe, "--version"], text=True).strip()
 (out / "candidate.json").write_text(json.dumps(dict(version=kujo.VERSION, sha256=kujo.DIGEST)))
 sys.argv = ["local", "--add", "Kujo", "--results", str(out), "--cpu", os.environ["CPU"]]
+if os.environ.get("ALI_MODE") in ("check", "volume"):
+    sys.argv.append("--" + os.environ["ALI_MODE"])
 local.main()
 PY
 ```
 
-Collect candidate.json, run.json, trials.jsonl, startup archive, overall.csv,
+For held-out correctness or throughput, repeat steps 1 and 4 in a new
+directory with ALI_MODE set to check or volume instead of timed. On macOS
+for correctness only, remove the final "--cpu", os.environ["CPU"] pair
+from sys.argv. The volume panel covers one deterministic task per family
+at 160 and 1,280 inputs. Use volume.csv and volume.json.gz. Compare the
+reciprocal of the upstream microseconds per input multiplied by one million
+for verified answers per second. Keep these runs separate from scoring.
+
+Collect candidate.json, run.json, trials.jsonl, startup.json.gz, overall.csv,
 results.json and sensitivity.csv. Inspect the Kujo index in overall.csv.
 The rank column only compares the local field. On macOS use step 3 for
 diagnosis. The fallback RSS collector cannot qualify a memory target.

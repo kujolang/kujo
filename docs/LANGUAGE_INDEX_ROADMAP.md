@@ -1,0 +1,221 @@
+# Kujo performance roadmap to the top five
+
+**Proposed · 2026-12-23 · Kujo 1.11.0 baseline**
+
+[Benchmark runbook](LANGUAGE_INDEX_BENCHMARKS.md) · [Native compiler checklist](NATIVE_COMPILATION_CHECKLIST.md) · [Performance guide](PERFORMANCE.md)
+
+**Success means a published rank of 5 or better** for a supported Kujo release
+in the [Agentic Language Index](https://language-index.parkerhunt.me/).
+Aim for a two-point lead over fifth in qualification. Track default VM and
+opt-in executables separately. Confirm with the index maintainer which build
+and launch modes qualify before investing in a submission. If the index
+continues to run source only, the source path must earn the rank.
+
+## Baseline and cost model
+
+[Edition 12](https://language-index.parkerhunt.me/languages/kujo/) ran
+Kujo 1.11.0 at 82c79a67849d on an i9-14900HX. Its host reported pressure
+and throttling. Use these figures for sizing the problem. Establish a new
+same-host control for every optimization.
+
+| Entry | Rank | Index | Wall ms | CPU ms | Peak KiB | Typical tokens |
+|---|---:|---:|---:|---:|---:|---:|
+| Kujo | 69 | 22.57 | 33.78 | 31.71 | 17,606 | 81 |
+| C | 13 | 50.00 | 0.5665 | 0.4419 | 2,081 | 105 |
+| H0 | 5 | 69.57 | 0.5545 | 0.3992 | 214 | 46 |
+
+Each task earns `100 × C cost / (C cost + Kujo cost)` per measure.
+Average wall and CPU for speed, peak RSS for memory, and the three tokenizer
+scores for source. Give each category one third. Average within each of
+24 families and then across families. The separate startup probe does not
+score, but every measured batch includes process launch.
+
+Kujo earned 1.45 speed, 10.57 memory and 55.68 source points. Holding
+source constant requires about 153.03 combined speed and memory points
+to tie fifth. Even matching H0's two category scores yields only 65.48.
+At C speed, perfect memory still yields only 68.56. **Both runtime costs
+must fall, and source brevity must survive.** Replaying the actual scorer
+with each task at 60% of C wall and CPU and 7% of C RSS gives 70.54.
+For a margin, aim for 55% and 5% respectively (about 71.8 points).
+These are modeled ratios, neither forecasts nor guaranteed future ranks.
+
+## Delivery sequence
+
+Each row is a proposed engineering exit gate. Relative gates use the same
+workload, host and build options on both sides. Measure with the
+[runbook](LANGUAGE_INDEX_BENCHMARKS.md), including its regression rules.
+Every phase records wall, CPU, RSS, startup, source score and coverage.
+Keep the emitted source fixed through all five phases.
+
+| Phase | Owner | Comparison | Required improvement |
+|---|---|---|---|
+| 1. Persistent bytecode | Frontend and VM | Warm source vs cache disabled | ≥30% lower startup and ≥15% lower batch wall |
+| 2. Precompiled artifacts | Bytecode and CLI | Explicit artifact vs phase 1 warm source | ≥20% lower startup and ≥10% lower RSS |
+| 3. Lightweight launch | Runtime and packaging | Same artifact before and after | ≥50% lower startup and RSS, target ≤3 ms and ≤4,096 KiB |
+| 4. VM execution | VM and standard library | Same phase 3 launcher, old vs new VM | ≥2× throughput, ≥30% lower batch CPU and wall |
+| 5. Native executable | Compiler and release | Complete native suite vs contemporaneous C | Index ≥71.57 on edition 12 inputs and ≥2 points over the latest fifth-place reference for submission |
+
+Run phases 1 and 2 against one bytecode format. Start phase 3 profiling
+and phase 5 feasibility alongside phase 1. Freeze the phase 3 launcher for
+phase 4 attribution. Native code generation can proceed independently of
+VM speed work once language and effect boundaries are agreed. A missed
+gate triggers investigation and a recorded decision to revise, retry or
+drop the optimization. Never lower a target after seeing results without
+documenting the original result and rationale.
+
+## 0. Establish the control
+
+- [x] Verify the archived score and cutoff with the upstream scorer.
+- [x] Verify one measured block per program with Kujo 1.11.0 on macOS.
+  All 15,360 answers matched. Suite SHA-256
+  `47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a`.
+- [ ] Reserve Linux x86-64, pin the release and main builds separately and
+  collect three control pairs. Require baseline spread ≤5% before tuning.
+- [ ] Record startup (one checked input), batch (160), and the upstream
+  --volume panel (160 and 1,280 inputs, one program per family). Report
+  verified answers per second including startup.
+- [ ] Trace src/runtime_cli.rs from source read through parse, compile,
+  VM creation and execution. Correlate runtime counters with external time,
+  page faults, loaded libraries and allocation samples in separate runs.
+  Treat inclusive spans as overlapping. Do not sum them as a timing model.
+- [ ] Add empty script, hello, import-heavy, JSON and denied-effect controls.
+  Freeze input files, expected bytes and exit statuses before each trial.
+
+## 1. Persistent bytecode cache
+
+The index launches one 26,989-byte suite for each selected task. A fresh
+VM currently parses and compiles all 96 functions. The 26.77 ms published
+one-input probe includes work beyond compilation. Measure the removable
+cost directly.
+
+- [ ] Define a versioned, deterministic representation in src/bytecode.rs
+  and src/compiler.rs. Encode instructions, constants, spans, functions,
+  binding kinds and captures. Rebuild process-local identities and tables.
+  Never persist runtime values, secrets, capability grants or JIT pointers.
+- [ ] Key entries on source content, source identity, dependency resolution,
+  transitive content, lockfile, compiler/runtime ABI, target and flags.
+  Keep dynamic imports on the existing checked path. Bypass caching where
+  dependency validity cannot be established.
+- [ ] Integrate lookup before parsing in src/runtime_cli.rs. Recheck source
+  limits, read rights and import policy on every launch. Start opt-in with
+  private per-user storage, bounded size, eviction, atomic replacement and
+  concurrent writer tests. Disable implicit disk access in restricted mode.
+- [ ] Verify lengths, operand types, branch targets, stack depth, slots,
+  captures and resource bounds before use. A checksum alone cannot establish
+  trust. Reject untrusted storage. Invalid entries must fall back to source
+  once, before any user effects, with unchanged stdout and diagnostics.
+- [ ] Measure disabled, first fill, warm hit, changed dependency, corrupt
+  entry and read-only cache across fresh processes. In a separate diagnostic
+  pass prove 100% warm hits, zero parse/compile calls on hits and zero stale
+  executions. Require first-fill p95 wall ≤110% of disabled and warm RSS
+  no higher than disabled. Apply the phase table to warm hits.
+- [ ] Ship a disable switch and cache purge procedure before considering
+  defaults. Preserve no-write behavior when disabled.
+
+## 2. Explicit precompiled bytecode
+
+A build step should let a user deploy a validated program without supplying
+its source tree. This artifact still needs a compatible VM.
+
+- [ ] Specify build and run interfaces, extension, compatibility window,
+  overwrite rules and diagnostic codes. Reuse phase 1 verification, add a
+  manifest for entrypoint, dependencies, debug maps and required features.
+  Treat required capabilities as requests only.
+- [ ] Produce identical bytes in two clean directories. Normalize paths and
+  ordering. Compile without running top-level effects. Define whether each
+  import is embedded or must be resolved at launch and fail closed on drift.
+- [ ] Load directly into a fresh VM without frontend initialization. Preserve
+  argv, working directory, relative imports, error locations and exit codes.
+  Reject truncated, incompatible and unsupported artifacts before execution.
+  Never silently rebuild explicit artifacts from neighboring source.
+- [ ] Compare the same suite from warm source and a read-only artifact on a
+  clean host without source. Require zero frontend calls and 96/96 parity.
+  Record artifact bytes, build time, build RSS and break-even launches
+  (ceil of build time divided by positive per-launch savings). Report no
+  break-even if savings are nonpositive. Enforce the phase table.
+- [ ] Test rollback by running the original source with an empty cache.
+  Publish the format version and rebuild policy before distribution.
+
+## 3. Lightweight runtime initialization
+
+- [ ] Profile full CLI, existing kujo-run and kujo-data where supported.
+  Record their trust and feature limitations. Use them as diagnostic
+  controls only. Attribute loader, registry, VM setup, allocator and I/O
+  costs using page maps and sampled stacks.
+- [ ] Split execution from tooling registration. Defer unused AI, database,
+  network, media and other heavyweight initialization until authorized use.
+  Share immutable metadata and right-size initial stack and table capacities.
+- [ ] Keep capability checks before effects. Exercise first use, repeated
+  use, concurrent initialization, denied operations, missing dependencies
+  and initialization failure. Preserve builtin discovery and error semantics.
+- [ ] Compare empty, one-input, batch, imports and first JSON operation.
+  Require both relative and absolute phase targets on the reference Linux
+  host. Limit p95 first-use regressions to 5% per affected subsystem.
+  Report file size and mapped versus resident pages separately.
+- [ ] Verify the ordinary source path benefits too. Keep eager initialization
+  selectable during trials and revert individual deferred modules that regress.
+
+## 4. VM execution and allocation
+
+- [ ] Rank families by lost index points and sampled CPU. Start with
+  combinatorics, dynamic programming and ordering, then re-profile. Measure
+  instructions, call dispatch, allocations, copies and output operations per
+  verified answer in diagnostic builds.
+- [ ] Inspect src/vm.rs, src/compiler.rs and native collection helpers.
+  Prioritize checked integer loops, local loads, byte indexing, length,
+  function calls and scratch-array growth. Preserve aliasing, immutable
+  bindings, captures, dynamic rebinding, overflow and bounds errors.
+- [ ] Prototype one change per paired comparison. Use guarded fast paths
+  with ordinary semantics on misses. Keep output ordering and error flushing.
+  Do not recognize benchmark programs, specialize answers or change algorithms.
+- [ ] Run VM/interpreter differential tests on valid and failing inputs,
+  including empty arrays, invalid indices, nested closures and integer limits.
+  Preserve documented divergences and run existing JIT parity coverage.
+- [ ] Apply throughput gate to 1,280-answer runs and CPU/wall gates to
+  160-answer runs. Require ≥30% fewer allocated bytes per answer in the
+  three highest-allocation families using a pinned allocator profiler.
+  Report missing counters as unavailable. Remove unproven fast paths.
+
+## 5. Ahead-of-time native compilation
+
+Use the [standalone compiler checklist](NATIVE_COMPILATION_CHECKLIST.md)
+as the authority for implementation and promotion. The first experiment
+targets Linux x86-64 direct machine code and ELF emission. The HTTP prototype
+alone establishes no index coverage. Keep normal source execution VM-first.
+
+- [ ] Complete native phases 0–2. Inventory all 96 kernels **and the shared
+  driver** against supported operations. Track function-value selection,
+  argv parsing, UTF-8 bytes, arrays, integer arithmetic, branches and printing.
+  Reject unsupported constructs explicitly. No VM fallback in native results.
+- [ ] Complete native phases 3–4 with VM differential checks and capability
+  enforcement. Track 24, 48, 72 and 96 supported kernels as development
+  milestones. Only a single executable containing all 96 qualifies for scoring.
+- [ ] Measure code, data, headers, total file size, build time and compiler
+  peak separately. Target ≤1 MiB executable and ≤2 seconds compilation on
+  the reference host. Inspect dynamic dependencies and run on a clean host.
+- [ ] Target per-task wall and CPU ≤0.55× C and RSS ≤0.05× C. Track the
+  number of tasks meeting each ratio, worst outliers and family scores.
+  Use the actual upstream score as the aggregate gate. Preserve ≥55.68
+  source points on the pinned suite. Confirm repeatability across all pairs.
+- [ ] Complete native phase 5 independent preview and clean-install checks.
+  Qualify each advertised target under phases 6–7 before stable claims.
+  Rebuild after compiler fixes and retain the previous known-good release.
+
+## Promotion and submission checklist
+
+- [ ] For each phase attach a receipt with mode, commit pair, toolchain,
+  hashes, environment, raw runs, coverage, per-family deltas, cold and warm
+  p50/p95, CPU, RSS, source, index, rejected pairs and rollback decision.
+  Name the reviewer and link the retained evidence beside the checkbox.
+- [ ] Run cargo fmt --check, cargo check --locked, cargo test --locked,
+  VM and dual suites, CLI JSON, diagnostics, runtime measurements, import
+  capability and parity contracts. Update contracts, tests and changelog
+  together for any user-visible change. Run release gates on supported hosts.
+- [ ] Recheck the latest edition, eligibility and cutoff. Repeat the full
+  comparison with current controls. Local three-entry rank cannot establish
+  top five. Give upstream reproducible build instructions, release hashes,
+  the general-purpose port, exact launch mode and complete correctness data.
+- [ ] Record the public edition URL, accepted version, mode, rank, category
+  scores and omission range. If still outside fifth, prioritize measured
+  point losses and open a new iteration. Keep performance claims scoped to
+  the measured release, machine and workloads.
