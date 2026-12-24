@@ -6,13 +6,29 @@ const tools = {
   jq:  {original:'jq', cases:['extract','construct']}
 };
 const byId = id => document.getElementById(id);
-const rows = measurements.trim().split('\n').slice(1).map(line => {
+const parse = csv => csv.trim().split('\n').slice(1).map(line => {
   const [name, n, sink, ...values] = line.split(',');
   const tool = Object.keys(tools).find(key => tools[key].cases.includes(name));
   const nums = values.map(Number);
   return {name, tool, n, sink, median:nums.slice(0,3), p95:nums.slice(3,6), rss:nums.slice(6)};
 });
-byId('csv').href = URL.createObjectURL(new Blob([measurements], {type:'text/csv'}));
+const batches = {latest:measurements,baseline};
+let rows;
+function selectBatch() {
+  const id = byId('snapshot').value;
+  const csv = batches[id];
+  rows = parse(csv);
+  const link = byId('csv');
+  if (link.href) URL.revokeObjectURL(link.href);
+  link.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+  const number = id === 'latest' ? '02' : '01';
+  link.download = 'kujo-utilities-'+number+'.csv';
+  byId('batch').textContent = 'Batch '+number;
+  const wins = rows.filter(r => r.median[2] < Math.min(r.median[0],r.median[1])).length;
+  byId('headline').textContent = 'Kujo’s optimized Linux build had the fastest median in '+wins+' of 36 cases against Blood and the originals. '+
+    (id === 'latest' ? 'See how the seven large-input cases changed below.' : 'Blood led four large jq cases and three large du cases.');
+  render();
+}
 
 const metrics = document.querySelectorAll('.switch button');
 const inputs = ['tool','size','sink'].map(byId);
@@ -91,9 +107,25 @@ function changeMetric(next) {
 }
 for (const button of metrics) button.onclick = () => changeMetric(button.value);
 for (const input of inputs) input.onchange = render;
+byId('snapshot').onchange = selectBatch;
 byId('reset').onclick = () => {
   for (const input of inputs) input.value = '';
   metric = 'overall';
   render();
 };
-render();
+selectBatch();
+
+// Compare each pair within its own run. Never combine timings across batches.
+const latest = parse(measurements);
+const previousLosses = parse(baseline).filter(r => r.median[1] < r.median[2]);
+function speedCell(row) {
+  const [,blood,kujo] = row.median;
+  const label = 'Kujo '+(kujo/1000).toFixed(3)+' ms · Blood '+(blood/1000).toFixed(3)+' ms';
+  return `<td class="${kujo < blood ? 'ahead' : 'behind'}">${(blood/kujo).toFixed(2)}×<small>${label}</small></td>`;
+}
+byId('comparison').innerHTML = previousLosses.map(old => {
+  const current = latest.find(r => r.name === old.name && r.n === old.n && r.sink === old.sink);
+  const output = old.sink === 'null' ? '/dev/null' : 'file';
+  return `<tr><th scope="row">${old.tool} / ${old.name}<small>→ ${output}</small></th>
+    ${speedCell(old)}${speedCell(current)}</tr>`;
+}).join('');

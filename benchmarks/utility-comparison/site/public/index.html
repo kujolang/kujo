@@ -8,6 +8,7 @@
 <link rel="icon" href="k.svg">
 <link rel="preload" href="DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<script src="baseline.js" defer></script>
 <script src="data.js" defer></script>
 <script src="app.js" defer></script>
 </head>
@@ -19,9 +20,9 @@
 <main class="wrap">
 <section class="hero">
   <div class="intro">
-    <div class="label"><i></i>Experimental <b>/</b> Batch 01</div>
+    <div class="label"><i></i>Experimental <b>/</b> <span id="batch">Batch 02</span></div>
     <h1>CLI Benchmarks<span>.</span></h1>
-    <p>Kujo’s optimized Linux build won 29 of 36 cases against Blood and the originals. At 100,000 inputs, Blood won four <code>jq</code> cases and three <code>du</code> cases.</p>
+    <p id="headline">Compare Kujo’s optimized Linux utilities with Blood and the originals across three input sizes.</p>
     <div class="spec"><span>Linux x64</span><span>36 cases</span><span>2,592 timed runs</span></div>
   </div>
   <div class="chip" aria-hidden="true"></div>
@@ -39,6 +40,7 @@
     <a download="utility-comparison.csv" id="csv">↓ CSV</a>
   </div>
   <div id="controls">
+    <label>Batch<select id="snapshot"><option value="latest">02 · New</option><option value="baseline">01 · First</option></select></label>
     <label>Tool<select id="tool"><option value="">All tools</option><option>du</option><option>awk</option><option>jq</option></select></label>
     <label>Input<select id="size"><option value="">All sizes</option><option>1</option><option value="1000">1,000</option><option value="100000">100,000</option></select></label>
     <label>Output<select id="sink"><option value="">Both</option><option value="null">/dev/null</option><option value="file">File</option></select></label>
@@ -49,6 +51,15 @@
     <p id="guide"></p>
   </div>
   <div id="charts"></div>
+</section>
+<section id="changes">
+  <div class="label"><i></i>Batch 01 → 02</div>
+  <h2>The seven large-input cases</h2>
+  <p>Blood led these cases in Batch 01. Each column shows Kujo’s speed relative to Blood in that batch. A value above 1× means Kujo was faster.</p>
+  <table>
+    <thead><tr><th scope="col">100,000 inputs</th><th scope="col">Batch 01</th><th scope="col">Batch 02</th></tr></thead>
+    <tbody id="comparison"></tbody>
+  </table>
 </section>
 <section id="method">
   <div class="label"><i></i>Method <b>/</b> 24 Dec 2026 UTC</div>
@@ -68,9 +79,9 @@ jq -c '{id,v:.payload.value}' data.jsonl</pre>
     <p>Directories contain up to 100 files of 16 bytes and one extra hard link. CSV rows contain a unique numeric key and 2. JSON lines store the row number in both id and payload.value. Blood assigns a different meaning to <code>du -a</code>, so the listing covers directories only.</p>
   </details>
   <details><summary>Machine, binaries and checks</summary>
-    <p>Rig · Ubuntu 26.04.1 · Intel Xeon Cascade Lake · 2 vCPUs · 4 GB RAM · C locale. Kujo utility build 01566fd0, GNU du 9.7, GNU Awk 5.3.2, jq 1.8.1, bdu and bawk 0.1.3, bjq 0.1.2.</p>
+    <p>Rig · Ubuntu 26.04.1 · Intel Xeon Cascade Lake · 2 vCPUs · 4 GB RAM · C locale. Kujo utility builds 01566fd0 (01) and 304463bb (02), GNU du 9.7, GNU Awk 5.3.2, jq 1.8.1, bdu and bawk 0.1.3, bjq 0.1.2.</p>
     <p>Before timing, the harness checks success, empty stderr and matching output, sorting du lines to allow directory order differences. Four cycles of all six launch orders use warm inputs and either a file or /dev/null. File opening happens before timing. No disk flush is requested.</p>
-    <p>This single-host snapshot covers six common commands. Other inputs, cold caches and the standard Kujo build can give different results.</p>
+    <p>Each batch measures six commands on the same host. Compare competitors within one batch because system load can vary between runs. Other inputs, cold caches and the standard Kujo build can give different results.</p>
   </details>
 </section>
 <footer><span>Kujo / CLI Benchmarks</span><a href="#">Back to top ↑</a></footer>

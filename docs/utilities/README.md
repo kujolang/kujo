@@ -88,15 +88,22 @@ help use the full VM. No utility executes an external reference program.
   of `-a -s -k -m -b -0 -l -P` uses directory-relative metadata reads. When
   a directory has at least four subdirectories, one extra worker can read
   alternate siblings ahead. The caller accounts for hard links and writes
-  buffered output in sorted postorder. The size limit and depth limit still
+  buffered output in sorted postorder. When individual files are hidden,
+  readers subtotal leaves that need no link tracking before allocating
+  names or sorting. The size limit and depth limit still
   apply. Other modes use the Kujo walker.
 - An awk single-field print with an optional integer comparison and optional
   remainder, or a grouped integer sum with a single END lookup by literal key
   or NR minus a constant, can borrow fields from a UTF-8 file. A single
-  ASCII separator or default whitespace is supported.
+  ASCII separator or default whitespace is supported. Group tables reserve
+  additional space after a sample shows many distinct keys.
 - Compact jq projections can select named object paths or build an object
   from those paths. The launcher validates the JSON stream and serializes
-  scalar values with sorted destination keys.
+  scalar values with sorted destination keys. For compact objects, a
+  reusable index borrows simple scalar tokens from each record. Arrays,
+  escapes, non-ASCII strings, decimals, wide integers, objects with over
+  256 fields across all levels, and nesting beyond 40 levels retry through
+  the full JSON parser before any output is committed.
 - For awk and jq the speculative path requires a single regular file of at
   most 8 MiB and buffers up to 8 MiB of output before writing. The file
   should be stable during execution. Unsupported data, conversions or

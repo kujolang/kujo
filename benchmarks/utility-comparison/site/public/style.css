@@ -71,7 +71,7 @@ summary{cursor:pointer;font-weight:600}
 details p{max-width:82ch;margin:12px 0 0}
 pre{padding:15px;overflow:auto;background:var(--panel);color:var(--mint)}
 footer{border-top:1px solid var(--line);border-bottom:0;padding:24px 0;color:var(--dim);justify-content:space-between}
-@media(max-width:850px){
+@media(max-width:940px){
   .intro{width:68%}.chip{width:38%}
   .title,#controls,#stats,#guide,article{padding-inline:18px}
   #controls,.title{gap:12px}
@@ -89,7 +89,7 @@ footer{border-top:1px solid var(--line);border-bottom:0;padding:24px 0;color:var
   .spec span+span:before{margin:0 6px}
   .switch{order:3;width:100%}
   .switch button{font-size:12px;justify-content:center;flex:auto;padding:9px 0}
-  #controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  #controls{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   label{display:grid;gap:5px;min-width:0}
   select{font-size:12px;padding:8px 1px;width:100%;min-width:0}
   #reset{grid-column:1/-1;font-size:12px}
@@ -99,4 +99,18 @@ footer{border-top:1px solid var(--line);border-bottom:0;padding:24px 0;color:var
   h3{font-size:18px}
   .title,#controls,#stats,#guide,article{padding-inline:12px}
   .rail{height:12px}
+}
+#changes{margin-top:54px}
+#changes h2{margin:16px 0 12px}
+#changes p{max-width:72ch}
+table{width:100%;border-collapse:collapse;margin-top:24px;font:15px var(--mono);table-layout:fixed}
+td,th{border-bottom:1px solid var(--line);text-align:right;padding:16px 0;font-weight:400}
+td{font-size:19px}
+th:first-child{text-align:left}
+thead,small{color:var(--dim)}
+small{display:block;font:13px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;margin-top:5px}
+.ahead{color:var(--mint)}.behind{color:#ff8189}
+@media(max-width:700px){
+  table{font-size:12px}td{font-size:15px}
+  small{font-size:11px}th,td{overflow-wrap:anywhere}
 }

@@ -1,7 +1,7 @@
 # Kujo, Blood and the original utilities
 
 Open [the explorer](site/public/index.html) in a browser from a local checkout.
-The static page includes all 36 cases. Use **CSV** for the complete summary.
+The static page includes all 36 cases. Switch between the two batches and use **CSV** for the selected summary.
 For a single offline HTML file, run the following from the repository root with Node.
 
 ```sh
@@ -10,8 +10,8 @@ node benchmarks/utility-comparison/site/export.mjs /tmp/kujo-utilities.html
 
 ## Scope
 
-This comparison uses the optimized Kujo Linux x64 subcommands at
-`01566fd0` and harness `5fc56cda`. It is separate from the
+Both batches use optimized Kujo Linux x64 subcommands, at `01566fd0`
+for Batch 01 and `304463bb` for Batch 02, with the same `5fc56cda` harness. It is separate from the
 [frozen two-way protocol](../../docs/utilities/RESULTS.md).
 The originals are GNU du 9.7, GNU Awk 5.3.2 and jq 1.8.1. The Blood
 binaries are bdu 0.1.3, bawk 0.1.3 and bjq 0.1.2.
@@ -69,14 +69,15 @@ summary rows.
 The CSV reports the mean of the two central times and nearest-rank P95
 (sample 23 of 24), rounded to microseconds. The charts compute geometric
 means of the ratios of these rounded medians, with equal weight per case.
-Strict wins exclude ties. This is a single warm snapshot with limited
+Strict wins exclude ties. Each batch is a warm snapshot with limited
 tail samples. It does not establish general compatibility or performance
 for other workloads, systems, standalone launchers or conventional builds.
 
 ## Verify the snapshot
 
-The CSV in `site/public/data.js` is the complete summary with a JS wrapper
-for file:// use. With the matching raw runs.csv and the exported HTML,
+The CSV in `site/public/data.js` is the Batch 02 summary with a JS wrapper
+for file:// use. Batch 01 is preserved in `site/public/baseline.js`.
+With the matching Batch 02 raw runs.csv and the exported HTML,
 the optional Linux smoke check recomputes timings and checks both pages.
 Use Node 22 with libnss3 installed. Set scratch to a disposable directory.
 
@@ -87,7 +88,44 @@ NODE_PATH="$scratch/node_modules" node benchmarks/utility-comparison/site/verify
   runs.csv /tmp/kujo-utilities.html
 ```
 
-## Rig results · 24 December 2026 UTC
+## Batch 02 · Rig · 24 December 2026 UTC
+
+| Kujo | vs original | vs Blood | Fastest median |
+|---|---:|---:|---:|
+| du | 1.67× | 1.56× | 12/12 |
+| awk | 3.47× | 1.91× | 12/12 |
+| jq | 7.80× | 1.83× | 12/12 |
+| All | 3.56× | 1.76× | 36/36 |
+
+All 29 previous wins held. At 100,000 inputs the geometric mean speedup
+over Blood was 1.50×. The table shows all seven previous losses in
+milliseconds, from the packaged release run. Batch 01 and Batch 02 ran
+separately. Compare implementations within each batch.
+
+| Case | Output | Kujo | Blood | Original |
+|---|---|---:|---:|---:|
+| du summary | null | 85.417 | 88.331 | 149.378 |
+| du summary | file | 74.261 | 81.400 | 148.001 |
+| du directories | null | 71.736 | 83.245 | 148.172 |
+| jq extract | null | 12.823 | 18.590 | 145.204 |
+| jq extract | file | 13.117 | 18.632 | 146.555 |
+| jq construct | null | 17.006 | 26.967 | 269.355 |
+| jq construct | file | 18.302 | 28.744 | 273.585 |
+
+The closest median win was du summary to /dev/null. Its P95 was
+131.815 ms versus 119.139 ms for Blood. The 36 wins refer to medians only.
+The release build passed 13 utility tests and 118 reference comparisons.
+The chart check requires all prior cases, all 24 rounds per case, correct
+median and P95 calculations, and a strict median win against both references.
+
+SHA-256 for the packaged run
+
+```text
+d5d640fe28ea9b350933cb9a3d7f680affb40c1224ebe5b00f6cf693b22d7e6c  runs.csv
+1f295c3214209f9cd068c8f6860d1e25bc8d29e2a233ce8ae165a1f889a4dfc0  summary.csv
+```
+
+## Batch 01 · Rig · 24 December 2026 UTC
 
 | Kujo | vs original | vs Blood | Fastest median |
 |---|---:|---:|---:|
