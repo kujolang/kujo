@@ -156,7 +156,17 @@ jobs:
           cp "$RUNNER_TEMP/baseline-kujo" "$RUNNER_TEMP/release-control/kujo"
           harness=docs/audits/evidence/zero-unsafe
           node "$harness/paired.cjs" "$RUNNER_TEMP/release-control" "$RUNNER_TEMP/perf-runtime/target/release" performance-evidence/kernels.json 20 --runtime-cli
-          node "$harness/summarize.cjs" performance-evidence/kernels.json | tee performance-evidence/kernels.csv
+          node "$harness/summarize.cjs" performance-evidence/kernels.json > performance-evidence/kernels.csv
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const env = require('./performance-evidence/environment.json');
+          const samples = require('./performance-evidence/kernels.json');
+          assert.equal(Object.keys(samples.workloads).length, 10);
+          assert.equal(samples.pairs, 20);
+          assert.deepEqual(samples.hashes.map(x => x.kujo),
+              [env.baseline.binary_sha256, env.candidate.binary_sha256]);
+          NODE
+          cat performance-evidence/kernels.csv
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
