@@ -26,12 +26,20 @@ struct Entry {
     name: Vec<u8>,
     meta: io::Result<Stat>,
 }
-type Listing = io::Result<Vec<Entry>>;
+type Listing = io::Result<(u64, Vec<Entry>)>;
+
+// Leaves whose path cannot affect output or hard-link ownership commute with
+// the ordered traversal. Fold them in the directory reader before sorting.
+#[derive(Clone, Copy)]
+struct Fold {
+    apparent: bool,
+    links: bool,
+}
 
 fn directory(m: &Stat) -> bool {
     FileType::from_raw_mode(m.st_mode) == FileType::Directory
 }
-fn list(path: &Path) -> Listing {
+fn list(path: &Path, fold: Option<Fold>) -> Listing {
     let fd = openat(
         CWD,
         path,
@@ -40,7 +48,8 @@ fn list(path: &Path) -> Listing {
     )?;
     let mut buf = [MaybeUninit::uninit(); 8192];
     let mut dir = RawDir::new(&fd, &mut buf);
-    let mut entries = Vec::with_capacity(32);
+    let mut entries = Vec::new();
+    let mut subtotal = 0;
     let mut left = LIMIT;
     while let Some(row) = dir.next() {
         let row = row?;
@@ -52,12 +61,21 @@ fn list(path: &Path) -> Listing {
             .checked_sub(path.as_os_str().len() + name.to_bytes().len() + 65)
             .ok_or_else(|| io::Error::other("directory exceeds 8 MiB"))?;
         let meta = statat(&fd, name, AtFlags::SYMLINK_NOFOLLOW).map_err(io::Error::from);
+        if let (Some(mode), Ok(m)) = (fold, &meta) {
+            if !directory(m) && (mode.links || m.st_nlink <= 1) {
+                subtotal += if mode.apparent { m.st_size as u64 } else { m.st_blocks as u64 * 512 };
+                continue;
+            }
+        }
         entries.push(Entry { name: name.to_bytes().to_vec(), meta });
     }
     entries.sort_unstable_by(|a, b| a.name.cmp(&b.name));
-    Ok(entries)
+    Ok((subtotal, entries))
 }
 impl Walk {
+    fn fold(&self, depth: usize) -> Option<Fold> {
+        (!self.all && depth <= 256).then_some(Fold { apparent: self.apparent, links: self.links })
+    }
     fn error(&mut self, path: &Path, e: impl std::fmt::Display) {
         eprintln!("du: {}: {e}", path.display());
         self.failed = true;
@@ -93,14 +111,14 @@ impl Walk {
         out: &mut dyn Write,
         parallel: bool,
     ) -> io::Result<u64> {
-        let rows = match rows {
+        let (mut sum, rows) = match rows {
             Ok(rows) => rows,
             Err(e) => {
                 self.error(path, e);
                 return Ok(0);
             }
         };
-        let mut sum = 0u64;
+        let fold = self.fold(depth + 1);
         let fanout = parallel
             && depth <= 256
             && rows.iter().filter(|e| e.meta.as_ref().is_ok_and(directory)).take(4).count() >= 4;
@@ -122,7 +140,7 @@ impl Walk {
                 return Ok(0);
             }
             if directory(meta) {
-                let listing = listing.unwrap_or_else(|| list(path));
+                let listing = listing.unwrap_or_else(|| list(path, fold));
                 let n = this.size(meta)
                     + this.children(path, depth + 1, listing, out, parallel && !fanout)?;
                 if !this.summary {
@@ -172,7 +190,8 @@ impl Walk {
                             .skip(1)
                             .step_by(2)
                         {
-                            if tx.send(list(&root.join(OsStr::from_bytes(&e.name)))).is_err() {
+                            if tx.send(list(&root.join(OsStr::from_bytes(&e.name)), fold)).is_err()
+                            {
                                 break;
                             }
                         }
@@ -212,7 +231,7 @@ impl Walk {
         let mut out = io::BufWriter::with_capacity(65536, io::stdout().lock());
         let mut n = self.size(&meta);
         if directory(&meta) {
-            n += self.children(&mut path.to_owned(), 1, list(path), &mut out, true)?
+            n += self.children(&mut path.to_owned(), 1, list(path, self.fold(1)), &mut out, true)?
         }
         self.emit(&mut out, path, n)?;
         out.flush()?;

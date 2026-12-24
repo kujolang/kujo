@@ -280,7 +280,7 @@ fn parallel_usage_preserves_postorder_and_link_ownership() {
     }
     std::fs::hard_link(root.join("z/data"), root.join("a/alias")).unwrap();
     let path = root.to_str().unwrap();
-    for flags in ["-ab", "-ak", "-sb", "-sk", "-al0"] {
+    for flags in ["-ab", "-ak", "-sb", "-sk", "-al0", "-k", "-b", "-bl", "-lk0"] {
         let a = run(&["du", flags, path], b"");
         let b = run(&["du", "--kujo-allow-fs-read", flags, path], b"");
         assert!(a.status.success() && b.status.success(), "{a:?} {b:?}");
