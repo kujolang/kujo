@@ -1,0 +1,38 @@
+namespace retriever
+
+@export("restore_pixels")
+pub fn restore_pixels(mut pixels: [u64], mut scratch: [u64]) -> u64 {
+    let cols = [0u64; 1000]
+    let rows = [0u64; 1000]
+    for v in pixels {
+        cols[v % 1000] += 1
+        rows[(v / 1000) % 1000] += 1
+    }
+    let a = 0u64
+    let b = 0u64
+    for i in 0..1000 {
+        let c = cols[i]
+        let r = rows[i]
+        cols[i] = a
+        rows[i] = b
+        a += c
+        b += r
+    }
+    for v in pixels {
+        let x = v % 1000
+        scratch[cols[x]] = v
+        cols[x] += 1
+    }
+    for v in scratch {
+        let y = (v / 1000) % 1000
+        pixels[rows[y]] = v
+        rows[y] += 1
+    }
+    a
+}
+
+pub fn main() -> u8 {
+    let p = [0u64; 2]
+    let s = [0u64; 2]
+    restore_pixels(mut p, mut s).to_u8()
+}
