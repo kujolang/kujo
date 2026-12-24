@@ -1,3 +1,5 @@
+#[cfg(unix)]
+mod cache;
 #[cfg(feature = "experimental-aot")]
 mod native;
 
@@ -1253,18 +1255,23 @@ fn read_kujo_source_for_parse(file: &Path) -> String {
 fn parse_kujo_program(file: &Path) -> (String, String, Vec<ast::Stmt>) {
     let code = read_kujo_source_for_parse(file);
     let filename = file.to_string_lossy().to_string();
-    let tokens = match lexer::tokenize_with_file(&code, Some(&filename)) {
+    let stmts = parse_source(&code, &filename);
+    (code, filename, stmts)
+}
+
+fn parse_source(code: &str, filename: &str) -> Vec<ast::Stmt> {
+    let tokens = match lexer::tokenize_with_file(code, Some(filename)) {
         Ok(tokens) => tokens,
-        Err(diagnostics) => report_lexer_diagnostics_and_exit(&filename, &diagnostics),
+        Err(diagnostics) => report_lexer_diagnostics_and_exit(filename, &diagnostics),
     };
     let mut parser = parser::Parser::new(tokens);
     // The CLI consumes statements and diagnostics, not the editor span index.
     // Diagnostic locations are still produced directly by the parser.
     let parse_output = parser.parse_without_ast_spans();
     if !parse_output.diagnostics.is_empty() {
-        report_parser_diagnostics_and_exit(&filename, &parse_output.diagnostics);
+        report_parser_diagnostics_and_exit(filename, &parse_output.diagnostics);
     }
-    (code, filename, parse_output.stmts)
+    parse_output.stmts
 }
 
 fn is_known_cli_subcommand(name: &str) -> bool {
@@ -1495,7 +1502,28 @@ fn run_script(args: RunCommandArgs) {
     }
 
     let source_parse_started = std::time::Instant::now();
-    let (code, filename, stmts) = parse_kujo_program(&file);
+    let code = read_kujo_source_for_parse(&file);
+    let filename = file.to_string_lossy().into_owned();
+    #[cfg(unix)]
+    let cache = if !interpreter
+        && !jit
+        && !auto_jit
+        && (!cfg!(feature = "native-default") || vm_only)
+        && capability_policy == RuntimeCapabilityPolicy::trusted()
+        && !capabilities.untrusted
+        && !capabilities.deny_private_net
+        && std::env::var_os("DEBUG_AST").is_none()
+        && std::env::var_os("DEBUG_VM").is_none()
+    {
+        cache::Cache::open(&file, &code)
+    } else {
+        None
+    };
+    #[cfg(unix)]
+    let cached = cache.as_ref().and_then(cache::Cache::load);
+    #[cfg(not(unix))]
+    let cached: Option<crate::bytecode::BytecodeChunk> = None;
+    let stmts = if cached.is_none() { parse_source(&code, &filename) } else { Vec::new() };
     let source_parse_wall_ns = source_parse_started.elapsed().as_nanos();
     // The rollout build never silently changes restricted or diagnostic runs.
     let automatic_default = cfg!(feature = "native-default")
@@ -1536,14 +1564,25 @@ fn run_script(args: RunCommandArgs) {
 
     if !interpreter {
         // Use bytecode compiler and VM
-        let mut compiler = compiler::Compiler::new();
-        let compile_started = benchmarks::profiler::runtime::clock();
-        let compile_result = compiler.compile(&stmts);
-        benchmarks::profiler::runtime::elapsed(
-            benchmarks::profiler::runtime::Metric::BytecodeCompileWallNs,
-            compile_started,
-        );
-        drop((compiler, stmts, code, filename));
+        let compile_result = if let Some(chunk) = cached {
+            Ok(chunk)
+        } else {
+            let mut compiler = compiler::Compiler::new();
+            let started = benchmarks::profiler::runtime::clock();
+            let result = compiler.compile(&stmts);
+            benchmarks::profiler::runtime::elapsed(
+                benchmarks::profiler::runtime::Metric::BytecodeCompileWallNs,
+                started,
+            );
+            #[cfg(unix)]
+            if let (Some(cache), Ok(chunk)) = (cache.as_ref(), &result) {
+                let _ = cache.store(chunk);
+            }
+            result
+        };
+        #[cfg(unix)]
+        drop(cache);
+        drop((stmts, code, filename));
         match compile_result {
             Ok(chunk) => {
                 // The CLI already owns a dedicated large stack outside any

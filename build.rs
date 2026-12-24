@@ -1,6 +1,7 @@
 use std::{env, path::PathBuf, process::Command};
 
 fn main() {
+    cache_abi();
     println!("cargo:rustc-check-cfg=cfg(kujo_data)");
     // The standalone data profile must never narrow a normal or all-features build.
     println!("cargo:rerun-if-env-changed=KUJO_DATA_PROFILE");
@@ -129,4 +130,45 @@ fn main() {
     }
     println!("cargo:rustc-env=KUJO_RUNTIME_IMAGE={}", image.display());
     println!("cargo:rustc-cfg=kujo_deferred_cli");
+}
+// Include every source affecting bytecode semantics. Build identity is independent
+// of checkout location and Git availability (including packaged crates).
+fn cache_abi() {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    for path in [
+        "Cargo.toml",
+        "Cargo.lock",
+        "src/lexer.rs",
+        "src/parser.rs",
+        "src/ast.rs",
+        "src/compiler.rs",
+        "src/optimizer.rs",
+        "src/bytecode.rs",
+        "src/vm.rs",
+        "src/runtime_cli/cache/mod.rs",
+        "src/runtime_cli/cache/codec.rs",
+        "src/runtime_cli/cache/verify.rs",
+    ] {
+        println!("cargo:rerun-if-changed={path}");
+        let bytes = std::fs::read(path).unwrap_or_else(|_| panic!("missing ABI input {path}"));
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    }
+    let mut flags: Vec<_> = env::vars_os()
+        .filter_map(|(k, v)| {
+            let name = k.to_str()?;
+            (name.starts_with("CARGO_FEATURE_")
+                || matches!(name, "TARGET" | "PROFILE" | "CARGO_ENCODED_RUSTFLAGS"))
+            .then(|| (k, v))
+        })
+        .collect();
+    flags.sort_unstable();
+    for (k, v) in flags {
+        hash.update(k.as_encoded_bytes());
+        hash.update([0]);
+        hash.update(v.as_encoded_bytes());
+        hash.update([0]);
+    }
+    println!("cargo:rustc-env=KUJO_CACHE_ABI={:x}", hash.finalize());
 }

@@ -86,6 +86,9 @@ runtime-jit = [
     "dep:target-lexicon",
 ]
 
+[build-dependencies]
+sha2 = "0.10"
+
 [dependencies]
 quick-xml = "0.42.0"
 html5ever = "=0.39.0"
