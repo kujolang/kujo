@@ -271,3 +271,40 @@ fn native_failure_edges_save_loop_progress_and_owned_local_kinds() {
         assert!(Value::equals(&locals["last"], expected));
     }
 }
+
+#[test]
+fn script_stores_observe_global_and_captured_bindings_after_checked_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("stores.kujo");
+    std::fs::write(
+        &file,
+        r#"
+        mut total := 0
+        func add(n) { total += n }
+        mut i := 0
+        while i < 200 {
+            total += 2
+            add(1)
+            i += 1
+        }
+        assert_equal(total, 600)
+        mut caught := 0
+        try { total += 9223372036854775807 } except err { caught += 1 }
+        assert_equal(caught, 1)
+        assert_equal(total, 600)
+        total += 1
+        assert_equal(total, 601)
+        print("PASS")
+    "#,
+    )
+    .unwrap();
+    for mode in ["--vm", "--jit"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .args(["run", mode])
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(out.stdout, b"PASS\n");
+    }
+}

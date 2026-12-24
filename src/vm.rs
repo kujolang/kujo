@@ -4166,8 +4166,6 @@ impl VM {
 
                 OpCode::StoreVar(name) => {
                     let value = self.stack.last().ok_or("Stack underflow")?.clone();
-                    let global_exists = self.globals.lock().unwrap().get(&name).is_some()
-                        || Interpreter::is_builtin_name(&name);
                     let mut assign_global = false;
 
                     if let Some(frame) = self.call_frames.last_mut() {
@@ -4178,7 +4176,7 @@ impl VM {
                                     return Err(Self::local_reassignment_error(kind, &name));
                                 }
                             }
-                            if std::env::var("DEBUG_VM").is_ok() {
+                            if debug_vm {
                                 eprintln!("StoreVar('{}'): updating captured variable", name);
                             }
                             *captured_ref.lock().unwrap() = value.clone();
@@ -4188,19 +4186,21 @@ impl VM {
                                     return Err(Self::local_reassignment_error(kind, &name));
                                 }
                             }
-                            if std::env::var("DEBUG_VM").is_ok() {
+                            if debug_vm {
                                 eprintln!("StoreVar('{}'): updating frame local", name);
                             }
                             frame.locals.insert(name.clone(), value.clone());
-                        } else if global_exists {
-                            if std::env::var("DEBUG_VM").is_ok() {
+                        } else if self.globals.lock().unwrap().get(&name).is_some()
+                            || Interpreter::is_builtin_name(&name)
+                        {
+                            if debug_vm {
                                 eprintln!("StoreVar('{}'): updating global binding", name);
                             }
                             assign_global = true;
                         } else {
                             // Assignment to an unresolved name inside a frame defines
                             // a new mutable local, mirroring interpreter assign_checked.
-                            if std::env::var("DEBUG_VM").is_ok() {
+                            if debug_vm {
                                 eprintln!("StoreVar('{}'): storing in frame locals", name);
                             }
                             frame
@@ -4211,7 +4211,7 @@ impl VM {
                         }
                     } else {
                         assign_global = true;
-                        if std::env::var("DEBUG_VM").is_ok() {
+                        if debug_vm {
                             eprintln!("StoreVar('{}'): storing in globals (no frame)", name);
                         }
                     }
