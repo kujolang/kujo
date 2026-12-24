@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const {chromium} = require('playwright')
 const assert = require('node:assert/strict')
 process.chdir(__dirname)
-const read = name => JSON.parse(fs.readFileSync('../compat/verification/repeat/'+name+'.json'))
+const read = name => JSON.parse(fs.readFileSync('../compat/verification/slim/'+name+'.json'))
 const asset = (file,mime) => 'data:'+mime+';base64,'+fs.readFileSync('public/'+file).toString('base64')
 const median = xs => {
   xs.sort((a,b)=>a-b)
@@ -44,8 +44,28 @@ footer span{color:#70efbd}
 `
 async function overview(page){
   const refs=read('../references')
-  const checks=fs.readFileSync('../compat/verification/repeat/parity.jsonl','utf8').trim().split('\n').map(JSON.parse)
+  const checks=fs.readFileSync('../compat/verification/slim/parity.jsonl','utf8').trim().split('\n').map(JSON.parse)
+  const old=fs.readFileSync('../compat/verification/repeat/parity.jsonl','utf8').trim().split('\n').map(JSON.parse).find(t=>t.tool==='grep')
+  const current=checks.find(t=>t.tool==='grep')
   const runs=[1,2,3].map(i=>read('hosted-'+i))
+  for(const i of [1,2,3])for(const item of read('hosted-pre-'+i).rows)
+    assert.deepEqual(item.hashes,[old.sha256,current.sha256,refs.grep.sha256])
+  const sized=[['Previous Kujo',old.bytes,'#a9b1bd'],['GNU grep 3.11',refs.grep.bytes,'#91a7ff'],['Compact Kujo',current.bytes,'#70efbd']]
+  const less=bytes=>(100*(1-current.bytes/bytes)).toFixed(1)+'%'
+  const bars=sized.map(([name,n,color])=>`<section style="color:${color}"><header>${name}<span>${n.toLocaleString('en-US')} B</span></header><div class="bar"><div><i style="width:${100*n/old.bytes}%"></i></div></div></section>`).join('')
+  await page.setContent(`<!doctype html><style>${css}
+    h1{font-size:91px;margin-top:62px}main{margin-top:62px}
+    .bar div{width:100%;height:40px}section{padding:29px 0 33px}
+    section header{margin-bottom:23px}footer{font-size:22px}
+    .stats{display:flex;margin-top:38px;gap:72px}.stats span{display:block;font-size:69px;margin-bottom:6px}
+    </style><aside><b><img src="${logo}">Kujo</b><span>TINY BUILDS / 01</span></aside>
+    <h1>Smaller grep<span class="mint">.</span></h1><p>Linux x86-64 · Executable bytes on disk</p>
+    <main>${bars}<div class="stats"><p><span class="mint">${less(old.bytes)}</span>smaller than before</p><p><span class="mint">${less(refs.grep.bytes)}</span>smaller than GNU</p></div></main>
+    <article><p>Kujo includes Unicode tables and ELF headers.<br>GNU size excludes shared libraries.</p>
+    <footer><span>kujolang.ai</span>EXPERIMENTAL / 3c5417b7 → ${read('manifest').commit.slice(0,8)}</footer></article>`)
+  await page.evaluate(()=>document.fonts.ready)
+  assert(await page.evaluate(()=>document.fonts.check('28px Departure') && document.querySelector('img').naturalWidth>0 && document.documentElement.scrollWidth===1080 && document.querySelector('main').getBoundingClientRect().bottom<=document.querySelector('article').getBoundingClientRect().top))
+  await page.screenshot({path:'public/share/grep-size.png'})
   const metrics=runs[0].rows.flatMap((r,i)=>{
     if(r.mode!=='file')return []
     const info=checks.find(c=>c.tool===r.tool)

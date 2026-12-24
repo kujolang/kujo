@@ -164,12 +164,14 @@ for(const host of ['hosted','local']){
 }
 
 // Latest repeated trials and full GNU check. Keep earlier ledgers immutable.
-const latest = dir+'repeat/'
+const latest = dir+'slim/'
 const verified = name => JSON.parse(readFileSync(latest+name+'.json'))
 const manifest = verified('manifest')
-const parityRows = parse('repeat/parity.jsonl')
-const regexRows = parse('repeat/regex.jsonl')
+const parityRows = parse('slim/parity.jsonl')
+const regexRows = parse('slim/regex.jsonl')
 const full = verified('suites')
+const fullHosted = verified('suites-hosted')
+const priorGrep = parse('repeat/parity.jsonl').find(r=>r.tool==='grep')
 assert.equal(parityRows.length,6)
 assert.equal(regexRows.length,4)
 const digest = Object.fromEntries(parityRows.map(r=>[r.tool,r.sha256]))
@@ -183,12 +185,13 @@ for(const row of regexRows){
   assert.equal(row.cases,row.passed)
 }
 assert.equal(full.length,2)
-for(const s of full){
+assert.equal(fullHosted.length,2)
+for(const s of [...full,...fullHosted]){
   assert.deepEqual(Object.keys(s.tests).sort(),Object.keys(suites.find(p=>p.name===s.name).tests).sort())
   for(const [key,hash] of Object.entries(s.hashes))assert.equal(hash,digest[key])
   for(const p of Object.values(s.tests))assert(!p.includes('MISSING'))
 }
-for(const mode of ['control','kujo']){
+for(const mode of ['control','kujo','hosted-control','hosted-kujo']){
   const passed=readFileSync(latest+mode+'.final','utf8').match(/^PASS: .+$/gm)
   assert.deepEqual(passed.sort(),['big-hole','false-match-mb-non-utf8','many-regex-performance','sjis-mb'].map(n=>'PASS: '+n))
 }
@@ -205,6 +208,18 @@ for(const host of ['hosted','local']){
       assert.deepEqual(['/usr/bin/'+r.tool,...r.args],times[index].commands[1])
       assert.equal(r.stdout_sha256,times[index].stdout_sha256)
     }
+    const pre=verified(host+'-pre-'+i)
+    assert.equal(pre.sha256,header.sha256)
+    assert.equal(pre.rows.length,4)
+    for(const [index,r] of pre.rows.entries()){
+      const trial=run.rows[6+index]
+      assert.equal(r.tool,'grep')
+      assert.equal(r.mode,trial.mode)
+      assert.deepEqual(r.args,trial.args)
+      assert.equal(r.stdout_sha256,trial.stdout_sha256)
+      assert.deepEqual(r.hashes,[priorGrep.sha256,digest.grep,trial.hashes[2]])
+    }
+    series['pre'+host+i]=pre
     const lab=verified(host+'-cat-'+i)
     const io=verified(host+'-io-'+i)
     assert.equal(lab.hashes[1],digest.cat)
@@ -218,7 +233,7 @@ for(const host of ['hosted','local']){
       const prior=JSON.parse(readFileSync(dir+'cat/local.json')).rows[index]
       for(const k of ['size','flag','mode','sha256','stdout_sha256'])assert.equal(r[k],prior[k])
     }
-    for(const r of [...run.rows,...lab.rows,...io.rows]){
+    for(const r of [...run.rows,...lab.rows,...io.rows,...pre.rows]){
       assert.equal(r.samples.length,18)
       for(const key of ['012','021','102','120','201','210'])
         assert.equal(r.order.filter(x=>x.join('')===key).length,3)
@@ -233,5 +248,5 @@ for(const host of ['hosted','local']){
     series['io'+host+i]=io
   }
 }
-const pack={manifest,series,full,parityRows,regexRows}
+const pack={manifest,series,full,fullHosted,priorGrepBytes:priorGrep.bytes,parityRows,regexRows}
 writeFileSync('public/verification/repeated.json',JSON.stringify(pack))

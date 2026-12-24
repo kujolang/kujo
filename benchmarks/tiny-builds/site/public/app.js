@@ -18,15 +18,10 @@ async function load(name) {
 
 function start([cli, regex, [header, ...times], refs, hosted, local, suites, mappedHosted, mappedLocal, smallHosted, smallLocal, previousHosted, previousLocal, previousSuites,catHosted,catLocal,repeatHosted,repeatLocal,coverage,latest]) {
   const {series,manifest}=latest
-  suites=latest.full
   cli=latest.parityRows
   regex=latest.regexRows
   const scores=host=>[1,2,3].map(i=>leads(series[host+i])+'/10').join(' · ')
   const leads = run => run.rows.filter(r => r.median_ns[1] < r.median_ns[2]).length
-  const outcomes = suites.flatMap(s => Object.values(s.tests))
-  const failures = outcomes.filter(r => r[1] === 'FAIL').length
-  const errors = outcomes.filter(r => r[1] === 'ERROR').length
-  const skipped = outcomes.filter(r => r[1] === 'SKIP').length
   $('.intro p').textContent = 'Lower Kujo medians on the original ten workloads. GitHub Actions '+scores('hosted')+'. Lima '+scores('local')+'. Experimental Linux x86-64 builds.'
   let view = 'time'
   const machine = $('#machine')
@@ -51,15 +46,15 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
     series[key]={rows}
     machine.prepend(new Option((host==='hosted'?'GitHub':'Lima')+' · Pooled',key))
   }
-  machine.value='hosted1'
+  machine.value='hostedPooled'
   const revision = $('#revision')
   machine.onchange = () => {
     if (machine.value !== 'published' && revision.disabled) revision.value = '1'
     render()
   }
   revision.onchange = render
-  const options = {size: ['Bytes', 'KiB'], time: ['File', 'Stdin'], checks: [], suites: []}
-  const selection = {size: 0, time: 0}
+  const options = {size: ['Bytes', 'KiB'], time: ['File', 'Stdin'], checks: [], suites: ['GitHub','Lima']}
+  const selection = {size: 0, time: 0, suites: 0}
   const tools = Object.keys(refs)
   const identities = cli.flatMap(row => row.identity.map(i => ({...i, tool: row.tool, locale: row.locale})))
   const sum = (rows,key) => rows.reduce((total,row) => total + row[key],0)
@@ -86,6 +81,10 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
   }
 
   function showSuites() {
+    const suites = selection.suites ? latest.full : latest.fullHosted
+    const outcomes = suites.flatMap(s => Object.values(s.tests))
+    const countStatus = status => outcomes.filter(r => r[1] === status).length
+    const [failures,errors,skipped] = ['FAIL','ERROR','SKIP'].map(countStatus)
     $('#heading').textContent = 'GNU test results'
     $('#subtitle').textContent = 'Full default check targets · includes supporting libraries and other tools'
     const regressions = previousSuites.flatMap(previous => {
@@ -182,7 +181,27 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
       if (k!==g) add(delta,'small','',(k<g?'Kujo':'GNU')+(size?' smaller':' less time'))
       if (!size && !published) add(delta,'small','',matching[rowIndex].wins+'/'+trials+' Kujo wins')
     }
-    if (!size) {
+    if (size) {
+      const prior=latest.priorGrepBytes
+      const now=cli.find(r=>r.tool==='grep').bytes
+      add(chart,'h3','','Kujo grep · '+(100*(1-now/prior)).toFixed(1)+'% smaller than before')
+      add(chart,'p','',number(prior)+' → '+number(now)+' bytes. Both builds include Unicode data and ELF headers.')
+      const details=add(chart,'details')
+      add(details,'summary','','Did shrinking grep affect speed?')
+      add(details,'p','','Previous Kujo (3c5417b7) → compact Kujo. Median of 54 trials per build, per workload. Negative changes mean less time. Wins count pairs where compact grep finished first.')
+      for(const host of ['hosted','local']){
+        add(details,'h3','',host==='hosted'?'GitHub':'Lima')
+        for(const [i,r] of series['pre'+host+1].rows.entries()){
+          const samples=[1,2,3].flatMap(n=>series['pre'+host+n].rows[i].samples)
+          const [a,b]=[0,1].map(k=>{
+            const ns=samples.map(s=>s[k]).sort((x,y)=>x-y)
+            return (ns[26]+ns[27])/2e6
+          })
+          const label=(r.mode==='file'?r.args.slice(0,-1):r.args).join(' ')
+          add(details,'p','',label+' · '+r.mode+' · '+a.toFixed(3)+' → '+b.toFixed(3)+' ms ('+(b>a?'+':'')+(100*(b/a-1)).toFixed(1)+'%) · '+samples.filter(s=>s[1]<s[0]).length+'/54 wins')
+        }
+      }
+    } else {
       const details = add(chart,'details')
       add(details,'summary','','Measured ranges and paired wins')
       for (const [i,run] of matching.entries()) {

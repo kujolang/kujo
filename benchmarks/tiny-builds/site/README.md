@@ -27,9 +27,11 @@ suite binaries. The replay reports failed and unfinished tests separately.
 
 ## Current verification and social cards
 
-Run `node prepare.mjs` before serving. The repeat directory supplies the
+Run `node prepare.mjs` before serving. The slim directory supplies the
 six current runs, the strategy comparisons and the latest suite ledgers.
-It includes the unfiltered first round of hosted comparisons separately.
+The pre-size trials compare the previous grep directly with its compact
+replacement. Binary size shows the paired medians. GNU suites has separate
+GitHub and Lima ledgers. The repeat directory preserves earlier runs.
 
 With Playwright on the Node module path, run `node share.cjs`. Set
 CHROME_BIN for a system Chromium executable. The renderer embeds the site's
@@ -37,7 +39,7 @@ Departure Mono font and the K mark from https://kujolang.ai/assets/images/kujo-l
 Each PNG is a 1080 × 1350 chart of pooled raw medians on the indicated
 runner group. Repack from public/share with `zip -X kujo-charts.zip *.png`.
 
-Run `node share.cjs overview` to render just the combined, time and size
+Run `node share.cjs overview` to render just the combined, time, grep size and overall size
 PNGs. These use GNU as the denominator and check executable hashes against
 all three hosted runs. Times pool the 54 file-input observations for each
 binary. The combined chart uses cat, default wc and fixed-string grep.
