@@ -36,7 +36,10 @@ pub(super) fn compile(parsed: &ParseOutput, filename: &str, output: &Path) -> Re
     let ir = lower::translate(&parsed.stmts, &position).map_err(diagnostic)?;
     // Apply the same lexical checks as 'kujo check' after excluding imports
     // and unsupported effects. Discard the chunk without constructing a VM.
-    compiler::Compiler::new().compile(&parsed.stmts).map_err(diagnostic)?;
+    // Avoid optimizing discarded bytecode or emitting debug optimizer stats.
+    compiler::Compiler::new()
+        .compile_with_optimization(&parsed.stmts, false)
+        .map_err(diagnostic)?;
     ir.check_effects().map_err(diagnostic)?;
     let bytes = x64::emit(&ir).map_err(|e| {
         if e.contains("limit exceeded") {

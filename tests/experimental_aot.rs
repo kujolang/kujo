@@ -38,7 +38,7 @@ mod preview {
             .unwrap();
         assert_eq!(result.status.code(), Some(code), "{result:?}");
         assert!(result.stdout.is_empty());
-        assert_eq!(result.stderr.is_empty(), code == 0);
+        assert_eq!(result.stderr.is_empty(), code == 0, "{source}: {result:?}");
         String::from_utf8(result.stderr).unwrap()
     }
 
