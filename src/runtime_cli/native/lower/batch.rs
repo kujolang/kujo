@@ -93,11 +93,6 @@ impl Backend<'_> {
         self.require(Cond::Lt, index, len);
     }
 
-    fn element(&mut self, base: Arg, index: Arg) -> Arg {
-        let off = self.ir.emit(Op::Binary(Bin::Shl), &[index, Imm(3)]);
-        self.ir.emit(Op::Binary(Bin::WrapAdd), &[base, off])
-    }
-
     pub(super) fn array(&mut self, f: &Frame, items: &[ArrayElement]) -> R<Value> {
         if items.is_empty() {
             let bytes = VECTOR_CAPACITY * 8;
@@ -212,9 +207,10 @@ impl Backend<'_> {
                     if x.0 != Int {
                         return Err("expected integer push".into());
                     }
-                    self.require(Cond::Lt, len, Imm(VECTOR_CAPACITY as i64));
-                    let p = self.element(base, len);
-                    self.ir.effect(Op::Store(8), &[p, x.word()]);
+                    self.ir.effect(
+                        Op::IndexedStore,
+                        &[base, len, Imm(VECTOR_CAPACITY as i64), x.word()],
+                    );
                     let next = self.ir.emit(Op::Binary(Bin::Add), &[len, Imm(1)]);
                     self.ir.copy(len, next);
                     return Ok(());

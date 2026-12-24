@@ -10,7 +10,7 @@ const DX: u8 = 2;
 const SP: u8 = 4;
 const SI: u8 = 6;
 const DI: u8 = 7;
-const POOL: [u8; 9] = [3, 5, 12, 13, 14, 15, 8, 9, 10];
+const POOL: [u8; 12] = [3, 5, 12, 13, 14, 15, 8, 9, 10, SI, DI, 11];
 
 fn cc(c: Cond) -> u8 {
     match c {
@@ -334,7 +334,7 @@ impl Code {
         self.labels.len() - 1
     }
     // Reserve the last word and page of the frame for the pending byte
-    // count and data. Only touch syscall scratch registers outside POOL.
+    // count and data. The allocator excludes syscall scratch registers here.
     fn flush(&mut self) {
         let Some(off) = self.pending else { return };
         let again = self.new_label();
@@ -595,6 +595,29 @@ mod tests {
         assert_eq!(occupied.len(), 16);
         assert!(colors.iter().any(|&c| c >= POOL.len()));
         emit(&p).unwrap();
+    }
+
+    #[test]
+    fn batch_reuses_scratch_only_outside_clobber_sites() {
+        for clobber in [false, true] {
+            let mut p = Program::default();
+            p.buffered = true;
+            let values: Vec<_> = (0..12).map(|i| p.emit(Op::Copy, &[Imm(i)])).collect();
+            if clobber {
+                let ptr = p.literal("ok");
+                p.effect(Op::Syscall, &[Imm(1), Imm(1), ptr, Imm(2)]);
+            }
+            let mut sum = values[0];
+            for &arg in &values[1..] {
+                sum = p.emit(Op::Binary(Bin::Add), &[sum, arg]);
+            }
+            p.effect(Op::Exit, &[sum]);
+            p.verify().unwrap();
+            let colors = p.allocate().unwrap();
+            let scratch = colors[..12].iter().filter(|&&c| (9..12).contains(&c)).count();
+            assert_eq!(scratch, if clobber { 0 } else { 3 });
+            emit(&p).unwrap();
+        }
     }
 
     // GNU binutils is a test oracle only. It never supplies instructions.

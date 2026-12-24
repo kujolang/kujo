@@ -378,6 +378,7 @@ impl Program {
         let mut live = vec![BTreeSet::<usize>::new(); self.code.len() + 1];
         let mut edges = vec![BTreeSet::new(); self.regs];
         let mut weights = vec![0usize; self.regs];
+        let mut scratch = vec![!self.buffered; self.regs];
         let mut across = vec![false; self.regs];
         let mut pref = vec![None; self.regs];
         let mut budget = limits::WORK;
@@ -394,6 +395,11 @@ impl Program {
                 limits::charge(&mut budget, next.len() + 1, "dataflow")?;
                 if let Some(d) = ins.dst {
                     next.remove(&d);
+                    // A definition in a hot loop also costs a store when
+                    // spilled. Count it alongside the loads at its uses.
+                    if self.buffered {
+                        weights[d] += 1 << (3 * depth[i].min(4));
+                    }
                     for &r in &next {
                         edges[d].insert(r);
                         edges[r].insert(d);
@@ -415,6 +421,16 @@ impl Program {
                         weights[*r] += 1 << (3 * depth[i].min(4));
                     }
                 }
+                // The string and syscall encoders stage arguments in RSI,
+                // RDI and R11. Exclude every live input, including operands
+                // consumed by this instruction, before reusing those registers.
+                if matches!(ins.op, Op::Syscall | Op::Exit | Op::EqualBytes)
+                    || matches!(ins.op, Op::Branch(..)) && ins.args.len() == 4
+                {
+                    for &r in &next {
+                        scratch[r] = true;
+                    }
+                }
                 if next != live[i] {
                     live[i] = next;
                     changed = true;
@@ -430,7 +446,11 @@ impl Program {
         for r in order {
             let used: BTreeSet<_> = edges[r].iter().map(|&s| colors[s]).collect();
             // Colors 6..9 are caller-clobbered by six-argument Linux syscalls.
-            let allowed = |c: &usize| !(used.contains(c) || across[r] && (6..9).contains(c));
+            let allowed = |c: &usize| {
+                !(used.contains(c)
+                    || across[r] && (6..9).contains(c)
+                    || scratch[r] && (9..12).contains(c))
+            };
             colors[r] = pref[r]
                 .map(|s| colors[s])
                 .filter(|c| *c != usize::MAX)
