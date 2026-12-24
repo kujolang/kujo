@@ -38,6 +38,13 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(kujo_runtime_image)");
     println!("cargo:rerun-if-env-changed=KUJO_BUILDING_RUNTIME_IMAGE");
 
+    println!("cargo:rustc-check-cfg=cfg(kujo_exec_launcher)");
+    println!("cargo:rustc-check-cfg=cfg(kujo_embedded_bin)");
+    println!("cargo:rerun-if-env-changed=KUJO_LINUX_PACKAGE");
+    if env::var("KUJO_BUILDING_RUNTIME_IMAGE").as_deref() == Ok("binary") {
+        println!("cargo:rustc-cfg=kujo_embedded_bin");
+        return;
+    }
     // The nested invocation builds only the runtime library. It must
     // neither rebuild itself nor generate a launcher.
     if env::var_os("KUJO_BUILDING_RUNTIME_IMAGE").is_some() {
@@ -88,18 +95,25 @@ fn main() {
     // The child needs its own target lock. Share Cargo's jobserver rather
     // than starting a second unrestricted set of compiler processes.
     let mut cargo = Command::new(env::var_os("CARGO").expect("Cargo sets CARGO"));
+    let package = env::var("KUJO_LINUX_PACKAGE").as_deref() == Ok("1")
+        && target == "x86_64-unknown-linux-gnu";
+    cargo.args(["rustc", "--locked", "--release"]);
+    if package {
+        cargo.args(["--bin", "kujo"]).env("KUJO_BUILDING_RUNTIME_IMAGE", "binary");
+        println!("cargo:rustc-cfg=kujo_exec_launcher");
+    } else {
+        cargo.args(["--lib", "--crate-type", "cdylib"]).env("KUJO_BUILDING_RUNTIME_IMAGE", "1");
+    }
     cargo
-        .args(["rustc", "--locked", "--release", "--lib", "--crate-type", "cdylib"])
         .args(["--no-default-features", "--features", &features, "--target", &target])
         .arg("--target-dir")
-        .arg(&dir)
-        .env("KUJO_BUILDING_RUNTIME_IMAGE", "1");
+        .arg(&dir);
     if let Some(jobserver) = env::var_os("CARGO_MAKEFLAGS") {
         cargo.env("MAKEFLAGS", jobserver);
     }
     let status = cargo.status().expect("start the Kujo runtime image build");
     assert!(status.success(), "Kujo runtime image build failed: {status}");
-    let image = dir.join(&target).join("release/libkujo.so");
+    let image = dir.join(target).join(if package { "release/kujo" } else { "release/libkujo.so" });
     assert!(image.is_file(), "Kujo runtime image is missing");
     // Place the startup, argument parsing, allocation and walk families
     // together. LTO otherwise scatters these paths among large parsers.
@@ -107,20 +121,6 @@ fn main() {
     // of the deferred runtime. If mangling changes, unmatched input
     // sections retain their normal linker-defined positions.
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
-        // Use the toolchain's unwind archive on native GNU builds. This keeps
-        // the system libc and loader while avoiding a second DSO at startup.
-        if env::var("HOST").ok().as_ref() == Some(&target) {
-            if let Ok(probe) = Command::new("cc").arg("-print-file-name=libgcc_eh.a").output() {
-                let path = PathBuf::from(String::from_utf8_lossy(&probe.stdout).trim());
-                if probe.status.success() && path.is_absolute() && path.is_file() {
-                    let unwind = out.join("unwind");
-                    std::fs::create_dir_all(&unwind).expect("create unwind search path");
-                    std::fs::write(unwind.join("libgcc_s.so"), "GROUP ( -lgcc_eh -lgcc )\n")
-                        .expect("write GNU unwind archive group");
-                    println!("cargo:rustc-link-search=native={}", unwind.display());
-                }
-            }
-        }
         let entry = out.join("native-entry.ld");
         std::fs::write(&entry, include_str!("src/native_entry.ld"))
             .expect("write native command layout");

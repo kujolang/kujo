@@ -895,7 +895,7 @@ fn prepare_integrations(
     if project.integrations.get("dispatch").copied().unwrap_or(false) {
         let dispatch_root = installed_package(root, "dispatch")?;
         let ai_sdk_root = installed_package(root, "ai-sdk")?;
-        let kujo_bin = std::env::current_exe().map_err(|e| ioerr(e.to_string()))?;
+        let kujo_bin = crate::installed_exe().map_err(|e| ioerr(e.to_string()))?;
         let dispatch_root_value = dispatch_root.to_string_lossy().into_owned();
         let ai_sdk_value = ai_sdk_root.to_string_lossy().into_owned();
         let kujo_value = kujo_bin.to_string_lossy().into_owned();
@@ -954,7 +954,7 @@ fn prepare_integrations(
         let relay_root = installed_package(root, "relay")?;
         let ai_sdk_root = installed_package(root, "ai-sdk")?;
         let agents_sdk_root = installed_package(root, "agents-sdk")?;
-        let kujo_bin = std::env::current_exe().map_err(|e| ioerr(e.to_string()))?;
+        let kujo_bin = crate::installed_exe().map_err(|e| ioerr(e.to_string()))?;
         let relay_value = relay_root.to_string_lossy().into_owned();
         let ai_sdk_value = ai_sdk_root.to_string_lossy().into_owned();
         let agents_sdk_value = agents_sdk_root.to_string_lossy().into_owned();
@@ -1040,7 +1040,7 @@ fn run_kujo_script(
     if !script.is_file() {
         return Err(fail(format!("Integration entrypoint is missing: {}", script.display())));
     }
-    let exe = std::env::current_exe().map_err(|e| ioerr(e.to_string()))?;
+    let exe = crate::installed_exe().map_err(|e| ioerr(e.to_string()))?;
     let mut command = Command::new(exe);
     command.arg("run").arg("--interpreter");
     if untrusted_read_only {
@@ -1108,7 +1108,7 @@ fn run(a: RunArgs) -> Result<(), AgentError> {
         } else {
             Some(invoke_live_model(&root, &provider, &prepared.prompt)?)
         };
-        let exe = std::env::current_exe().map_err(|e| ioerr(e.to_string()))?;
+        let exe = crate::installed_exe().map_err(|e| ioerr(e.to_string()))?;
         let mut command = Command::new(exe);
         command.env("KUJO_MODULE_PATH", &agents_sdk);
         command.arg("run").arg("--untrusted");
@@ -1154,7 +1154,7 @@ fn invoke_live_model(
     })?;
     let allow_local =
         config.get("allow_insecure_localhost").and_then(Value::as_bool).unwrap_or(false);
-    let exe = std::env::current_exe().map_err(|e| ioerr(e.to_string()))?;
+    let exe = crate::installed_exe().map_err(|e| ioerr(e.to_string()))?;
     let mut command = Command::new(exe);
     command
         .arg("run")
@@ -1270,7 +1270,7 @@ fn run_in_workcell(
 
     let local = root.join("kennel_packages/workcell/bin/workcell");
     let mut command = if local.is_file() { Command::new(local) } else { Command::new("workcell") };
-    let kujo = std::env::current_exe().map_err(|e| ioerr(e.to_string()))?;
+    let kujo = crate::installed_exe().map_err(|e| ioerr(e.to_string()))?;
     let workcell_temp = root.join(".workcell/tmp");
     fs::create_dir_all(&workcell_temp).map_err(|e| ioerr(e.to_string()))?;
     command
@@ -1517,7 +1517,7 @@ fn eval(a: ProjectArgs) -> Result<(), AgentError> {
     if !eval_entrypoint.is_file() {
         return Err(fail("Eval is not installed. Run `kennel install` before evaluation."));
     }
-    let exe = std::env::current_exe().map_err(|e| ioerr(e.to_string()))?;
+    let exe = crate::installed_exe().map_err(|e| ioerr(e.to_string()))?;
     let mut command = Command::new(exe);
     command.env("KUJO_MODULE_PATH", &eval_root);
     prepend_executable_dir_to_path(&mut command)?;
@@ -1562,7 +1562,7 @@ fn eval(a: ProjectArgs) -> Result<(), AgentError> {
 }
 
 fn prepend_executable_dir_to_path(command: &mut Command) -> Result<(), AgentError> {
-    let exe = std::env::current_exe().map_err(|e| ioerr(e.to_string()))?;
+    let exe = crate::installed_exe().map_err(|e| ioerr(e.to_string()))?;
     let dir = exe.parent().ok_or_else(|| ioerr("Cannot resolve the Kujo executable directory."))?;
     let mut paths = vec![dir.to_path_buf()];
     if let Some(existing) = std::env::var_os("PATH") {

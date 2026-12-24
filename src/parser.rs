@@ -2339,7 +2339,7 @@ impl Parser {
                 let start = Instant::now();
                 // Run each fixture in a child process so one runtime crash (for example stack
                 // overflow in a specific script) does not abort the whole `kujo test` run.
-                let current_exe = match std::env::current_exe() {
+                let current_exe = match crate::installed_exe() {
                     Ok(path) => path,
                     Err(err) => {
                         println!("[✗] {}", path.display());

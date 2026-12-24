@@ -300,7 +300,7 @@ fn delegate_to_generator(
     repo_abs: &Path,
     options: &MakeOptions,
 ) -> Result<(), McpMakeError> {
-    let executable = std::env::current_exe().map_err(|error| {
+    let executable = crate::installed_exe().map_err(|error| {
         (EXIT_IO_ERROR, format!("Cannot locate the current Kujo executable: {error}"))
     })?;
 

@@ -101,3 +101,17 @@ extern "C" fn kujo_runtime_cli_v2(command: u8) -> u8 {
     })
     .unwrap_or(101)
 }
+
+// The private executable image receives the install path from the launcher,
+// which resolves its own inode before exec, ignoring the caller's argv[0].
+pub(crate) fn installed_exe() -> std::io::Result<std::path::PathBuf> {
+    #[cfg(kujo_embedded_bin)]
+    return std::env::args_os()
+        .next()
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or_else(|| std::io::Error::other("missing launcher path"));
+
+    #[cfg(not(kujo_embedded_bin))]
+    std::env::current_exe()
+}
