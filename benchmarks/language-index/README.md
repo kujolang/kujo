@@ -61,3 +61,18 @@ The release and main receipts use identical uncached arms. The candidate
 compares warm hits to disabled. The A/A pair order names remain unchanged
 for parsing. GitHub Actions manual dispatch selects release, main, candidate or direct. Use the direct
 profile for the linked GNU/Linux CLI. All profiles run the correctness jobs.
+
+## Phase 2
+
+Use the [Phase 2 runbook](../../docs/LANGUAGE_INDEX_PHASE_2.md) with
+`--artifact-runner PATH`. The v1 log labels remain stable for replay.
+For manifests with an `artifact` field, `off` is the preheated Phase 1
+source control and `warm` is the explicit artifact with caching disabled.
+The manifest records the mapping, both executable hashes, deterministic
+artifact hash and bytes, and eleven build samples in wall ns, CPU µs and
+peak KiB. The additional `deployment.py` maintenance script uses the
+upstream Python fresh-case generator to prepare input and expected digest
+pairs. Its verification mode needs only Python, those pairs, the read-only
+artifact and its runner. The workflow runs this on a separate host without
+checking out the repository. Pass a second absolute path to `controls.sh`
+to include the artifact runner in the CLI controls.

@@ -485,3 +485,26 @@ filter compilation, 4 for no output with -e and 5 for invalid JSON or evaluation
 classified. jq -e returns 1 for final false/null and 4 for no output.
 Unexpected VM failures can return 4. Experimental status mappings are
 covered by tests/utility_cli.rs.
+
+### Explicit bytecode
+
+`kujo build-bytecode FILE -o NEW.kujobc` emits no stdout on success.
+`kujo run-bytecode [OPTIONS] FILE.kujobc -- ARGS...` and
+`kujo-bytecode [OPTIONS] FILE.kujobc -- ARGS...` preserve program stdout.
+For [v1 artifacts](BYTECODE_ARTIFACTS.md) the exit codes are as follows.
+
+| Exit | Meaning |
+|---:|---|
+| 0 | Build or execution completed |
+| 2 | Usage, wrong artifact extension or non-VM mode |
+| 3 | Source lexer or parser diagnostic during build |
+| 4 | Compilation, unsupported representation, invalid artifact, ABI mismatch or runtime error |
+| 5 | I/O, missing input or output already exists |
+| 6 | Internal runtime failure |
+
+Build and artifact validation failures use stderr. After validation,
+`--json-runtime-diagnostics` uses the existing `run` envelope on stdout,
+including its command field and VM stack conventions. With `--measurements`
+the entry source and bytecode compilation wall counters are zero. Artifact
+I/O, decoding and verification occur before VM setup and are included only
+in external end-to-end timings. These counters do not measure module parsing.

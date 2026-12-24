@@ -125,11 +125,14 @@ cost directly.
 A build step should let a user deploy a validated program without supplying
 its source tree. This artifact still needs a compatible VM.
 
-- [ ] Specify build and run interfaces, extension, compatibility window,
+[Artifact format and rebuild policy](BYTECODE_ARTIFACTS.md) ·
+[Paired trials and reproduction](LANGUAGE_INDEX_PHASE_2.md)
+
+- [x] Specify build and run interfaces, extension, compatibility window,
   overwrite rules and diagnostic codes. Reuse phase 1 verification, add a
   manifest for entrypoint, dependencies, debug maps and required features.
   Treat required capabilities as requests only.
-- [ ] Produce identical bytes in two clean directories. Normalize paths and
+- [x] Produce identical bytes in two clean directories. Normalize paths and
   ordering. Compile without running top-level effects. Define whether each
   import is embedded or must be resolved at launch and fail closed on drift.
 - [ ] Load directly into a fresh VM without frontend initialization. Preserve

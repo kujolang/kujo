@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add experimental [precompiled bytecode artifacts](docs/BYTECODE_ARTIFACTS.md)
+  with `kujo build-bytecode`, `kujo run-bytecode` and the `kujo-bytecode` VM runner.
+
 - Add an opt-in [private Unix bytecode cache](docs/BYTECODE_CACHE.md) for
   trusted VM entry scripts and a directly linked GNU/Linux CLI build option.
   Both remain opt-in.
