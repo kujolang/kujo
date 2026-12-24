@@ -2976,32 +2976,20 @@ impl VM {
     // Complete a discarded local integer update without moving its operands
     // through the stack. Failures must reach the ordinary arithmetic/store
     // instructions so catches see the original value and source location.
-    fn try_local_int_update(&mut self, slot: usize, left: i64) -> bool {
-        let [OpCode::LoadConst(index), op, OpCode::StoreLocal(dest), OpCode::Pop, ..] =
-            &self.chunk.instructions[self.ip..]
-        else {
-            return false;
-        };
-        if *dest != slot {
-            return false;
-        }
-        let Some(Constant::Int(right)) = self.chunk.constants.get(*index) else {
-            return false;
-        };
-        let result = match op {
-            OpCode::Add => left.checked_add(*right),
-            OpCode::Sub => left.checked_sub(*right),
-            _ => return false,
-        };
-        let Some(result) = result else { return false };
-        let frame = self.call_frames.last_mut().expect("validated LoadLocal frame");
+    #[inline]
+    fn try_local_int_update(&mut self, slot: usize, index: usize, subtract: bool) -> bool {
+        let Some(Constant::Int(right)) = self.chunk.constants.get(index) else { return false };
+        let Some(frame) = self.call_frames.last_mut() else { return false };
+        let Some(Value::Int(left)) = frame.local_slots.get_mut(slot) else { return false };
         if frame.local_slot_binding_kinds.get(slot) != Some(&BytecodeBindingKind::Mutable)
             || frame.local_slot_initialized.get(slot) != Some(&true)
         {
             return false;
         }
-        frame.local_slots[slot] = Value::Int(result);
-        self.ip += 4;
+        let result = if subtract { left.checked_sub(*right) } else { left.checked_add(*right) };
+        let Some(result) = result else { return false };
+        *left = result;
+        self.ip += 5;
         true
     }
 
@@ -3061,7 +3049,19 @@ impl VM {
     /// scalar accumulator. Each pair is pure and has zero net stack effect.
     /// On unsupported types or arithmetic failure leave the pair untouched
     /// for ordinary dispatch, including its precise error/handler state.
+    #[inline]
     fn try_local_numeric(&mut self, slot: usize) -> bool {
+        if let [OpCode::LoadConst(index), op @ (OpCode::Add | OpCode::Sub), OpCode::StoreLocal(dest), OpCode::Pop, ..] =
+            &self.chunk.instructions[self.ip + 1..]
+        {
+            if *dest == slot {
+                return self.try_local_int_update(slot, *index, matches!(op, OpCode::Sub));
+            }
+        }
+        self.try_numeric_chain(slot)
+    }
+
+    fn try_numeric_chain(&mut self, slot: usize) -> bool {
         let Some(frame) = self.call_frames.last_mut() else { return false };
         let Some(mut left) = frame.local_slots.get(slot).and_then(LocalNumber::read) else {
             return false;
@@ -3929,21 +3929,6 @@ impl VM {
             // These operations only borrow opcode metadata while resolving values.
             match &self.chunk.instructions[self.ip] {
                 &OpCode::LoadLocal(slot) => {
-                    if let Some(frame) = self.call_frames.last_mut() {
-                        if let Some(a) = frame.packed.get(slot) {
-                            if let [OpCode::LoadLocal(other), op @ (OpCode::Equal | OpCode::NotEqual), ..] =
-                                &self.chunk.instructions[self.ip + 1..]
-                            {
-                                if let Some(b) = frame.packed.get(*other) {
-                                    self.stack
-                                        .push(Value::Bool((a == b) == matches!(op, OpCode::Equal)));
-                                    self.ip += 3;
-                                    continue;
-                                }
-                            }
-                            frame.materialize(slot);
-                        }
-                    }
                     if self.interpreter.task_cancellation.is_none() {
                         // The normal IndexGetInPlace consumes its index before
                         // raising an error. Borrow both operands, so neither the
@@ -3989,13 +3974,29 @@ impl VM {
                                 | OpCode::GreaterThan
                                 | OpCode::LessEqual
                                 | OpCode::GreaterEqual,
-                            ) if !matches!(&self.chunk.instructions[self.ip+1..], [OpCode::LoadConst(_), OpCode::Add | OpCode::Sub, OpCode::StoreLocal(dest), OpCode::Pop, ..] if *dest == slot) => {
-                                self.try_local_numeric(slot)
-                            }
+                            ) => self.try_local_numeric(slot),
                             _ => false,
                         };
                         if handled {
                             continue;
+                        }
+                    }
+                    // Packed locals are only eligible for return and equality
+                    // loads. Resolve them after the integer and indexing paths
+                    // above, none of which consume those instruction shapes.
+                    if let Some(frame) = self.call_frames.last_mut() {
+                        if let Some(a) = frame.packed.get(slot) {
+                            if let [OpCode::LoadLocal(other), op @ (OpCode::Equal | OpCode::NotEqual), ..] =
+                                &self.chunk.instructions[self.ip + 1..]
+                            {
+                                if let Some(b) = frame.packed.get(*other) {
+                                    self.stack
+                                        .push(Value::Bool((a == b) == matches!(op, OpCode::Equal)));
+                                    self.ip += 3;
+                                    continue;
+                                }
+                            }
+                            frame.materialize(slot);
                         }
                     }
                     let frame = self.call_frames.last().ok_or("LoadLocal requires call frame")?;
@@ -4030,8 +4031,8 @@ impl VM {
                     if let Value::Int(left) = value {
                         let left = *left;
                         if self.interpreter.task_cancellation.is_none()
-                            && (self.try_local_int_update(slot, left)
-                                || (!debug_vm && self.try_local_int_consumer(left)))
+                            && !debug_vm
+                            && self.try_local_int_consumer(left)
                         {
                             continue;
                         }
@@ -13952,6 +13953,26 @@ mod tests {
             return bump([0, 1, 2], 3)
         "#;
         assert!(matches!(run_vm_code(code), Ok(Value::Int(2))));
+    }
+
+    #[test]
+    fn discarded_counter_updates_preserve_failed_stores_and_other_destinations() {
+        let code = r#"
+            func step(start) {
+                mut i := start
+                mut j := 0
+                i += 3
+                j = i + 4
+                i -= 1
+                mut full := 9223372036854775807
+                try { full += 1 } except e {
+                    if full == 9223372036854775807 { return j * 10 + i }
+                }
+                return -1
+            }
+            return step(2)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(94))));
     }
 
     #[test]

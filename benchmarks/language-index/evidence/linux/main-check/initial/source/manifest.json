@@ -1,0 +1,17 @@
+{
+  "group": "source",
+  "cpu": 3,
+  "builds": {
+    "before": {
+      "revision": "770ed191f4ea4c0113e984dc52f9092c86456cda",
+      "toolchain": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+      "compiler": "5abf4b67dfaa62ac7405b59fdb1125ce175232759c6b6ebc29aab659ae80a591"
+    },
+    "after": {
+      "revision": "294538eac89db03a2a360b7452278d969356c14d",
+      "toolchain": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+      "compiler": "2852e44b4d070edee22525f50bd7676dbce5d54a9a8422b08e3a0e52c98de2a5"
+    }
+  },
+  "suite": "47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a"
+}

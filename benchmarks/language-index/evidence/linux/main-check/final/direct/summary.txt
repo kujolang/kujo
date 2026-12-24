@@ -1,0 +1,34 @@
+direct wall ms, CPU ms, RSS KiB, batch p95, startup median and p95 ms
+before [10.33487, 9.44756, 15390.65421, 48.50154, 5.37299, 5.58283]
+before max RSS KiB 15836
+after [10.28175, 9.38382, 15671.98656, 46.54793, 5.36341, 5.54857]
+after max RSS KiB 16164
+0 spread 0.01518 ratios [0.99498, 0.97307, 0.99496] median 0.99496
+families improved 14 worst Bit operations 1.01208 over 5% []
+tasks improved 54 worst debounce 1.01468 over 5% []
+1 spread 0.0148 ratios [0.99359, 0.97207, 0.99343] median 0.99343
+families improved 14 worst Bit operations 1.01268 over 5% []
+tasks improved 54 worst fletcher 1.01499 over 5% []
+2 spread 0.00123 ratios [1.01828, 1.01884, 1.01519] median 1.01828
+families improved 0 worst Histograms 1.02827 over 5% []
+tasks improved 0 worst unique 1.03265 over 5% []
+3 spread 0.00268 ratios [0.96222, 0.95717, 0.95953] median 0.95953
+4 spread 0.00412 ratios [0.99882, 1.00018, 0.99822] median 0.99882
+5 spread 0.04136 ratios [1.00251, 0.99563, 0.9886] median 0.99563
+cached wall ms, CPU ms, RSS KiB, batch p95, startup median and p95 ms
+before [7.71922, 6.83661, 13522.34348, 46.82995, 2.70005, 2.81797]
+before max RSS KiB 14080
+after [7.48906, 6.59488, 13708.2977, 44.45341, 2.70293, 2.80202]
+after max RSS KiB 14436
+0 spread 0.00503 ratios [0.96376, 0.98672, 0.97018] median 0.97018
+families improved 24 worst Bit operations 0.99062 over 5% []
+tasks improved 93 worst root 1.00967 over 5% []
+1 spread 0.00426 ratios [0.96136, 0.98355, 0.96464] median 0.96464
+families improved 24 worst Bit operations 0.98905 over 5% []
+tasks improved 93 worst root 1.01189 over 5% []
+2 spread 0.00084 ratios [1.01276, 1.01436, 1.01375] median 1.01375
+families improved 0 worst Graphs 1.02691 over 5% []
+tasks improved 3 worst mode 1.03467 over 5% []
+3 spread 0.00378 ratios [0.94925, 0.94939, 0.94978] median 0.94939
+4 spread 0.01014 ratios [1.00018, 0.9987, 1.00107] median 1.00018
+5 spread 0.04909 ratios [0.99404, 1.0069, 0.99434] median 0.99434

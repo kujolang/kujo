@@ -1,0 +1,20 @@
+0 index {'before': [73.29, 66.99, 97.2, 55.68], 'after': [73.31, 67.04, 97.21, 55.68], 'C': [50.0, 50.0, 50.0, 50.0]} edit {'before': [0.64733625, 0.58975, 63.0], 'after': [0.64475175, 0.585, 64.0], 'C': [0.6205162500000001, 0.56375, 1900.0]}
+1 index {'before': [73.25, 66.87, 97.2, 55.68], 'after': [73.27, 66.91, 97.21, 55.68], 'C': [50.0, 50.0, 50.0, 50.0]} edit {'before': [0.6434664999999999, 0.58775, 61.0], 'after': [0.6375975, 0.5814999999999999, 63.0], 'C': [0.61354825, 0.55425, 1899.0]}
+2 index {'before': [73.29, 67.0, 97.21, 55.68], 'after': [73.28, 66.95, 97.21, 55.68], 'C': [50.0, 50.0, 50.0, 50.0]} edit {'before': [0.6428940000000001, 0.584, 63.0], 'after': [0.6449065, 0.5872499999999999, 66.0], 'C': [0.631514, 0.5714999999999999, 1900.0]}
+native wall ms, CPU ms, RSS KiB, batch p95, startup median and p95 ms
+before [0.21454, 0.15639, 53.91134, 0.80291, 0.15248, 0.18947]
+before max RSS KiB 68
+after [0.21297, 0.15533, 53.57801, 0.777, 0.15286, 0.19237]
+after max RSS KiB 68
+0 spread 0.00984 ratios [0.98432, 1.00039, 1.00069] median 1.00039
+families improved 16 worst Finance 1.03609 over 5% []
+tasks improved 58 worst polynomial 1.07068 over 5% ['polynomial']
+1 spread 0.01054 ratios [0.9879, 1.00773, 0.99347] median 0.99347
+families improved 14 worst Encoding 1.01761 over 5% []
+tasks improved 53 worst polynomial 1.06687 over 5% ['polynomial']
+2 spread 0.00934 ratios [0.99241, 0.99856, 0.99058] median 0.99241
+families improved 14 worst Signals 1.01208 over 5% []
+tasks improved 38 worst balanced 1.05769 over 5% ['run_length', 'balanced']
+3 spread 0.04063 ratios [0.99105, 0.96065, 0.96452] median 0.96452
+4 spread 0.00863 ratios [1.00594, 1.0008, 0.99814] median 1.0008
+5 spread 0.06883 ratios [1.0153, 1.01091, 1.02841] median 1.0153

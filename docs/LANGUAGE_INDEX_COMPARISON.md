@@ -1,5 +1,7 @@
 # Kujo versus the original Language Index field
 
+[Main regression check](LANGUAGE_INDEX_MAIN.md) · The final native build scored 73.87 versus 73.86 for the performance branch in a separate paired run.
+
 **Edit distance dropped from 3.413 to 0.909 ms per 160 answers.**
 Native Kujo finished ahead of C and C++ on that task in all three trials.
 It also beat both on 95 of 96 tasks for wall and CPU in every trial.

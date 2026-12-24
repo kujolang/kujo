@@ -1,0 +1,34 @@
+direct wall ms, CPU ms, RSS KiB, batch p95, startup median and p95 ms
+before [10.12776, 9.38833, 15387.54638, 48.10906, 5.31301, 5.50967]
+before max RSS KiB 15820
+after [10.26632, 9.53366, 15820.54368, 50.59491, 5.31287, 5.50026]
+after max RSS KiB 16292
+0 spread 0.01061 ratios [1.01372, 0.99473, 1.02038] median 1.01372
+families improved 5 worst Subarrays 1.02944 over 5% []
+tasks improved 18 worst pairs 1.07992 over 5% ['fibonacci', 'josephus', 'pairs']
+1 spread 0.01008 ratios [1.0153, 0.99539, 1.02185] median 1.0153
+families improved 5 worst Subarrays 1.02979 over 5% []
+tasks improved 15 worst pairs 1.0833 over 5% ['fibonacci', 'josephus', 'pairs']
+2 spread 0.00149 ratios [1.029, 1.02752, 1.02851] median 1.02851
+families improved 0 worst Modular arithmetic 1.03555 over 5% []
+tasks improved 0 worst polynomial 1.04077 over 5% []
+3 spread 0.00757 ratios [1.05008, 1.05167, 1.05558] median 1.05167
+4 spread 0.04036 ratios [0.99997, 1.00221, 1.00226] median 1.00221
+5 spread 0.01953 ratios [0.99829, 1.00107, 0.99121] median 0.99829
+cached wall ms, CPU ms, RSS KiB, batch p95, startup median and p95 ms
+before [7.42291, 6.68594, 13539.46815, 45.57233, 2.61569, 2.74942]
+before max RSS KiB 14108
+after [7.34922, 6.61796, 13508.11639, 47.90418, 2.6036, 2.71592]
+after max RSS KiB 13928
+0 spread 0.02781 ratios [0.99151, 1.01049, 0.99007] median 0.99151
+families improved 19 worst Recurrences 1.01801 over 5% []
+tasks improved 71 worst pairs 1.08146 over 5% ['fibonacci', 'josephus', 'pairs']
+1 spread 0.02941 ratios [0.99202, 1.01291, 0.98924] median 0.99202
+families improved 20 worst Recurrences 1.01847 over 5% []
+tasks improved 70 worst pairs 1.08368 over 5% ['fibonacci', 'josephus', 'pairs']
+2 spread 0.0003 ratios [0.99697, 0.99773, 0.99809] median 0.99773
+families improved 15 worst Checksums 1.0062 over 5% []
+tasks improved 61 worst drawdown 1.0109 over 5% []
+3 spread 0.00482 ratios [1.04854, 1.053, 1.05334] median 1.053
+4 spread 0.05532 ratios [0.99538, 0.99795, 1.00069] median 0.99795
+5 spread 0.04501 ratios [0.98781, 0.9998, 0.98913] median 0.98913

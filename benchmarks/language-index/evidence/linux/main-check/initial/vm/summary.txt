@@ -1,0 +1,34 @@
+bytecode wall ms, CPU ms, RSS KiB, batch p95, startup median and p95 ms
+before [5.11478, 4.58172, 11188.87627, 36.05112, 1.70376, 1.74123]
+before max RSS KiB 11584
+after [5.24681, 4.71186, 11100.64213, 39.66998, 1.70463, 1.74081]
+after max RSS KiB 11504
+0 spread 0.00784 ratios [1.02541, 1.02581, 1.02636] median 1.02581
+families improved 1 worst Strings 1.05741 over 5% ['Strings']
+tasks improved 1 worst fibonacci 1.10067 over 5% ['fibonacci', 'josephus', 'pairs', 'balanced', 'rotation', 'bigrams', 'common', 'lis', 'coins', 'insertion', 'diameter']
+1 spread 0.00779 ratios [1.02691, 1.0284, 1.02831] median 1.02831
+families improved 1 worst Strings 1.06043 over 5% ['Strings']
+tasks improved 1 worst fibonacci 1.10195 over 5% ['fibonacci', 'josephus', 'pairs', 'balanced', 'rotation', 'bigrams', 'common', 'lis', 'coins', 'insertion', 'diameter']
+2 spread 0.00112 ratios [0.99214, 0.99122, 0.99207] median 0.99207
+families improved 23 worst Graphs 1.00239 over 5% []
+tasks improved 91 worst reach 1.0062 over 5% []
+3 spread 0.00763 ratios [1.09694, 1.10128, 1.09882] median 1.09882
+4 spread 0.00484 ratios [0.99757, 1.00051, 1.00077] median 1.00051
+5 spread 0.00537 ratios [0.99625, 1.00021, 0.99892] median 0.99892
+light wall ms, CPU ms, RSS KiB, batch p95, startup median and p95 ms
+before [1.06526, 0.99514, 2157.49972, 5.44827, 0.77132, 0.79956]
+before max RSS KiB 2168
+after [1.05866, 0.98886, 2153.33305, 5.41995, 0.76543, 0.79513]
+after max RSS KiB 2164
+0 spread 0.01307 ratios [0.98802, 0.99725, 0.99048] median 0.99048
+families improved 19 worst Ordering 1.00169 over 5% []
+tasks improved 69 worst luhn 1.01281 over 5% []
+1 spread 0.01493 ratios [0.9865, 0.99883, 0.99059] median 0.99059
+families improved 19 worst Ordering 1.00328 over 5% []
+tasks improved 64 worst luhn 1.01058 over 5% []
+2 spread 0.00031 ratios [0.99807, 0.99845, 0.99799] median 0.99807
+families improved 24 worst Histograms 0.99861 over 5% []
+tasks improved 96 worst totient 0.99954 over 5% []
+3 spread 0.00592 ratios [0.99317, 0.99376, 0.99636] median 0.99376
+4 spread 0.00375 ratios [0.99134, 0.99465, 0.99474] median 0.99465
+5 spread 0.00633 ratios [0.9947, 0.99416, 0.99808] median 0.9947

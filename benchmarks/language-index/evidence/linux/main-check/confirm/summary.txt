@@ -1,0 +1,34 @@
+bytecode wall ms, CPU ms, RSS KiB, batch p95, startup median and p95 ms
+before [5.31993, 4.77706, 11194.91716, 36.60085, 1.76174, 1.83699]
+before max RSS KiB 11612
+after [5.3749, 4.84111, 11274.51811, 35.55603, 1.77356, 1.86553]
+after max RSS KiB 11748
+0 spread 0.02546 ratios [1.01033, 1.00788, 1.01468] median 1.01033
+families improved 7 worst Geometry 1.02734 over 5% []
+tasks improved 24 worst common 1.0428 over 5% []
+1 spread 0.02673 ratios [1.01341, 1.00825, 1.01357] median 1.01341
+families improved 7 worst Strings 1.02684 over 5% []
+tasks improved 24 worst rotation 1.04369 over 5% []
+2 spread 0.00054 ratios [1.00758, 1.00784, 1.00691] median 1.00758
+families improved 1 worst Histograms 1.01777 over 5% []
+tasks improved 16 worst insertion 1.02352 over 5% []
+3 spread 0.01402 ratios [0.97145, 0.97324, 0.97382] median 0.97324
+4 spread 0.04492 ratios [1.00957, 1.00576, 1.00771] median 1.00771
+5 spread 0.05812 ratios [1.0132, 1.01554, 1.01273] median 1.0132
+light wall ms, CPU ms, RSS KiB, batch p95, startup median and p95 ms
+before [1.09486, 1.02366, 2157.66662, 5.47664, 0.77613, 0.80595]
+before max RSS KiB 2168
+after [1.08758, 1.01415, 2157.49972, 5.49583, 0.77192, 0.80828]
+after max RSS KiB 2168
+0 spread 0.01255 ratios [0.99335, 0.99374, 0.99302] median 0.99335
+families improved 21 worst Checksums 1.00621 over 5% []
+tasks improved 66 worst isbn 1.01807 over 5% []
+1 spread 0.01064 ratios [0.99071, 0.99578, 0.99153] median 0.99153
+families improved 21 worst Checksums 1.00262 over 5% []
+tasks improved 68 worst decode 1.01368 over 5% []
+2 spread 0.00031 ratios [0.99992, 0.99977, 1.0] median 0.99992
+families improved 13 worst Checksums 1.00046 over 5% []
+tasks improved 38 worst palindromes 1.00139 over 5% []
+3 spread 0.00152 ratios [0.99654, 1.00358, 1.00355] median 1.00355
+4 spread 0.01844 ratios [0.99623, 0.99457, 0.99895] median 0.99623
+5 spread 0.02842 ratios [0.9967, 1.00289, 1.00744] median 1.00289

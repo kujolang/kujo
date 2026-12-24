@@ -1,5 +1,7 @@
 # Kujo performance roadmap to the top five
 
+[Main regression report](LANGUAGE_INDEX_MAIN.md) · All six modes passed the family regression gate. Source peak RSS rose 2.07%.
+
 **In progress · 2026-12-24 · Kujo 1.11.0 baseline**
 
 [Kujo vs. the 94-entry field](LANGUAGE_INDEX_COMPARISON.md) · [Benchmark runbook](LANGUAGE_INDEX_BENCHMARKS.md) · [Native compiler checklist](NATIVE_COMPILATION_CHECKLIST.md) · [Performance guide](PERFORMANCE.md)
