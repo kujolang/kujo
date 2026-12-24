@@ -447,6 +447,19 @@ impl Code {
                 self.memory(if width == 1 { 0xb6 } else { 0x8b }, width == 8, dst, p, 0);
                 dst
             }
+            Op::CopyBytes => {
+                self.load(DI, a[0]);
+                self.load(SI, a[1]);
+                self.load(CX, a[2]);
+                self.bytes.extend([0xf3, 0xa4]); // rep movsb
+                return;
+            }
+            Op::ClearBytes => {
+                self.load(DI, a[0]);
+                self.load(CX, a[1]);
+                self.bytes.extend([0x31, 0xc0, 0xf3, 0xaa]); // xor eax,eax / rep stosb
+                return;
+            }
             Op::Store(width) => {
                 let p = self.read(a[0], AX);
                 let r = self.read(a[1], CX);

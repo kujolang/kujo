@@ -74,6 +74,8 @@ pub enum Op {
     FirstBit,
     Load(u8),
     Store(u8),
+    CopyBytes,
+    ClearBytes,
     Syscall,
     Label(usize),
     Jump(usize),

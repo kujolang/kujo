@@ -464,6 +464,7 @@ impl Backend<'_> {
             | ("native_length", [Input])
             | ("native_warn", [Text])
             | ("native_bytes", [Int])
+            | ("native_copy_into", [Bytes, Int, Text])
             | ("native_set", [Bytes, Int, Int])
             | ("native_view", [Bytes, Int])
             | ("native_utf8", [])
@@ -551,6 +552,14 @@ impl Backend<'_> {
             ("make_input", [Int, Int]) => return Ok(Value(Input, words)),
             ("input_fd", [Input]) => return Ok(Value::int(words[0])),
             ("input_error", [Input]) => return Ok(Value::int(words[1])),
+            ("copy_bytes", [Int, Int, Int]) => {
+                self.ir.effect(Op::CopyBytes, &words);
+                return Ok(Value::unit());
+            }
+            ("clear_bytes", [Int, Int]) => {
+                self.ir.effect(Op::ClearBytes, &words);
+                return Ok(Value::unit());
+            }
             ("load64", [Int]) => Op::Load(8),
             ("load32", [Int]) => Op::Load(4),
             ("bits_and", [Int, Int]) => Op::Binary(Bin::And),

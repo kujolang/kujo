@@ -1415,12 +1415,8 @@ while true {
                         buffered = 0
                     }
                     if n < 16384 {
-                        mut k := 0
-                        while k < n {
-                            native_set(staging, buffered, native_byte(line, k))
-                            buffered = buffered + 1
-                            k = k + 1
-                        }
+                        native_copy_into(staging, buffered, line)
+                        buffered = buffered + n
                         native_set(staging, buffered, native_byte(sep, 0))
                         buffered = buffered + 1
                         printed = pos

@@ -195,12 +195,15 @@ func native_warn(text) {
 func native_bytes(capacity) {
     let p := buffer(capacity)
     // Stack buffers can be reused on later loop iterations.
-    mut i := 0
-    while i < capacity {
-        store8(p + i, 0)
-        i = i + 1
-    }
+    clear_bytes(p, capacity)
     return byte_buffer(p, capacity)
+}
+
+// Copy from low to high addresses, with sequential semantics on overlap.
+func native_copy_into(bytes, offset, text) {
+    if offset < 0 { terminate(4) }
+    if offset > byte_capacity(bytes) - byte_count(text) { terminate(4) }
+    copy_bytes(byte_address(bytes) + offset, pointer(text), byte_count(text))
 }
 
 func native_set(bytes, i, value) {

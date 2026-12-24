@@ -39,6 +39,8 @@ fn rejects_unsupported_programs_before_codegen() {
         "print(load64(1))".into(),
         "print(mask16(1, 2))".into(),
         "print(mask64(1, 2))".into(),
+        "clear_bytes(1, 2)".into(),
+        "copy_bytes(1, 2, 3)".into(),
         "print(skip32(1, 2, 3))".into(),
         "native_read(0)".into(),
         "native_write(1, 1)".into(),
