@@ -376,6 +376,14 @@ impl ModuleLoader {
         )
     }
 
+    fn source_state(&self, path: &Path) -> Result<ModuleSourceState, Box<KujoError>> {
+        // Bundled text is immutable for this loader's entire lifetime.
+        if self.bundled.is_some() {
+            return Ok(ModuleSourceState { modified: None, len: 0 });
+        }
+        ModuleSourceState::from_path(path)
+    }
+
     /// Resolves a module name to a file path.
     fn resolve_module_path(
         &self,
@@ -474,11 +482,7 @@ impl ModuleLoader {
             )));
         }
 
-        let current_source_state = if self.bundled.is_some() {
-            ModuleSourceState { modified: None, len: 0 }
-        } else {
-            ModuleSourceState::from_path(&resolved_module.module_path)?
-        };
+        let current_source_state = self.source_state(&resolved_module.module_path)?;
 
         if let Some(cached_module) = self.loaded_modules.get(&cache_key) {
             if cached_module.source_state == current_source_state {
@@ -546,7 +550,7 @@ impl ModuleLoader {
 
             let policy = self.capability_policy.clone();
             let mut active_loader = std::mem::replace(self, Self::transfer_placeholder());
-            if embedded_module_source(&module_path).is_none() {
+            if active_loader.bundled.is_none() && embedded_module_source(&module_path).is_none() {
                 if let Some(parent) = module_path.parent() {
                     active_loader.add_search_path(parent);
                 }
@@ -603,7 +607,7 @@ impl ModuleLoader {
         }
 
         let module = load_result?;
-        let source_state = ModuleSourceState::from_path(&module.path)?;
+        let source_state = self.source_state(&module.path)?;
         // An initializer may replace its own source. Its exports belong to the
         // input we evaluated, not the replacement observed after evaluation.
         if source_state == current_source_state {

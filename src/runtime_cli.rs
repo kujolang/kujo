@@ -1608,7 +1608,7 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
     }
 
     // Debug: print AST for inspection
-    if !interpreter && std::env::var("DEBUG_AST").is_ok() {
+    if !ARTIFACT && !interpreter && std::env::var("DEBUG_AST").is_ok() {
         eprintln!("DEBUG AST: {:#?}", stmts);
     }
 
