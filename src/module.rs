@@ -121,6 +121,8 @@ impl ModuleSourceState {
 
 /// Manages module loading, caching, and resolution.
 pub struct ModuleLoader {
+    // Some(empty) also closes resolution. Never mix a sealed bundle with ambient modules.
+    pub(crate) bundled: Option<std::collections::BTreeMap<String, String>>,
     /// Authority used to evaluate this loader's cached module initializers.
     capability_policy: RuntimeCapabilityPolicy,
     /// Cache of loaded modules to avoid re-parsing.
@@ -266,6 +268,7 @@ impl ModuleLoader {
     /// This must be replaced before executing code that can import modules.
     pub(crate) fn transfer_placeholder() -> Self {
         ModuleLoader {
+            bundled: None,
             capability_policy: RuntimeCapabilityPolicy::trusted(),
             loaded_modules: HashMap::new(),
             loading_stack: Vec::new(),
@@ -378,6 +381,14 @@ impl ModuleLoader {
         &self,
         module_name: &str,
     ) -> Result<Option<ResolvedModulePath>, Box<KujoError>> {
+        if let Some(bundle) = &self.bundled {
+            let root = PathBuf::from("<bytecode>");
+            let module_path = root.join(format!("{module_name}.kujo"));
+            return Ok(bundle.contains_key(module_name).then(|| ResolvedModulePath {
+                cache_key: ModuleCacheKey { package_root: root, module_path: module_path.clone() },
+                module_path,
+            }));
+        }
         let resolution_candidates = self.module_resolution_candidates(module_name)?;
 
         let mut visited_roots = HashSet::new();
@@ -463,7 +474,11 @@ impl ModuleLoader {
             )));
         }
 
-        let current_source_state = ModuleSourceState::from_path(&resolved_module.module_path)?;
+        let current_source_state = if self.bundled.is_some() {
+            ModuleSourceState { modified: None, len: 0 }
+        } else {
+            ModuleSourceState::from_path(&resolved_module.module_path)?
+        };
 
         if let Some(cached_module) = self.loaded_modules.get(&cache_key) {
             if cached_module.source_state == current_source_state {
@@ -482,9 +497,16 @@ impl ModuleLoader {
 
         let load_result = (|| {
             let module_path = resolved_module.module_path.clone();
-            let source = read_module_source(&module_path).map_err(|e| {
-                Self::runtime_error(format!("Failed to read module '{}': {}", module_name, e))
-            })?;
+            let source = if let Some(bundle) = &self.bundled {
+                bundle
+                    .get(module_name)
+                    .cloned()
+                    .ok_or_else(|| Self::runtime_error("Missing bundled module".into()))?
+            } else {
+                read_module_source(&module_path).map_err(|e| {
+                    Self::runtime_error(format!("Failed to read module '{}': {}", module_name, e))
+                })?
+            };
 
             let tokens = tokenize_with_file(&source, Some(&module_path.to_string_lossy()))
                 .map_err(|diagnostics| {

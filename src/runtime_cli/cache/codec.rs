@@ -5,7 +5,7 @@ use crate::bytecode::{
     MutationBinding as Binding, OpCode as Op,
 };
 
-pub(super) const MAX_BYTES: usize = 2 << 20;
+pub(in crate::runtime_cli) const MAX_BYTES: usize = 2 << 20;
 const MAX_ITEMS: usize = 131072;
 
 struct Reader<'a> {
@@ -231,13 +231,13 @@ fn get(input: &mut Reader<'_>, depth: usize) -> Option<Chunk> {
     Some(chunk)
 }
 
-pub(super) fn encode(chunk: &Chunk) -> Option<Vec<u8>> {
+pub(in crate::runtime_cli) fn encode(chunk: &Chunk) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     put(chunk, &mut out, 0)?;
     (out.len() <= MAX_BYTES).then_some(out)
 }
 
-pub(super) fn decode(bytes: &[u8]) -> Option<Chunk> {
+pub(in crate::runtime_cli) fn decode(bytes: &[u8]) -> Option<Chunk> {
     if bytes.len() > MAX_BYTES {
         return None;
     }

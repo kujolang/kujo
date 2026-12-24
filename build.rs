@@ -154,7 +154,10 @@ fn cache_abi() {
         "src/optimizer.rs",
         "src/bytecode.rs",
         "src/vm.rs",
+        "src/module.rs",
+        "src/runtime_cli/artifact.rs",
         "src/runtime_cli/cache/mod.rs",
+        "src/runtime_cli/cache/unix.rs",
         "src/runtime_cli/cache/codec.rs",
         "src/runtime_cli/cache/verify.rs",
     ] {
@@ -175,6 +178,11 @@ fn cache_abi() {
         })
         .collect();
     flags.sort_unstable();
+    let features = flags
+        .iter()
+        .filter_map(|(k, _)| k.to_str()?.strip_prefix("CARGO_FEATURE_"))
+        .collect::<Vec<_>>();
+    println!("cargo:rustc-env=KUJO_ARTIFACT_FEATURES={}", features.join(","));
     for (k, v) in flags {
         hash.update(k.as_encoded_bytes());
         hash.update([0]);

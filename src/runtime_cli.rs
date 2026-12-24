@@ -1,4 +1,4 @@
-#[cfg(unix)]
+mod artifact;
 mod cache;
 #[cfg(feature = "experimental-aot")]
 mod native;
@@ -215,6 +215,14 @@ enum Commands {
     },
     /// Run a Kujo script file
     Run(RunCommandArgs),
+    /// Compile a program without executing it. Output must be a new .kujobc file.
+    BuildBytecode {
+        file: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Execute a .kujobc program in the VM without reading entry source.
+    RunBytecode(RunCommandArgs),
 
     /// Experimental standalone compiler for Linux x86-64
     #[cfg(feature = "experimental-aot")]
@@ -1282,6 +1290,8 @@ fn is_known_cli_subcommand(name: &str) -> bool {
     matches!(
         name,
         "run"
+            | "build-bytecode"
+            | "run-bytecode"
             | "find"
             | "grep"
             | "du"
@@ -1338,6 +1348,12 @@ fn needs_async_runtime(cli: &Cli) -> bool {
 fn run_cli(cli: Cli) {
     if let Some(Commands::Run(args)) = cli.command {
         return run_script(args);
+    }
+    if let Some(Commands::BuildBytecode { file, output }) = cli.command {
+        return artifact::build(&file, &output);
+    }
+    if let Some(Commands::RunBytecode(args)) = cli.command {
+        return run_script_mode::<true>(args);
     }
     // Parse first so help/version/usage exits never start a worker pool.
     // check performs synchronous frontend work on the existing large stack.
@@ -1458,7 +1474,30 @@ pub fn run() {
     }
 }
 
+/// The separate executable omits general command dispatch and the source entry path.
+pub fn run_bytecode() {
+    let mut argv = std::env::args_os();
+    let exe = argv.next().unwrap_or_default();
+    let raw: Vec<_> = argv.collect();
+    let args = plain_script(&raw).unwrap_or_else(|| {
+        use clap::{CommandFactory, FromArgMatches};
+        let matches = FastRunCli::command()
+            .bin_name("kujo-bytecode")
+            .about("Execute a .kujobc file in the VM")
+            .get_matches_from(std::iter::once(exe).chain(raw));
+        FastRunCli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit()).args
+    });
+    stacker::grow(VM_EXECUTION_STACK_SIZE, || run_script_mode::<true>(args));
+}
+
 fn run_script(args: RunCommandArgs) {
+    run_script_mode::<false>(args)
+}
+
+fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
+    if ARTIFACT && (args.interpreter || args.jit || args.auto_jit) {
+        report_cli_error_and_exit("Bytecode requires VM execution", CliExitCode::UsageError);
+    }
     let RunCommandArgs {
         file,
         isolated_imports,
@@ -1479,7 +1518,7 @@ fn run_script(args: RunCommandArgs) {
             report_cli_error_and_exit(error.to_string(), CliExitCode::RuntimeError);
         }
     }
-    if isolated_imports {
+    if isolated_imports || ARTIFACT {
         std::env::set_var("KUJO_ISOLATED_IMPORTS", "1");
     }
     if module::isolated_imports_enabled() {
@@ -1502,12 +1541,13 @@ fn run_script(args: RunCommandArgs) {
     }
 
     let source_parse_started = std::time::Instant::now();
-    let code = read_kujo_source_for_parse(&file);
+    let code = if ARTIFACT { String::new() } else { read_kujo_source_for_parse(&file) };
     let filename = file.to_string_lossy().into_owned();
     #[cfg(unix)]
     // Debug builds emit optimizer diagnostics while compiling. A hit would
     // suppress those diagnostics, so always compile in that profile.
-    let cache = if !cfg!(debug_assertions)
+    let cache = if !ARTIFACT
+        && !cfg!(debug_assertions)
         && !interpreter
         && !jit
         && !auto_jit
@@ -1526,10 +1566,17 @@ fn run_script(args: RunCommandArgs) {
     let cached = cache.as_ref().and_then(cache::Cache::load);
     #[cfg(not(unix))]
     let cached: Option<crate::bytecode::BytecodeChunk> = None;
+    let (cached, bundle) = if ARTIFACT {
+        let (chunk, modules) = artifact::load(&file);
+        (Some(chunk), Some(modules))
+    } else {
+        (cached, None)
+    };
     let stmts = if cached.is_none() { parse_source(&code, &filename) } else { Vec::new() };
-    let source_parse_wall_ns = source_parse_started.elapsed().as_nanos();
+    let source_parse_wall_ns = if ARTIFACT { 0 } else { source_parse_started.elapsed().as_nanos() };
     // The rollout build never silently changes restricted or diagnostic runs.
-    let automatic_default = cfg!(feature = "native-default")
+    let automatic_default = !ARTIFACT
+        && cfg!(feature = "native-default")
         && !vm_only
         && !jit
         && !interpreter
@@ -1594,8 +1641,12 @@ fn run_script(args: RunCommandArgs) {
                     let setup_started = benchmarks::profiler::runtime::clock();
                     let mut vm = vm::VM::new_for_script();
                     vm.disposable_cli = true;
-                    for search_path in module::entry_script_search_paths(&file) {
-                        vm.add_module_search_path(search_path);
+                    if let Some(modules) = bundle {
+                        vm.install_bundle(modules);
+                    } else {
+                        for search_path in module::entry_script_search_paths(&file) {
+                            vm.add_module_search_path(search_path);
+                        }
                     }
                     let jit_requested = jit && std::env::var("DISABLE_JIT").is_err();
                     if (auto_jit || automatic_default)
@@ -1885,7 +1936,9 @@ async fn async_main(cli: Cli) {
                 }
             }
         }
-        Commands::Run(_) => unreachable!("run is dispatched before entering an executor"),
+        Commands::Run(_) | Commands::BuildBytecode { .. } | Commands::RunBytecode(_) => {
+            unreachable!("run is dispatched before entering an executor")
+        }
         #[cfg(feature = "experimental-aot")]
         Commands::Native { file, output, target } => {
             debug_assert_eq!(target, "linux-x86_64");
