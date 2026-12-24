@@ -22,6 +22,11 @@ path = "src/main.rs"
 required-features = ["runtime-network"]
 
 [[bin]]
+name = "kujo-light"
+path = "src/bin/kujo-light.rs"
+required-features = ["runtime-network"]
+
+[[bin]]
 name = "kujo-bytecode"
 path = "src/bin/kujo-bytecode.rs"
 required-features = ["runtime-network"]

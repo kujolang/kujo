@@ -17,7 +17,7 @@ use std::{
 };
 
 const MAGIC: &[u8; 8] = b"KUJOBCA1";
-const MAX_MANIFEST: usize = 2 << 20;
+pub(super) const MAX_MANIFEST: usize = 2 << 20;
 const MAX_MODULES: usize = 64;
 type Modules = BTreeMap<String, String>;
 
@@ -149,7 +149,7 @@ pub(super) fn build(entry: &Path, output: &Path) {
         .unwrap_or_else(|e| io_error(e));
 }
 
-fn decode(bytes: &[u8]) -> Option<(BytecodeChunk, Modules)> {
+pub(super) fn decode(bytes: &[u8]) -> Option<(BytecodeChunk, Modules)> {
     let payload = bytes.get(40..)?;
     if bytes.get(..8)? != MAGIC || Sha256::digest(payload)[..] != bytes[8..40] {
         return None;

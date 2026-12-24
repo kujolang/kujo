@@ -1,5 +1,6 @@
 mod artifact;
 mod cache;
+pub mod light;
 #[cfg(feature = "experimental-aot")]
 mod native;
 
