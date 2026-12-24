@@ -318,11 +318,7 @@ fn many_groups_keep_early_and_late_contributions() {
         b"",
         b"10\n",
     );
-    check(
-        &["awk", "-F,", "{s[$1]+=$2} END{print s[NR-2]}", path.to_str().unwrap()],
-        b"",
-        b"2\n",
-    );
+    check(&["awk", "-F,", "{s[$1]+=$2} END{print s[NR-2]}", path.to_str().unwrap()], b"", b"2\n");
 }
 
 #[test]
