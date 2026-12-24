@@ -99,7 +99,7 @@ fn main() {
     }
     let status = cargo.status().expect("start the Kujo runtime image build");
     assert!(status.success(), "Kujo runtime image build failed: {status}");
-    let image = dir.join(target).join("release/libkujo.so");
+    let image = dir.join(&target).join("release/libkujo.so");
     assert!(image.is_file(), "Kujo runtime image is missing");
     // Place the startup, argument parsing, allocation and walk families
     // together. LTO otherwise scatters these paths among large parsers.
