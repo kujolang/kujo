@@ -13,12 +13,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - name: Verify chart layout with the last qualified sample set
-        working-directory: benchmarks/utility-comparison
-        run: |
-          mkdir restricted-linux-x64
-          for i in 1 2 3; do cp -r "packaged-linux-x64/run-$((i+1))" "restricted-linux-x64/run-$i"; done
-          echo '[{"cpu":"EPYC 9V74"},{"cpu":"Xeon Platinum 8573C"},{"cpu":"EPYC 7763"}]' >restricted-linux-x64/hosts.json
       - name: Check raw timings, render images and test both page formats
         working-directory: benchmarks/utility-comparison/site
         run: |
@@ -29,3 +23,10 @@ jobs:
           node share.cjs
           node export.mjs "$RUNNER_TEMP/standalone.html"
           node verify.cjs "$RUNNER_TEMP/standalone.html"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: utility-share-assets
+          path: |
+            benchmarks/utility-comparison/site/public/share/
+            benchmarks/utility-comparison/site/public/data.js
+          retention-days: 1

@@ -1,4 +1,4 @@
-// Optional release check. Pass the raw timing file and the standalone export.
+// Optional release check. Pass the standalone export after running sync.cjs.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {pathToFileURL} = require('node:url');

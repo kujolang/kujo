@@ -118,6 +118,6 @@ byId('comparison').innerHTML = snapshots.map(({cpu,csv,job},i)=>{
   const cases = parse(csv);
   const count = cases.filter(r=>r.median[2]<Math.min(r.median[0],r.median[1])).length;
   const speed = relative(cases,2);
-  return '<tr><th scope="row"><a href="https://github.com/kujolang/kujo/actions/runs/51633715053/job/'+job+'">Run '+(i+1)+' ↗</a><small>'+cpu+' · '+count+'/60 wins</small></th>'+
+  return '<tr><th scope="row"><a href="https://github.com/kujolang/kujo/actions/runs/51648542361/job/'+job+'">Run '+(i+1)+' ↗</a><small>'+cpu+' · '+count+'/60 wins</small></th>'+
     '<td>'+speed.toFixed(2)+'×</td><td>'+(speed/relative(cases,1)).toFixed(2)+'×</td></tr>';
 }).join('');

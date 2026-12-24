@@ -31,7 +31,7 @@
     <div class="label"><i></i>Release candidate <b>/</b> <span id="batch">Run 1</span></div>
     <h1>CLI Benchmarks<span>.</span></h1>
     <p id="headline">Compare Kujo’s packaged Linux utilities with Blood and the originals across three input sizes.</p>
-    <div class="spec"><span>Linux x64</span><span>60 cases</span><span>4,320 timed runs</span></div>
+    <div class="spec"><span>Linux x64</span><span>60 cases</span><span>4,320 launches per run</span></div>
   </div>
   <div class="chip" aria-hidden="true"></div>
 </section>
@@ -172,7 +172,7 @@ grep -F :0, data.jsonl</pre>
     <p>Directories contain up to 100 files of 16 bytes and one extra hard link. CSV rows contain a unique numeric key and 2. JSON lines store the row number in both id and payload.value. Blood assigns a different meaning to <code>du -a</code>, so the listing covers directories only.</p>
   </details>
   <details><summary>Machine, binaries and checks</summary>
-    <p>GitHub Actions · Ubuntu 26.04 container · C locale. Kujo candidate ad50f34a, GNU find 4.10.0, GNU grep 3.12, bfd 0.1.5, bgrep 0.1.9, GNU du 9.7, GNU Awk 5.3.2, jq 1.8.1, bdu and bawk 0.1.3, bjq 0.1.2.</p>
+    <p>GitHub Actions · Ubuntu 26.04 container · C locale. Kujo candidate cbc4dcae, GNU find 4.10.0, GNU grep 3.12, bfd 0.1.5, bgrep 0.1.9, GNU du 9.7, GNU Awk 5.3.2, jq 1.8.1, bdu and bawk 0.1.3, bjq 0.1.2.</p>
     <p>Before timing, the harness checks success, empty stderr and matching output, sorting du and find lines to allow directory order differences. Four cycles of all six launch orders use warm inputs and either a file or /dev/null. File opening happens before timing. No disk flush is requested.</p>
     <p>Grep may stop early on /dev/null. Select File to compare full output. Warm results apply to this candidate and these workloads. Cold caches and other inputs can change the rankings.</p>
   </details>

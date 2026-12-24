@@ -76,7 +76,7 @@ article p{font-size:22px}
 `
 const top = '<aside><b><img src="'+logo+'">Kujo</b><span>LINUX X64 / RUN 1</span></aside>'
 const title = text => '<h1>'+text+'<span class="mint">.</span></h1>'
-const foot = text => '<article><p>'+text+'</p><footer><span>kujolang.ai</span>RELEASE CANDIDATE / ad50f34a</footer></article>'
+const foot = text => '<article><p>'+text+'</p><footer><span>kujolang.ai</span>RELEASE CANDIDATE / cbc4dcae</footer></article>'
 const label = r => titles[r.name]+' · '+(r.sink==='null'?'/dev/null':'file')
 function bar(color,value,max,caption,lead='') {
   return '<div class="bar '+color+'">'+lead+'<div><i style="width:'+100*value/max+'%"></i></div>'+caption+'</div>'

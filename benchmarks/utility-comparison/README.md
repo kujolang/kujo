@@ -1,14 +1,17 @@
 # Kujo, Blood and the original utilities
 
 Open [the explorer](site/public/index.html) in a browser from a local checkout.
-The static page includes all 36 cases. Switch between the two batches and use **CSV** for the selected summary.
+The explorer includes 60 cases on each of three GitHub Actions runners.
+Select a runner and use **CSV** for its full summary. See the
+[Linux x64 package comparison](restricted-linux-x64/README.md) for the
+candidate, host checks and raw measurements.
 For a single offline HTML file, run the following from the repository root with Node.
 
 ```sh
 node benchmarks/utility-comparison/site/export.mjs /tmp/kujo-utilities.html
 ```
 
-## Scope
+## Earlier three-tool comparisons
 
 Both batches use optimized Kujo Linux x64 subcommands, at `01566fd0`
 for Batch 01 and `304463bb` for Batch 02, with the same `5fc56cda` harness. It is separate from the
@@ -36,7 +39,7 @@ creates 1, 1,000 and 100,000 files or records. Each directory has up to
 unique zero-based indices paired with 2. JSON lines contain the same
 zero-based index in id and payload.value.
 
-## Reproduce on Linux x64
+## Reproduce the earlier Rig comparison on Linux x64
 
 Use a fresh checkout, GNU time at /usr/bin/time, GNU awk and the other
 references above. The Rig run used rustc 1.100.1, glibc, system OpenSSL,
