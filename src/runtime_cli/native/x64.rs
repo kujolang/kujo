@@ -379,6 +379,35 @@ impl Code {
                     self.bytes.extend([0xc4, 0xe2, 0x7d, 0x78, 0xc9]); // vpbroadcastb
                 }
                 self.bytes.extend([0x31, 0xc0]); // xor eax,eax
+                if ins.op == Op::SkipEither32 {
+                    // Check four independent vectors per branch. On a hit,
+                    // the 32-byte loop below finds the first matching block.
+                    let block = self.bytes.len();
+                    self.bytes.extend([0x48, 0x81, 0xfa, 128, 0, 0, 0, 0x72, 0]);
+                    let tail = self.bytes.len();
+                    for lane in 0..4u8 {
+                        // ymm6 = load(base + offset + displacement)
+                        self.bytes.extend([0xc5, 0xfe, 0x6f, 0x74, 0x07, lane * 32]);
+                        // Compare both keys, then union into ymm2..ymm5.
+                        let dst = lane + 2;
+                        self.bytes.extend([0xc5, 0xfd, 0x74, 0xc6 | (dst << 3)]);
+                        self.bytes.extend([0xc5, 0xf5, 0x74, 0xfe]);
+                        self.bytes.extend([0xc5, 0xfd ^ (dst << 3), 0xeb, 0xc7 | (dst << 3)]);
+                    }
+                    self.bytes.extend([0xc5, 0xed, 0xeb, 0xd3]); // vpor ymm2,ymm2,ymm3
+                    self.bytes.extend([0xc5, 0xdd, 0xeb, 0xe5]); // vpor ymm4,ymm4,ymm5
+                    self.bytes.extend([0xc5, 0xed, 0xeb, 0xd4]); // vpor ymm2,ymm2,ymm4
+                    self.bytes.extend([0xc5, 0xfd, 0xd7, 0xca, 0x85, 0xc9, 0x75, 0]);
+                    let hit = self.bytes.len();
+                    self.bytes.extend([0x48, 0x83, 0xe8, 0x80]); // sub rax,-128
+                    self.bytes.extend([0x48, 0x83, 0xc2, 0x80]); // add rdx,-128
+                    self.bytes.extend([0xeb, 0]);
+                    let end = self.bytes.len();
+                    assert!(end - block <= 128);
+                    self.bytes[end - 1] = (block as isize - end as isize) as u8;
+                    self.bytes[tail - 1] = (end - tail) as u8;
+                    self.bytes[hit - 1] = (end - hit) as u8;
+                }
                 let top = self.bytes.len();
                 self.bytes.extend([0x48, 0x83, 0xea, 32]); // sub rdx,32
                 self.bytes.extend([0x72, 0]); // jb done

@@ -178,13 +178,20 @@ fn native_vector_boundaries() {
         print(native_gt32(s, 0, 45))
         print(native_search_until(s, 0, "xyz", 121))
         print(native_search_until(s, 0, "xy", 0))
+        let bytes := native_alloc(384)
+        native_set(bytes, 254, 120)
+        native_set(bytes, 255, 121)
+        let long := native_view(bytes, 384)
+        print(native_search_until(long, 0, "xy", 33))
+        print(native_search_until(long, 1, "no", 121))
+        print(native_search_until(long, 0, "no", 33))
     "#;
     compile(temp.path(), source, "scan", 0);
     #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
     if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("popcnt") {
         let output = Command::new(temp.path().join("scan")).output().unwrap();
         assert!(output.status.success());
-        assert_eq!(output.stdout, b"63\n64\n-1\n-1\n69\n257\n4294967295\n4294967295\n64\n63\n");
+        assert_eq!(output.stdout, b"63\n64\n-1\n-1\n69\n257\n4294967295\n4294967295\n64\n63\n254\n255\n-1\n");
     }
 }
 
