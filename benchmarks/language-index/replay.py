@@ -20,7 +20,7 @@ def expected_rows():
         yield ["batch", s, task, block, "Kujo"], hashlib.sha256(output).hexdigest()
     for s, block, _ in startup.schedule(["Kujo"]):
         yield ["startup", s, block], hashlib.sha256(startup.ANSWER).hexdigest()
-        if not manifest["control"] and 0 <= block < 50:
+        if not manifest["control"] and "artifact" not in manifest and 0 <= block < 50:
             yield ["fill", s, block], hashlib.sha256(startup.ANSWER).hexdigest()
     for s, task, block, _, size in volume.plan(["Kujo"]):
         if size == 1280:
@@ -102,5 +102,5 @@ for i, metric in enumerate(["wall", "cpu", "rss"]):
           "worst family", worst, families[worst])
 for key in ("startup", "startup_p95", "batch_p95", "volume"):
     print(key, median(r["warm"][key]/r["off"][key] for r in pairs))
-if not manifest["control"]:
+if not manifest["control"] and "artifact" not in manifest:
     print("first-fill p95 ratio", median(r["fill_p95"]/r["off"]["startup_p95"] for r in pairs))

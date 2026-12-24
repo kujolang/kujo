@@ -19,7 +19,10 @@ parser.add_argument("output", type=Path)
 parser.add_argument("--cpu", type=int)
 parser.add_argument("--smoke", action="store_true")
 parser.add_argument("--control", action="store_true", help="repeat disabled as A/A")
+parser.add_argument("--artifact-runner", type=Path, help="compare warm source and precompiled VM")
 args = parser.parse_args()
+if args.artifact_runner and args.control:
+    parser.error("select one comparison")
 exe = args.binary.resolve()
 out = args.output.resolve()
 out.mkdir()
@@ -40,11 +43,47 @@ command = [str(exe), "run", str(suite)]
 manifest = dict(binary=digest(exe), suite=digest(suite), host=platform.platform(),
                 cpu=args.cpu, control=args.control, smoke=args.smoke,
                 version=subprocess.check_output([exe, "--version"], text=True).strip())
+if args.artifact_runner:
+    import shutil
+    runner = args.artifact_runner.resolve()
+    deploy = out / "deploy"
+    deploy.mkdir()
+    binary = deploy / runner.name
+    shutil.copy2(runner, binary)
+    artifact = deploy / "suite.kujobc"
+    build = [str(exe), "build-bytecode", str(suite), "-o"]
+    costs = []
+    for i in range(11):
+        target = out / f"build-{i}.kujobc"
+        sample = startup.measure(meter, [*build, str(target)], out, [], b"")
+        if i == 0:
+            target.rename(artifact)
+        elif target.read_bytes() != artifact.read_bytes():
+            sys.exit("nondeterministic artifact")
+        else:
+            target.unlink()
+        costs.append(sample[:3])
+    artifact.chmod(0o444)
+    compiled = [str(binary), str(artifact), "--"]
+    manifest["artifact"] = dict(binary=digest(binary), sha256=digest(artifact),
+                                bytes=artifact.stat().st_size, builds=costs,
+                                arms={"off": "phase1_warm", "warm": "artifact"})
 print(manifest, flush=True)
 (out / "manifest.json").write_text(json.dumps(manifest))
 
 
 def select(mode):
+    global command, cwd
+    cwd = out
+    if args.artifact_runner:
+        if mode == "warm":
+            command = compiled
+            cwd = deploy
+            os.environ.pop("KUJO_BYTECODE_CACHE", None)
+        else:
+            command = [str(exe), "run", str(suite)]
+            os.environ["KUJO_BYTECODE_CACHE"] = str(cache)
+        return
     if mode == "off" or args.control:
         os.environ.pop("KUJO_BYTECODE_CACHE", None)
     else:
@@ -52,19 +91,24 @@ def select(mode):
 
 
 def timed(argv, expected, rss=False):
-    return startup.measure(meter, command, out, argv, expected, peak=peak if rss else None)
+    return startup.measure(meter, command, cwd, argv, expected, peak=peak if rss else None)
 
 
 def profile(mode):
     select(mode)
     path = out / (mode + ".json")
-    p = subprocess.run([exe, "run", "--measurements", path, suite, *startup.ARGS],
+    entry = [runner] if args.artifact_runner and mode == "warm" else [exe, "run"]
+    program = artifact if len(entry) == 1 else suite
+    p = subprocess.run([*entry, "--measurements", path, program, *startup.ARGS], cwd=cwd,
                        capture_output=True, check=True)
     if p.stdout != startup.ANSWER or p.stderr:
         sys.exit("invalid startup")
     c = json.loads(path.read_text())["counters"]
     print(mode, {k: v for k, v in c.items() if k.endswith("_wall_ns")}, flush=True)
-    if (c["bytecode_compile_wall_ns"] == 0) != (mode == "warm" and not args.control):
+    if args.artifact_runner and mode == "warm" and c["source_parse_wall_ns"]:
+        sys.exit("unexpected frontend")
+    hit = mode == "warm" and not args.control or args.artifact_runner and mode == "off"
+    if (c["bytecode_compile_wall_ns"] == 0) != bool(hit):
         sys.exit("unexpected compilation state")
 
 
@@ -82,8 +126,21 @@ def p95(values):
     return sorted(values)[math.ceil(len(values)*0.95)-1]
 
 
-profile("off")
-profile("fill")
+if args.artifact_runner:
+    profile("fill")
+    profile("off")
+    # Relocate the source during a full 96-task validation in a clean deployment.
+    suite.rename(out / "entry.saved")
+    select("warm")
+    for session, task, block, _, argv, expected in run.schedule():
+        if session == 1 and block == 0:
+            timed(argv, expected)
+    suite.with_name("entry.saved").rename(suite)
+    os.environ.pop("KUJO_BYTECODE_CACHE", None)
+    startup.measure(meter, [str(exe), "run", str(suite)], out, startup.ARGS, startup.ANSWER)
+else:
+    profile("off")
+    profile("fill")
 profile("warm")
 results = []
 for pair in range(1 if args.smoke else 3):
@@ -110,7 +167,7 @@ for pair in range(1 if args.smoke else 3):
                 record("startup", m, [s, block, *v])
                 if block >= 0:
                     starts[m].append(v[0]/1e6)
-            if block >= 0 and block < 50 and not args.control:
+            if block >= 0 and block < 50 and not args.control and not args.artifact_runner:
                 cold = out / f"fill-{pair}-{s}-{block}"
                 cold.mkdir(mode=0o700)
                 os.environ["KUJO_BYTECODE_CACHE"] = str(cold)
