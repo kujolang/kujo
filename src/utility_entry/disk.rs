@@ -179,8 +179,10 @@ impl Walk {
             // Stripe independent directory reads across bounded queues. The
             // caller reads lane zero and consumes every result in byte order,
             // so only the caller assigns link ownership or emits diagnostics.
-            let width = if rows.len() >= 48 {
-                std::thread::available_parallelism().map_or(2, usize::from).min(8)
+            let width = if rows.len() >= 8 {
+                std::thread::available_parallelism()
+                    .map_or(2, usize::from)
+                    .min((rows.len() / 2).min(8))
             } else {
                 2
             };
