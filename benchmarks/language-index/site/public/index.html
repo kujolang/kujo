@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kujo Speed Lab · 96 program benchmarks</title>
+<meta name="description" content="Explore Kujo’s progress from source execution to native code across 96 Language Index programs. Download charts, launch times and peak memory measurements.">
+<meta property="og:image" content="share/native.png">
+<meta property="og:title" content="Kujo Speed Lab · From VM to native">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="k.svg">
+<link rel="stylesheet" href="style.css">
+<script defer src="data.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap nav">
+<a class="brand" href="https://kujolang.ai"><img src="k.svg" width="34" height="34" alt="">Kujo</a><span class="slash">/</span><span class="section">Benchmarks</span>
+<nav><a href="#share">Charts</a><a href="#method">Method</a><a class="source" href="https://github.com/kujolang/kujo/tree/main/benchmarks/language-index"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Source ↗</a></nav>
+</div></header>
+<main class="wrap">
+<section class="hero"><div class="intro">
+<div class="label"><i></i>Language Index <b>/</b> Edition 12</div>
+<h1>Speed Lab<span>.</span></h1>
+<p>Follow 96 Kujo programs from source to native code. Step through each change to see where time and memory went.</p>
+<div class="spec"><span>Linux x64</span><span>24 families</span><span>160 answers per batch</span></div>
+</div><div class="chip" aria-hidden="true"></div></section>
+<noscript>Enable JavaScript to explore the measurements.</noscript>
+<section class="panel" aria-label="Round explorer">
+<div id="rounds" role="group" aria-label="Round"></div>
+<div class="inside">
+<div class="top"><div><small id="stage"></small><h2 id="heading"></h2></div>
+<div class="buttons"><button id="back" aria-label="Previous round">←</button><button id="play">▶ Play</button><button id="next" aria-label="Next round">→</button></div></div>
+<p id="intro"></p>
+<div id="metrics" role="group" aria-label="Chart metric"></div>
+<div class="top"><h3 id="chartTitle"></h3><select id="compare" aria-label="Comparison"><option value="paired">Same host</option><option value="original">Original run</option></select></div>
+<p id="notice"></p><div id="bars"></div>
+<div class="top"><p id="outcome" aria-live="polite"></p><a id="receipt" target="_blank" rel="noopener">View evidence ↗</a></div>
+</div></section>
+<section id="tests">
+<div class="top"><h2>All programs<span>.</span></h2><a id="csv" download>↓ CSV</a></div>
+<p id="wins"></p>
+<div class="filters">
+<input id="search" type="search" placeholder="Search 96 programs…" aria-label="Search programs">
+<select id="family" aria-label="Family"><option value="">All families</option></select>
+<select id="sort" aria-label="Sort"><option value="order">Original order</option><option value="gain">Largest gains</option><option value="loss">Largest losses</option><option value="slow">Slowest first</option></select>
+<button id="reset">Reset ↺</button></div>
+<div class="panel"><div class="grid head"><span>Program</span><span id="left"></span><span id="right"></span><span id="delta"></span></div>
+<div id="list"></div></div>
+</section>
+<section id="size"><h2>File sizes<span>.</span></h2>
+<p>Runner sizes include the runtime. Native sizes cover one executable containing all 96 programs. Peak RSS measures memory in use.</p>
+<div class="panel inside" id="files"></div></section>
+<section id="share">
+<div class="top"><h2>Share charts<span>.</span></h2><a href="share/kujo-speed-lab.zip" download="kujo-speed-lab.zip">↓ All PNGs</a></div>
+<p>Download a chart to share the measurements and their comparison baseline.</p>
+<div id="gallery"></div></section>
+<section id="method"><h2>Method<span>.</span></h2>
+<details open><summary>What changes between rounds?</summary><p>The original panel uses the published Edition 12 run, where C was the reference. Phase 0 repeats a release build against itself. Later rounds pair a candidate with a control on one Linux host. The machines differ between rounds. Use “Original run” to see historical values side by side. Only the same-host view reports speedups. Native compilation is experimental and requires an explicit build.</p></details>
+<details><summary>How are the numbers calculated?</summary><p>Each trial includes two sessions, four timed launches per program per session, independent memory checks and 600 one-input startup probes per build. Warmups are excluded. Wall time includes process launch. Each batch contains 160 answers checked against the original oracle.</p><p>We take session medians per program, average the two medians, compute geometric means within families and report the median of 24 families. P95 uses the nearest rank across 768 batches or eight for one program. The original has one trial. Other rounds show medians across three trials. Percentages compare displayed summaries at full precision. The engineering reports also calculate medians of paired ratios, which can differ. Small changes can reflect host noise.</p></details>
+<details><summary>Which files are measured?</summary><p>The runner comparison uses the stripped Linux builds from Phase 3. Both need a separate 34,043-byte bytecode file. The native executables include the program and need no Kujo runner. Compilation time is excluded. The CSV includes both arms for every program in the selected view and respects the filters.</p></details>
+</section>
+<footer><a href="https://kujolang.ai">Kujo ↗</a><a href="https://github.com/kujolang/kujo/blob/main/docs/LANGUAGE_INDEX_MAIN.md">Main report ↗</a><a href="#rounds">Back to results ↑</a></footer>
+</main></body></html>
