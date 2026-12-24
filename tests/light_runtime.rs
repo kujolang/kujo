@@ -140,3 +140,41 @@ fn source_cache_and_eager_switch() {
         assert_eq!(out.stdout, b"42\n", "{out:?}");
     }
 }
+
+#[test]
+fn first_json_projection_does_not_need_a_companion() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path();
+    let binary = dir.join(format!("isolated{}", std::env::consts::EXE_SUFFIX));
+    fs::copy(LIGHT, &binary).unwrap();
+    build(dir, r#"print(parse_json("{\"x\":42}")["x"])"#);
+    let out = Command::new(binary)
+        .current_dir(dir)
+        .env_remove("KUJO_EAGER_RUNTIME")
+        .args(["run-bytecode", "test.kujobc"])
+        .output()
+        .unwrap();
+    assert_eq!(out.stdout, b"42\n", "{out:?}");
+}
+
+#[test]
+fn aliases_and_import_overrides_are_private() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path();
+    fs::write(dir.join("first.kujo"), "let len := 7\nexport func value() { return len }").unwrap();
+    fs::write(dir.join("second.kujo"), "export func count() { return len([1,2]) }").unwrap();
+    build(dir, "from first import value\nfrom second import count\nprint(value())\nprint(count())");
+    for eager in [true, false] {
+        let mut cmd = Command::new(LIGHT);
+        cmd.env_remove("KUJO_EAGER_RUNTIME");
+        if eager {
+            cmd.env("KUJO_EAGER_RUNTIME", "1");
+        }
+        let out = cmd
+            .current_dir(dir)
+            .args(["run-bytecode", "--untrusted", "test.kujobc"])
+            .output()
+            .unwrap();
+        assert_eq!(out.stdout, b"7\n2\n", "{out:?}");
+    }
+}

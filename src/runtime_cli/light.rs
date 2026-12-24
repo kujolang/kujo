@@ -71,6 +71,7 @@ pub fn try_batch(source: bool, raw: &[OsString]) -> Option<ExitCode> {
         globals: HashMap::new(),
         output: String::new(),
         fuel: 100_000_000,
+        array_budget: 1_000_000,
     };
     batch.run(&chunk, Vec::new(), 0)?;
     Some(match std::io::stdout().lock().write_all(batch.output.as_bytes()) {
@@ -86,6 +87,7 @@ enum Item<'a> {
     Bool(bool),
     Text(&'a str),
     Bytes(&'a [u8]),
+    Object(Rc<serde_json::Value>),
     Array(Rc<Vec<Self>>),
     Function(&'a Chunk),
     Native(&'a str),
@@ -120,6 +122,7 @@ struct Batch<'a> {
     globals: HashMap<&'a str, (Item<'a>, Kind)>,
     output: String,
     fuel: usize,
+    array_budget: usize,
 }
 
 impl<'a> Batch<'a> {
@@ -131,6 +134,15 @@ impl<'a> Batch<'a> {
             ("len", [Bytes(a)]) => Int(a.len() as i64),
             ("parse_int", [Text(s)]) => Int(s.trim().parse().ok()?),
             ("utf8_encode", [Text(s)]) => Bytes(s.as_bytes()),
+            // Only flat integer objects. The full decoder owns all other
+            // number, nesting, escaping, error and diagnostic semantics.
+            ("parse_json", [Text(s)]) if s.len() <= 8192 && !s.as_bytes().contains(&92) => {
+                let value: serde_json::Value = serde_json::from_str(s).ok()?;
+                if !value.as_object()?.values().all(serde_json::Value::is_i64) {
+                    return None;
+                }
+                Object(Rc::new(value))
+            }
             ("contains", [Array(a), Int(needle)]) => {
                 let mut found = false;
                 for item in a.iter() {
@@ -193,14 +205,17 @@ impl<'a> Batch<'a> {
                         v.clone()
                     } else {
                         match n.as_str() {
-                            "len" | "print" | "args" | "utf8_encode" | "parse_int" | "contains"
-                            | "push" => Native(n),
+                            "parse_json" | "len" | "print" | "args" | "utf8_encode"
+                            | "parse_int" | "contains" | "push" => Native(n),
                             _ => return None,
                         }
                     };
                     stack.push(value)
                 }
                 DefineGlobal(n, kind) if depth == 0 && scopes == 0 => {
+                    if matches!(n.as_str(), "PI" | "E" | "null") {
+                        return None;
+                    }
                     if self.globals.insert(n, (stack.last()?.clone(), *kind)).is_some() {
                         return None;
                     }
@@ -223,11 +238,18 @@ impl<'a> Batch<'a> {
                     if stack[base..].iter().any(|v| matches!(v, Array(_))) {
                         return None;
                     }
+                    self.array_budget = self.array_budget.checked_sub(*n)?;
                     let a = stack.split_off(base);
                     stack.push(Array(Rc::new(a)))
                 }
                 IndexGet | IndexGetInPlace(_) => {
-                    let i = usize::try_from(stack.pop()?.int()?).ok()?;
+                    let key = stack.pop()?;
+                    if let (IndexGet, Text(k)) = (op, &key) {
+                        let Object(obj) = stack.pop()? else { return None };
+                        stack.push(Int(obj.get(*k)?.as_i64()?));
+                        continue;
+                    }
+                    let i = usize::try_from(key.int()?).ok()?;
                     let value = if let IndexGetInPlace(slot) = op {
                         locals[*slot].at(i)?
                     } else {
@@ -242,6 +264,9 @@ impl<'a> Batch<'a> {
                     let i = usize::try_from(stack.pop()?.int()?).ok()?;
                     let n = stack.pop()?.int()?;
                     let Array(a) = &mut locals[*slot] else { return None };
+                    if Rc::strong_count(a) > 1 {
+                        self.array_budget = self.array_budget.checked_sub(a.len())?;
+                    }
                     *Rc::make_mut(a).get_mut(i)? = Int(n);
                     stack.push(Empty)
                 }
@@ -258,6 +283,9 @@ impl<'a> Batch<'a> {
                         return None;
                     }
                     drop(prev);
+                    self.array_budget = self
+                        .array_budget
+                        .checked_sub(if Rc::strong_count(a) > 1 { a.len() + 1 } else { 1 })?;
                     Rc::make_mut(a).push(Int(n));
                     pc = *end
                 }
@@ -316,6 +344,21 @@ impl<'a> Batch<'a> {
                 ReturnNone => return Some(Empty),
                 _ => return None,
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::interpreter::Interpreter;
+    #[test]
+    fn light_builtins_remain_effect_free() {
+        let catalog = Interpreter::get_builtin_names();
+        for name in
+            ["print", "args", "len", "parse_int", "contains", "push", "utf8_encode", "parse_json"]
+        {
+            assert!(catalog.contains(&name), "{name}");
+            assert!(Interpreter::native_function_capabilities(name).is_empty(), "{name}");
         }
     }
 }
