@@ -81,3 +81,12 @@ payload consumption before entry execution.
 
 See the [CLI contract](CLI_MACHINE_READABLE_CONTRACTS.md#explicit-bytecode)
 and [Phase 2 measurements](LANGUAGE_INDEX_PHASE_2.md).
+
+## Experimental Linux layout
+
+Set `KUJO_BYTECODE_LAYOUT=1` at build time to cluster startup code and
+pack relative relocations for the dynamically linked x86-64 GNU/Linux
+release runner. Use a linker and deployment loader with RELR support.
+Confirm the binary with `readelf -d target/release/kujo-bytecode | grep '(RELR)'`.
+The compiler, artifact format, general CLI and default release layout are
+unchanged by this switch. Leave it unset for compatibility with older hosts.

@@ -15,6 +15,7 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(kujo_lazy_pdf)");
     println!("cargo:rustc-check-cfg=cfg(kujo_pdf_image)");
     println!("cargo:rerun-if-changed=src/cli_entry.ld");
+    println!("cargo:rerun-if-env-changed=KUJO_BYTECODE_LAYOUT");
     if env::var("TARGET").as_deref() == Ok("x86_64-unknown-linux-gnu")
         && env::var("PROFILE").as_deref() == Ok("release")
     {
@@ -29,6 +30,18 @@ fn main() {
                 .any(|v| v == "crt-static")
         {
             println!("cargo:rustc-link-arg-bin=kujo=-T{}", script.display());
+        }
+        // Only the standalone runner opts into packed relative relocations.
+        // This needs a modern ELF loader. Leave general release targets alone.
+        if env::var("KUJO_BYTECODE_LAYOUT").as_deref() == Ok("1")
+            && env::var_os("CARGO_FEATURE_RUNTIME_NETWORK").is_some()
+            && !env::var("CARGO_CFG_TARGET_FEATURE")
+                .unwrap_or_default()
+                .split(',')
+                .any(|v| v == "crt-static")
+        {
+            println!("cargo:rustc-link-arg-bin=kujo-bytecode=-T{}", script.display());
+            println!("cargo:rustc-link-arg-bin=kujo-bytecode=-Wl,-z,pack-relative-relocs");
         }
         if env::var_os("CARGO_FEATURE_DATA_RUNNER").is_some() {
             println!("cargo:rustc-link-arg-bin=kujo-data=-T{}", script.display());
