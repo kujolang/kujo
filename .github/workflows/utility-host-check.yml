@@ -1,0 +1,39 @@
+name: Restricted Linux host check
+on:
+  push:
+    branches: [perf/stock-utilities]
+    paths: ['.github/workflows/utility-host-check.yml','scripts/check_linux_runtime.sh']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  restricted:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Wait for the measured package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          while true; do
+            status=$(gh api repos/kujolang/kujo/actions/jobs/159599077996 --jq '.conclusion // .status')
+            case "$status" in
+              success) break ;;
+              queued|in_progress) sleep 40 ;;
+              *) exit 1 ;;
+            esac
+          done
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51633715053
+          name: kujo-linux-x64-candidate
+          path: bench
+      - run: |
+          mkdir bench/bin
+          tar -xzf bench/kujo-linux-x64.tar.gz -C bench/bin
+          (cd bench && sha256sum -c kujo.sha256)
+          bash scripts/check_linux_runtime.sh bench/bin/kujo
