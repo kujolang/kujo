@@ -169,7 +169,7 @@ its source tree. This artifact still needs a compatible VM.
   Require both relative and absolute phase targets on the reference Linux
   host. Limit p95 first-use regressions to 5% per affected subsystem.
   Report file size and mapped versus resident pages separately.
-- [ ] Verify the ordinary source path benefits too. Keep eager initialization
+- [x] Verify the ordinary source path benefits too. Keep eager initialization
   selectable during trials and revert individual deferred modules that regress.
 
 ## 4. VM execution and allocation

@@ -1,7 +1,5 @@
 name: index-light
 on:
-  push:
-    branches: [perf/index-light-runtime]
   workflow_dispatch:
 permissions:
   contents: read

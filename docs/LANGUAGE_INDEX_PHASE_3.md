@@ -217,3 +217,31 @@ Each page measures 4,096 bytes. The independent smaps snapshot holds a
 launches. The static launcher required 204,584 Callgrind instructions
 and had no dynamic loader. Massif could not observe the static allocator.
 Its empty sample does not establish zero allocation.
+
+## Balanced first-use repeat
+
+The [balanced profile](https://github.com/kujolang/kujo/actions/runs/51614546429/job/159534860689)
+at `3ebb2156` passed on a fresh Linux runner. The stripped launcher had
+the same SHA-256 digest as at `af46c5a7`. The host also changed, so the
+results do not isolate the effect of order alone. Use the
+[recorded samples](../benchmarks/language-index/evidence/linux/light-profile-balanced/)
+to check the thresholds.
+
+| First use | Eager artifact p95 ms | Light p95 ms | Eager source p95 ms | Source p95 ms |
+|---|---:|---:|---:|---:|
+| Empty | 1.0769 | 0.3616 | 1.1395 | 1.1244 |
+| Integer print | 1.1256 | 0.3856 | 1.1945 | 1.1818 |
+| JSON projection | 1.1398 | 0.4004 | 1.2173 | 1.2058 |
+| 24 imports | 3.9007 | 1.8551 | 4.4462 | 2.0926 |
+
+Ordinary source imports improved 52.94% at p95. JSON on the same path
+changed by −0.95%. Artifact JSON improved 64.87%. Imports on the light
+launcher handed off to the full companion and improved 52.44% including
+handoff. All four subsystem comparisons passed the 5% limit. Keep the
+shared catalog enabled. The first-use panel is separate from the timed
+suite, which uses no imports.
+
+```sh
+python3 -B benchmarks/language-index/launch_report.py \
+  benchmarks/language-index/evidence/linux/light-profile-balanced/launch.json --require-gates
+```
