@@ -16,11 +16,14 @@ async function load(name) {
   return name.endsWith('.jsonl') ? data.split('\n').map(line => JSON.parse(line)) : JSON.parse(data)
 }
 
-function start([cli, regex, [header, ...times], refs, hosted, local, suites, mappedHosted, mappedLocal, smallHosted, smallLocal]) {
+function start([cli, regex, [header, ...times], refs, hosted, local, suites, mappedHosted, mappedLocal, smallHosted, smallLocal, previousHosted, previousLocal, previousSuites]) {
   const leads = run => run.rows.filter(r => r.median_ns[1] < r.median_ns[2]).length
-  const failures = suites.flatMap(s => Object.values(s.tests)).filter(r => r[1] === 'FAIL').length
+  const outcomes = suites.flatMap(s => Object.values(s.tests))
+  const failures = outcomes.filter(r => r[1] === 'FAIL').length
+  const errors = outcomes.filter(r => r[1] === 'ERROR').length
+  const skipped = outcomes.filter(r => r[1] === 'SKIP').length
   $('.intro p').textContent = 'Kujo led ' + leads(hosted) + ' of 10 timing medians on GitHub and ' +
-    leads(local) + ' of 10 locally. The upstream suites found ' + failures + ' failures. These tools are experimental.'
+    leads(local) + ' of 10 locally. The upstream suites found ' + failures + ' failures, ' + errors + ' errors and ' + skipped + ' skips. These tools are experimental.'
   let view = 'time'
   const machine = $('#machine')
   const revision = $('#revision')
@@ -59,6 +62,14 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
   function showSuites() {
     $('#heading').textContent = 'GNU test results'
     $('#subtitle').textContent = 'Full default check targets · includes supporting libraries and other tools'
+    const regressions = previousSuites.flatMap(previous => {
+      const now = suites.find(s => s.name === previous.name).tests
+      return Object.entries(previous.tests)
+        .filter(([,r]) => r[0] === 'PASS' && ['FAIL','ERROR'].includes(r[1]))
+        .map(([name]) => now[name])
+    })
+    const fixed = regressions.filter(([control,current]) => control === 'PASS' && current === 'PASS').length
+    add(chart,'p','identity',fixed+' of '+regressions.length+' previous failures or errors now pass in both runs.')
     for (const suite of suites) {
       const results = Object.entries(suite.tests)
       add(chart,'h3','',suite.name)
@@ -80,7 +91,7 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
       add(all,'summary','','All '+results.length+' outcomes')
       add(all,'pre','',results.map(([name,pair])=>pair.join(' → ')+'  '+name).join('\n'))
     }
-    $('#note').textContent='These are package totals. A passing test may never call a substituted tool. Failed comparisons block drop-in claims.'
+    $('#note').textContent='The two grep version checks expect GNU’s version number and a PCRE2 usage claim. Kujo uses its own engine. Package totals include unrelated tests. A skip leaves behavior unverified.'
   }
 
   function render() {
@@ -94,7 +105,7 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
     revision.disabled = published
     if (published) revision.value = '0'
     const index = Number(revision.value)
-    const data = {hosted,local,mappedHosted,mappedLocal,smallHosted,smallLocal}[machine.value] || local
+    const data = {hosted,local,mappedHosted,mappedLocal,smallHosted,smallLocal,previousHosted,previousLocal}[machine.value] || local
     const trialRows = published ? times : data.rows.map(r=>({
       mode:r.mode,commands:[[r.tool,...r.args]],
       median_ns:[r.median_ns[index],r.median_ns[2]],
@@ -145,7 +156,7 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
       }
     }
     $('#note').textContent = size ?
-      'Installed GNU file sizes exclude shared libraries. The Kujo builds are experimental and full GNU compatibility is unverified.' :
+      'Latest local binaries. GNU sizes exclude shared libraries. Kujo grep includes its Unicode tables. Full GNU compatibility remains unverified.' :
       (published?'Historical result. ':'Wins count individual pairs. ') +
       'A lower median can occur with fewer pair wins. Small gaps can reflect host load.' +
       (!published && data.rows.some(r=>!r.same_gnu)?' This runner used the same GNU versions but different coreutils binary hashes.':'')
@@ -172,5 +183,5 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
   for (const button of document.querySelectorAll('[data-view]')) button.onclick = () => select(button.dataset.view)
   select(view)
 }
-Promise.all(['verification/new.jsonl','verification/regex.jsonl','sample.jsonl','references.json','verification/hosted.json','verification/local.json','verification/suites.json','verification/mapped-hosted.json','verification/mapped-local.json','verification/small-hosted.json','verification/small-local.json'].map(load))
+Promise.all(['verification/new.jsonl','verification/regex.jsonl','sample.jsonl','verification/references.json','verification/hosted.json','verification/local.json','verification/suites.json','verification/mapped-hosted.json','verification/mapped-local.json','verification/small-hosted.json','verification/small-local.json','verification/previous-hosted.json','verification/previous-local.json','verification/previous-suites.json'].map(load))
   .then(start).catch(() => { chart.textContent = 'Could not load the comparison. Download the raw results below.' })

@@ -53,19 +53,25 @@ for(const file of ['strict.jsonl','sample.jsonl','sp.jsonl','references.json'])
 // for every mode. Keep the historical comparison available independently.
 const dir='../compat/verification/'
 const parse=file=>readFileSync(dir+file,'utf8').trim().split('\n').map(line=>JSON.parse(line))
+const latestRefs=JSON.parse(readFileSync(dir+'references.json','utf8'))
 const current=parse('new.jsonl')
 const upstream=parse('regex.jsonl')
 assert.equal(current.length,6)
 assert.equal(upstream.length,4)
-for(const row of upstream) assert.equal(row.binary,current.find(r=>r.tool==='grep').sha256)
+assert.deepEqual(current.map(row=>row.tool+'/'+row.locale).sort(),cli.map(row=>row.tool+'/'+row.locale).sort())
+assert.deepEqual(upstream.map(row=>row.locale+'/'+row.suite).sort(),regex.map(row=>row.locale+'/'+row.suite).sort())
+for(const row of upstream) {
+  assert.equal(row.binary,current.find(r=>r.tool==='grep').sha256)
+  assert.equal(row.cases,row.passed+row.differences.length)
+}
 for(const row of current){
   assert.equal(row.sha256,current.find(r=>r.tool===row.tool).sha256)
   assert.equal(row.bytes,current.find(r=>r.tool===row.tool).bytes)
   assert.equal(row.cases,row.passed+row.failures.length)
-  assert.equal(row.identity.length,2)
+  assert.deepEqual(row.identity.map(i=>i.arg).sort(),['--help','--version'])
 }
-for(const name of ['local','hosted','mapped-local','mapped-hosted','small-hosted','small-local']){
-  const matched=name.startsWith('mapped-')?parse('mapped-new.jsonl'):name.startsWith('small-')?parse('small-new.jsonl'):current
+for(const name of ['local','hosted','previous-hosted','previous-local','mapped-local','mapped-hosted','small-hosted','small-local']){
+  const matched=name.includes('-') ? parse(name.split('-')[0]+'-new.jsonl') : current
   const data=JSON.parse(readFileSync(dir+name+'.json','utf8'))
   assert.equal(data.sha256,header.sha256)
   assert.equal(data.rows.length,10)
@@ -77,10 +83,14 @@ for(const name of ['local','hosted','mapped-local','mapped-hosted','small-hosted
     assert.equal(r.hashes[0],t.binaries[0])
     assert.equal(r.hashes[1],matched.find(c=>c.tool===r.tool).sha256)
     assert.equal(r.same_gnu,r.hashes[2]===t.binaries[1])
-    if(name.endsWith('local')) assert(r.same_gnu)
+    if(name==='local') {
+      assert.equal(r.hashes[2],latestRefs[r.tool].sha256)
+      assert.equal(latestRefs[r.tool].version,refs[r.tool].version)
+    } else if(name.endsWith('local')) assert(r.same_gnu)
     assert.equal(r.samples.length,18)
     assert.equal(r.order.length,18)
-    assert.equal(new Set(r.order.map(x=>x.join())).size,6)
+    for(const key of ['012','021','102','120','201','210'])
+      assert.equal(r.order.filter(x=>x.join('')===key).length,3)
     for(let k=0;k<3;k++){
       const ns=r.samples.map(s=>s[k]).sort((a,b)=>a-b)
       assert(ns[0]>0)
@@ -90,12 +100,20 @@ for(const name of ['local','hosted','mapped-local','mapped-hosted','small-hosted
   }
 }
 const suites=JSON.parse(readFileSync(dir+'suites.json','utf8'))
+const previous=JSON.parse(readFileSync(dir+'previous-suites.json','utf8'))
 for(const s of suites){
-  assert(Object.keys(s.tests).length>0)
+  const prior=previous.find(candidate=>candidate.name===s.name)
+  assert.deepEqual(Object.keys(s.tests).sort(),Object.keys(prior.tests).sort())
+  assert.deepEqual(Object.keys(s.hashes).sort(),s.name==='grep-3.11'?['grep']:['cat','wc'])
+  assert.equal(Object.keys(s.tests).length,{'coreutils-9.4':1119,'grep-3.11':353}[s.name])
+  for(const pair of Object.values(s.tests)){
+    assert.equal(pair.length,2)
+    assert(pair.every(x=>['PASS','FAIL','SKIP','XFAIL','XPASS','ERROR'].includes(x)))
+  }
   for(const [tool,sha] of Object.entries(s.hashes))
     assert.equal(sha,current.find(c=>c.tool===tool).sha256)
 }
 assert.equal(suites.length,2)
 mkdirSync('public/verification',{recursive:true})
-for(const file of ['local.json','hosted.json','mapped-hosted.json','mapped-local.json','small-hosted.json','small-local.json','suites.json','new.jsonl','regex.jsonl'])
+for(const file of ['references.json','previous-hosted.json','previous-local.json','previous-suites.json','local.json','hosted.json','mapped-hosted.json','mapped-local.json','small-hosted.json','small-local.json','suites.json','new.jsonl','regex.jsonl'])
   copyFileSync(dir+file,'public/verification/'+file)
