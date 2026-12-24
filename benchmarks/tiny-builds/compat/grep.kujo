@@ -692,6 +692,17 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf, 
                 if kind == 4 {
                     ok = c == 32
                     if c >= 9 { if c <= 13 { ok = true } }
+                    // The UTF-8 locale excludes non-breaking space, figure
+                    // space and narrow no-break space from the space class.
+                    if scalar { if c >= 128 {
+                        let cp := codepoint(line, i, true)
+                        if cp == 5760 { ok = true }
+                        if cp >= 8192 { if cp <= 8202 { ok = cp != 8199 } }
+                        if cp == 8232 { ok = true }
+                        if cp == 8233 { ok = true }
+                        if cp == 8287 { ok = true }
+                        if cp == 12288 { ok = true }
+                    } }
                 }
                 if kind == 12 {
                     ok = digit(c)
