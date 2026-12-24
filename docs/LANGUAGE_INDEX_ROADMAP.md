@@ -219,10 +219,12 @@ as the authority for implementation and promotion. The first experiment
 targets Linux x86-64 direct machine code and ELF emission. The HTTP prototype
 alone establishes no index coverage. Keep normal source execution VM-first.
 
-- [ ] Complete native phases 0–2. Inventory all 96 kernels **and the shared
+- [x] Complete native phases 0–2. Inventory all 96 kernels **and the shared
   driver** against supported operations. Track function-value selection,
   argv parsing, UTF-8 bytes, arrays, integer arithmetic, branches and printing.
   Reject unsupported constructs explicitly. No VM fallback in native results.
+  [Batch inventory](LANGUAGE_INDEX_PHASE_5.md#coverage-and-limits) covers the
+  unchanged driver and all 96 kernels. Cross-emulation matched 15,360 answers.
 - [ ] Complete native phases 3–4 with VM differential checks and capability
   enforcement. Track 24, 48, 72 and 96 supported kernels as development
   milestones. Only a single executable containing all 96 qualifies for scoring.

@@ -122,3 +122,30 @@ PYTHONPATH=. python3 -B "$panel/field_report.py" "$panel/evidence/linux/field"
 This is a single two-session comparison. It estimates a position against
 frozen scores. The three paired trials in the Phase 4 replay determine
 whether the engineering gates pass.
+
+## Phase 5
+
+From the Kujo checkout, replay the [native panel](../../docs/LANGUAGE_INDEX_PHASE_5.md)
+using the same pinned index checkout as above.
+
+```sh
+panel="$PWD/benchmarks/language-index"
+cd "$LAB/index"
+PYTHONPATH=. python3 -B "$panel/native_report.py" "$panel/evidence/linux/native-final"
+```
+
+For new timings use the [native workflow](../../.github/workflows/index-native.yml)
+with a trusted Phase 4 build run ID within its artifact retention window.
+Rebuild expired controls with the VM workflow at Kujo revision
+17f61fabd88844cba346582501dc7b5327e6544a using the recorded toolchain.
+The collector checks the compiler and light runner against the Phase 4
+manifest before execution. A changed control requires a new baseline.
+To run manually on Linux use the workflow's build flags and call
+`native_field.py` from the index checkout with PYTHONPATH set to the
+checkout, followed by the new compiler path, the directory containing the
+Phase 4 kujo and kujo-light binaries and a fresh output directory.
+Place receipts beside vm-final for replay. Each trial contains the full
+seven-mode schedule. Each extra file contains the two Kujo startup and
+volume schedules. Rows store session, task, block, mode, wall ns, CPU µs,
+RSS KiB, minor and major faults, involuntary switches and stdout SHA-256.
+Only the scored panel uses a second launch for RSS.

@@ -34,7 +34,7 @@ compilation. The only target, also the default, is `linux-x86_64`. Only an
 opt-in build reserves the `native` workflow pack name. Arguments after a
 script still belong to the script.
 
-## Phase 0 scope and audit
+## Phase 0 scope and audit for the default stdin profile
 
 The compiler maintainers own this development target. No stable platform
 is designated. The test environment is Ubuntu 24.04 on x86-64, with the

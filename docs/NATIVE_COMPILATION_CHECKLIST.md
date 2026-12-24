@@ -97,11 +97,11 @@ target bytes for the locked corpus. No external code generator is invoked.
 
 | ID | Work and required evidence | Status |
 | --- | --- | --- |
-| 3.1 | Build a differential runner using the [language specification](LANGUAGE_SPEC.md) and VM as references. Feed identical inputs to VM and executable. Compare raw output, error category, exit status and observable effects. Triage known [interpreter divergences](VM_INTERPRETER_PARITY_MATRIX.md) separately. | Open |
-| 3.2 | Cover integer boundaries, checked arithmetic, booleans, truth conditions, evaluation order, UTF-8, embedded NULs, empty values, scalar versus byte lengths and invalid input. Include runtime-dependent cases that cannot be constant-folded. | Open |
-| 3.3 | Cover lexical shadowing, immutability, reassignment, nested loops, early returns, call arity, type joins and independent function specializations. Include negative tests for captures, inconsistent returns and unsupported dynamic values. | Open |
-| 3.4 | Decide support for modules, package inputs and locked imports. For admitted forms, verify deterministic resolution, cycle diagnostics and frozen builds without network access. Reject all other import forms explicitly. | Open |
-| 3.5 | Track arrays, dictionaries, allocation, strings, closures, recursion, floats, exceptions, async and generators individually. Require a value model, resource policy and parity fixtures before admitting each family. | Open |
+| 3.1 | Build a differential runner using the [language specification](LANGUAGE_SPEC.md) and VM as references. Feed identical inputs to VM and executable. Compare raw output, error category, exit status and observable effects. Triage known [interpreter divergences](VM_INTERPRETER_PARITY_MATRIX.md) separately. | [In progress](LANGUAGE_INDEX_PHASE_5.md#coverage-and-limits) |
+| 3.2 | Cover integer boundaries, checked arithmetic, booleans, truth conditions, evaluation order, UTF-8, embedded NULs, empty values, scalar versus byte lengths and invalid input. Include runtime-dependent cases that cannot be constant-folded. | [In progress](LANGUAGE_INDEX_PHASE_5.md#coverage-and-limits) |
+| 3.3 | Cover lexical shadowing, immutability, reassignment, nested loops, early returns, call arity, type joins and independent function specializations. Include negative tests for captures, inconsistent returns and unsupported dynamic values. | [In progress](LANGUAGE_INDEX_PHASE_5.md#coverage-and-limits) |
+| 3.4 | Decide support for modules, package inputs and locked imports. For admitted forms, verify deterministic resolution, cycle diagnostics and frozen builds without network access. Reject all other import forms explicitly. | [In progress](LANGUAGE_INDEX_PHASE_5.md#coverage-and-limits) |
+| 3.5 | Track arrays, dictionaries, allocation, strings, closures, recursion, floats, exceptions, async and generators individually. Require a value model, resource policy and parity fixtures before admitting each family. | [In progress](LANGUAGE_INDEX_PHASE_5.md#coverage-and-limits) |
 | 3.6 | Add seeded generated programs and reduce mismatches to committed fixtures. Run existing language examples that fall inside the matrix. Report unsupported cases and skips separately from passes. | Open |
 
 **Exit.** Every supported matrix row passes the corpus with zero unexplained
@@ -112,10 +112,10 @@ specification conflicts before designating expected behavior.
 
 | ID | Work and required evidence | Status |
 | --- | --- | --- |
-| 4.1 | Map each admitted [builtin](STANDARD_LIBRARY.md) to its required effects. Separate build-time access to source and output from permissions granted to the executable. Review the [native trust model](NATIVE_API_SECURITY_POSTURE.md). | Open |
-| 4.2 | Specify how the executable enforces its approved capabilities without the VM. Test trusted and restricted behavior, deny-by-default operation, narrower grants and denial before any host effect. Reject builds requiring a policy the target cannot enforce. | Open |
-| 4.3 | Keep memory and syscall operations private to reviewed library modules. Verify user identifiers, imports, callbacks and shadowing cannot acquire those privileges. Document residual host privileges and external isolation requirements. | Open |
-| 4.4 | Test short reads and writes, EOF, interrupted calls, invalid UTF-8, input limits, descriptor cleanup and resource exhaustion. Admit filesystem operations only after path scope, permission checks and failure behavior match the stated contract. | Open |
+| 4.1 | Map each admitted [builtin](STANDARD_LIBRARY.md) to its required effects. Separate build-time access to source and output from permissions granted to the executable. Review the [native trust model](NATIVE_API_SECURITY_POSTURE.md). | [In progress](LANGUAGE_INDEX_PHASE_5.md#coverage-and-limits) |
+| 4.2 | Specify how the executable enforces its approved capabilities without the VM. Test trusted and restricted behavior, deny-by-default operation, narrower grants and denial before any host effect. Reject builds requiring a policy the target cannot enforce. | [In progress](LANGUAGE_INDEX_PHASE_5.md#coverage-and-limits) |
+| 4.3 | Keep memory and syscall operations private to reviewed library modules. Verify user identifiers, imports, callbacks and shadowing cannot acquire those privileges. Document residual host privileges and external isolation requirements. | [In progress](LANGUAGE_INDEX_PHASE_5.md#coverage-and-limits) |
+| 4.4 | Test short reads and writes, EOF, interrupted calls, invalid UTF-8, input limits, descriptor cleanup and resource exhaustion. Admit filesystem operations only after path scope, permission checks and failure behavior match the stated contract. | [In progress](LANGUAGE_INDEX_PHASE_5.md#coverage-and-limits) |
 | 4.5 | For HTTP, test explicit network-server permission, loopback binding, route matching, fragmented requests, idle deadlines, header limits, disconnects, port conflicts and repeated requests. Document unsupported protocol features. Keep HTTP experimental if any required check is missing. | Open |
 | 4.6 | Review executable permissions, address layout, stack limits, data lifetime and diagnostics for sensitive output. Assign findings to owners and retest fixes. Never market a native executable as a sandbox. | Open |
 
