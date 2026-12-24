@@ -1,0 +1,58 @@
+name: Tiny Builds replication
+on:
+  push:
+    branches: [bench/tiny-builds-batch-1]
+    paths:
+      - .github/workflows/tiny-replication.yml
+      - src/runtime_cli/native/**
+      - benchmarks/tiny-builds/compat/*.kujo
+      - benchmarks/tiny-builds/compat/replicate.py
+permissions:
+  contents: read
+jobs:
+  replicate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 9961b8dde10364a01a640aefe6eec74a0e189d27
+          path: previous
+          persist-credentials: false
+      - name: Build archived tools and candidate from source
+        run: |
+          lscpu
+          grep -qw avx2 /proc/cpuinfo
+          export CARGO_TARGET_DIR="$PWD/target"
+          (
+            cd previous
+            cargo build --locked --no-default-features --features runtime-network --bin kujo
+            ln -s "$CARGO_TARGET_DIR" target
+            benchmarks/tiny-builds/compat/build.sh target/old
+          )
+          cargo clean -p kujolang
+          cargo test --locked --no-default-features --features runtime-network --test native_elf
+          benchmarks/tiny-builds/compat/build.sh target/new
+          sha256sum target/{old,new}/{wc,cat,grep}
+      - name: Run independent three-way trials
+        run: |
+          for t in /usr/bin/{cat,wc,grep}; do "$t" --version | head -1; done
+          python3 benchmarks/tiny-builds/compat/replicate.py target/old target/new > replica.json
+          python3 - <<'PY'
+          import json
+          data = json.load(open('replica.json'))
+          for row in data['rows']:
+              print(row['tool'], row['mode'], row['median_ns'])
+          print('::notice title=replica::' + json.dumps(data, separators=(',', ':')))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-replication
+          path: replica.json
