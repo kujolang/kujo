@@ -5,6 +5,8 @@ use super::{io, output, OsString, LIMIT};
 use serde_json::Value;
 use std::{collections::HashMap, fs, io::Read, path::Path};
 
+mod compact;
+
 struct Cursor<'a>(&'a str);
 impl<'a> Cursor<'a> {
     fn space(&mut self) {
@@ -95,31 +97,43 @@ impl<'a> Json<'a> {
         Some(plan)
     }
     fn execute(&self, bytes: &[u8], out: &mut Vec<u8>) -> Option<()> {
+        if compact::execute(self, bytes, out).is_some() {
+            return Some(());
+        }
+        out.clear();
         for item in serde_json::Deserializer::from_slice(bytes).into_iter::<Value>() {
             let item = item.ok()?;
-            match self {
-                Self::Get(path) => project(&item, path, out)?,
-                Self::Build(fields) => {
-                    out.push(b'{');
-                    for (i, (name, path)) in fields.iter().enumerate() {
-                        if i > 0 {
-                            out.push(b',')
-                        }
-                        out.push(b'"');
-                        out.extend_from_slice(name.as_bytes());
-                        out.extend_from_slice(b"\":");
-                        project(&item, path, out)?;
-                        if out.len() >= LIMIT {
-                            return None;
-                        }
+            self.emit(out, |path, out| project(&item, path, out))?;
+        }
+        Some(())
+    }
+    fn emit(
+        &self,
+        out: &mut Vec<u8>,
+        write: impl Fn(&[&str], &mut Vec<u8>) -> Option<()>,
+    ) -> Option<()> {
+        match self {
+            Self::Get(path) => write(path, out)?,
+            Self::Build(fields) => {
+                out.push(b'{');
+                for (i, (name, path)) in fields.iter().enumerate() {
+                    if i > 0 {
+                        out.push(b',')
                     }
-                    out.push(b'}');
+                    out.push(b'"');
+                    out.extend_from_slice(name.as_bytes());
+                    out.extend_from_slice(b"\":");
+                    write(path, out)?;
+                    if out.len() >= LIMIT {
+                        return None;
+                    }
                 }
+                out.push(b'}');
             }
-            out.push(b'\n');
-            if out.len() > LIMIT {
-                return None;
-            }
+        }
+        out.push(b'\n');
+        if out.len() > LIMIT {
+            return None;
         }
         Some(())
     }
