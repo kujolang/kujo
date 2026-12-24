@@ -52,3 +52,28 @@ path.write_text(original + "\n\n" + marker + " (unicode_table.py, UNICODE-LICENS
                 + 'func unicode_record(index) {\n' + "\n".join(chunks) + '\n    return ""\n}\n'
                 + 'func script_names() { return "' + aliases + '" }\n'
                 + 'func unicode_records() { return ' + str(len(records)) + ' }\n')
+
+# Simple (single scalar) folds and the primary base of accented letters.
+# Never apply compatibility decomposition or multi-character case expansions.
+folds = {int(cp, 16): int(mapped, 16)
+         for cp, status, mapped, *_ in rows("CaseFolding") if status in ("C", "S")}
+base = {}
+for cp, _, category, _, _, decomposition, *_ in rows("UnicodeData"):
+    parts = decomposition.split()
+    if category.startswith("L") and len(parts) == 2 and not parts[0].startswith("<"):
+        if categories[int(parts[1], 16)] == "Mn":
+            base[int(cp, 16)] = int(parts[0], 16)
+for cp in base:
+    while base[cp] in base:
+        base[cp] = base[base[cp]]
+
+with path.open("a") as out:
+    for name, mapping in [("fold", folds), ("base", base)]:
+        encoded = ["".join(chr(48 + int(x, 16)) for x in f"{key:06x}{value:06x}")
+                   for key, value in sorted(mapping.items())]
+        out.write(f"func {name}_records() {{ return {len(encoded)} }}\n")
+        out.write(f"func {name}_record(index) {{\n")
+        for i in range(0, len(encoded), 600):
+            data = "".join(encoded[i:i+600])
+            out.write(f'    if index < {i+600} {{ return native_span("{data}", (index - {i}) * 12, (index - {i} + 1) * 12) }}\n')
+        out.write('    return ""\n}\n')

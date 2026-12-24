@@ -115,6 +115,40 @@ func codepoint(line, at, utf) {
     return value
 }
 
+func scalar_width(point, utf) {
+    if !utf { return 1 }
+    if point < 128 { return 1 }
+    if point < 2048 { return 2 }
+    if point < 65536 { return 3 }
+    return 4
+}
+
+func unpack(record, start) {
+    mut i := start
+    mut n := 0
+    while i < start + 6 {
+        n = n * 16 + native_and(native_byte(record, i), 15)
+        i = i + 1
+    }
+    return n
+}
+
+func mapped_point(point, folding) {
+    if point < 128 { return fold(point, folding) }
+    mut lo := 0
+    mut hi := base_records()
+    if folding { hi = fold_records() }
+    while lo < hi {
+        let mid := native_half(lo + hi)
+        mut record := ""
+        if folding { record = fold_record(mid) } else { record = base_record(mid) }
+        let key := unpack(record, 0)
+        if key == point { return unpack(record, 6) }
+        if key < point { lo = mid + 1 } else { hi = mid }
+    }
+    return point
+}
+
 func valid_text(line) {
     mut i := 0
     while i < native_size(line) {
@@ -176,7 +210,7 @@ func named_id(pat, name) {
     return 0
 }
 
-func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) {
+func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf, path) {
     let limit := native_size(line)
     let size := native_size(pat)
     mut i := start
@@ -190,7 +224,13 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
     mut steps := 0
     while true {
         steps = steps + 1
-        if steps > 1000000 { native_exit(2) }
+        if steps > 1000000 {
+            native_warn("grep: ")
+            native_warn(path)
+            if perl { native_warn(": exceeded PCRE's backtracking limit\n") }
+            else { native_warn(": exceeded backtracking limit\n") }
+            native_exit(2)
+        }
         mut fail := false
         if j == size {
             if i == limit { return i }
@@ -400,7 +440,15 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
             mut negate := false
             mut lo := 0
             mut hi := 0
-            if atom == 46 { kind = 1 }
+            if utf { if atom >= 128 {
+                let point := codepoint(pat, j - 1, true)
+                if point >= 0 {
+                    kind = 19
+                    atom = point
+                    j = j + scalar_width(point, true) - 1
+                }
+            } }
+            if kind == 0 { if atom == 46 { kind = 1 } }
             if atom == 91 {
                 kind = 2
                 if j == size { invalid() }
@@ -408,7 +456,13 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
                 lo = j
                 if native_byte(pat, j) == 93 { j = j + 1 }
                 if j + 1 < size {
-                    if native_span(pat, j, j + 2) == "[:" {
+                    if native_span(pat, j, j + 2) == "[=" {
+                        let close := native_find(pat, j + 2, "=]")
+                        if close < 0 { invalid() }
+                        kind = 20
+                        atom = codepoint(pat, j + 2, utf)
+                        j = close + 2
+                    } else { if native_span(pat, j, j + 2) == "[:" {
                         let close := native_find(pat, j + 2, ":]")
                         if close < 0 { invalid() }
                         let class := native_span(pat, j + 2, close)
@@ -425,7 +479,7 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
                         if class == "lower" { kind = 9 }
                         if class == "upper" { kind = 10 }
                         j = close + 2
-                    }
+                    } }
                 }
                 while j < size {
                     if native_byte(pat, j) == 93 { break }
@@ -646,6 +700,20 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
                     if kind == 17 { ok = c == 9 if c == 32 { ok = true } }
                 }
                 if kind == 18 { ok = property(codepoint(line, i, utf), token) }
+                if kind == 0 { if insensitive { if utf { if c >= 128 {
+                    ok = mapped_point(codepoint(line, i, utf), true) == fold(atom, true)
+                    if ok { scalar = true }
+                } } } }
+                if kind == 19 {
+                    let point := codepoint(line, i, utf)
+                    ok = point == atom
+                    if insensitive { ok = mapped_point(point, true) == mapped_point(atom, true) }
+                }
+                if kind == 20 {
+                    let point := codepoint(line, i, utf)
+                    ok = point == atom
+                    if utf { ok = mapped_point(point, false) == mapped_point(atom, false) }
+                }
                 if kind > 2 { if negate { ok = !ok } }
                 if !ok { break }
                 i = i + 1
@@ -700,6 +768,69 @@ func usage() {
 func opt(s) {
     if native_size(s) < 2 { return false }
     return native_byte(s, 0) == 45
+}
+
+func looped(input, path, root) {
+    if native_ancestor(input, root) { return true }
+    mut i := native_size(root)
+    while i < native_size(path) {
+        if native_byte(path, i) == 47 { if native_ancestor(input, native_span(path, 0, i)) { return true } }
+        i = i + 1
+    }
+    return false
+}
+
+func euc_boundary(line, pos) {
+    mut i := 0
+    while i < pos {
+        let c := native_byte(line, i)
+        i = i + 1
+        if c >= 128 { i = i + 1 }
+        if c == 143 { i = i + 1 }
+    }
+    return i == pos
+}
+
+func match_color() {
+    let settings := native_style("GREP_COLORS")
+    mut sgr := native_style("GREP_COLOR")
+    mut deprecated := sgr != ""
+    mut i := 0
+    while i < native_size(settings) {
+        mut end := native_find(settings, i, ":")
+        if end < 0 { end = native_size(settings) }
+        if end - i >= 3 {
+            let key := native_span(settings, i, i + 3)
+            if native_find("mt=ms=", 0, key) >= 0 {
+                sgr = native_span(settings, i + 3, end)
+                deprecated = false
+            }
+        }
+        i = end + 1
+    }
+    if sgr == "" { return "01;31" }
+    i = 0
+    while i < native_size(sgr) {
+        let c := native_byte(sgr, i)
+        if !digit(c) { if c != 59 { return "01;31" } }
+        i = i + 1
+    }
+    if deprecated {
+        native_warn("grep: warning: GREP_COLOR='")
+        native_warn(sgr)
+        native_warn("' is deprecated; use GREP_COLORS='mt=")
+        native_warn(sgr)
+        native_warn("'\n")
+    }
+    return sgr
+}
+
+func paint(line, start, end, sgr) {
+    output("[", 2)
+    output(sgr, 2)
+    output("m[K", 2)
+    output(native_span(line, start, end), 2)
+    output("[m[K", 2)
 }
 
 func glob(pattern, name) {
@@ -768,11 +899,15 @@ func regex_error(message) {
     native_exit(2)
 }
 
-func normalize(source, basic, dest, pcre) {
+func normalize(source, basic, dest, pcre, origins, groups) {
     let n := native_size(source)
     mut i := 0
     mut used := 0
     mut depth := 0
+    mut group := 0
+    mut line_start := 0
+    mut lineno := 1
+    mut failed := false
     mut captures := 0
     mut beginning := true
     while i < n {
@@ -781,6 +916,11 @@ func normalize(source, basic, dest, pcre) {
         i = i + 1
         if c == 10 {
             captures = 0
+            line_start = i
+            lineno = lineno + 1
+            if group + 1 < groups {
+                if i == native_get_word(origins, group * 2 + 2) { group = group + 1 lineno = 1 }
+            }
             if depth != 0 { regex_error("grep: Unmatched ( or \\(\n") }
             native_set(dest, used, c)
             used = used + 1
@@ -812,14 +952,43 @@ func normalize(source, basic, dest, pcre) {
                     } } } } }
                 } }
                 if b == 10 {
-                    if i == start + 1 { invalid() }
-                    regex_error("grep: Unmatched [, [^, [:, [., or [=\n")
+                    let index := native_get_word(origins, group * 2 + 1)
+                    if index > 0 {
+                        let pattern := native_span(source, line_start, i + 1)
+                        mut prev := 0
+                        while prev < line_start {
+                            let end := native_find(source, prev, "\n") + 1
+                            if native_span(source, prev, end) == pattern { break }
+                            prev = end
+                        }
+                        if prev < line_start { break }
+                    }
+                    if index == 0 { if i == start + 1 { invalid() } }
+                    native_warn("grep: ")
+                    if index > 0 {
+                        let file_arg := native_arg(index)
+                        mut name := file_arg
+                        if native_find(file_arg, 0, "--file=") == 0 { name = native_span(file_arg, 7, native_size(file_arg)) }
+                        if native_find(file_arg, 0, "-f") == 0 { name = native_span(file_arg, 2, native_size(file_arg)) }
+                        native_warn(name)
+                        native_warn(":")
+                        native_warn(native_number(lineno, 1))
+                        native_warn(": ")
+                    }
+                    native_warn("Unmatched [, [^, [:, [., or [=\n")
+                    failed = true
+                    break
                 }
                 if b == 91 {
                     if i + 4 < n {
                         let mark := native_byte(source, i + 1)
                         mut collate := mark == 46
-                        if mark == 61 { collate = true }
+                        if mark == 61 {
+                            let end := native_find(source, i + 2, "=]")
+                            if end < 0 { regex_error("grep: Unmatched [, [^, [:, [., or [=\n") }
+                            i = end + 2
+                            continue
+                        }
                         if collate { if native_byte(source, i + 3) == mark { if native_byte(source, i + 4) == 93 {
                             used = append_part(dest, used, source, part, i)
                             native_set(dest, used, native_byte(source, i + 2))
@@ -842,6 +1011,7 @@ func normalize(source, basic, dest, pcre) {
                 }
                 i = i + 1
             }
+            if native_byte(source, i) == 10 { continue }
             used = append_part(dest, used, source, part, i + 1)
             i = i + 1
             beginning = false
@@ -897,6 +1067,7 @@ func normalize(source, basic, dest, pcre) {
             }
             if c == 41 {
                 if depth == 0 {
+                    if pcre { regex_error("grep: unmatched closing parenthesis\n") }
                     if basic { regex_error("grep: Unmatched ) or \\)\n") }
                     quote = true
                 } else { depth = depth - 1 }
@@ -959,6 +1130,7 @@ func normalize(source, basic, dest, pcre) {
         native_set(dest, used, c)
         used = used + 1
     }
+    if failed { native_exit(2) }
     return native_view(dest, used)
 }
 
@@ -1015,6 +1187,8 @@ func branches(source, out) {
     return native_view(out, used)
 }
 
+let origins := native_alloc(65536)
+mut groups := 0
 mut capacity := 65536
 mut patterns := native_bytes(65536)
 let operands := native_bytes(32768)
@@ -1027,6 +1201,8 @@ mut options := true
 mut fixed := false
 mut extended := false
 mut perl := false
+mut follow := false
+mut root := "."
 mut recursive := false
 let utf := native_utf8()
 let queue := native_bytes(49152)
@@ -1054,6 +1230,8 @@ mut listing := 0
 mut names := 0
 mut max := 9223372036854775807
 mut sep := "\n"
+mut group_sep := "--"
+mut separate := true
 mut context := false
 mut tabs := false
 mut skip_devices := false
@@ -1096,6 +1274,10 @@ while a <= native_argc() {
                     argument = native_span(s, eq + 1, native_size(s))
                     inline = true
                 }
+                if key == "group" { key = "group-separator" }
+                if key == "no-gr" { key = "no-group-separator" }
+                if key == "group-separator" { group_sep = argument separate = true continue }
+                if key == "no-group-separator" { separate = false continue }
                 if key == "exclude-dir" {
                     exclude_dir = argument
                     let n := native_size(argument)
@@ -1114,6 +1296,7 @@ while a <= native_argc() {
             }
         }
     }
+    mut source_index := 0
     mut pattern := ""
     mut add := false
     if operand {
@@ -1145,6 +1328,7 @@ while a <= native_argc() {
         if f == "F" { fixed = true continue }
         if f == "G" { extended = false continue }
         if f == "P" { perl = true extended = true continue }
+        if f == "R" { recursive = true follow = true continue }
         if f == "r" { recursive = true continue }
         if f == "E" { extended = true continue }
         if f == "i" { insensitive = true continue }
@@ -1175,6 +1359,7 @@ while a <= native_argc() {
             }
             if f == "e" { add = true pattern = value }
             if f == "f" {
+                source_index = a - 1
                 let input := native_open_path(value)
                 if native_error(input) != 0 {
                     native_warn("grep: ")
@@ -1207,6 +1392,10 @@ while a <= native_argc() {
         usage()
     }
     if add {
+        if groups >= 4096 { native_exit(2) }
+        native_put_word(origins, groups * 2, length)
+        native_put_word(origins, groups * 2 + 1, source_index)
+        groups = groups + 1
         if native_find(pattern, 0, "(?i)") == 0 {
             if perl {
                 insensitive = true
@@ -1231,6 +1420,12 @@ while a <= native_argc() {
     }
 }
 if !supplied { usage() }
+mut sgr := ""
+if color { sgr = match_color() }
+let locale := native_ctype()
+mut euc := native_find(locale, 0, "EUC-JP") >= 0
+if native_find(locale, 0, "eucJP") >= 0 { euc = true }
+if euc { if perl { regex_error("grep: -P supports only unibyte and UTF-8 locales\n") } }
 if !invert { if length == 0 { max = 0 } }
 if invert { if !whole { if length == 1 { max = 0 } } }
 if max == 0 { if listing != -1 { if !count { native_exit(1) } } }
@@ -1239,7 +1434,7 @@ mut pats := native_view(patterns, length)
 if !fixed {
     mut scratch := staging
     if length >= 16384 { scratch = native_alloc(length * 2) }
-    let normalized := normalize(pats, !extended, scratch, perl)
+    let normalized := normalize(pats, !extended, scratch, perl, origins, groups)
     if native_size(normalized) >= 32768 {
         pats = normalized
         if native_find(pats, 0, "|") >= 0 { native_exit(2) }
@@ -1251,6 +1446,7 @@ if !fixed {
 // runs of nonmatching records. Word and whole-line rules still need validation.
 mut required := ""
 mut skip_rows := true
+if euc { skip_rows = false }
 if insensitive { skip_rows = false }
 if invert { skip_rows = false }
 if context { skip_rows = false }
@@ -1290,6 +1486,7 @@ mut status := 1
 mut file := 0
 while true {
     mut path := "-"
+    let nested := read_at < queued
     if read_at < queued {
         let paths := native_view(queue, queued)
         let end := native_find(paths, read_at, nul)
@@ -1307,6 +1504,7 @@ while true {
     }
     file = file + 1
     }
+    if !nested { root = path }
     if path != "-" {
         if skip_devices {
             let kind := native_kind(path)
@@ -1332,6 +1530,11 @@ while true {
     if path == "-" { path = "(standard input)" }
     if recursive {
         if error == 21 {
+            if follow { if nested { if looped(input, path, root) {
+                if !silent { native_warn("grep: ") native_warn(path) native_warn(": warning: recursive directory loop\n") }
+                native_close(input)
+                continue
+            } } }
             if names == 0 { names = 1 }
             while true {
                 let entries := native_entries(input)
@@ -1343,7 +1546,7 @@ while true {
                     let first := at + 19
                     if stride < 20 { native_exit(2) }
                     at = at + stride
-                    if kind != 4 { if kind != 8 { continue } }
+                    if kind != 4 { if kind != 8 { if !follow { continue } if kind != 10 { continue } } }
                     let name := native_span(entries, first, native_find(entries, first, nul))
                     if kind == 4 { if exclude_dir != "" { if glob(exclude_dir, name) { continue } } }
                     if kind == 8 {
@@ -1421,6 +1624,7 @@ while true {
     let reader := native_reader(input)
     mut invalid_output := false
     mut binary := false
+    mut resume := 0
     mut matches := 0
     mut row := 0
     mut until := 0
@@ -1456,6 +1660,7 @@ while true {
                     }
                 }
                 if !indexed { if native_search(data, 0, nul) >= 0 { binary = true } }
+                if native_find(native_tail(reader), 0, nul) >= 0 { binary = true }
             }
         }
         if binary { if ignore_binary { break } }
@@ -1513,6 +1718,20 @@ while true {
                             r = r + 1
                         }
                     }
+                    // A trailing literal followed by .* must occur on the line.
+                    // Top-level alternatives have already been separated.
+                    if perl { if !literal { if !insensitive { if native_size(pat) >= 3 {
+                        let end := native_size(pat) - 2
+                        if native_span(pat, end, end + 2) == ".*" {
+                            mut literal_at := end
+                            while literal_at > 0 {
+                                if native_find("^$.*[\\+?{|()]} ", 0, native_span(pat, literal_at - 1, literal_at)) >= 0 { break }
+                                literal_at = literal_at - 1
+                            }
+                            if literal_at > 0 { if native_byte(pat, literal_at - 1) == 92 { literal_at = end } }
+                            if literal_at < end { if native_find(line, search_start, native_span(pat, literal_at, end)) < 0 { continue } }
+                        }
+                    } } } }
                     mut i := search_start
                     while i <= n {
                         if whole { if i > 0 { break } }
@@ -1524,35 +1743,25 @@ while true {
                                 hit = i + native_size(pat)
                             } else {
                                 mut k := 0
+                                mut pos := i
                                 while k < native_size(pat) {
-                                    if i + k >= n { break }
-                                    mut x := fold(native_byte(line, i + k), true)
-                                    mut y := fold(native_byte(pat, k), true)
+                                    if pos >= n { break }
+                                    let x := codepoint(line, pos, utf)
+                                    let y := codepoint(pat, k, utf)
+                                    if x < 0 { break }
                                     if utf {
-                                        if k > 0 {
-                                            if native_byte(pat, k - 1) == 208 {
-                                                if x >= 144 { if x <= 159 { x = x + 32 } }
-                                                if y >= 144 { if y <= 159 { y = y + 32 } }
-                                            }
-                                            if native_byte(pat, k - 1) == 206 {
-                                                if x >= 145 { if x <= 159 { x = x + 32 } }
-                                                if y >= 145 { if y <= 159 { y = y + 32 } }
-                                            }
-                                            if native_byte(pat, k - 1) == 195 {
-                                                if x >= 128 { if x <= 158 { if x != 151 { x = x + 32 } } }
-                                                if y >= 128 { if y <= 158 { if y != 151 { y = y + 32 } } }
-                                            }
-                                        }
-                                    }
-                                    if x != y { break }
-                                    k = k + 1
+                                        if mapped_point(x, true) != mapped_point(y, true) { break }
+                                    } else { if fold(x, true) != fold(y, true) { break } }
+                                    pos = pos + scalar_width(x, utf)
+                                    k = k + scalar_width(y, utf)
                                 }
-                                if k == native_size(pat) { hit = i + k }
+                                if k == native_size(pat) { hit = pos }
                             }
                         } else {
-                            hit = match_at(line, i, pat, extended, perl, insensitive, whole, stack, utf)
+                            hit = match_at(line, i, pat, extended, perl, insensitive, whole, stack, utf, path)
                             if hit >= 0 { if perl { i = native_get_word(stack, 4095) } }
                         }
+                        if euc { if hit >= 0 { if !euc_boundary(line, i) { hit = -1 } } }
                         if whole { if i != 0 { hit = -1 } if hit != n { hit = -1 } }
                         if hit >= 0 {
                             if words {
@@ -1577,9 +1786,7 @@ while true {
                     if search_start > 0 {
                         if finish > best {
                             output(native_span(line, painted, best), 2)
-                            output("[01;31m[K", 2)
-                            output(native_span(line, best, finish), 2)
-                            output("[m[K", 2)
+                            paint(line, best, finish, sgr)
                             painted = finish
                         }
                         search_start = finish
@@ -1589,10 +1796,17 @@ while true {
                     }
                 } } }
                 mut selected := best >= 0
-                if invert { selected = !selected }
+                if invert {
+                    if only { if search_start > 0 { if best < 0 { break } } }
+                    selected = !selected
+                }
                 if matches >= max { if search_start == 0 { selected = false } }
                 if selected {
-                    if search_start == 0 { matches = matches + 1 }
+                    if search_start == 0 {
+                        matches = matches + 1
+                        resume = consumed + pos
+                        if pos > native_size(data) { resume = resume - 1 }
+                    }
                     if status != 2 { status = 0 }
                     if quiet { native_exit(0) }
                     if listing != 0 { break }
@@ -1604,12 +1818,12 @@ while true {
                     } } }
                     until = row + after
                 } else {
-                    if only { break }
+                    if only { if !invert { if row <= until { printed = pos } break } }
                     if row > until { break }
                 }
                 if only {
-                    if invert { break }
-                    if best == finish { search_start = best + 1 continue }
+                    if !invert { if best == finish { search_start = best + 1 continue } }
+                    if !selected { if best < 0 { break } }
                 }
                 if selected {
                     if before > 0 {
@@ -1624,20 +1838,33 @@ while true {
                             }
                             steps = steps + 1
                         }
-                        if printed > 0 { if back > printed { output("--\n", 2) } }
+                        if printed > 0 { if back > printed { if separate { output(group_sep, 2) output("\n", 2) } } }
                         while back < base {
+                            let next := native_find(data, back, sep) + 1
+                            mut begin := back
+                            mut stop := next - 1
+                            if only {
+                                begin = -1
+                                if invert { if fixed { if length > 1 {
+                                    let pattern := native_span(pats, 0, length - 1)
+                                    begin = native_find(native_span(data, 0, stop), back, pattern)
+                                    stop = begin + native_size(pattern)
+                                } } }
+                                if begin < 0 { back = next steps = steps - 1 continue }
+                            }
                             if names == 1 { output(path, 2) output("-", 2) }
                             if numbered { output(native_number(row - steps, 1), 2) output("-", 2) }
-                            if offset { output(native_number(back, 1), 2) output("-", 2) }
-                            let next := native_find(data, back, sep) + 1
-                            output(native_span(data, back, next), 2)
+                            if offset { output(native_number(begin, 1), 2) output("-", 2) }
+                            output(native_span(data, begin, stop), 2)
+                            output(sep, 2)
                             back = next
                             steps = steps - 1
                         }
                     } else {
-                        if context { if printed > 0 { if base > printed { output("--\n", 2) } } }
+                        if context { if printed > 0 { if base > printed { if separate { output(group_sep, 2) output("\n", 2) } } } }
                     }
                 }
+                if only { if invert { if selected { printed = pos break } } }
                 mut delimiter := ":"
                 if !selected { delimiter = "-" }
                 if names == 1 { output(path, 2) output(delimiter, 2) }
@@ -1675,9 +1902,7 @@ while true {
                 if best == finish { highlight = false }
                 if highlight {
                     if !only { output(native_span(line, 0, best), 2) }
-                    output("[01;31m[K", 2)
-                    output(native_span(line, best, finish), 2)
-                    output("[m[K", 2)
+                    paint(line, best, finish, sgr)
                     if !only { painted = finish search_start = finish printed = pos continue }
                 } else {
                     if color { if !only { if !invert { if n > 0 { if best == finish { search_start = best + 1 if search_start <= n { continue } } } } } }
@@ -1697,6 +1922,7 @@ while true {
         if before > 0 { break }
     }
     if buffered > 0 { output(native_view(staging, buffered), 2) }
+    if matches >= max { native_rewind(input, consumed + native_size(native_tail(reader)) - resume) }
     native_close(input)
     if listing != 0 {
         if (listing == 1) == (matches > 0) {
@@ -1735,3 +1961,16 @@ func unicode_record(index) {
 }
 func script_names() { return "|Adlam:Adlm|Ahom:Ahom|Anatolian_Hieroglyphs:Hluw|Arabic:Arab|Armenian:Armn|Avestan:Avst|Balinese:Bali|Bamum:Bamu|Bassa_Vah:Bass|Batak:Batk|Bengali:Beng|Bhaiksuki:Bhks|Bopomofo:Bopo|Brahmi:Brah|Braille:Brai|Buginese:Bugi|Buhid:Buhd|Canadian_Aboriginal:Cans|Carian:Cari|Caucasian_Albanian:Aghb|Chakma:Cakm|Cham:Cham|Cherokee:Cher|Chorasmian:Chrs|Common:Zyyy|Coptic:Copt|Cuneiform:Xsux|Cypriot:Cprt|Cypro_Minoan:Cpmn|Cyrillic:Cyrl|Deseret:Dsrt|Devanagari:Deva|Dives_Akuru:Diak|Dogra:Dogr|Duployan:Dupl|Egyptian_Hieroglyphs:Egyp|Elbasan:Elba|Elymaic:Elym|Ethiopic:Ethi|Georgian:Geor|Glagolitic:Glag|Gothic:Goth|Grantha:Gran|Greek:Grek|Gujarati:Gujr|Gunjala_Gondi:Gong|Gurmukhi:Guru|Han:Hani|Hangul:Hang|Hanifi_Rohingya:Rohg|Hanunoo:Hano|Hatran:Hatr|Hebrew:Hebr|Hiragana:Hira|Imperial_Aramaic:Armi|Inherited:Zinh|Inscriptional_Pahlavi:Phli|Inscriptional_Parthian:Prti|Javanese:Java|Kaithi:Kthi|Kannada:Knda|Katakana:Kana|Katakana_Or_Hiragana:Hrkt|Kayah_Li:Kali|Kharoshthi:Khar|Khitan_Small_Script:Kits|Khmer:Khmr|Khojki:Khoj|Khudawadi:Sind|Lao:Laoo|Latin:Latn|Lepcha:Lepc|Limbu:Limb|Linear_A:Lina|Linear_B:Linb|Lisu:Lisu|Lycian:Lyci|Lydian:Lydi|Mahajani:Mahj|Makasar:Maka|Malayalam:Mlym|Mandaic:Mand|Manichaean:Mani|Marchen:Marc|Masaram_Gondi:Gonm|Medefaidrin:Medf|Meetei_Mayek:Mtei|Mende_Kikakui:Mend|Meroitic_Cursive:Merc|Meroitic_Hieroglyphs:Mero|Miao:Plrd|Modi:Modi|Mongolian:Mong|Mro:Mroo|Multani:Mult|Myanmar:Mymr|Nabataean:Nbat|Nandinagari:Nand|New_Tai_Lue:Talu|Newa:Newa|Nko:Nkoo|Nushu:Nshu|Nyiakeng_Puachue_Hmong:Hmnp|Ogham:Ogam|Ol_Chiki:Olck|Old_Hungarian:Hung|Old_Italic:Ital|Old_North_Arabian:Narb|Old_Permic:Perm|Old_Persian:Xpeo|Old_Sogdian:Sogo|Old_South_Arabian:Sarb|Old_Turkic:Orkh|Old_Uyghur:Ougr|Oriya:Orya|Osage:Osge|Osmanya:Osma|Pahawh_Hmong:Hmng|Palmyrene:Palm|Pau_Cin_Hau:Pauc|Phags_Pa:Phag|Phoenician:Phnx|Psalter_Pahlavi:Phlp|Rejang:Rjng|Runic:Runr|Samaritan:Samr|Saurashtra:Saur|Sharada:Shrd|Shavian:Shaw|Siddham:Sidd|SignWriting:Sgnw|Sinhala:Sinh|Sogdian:Sogd|Sora_Sompeng:Sora|Soyombo:Soyo|Sundanese:Sund|Syloti_Nagri:Sylo|Syriac:Syrc|Tagalog:Tglg|Tagbanwa:Tagb|Tai_Le:Tale|Tai_Tham:Lana|Tai_Viet:Tavt|Takri:Takr|Tamil:Taml|Tangsa:Tnsa|Tangut:Tang|Telugu:Telu|Thaana:Thaa|Thai:Thai|Tibetan:Tibt|Tifinagh:Tfng|Tirhuta:Tirh|Toto:Toto|Ugaritic:Ugar|Unknown:Zzzz|Vai:Vaii|Vithkuqi:Vith|Wancho:Wcho|Warang_Citi:Wara|Yezidi:Yezi|Yi:Yiii|Zanabazar_Square:Zanb" }
 func unicode_records() { return 4032 }
+func fold_records() { return 1454 }
+func fold_record(index) {
+    if index < 600 { return native_span("00004100006100004200006200004300006300004400006400004500006500004600006600004700006700004800006800004900006900004:00006:00004;00006;00004<00006<00004=00006=00004>00006>00004?00006?00005000007000005100007100005200007200005300007300005400007400005500007500005600007600005700007700005800007800005900007900005:00007:0000;50003;<0000<00000>00000<10000>10000<20000>20000<30000>30000<40000>40000<50000>50000<60000>60000<70000>70000<80000>80000<90000>90000<:0000>:0000<;0000>;0000<<0000><0000<=0000>=0000<>0000>>0000<?0000>?0000=00000?00000=10000?10000=20000?20000=30000?30000=40000?40000=50000?50000=60000?60000=80000?80000=90000?90000=:0000?:0000=;0000?;0000=<0000?<0000==0000?=0000=>0000?>00010000010100010200010300010400010500010600010700010800010900010:00010;00010<00010=00010>00010?00011000011100011200011300011400011500011600011700011800011900011:00011;00011<00011=00011>00011?00012000012100012200012300012400012500012600012700012800012900012:00012;00012<00012=00012>00012?00013200013300013400013500013600013700013900013:00013;00013<00013=00013>00013?00014000014100014200014300014400014500014600014700014800014:00014;00014<00014=00014>00014?00015000015100015200015300015400015500015600015700015800015900015:00015;00015<00015=00015>00015?00016000016100016200016300016400016500016600016700016800016900016:00016;00016<00016=00016>00016?0001700001710001720001730001740001750001760001770001780000??00017900017:00017;00017<00017=00017>00017?00007300018100025300018200018300018400018500018600025400018700018800018900025600018:00025700018;00018<00018>0001==00018?00025900019000025;00019100019200019300026000019400026300019600026900019700026800019800019900019<00026?00019=00027200019?0002750001:00001:10001:20001:30001:40001:50001:60002800001:70001:80001:90002830001:<0001:=0001:>0002880001:?0001;00001;100028:0001;200028;0001;30001;40001;50001;60001;70002920001;80001;90001;<0001;=0001<40001<60001<50001<60001<70001<90001<80001<90001<:0001<<0001<;0001<<0001<=0001<>0001<?0001=00001=10001=20001=30001=40001=50001=60001=70001=80001=90001=:0001=;0001=<0001=>0001=?0001>00001>10001>20001>30001>40001>50001>60001>70001>80001>90001>:0001>;0001><0001>=0001>>0001>?0001?10001?30001?20001?30001?40001?50001?60001950001?70001;?0001?80001?90001?:0001?;0001?<0001?=0001?>0001??00020000020100020200020300020400020500020600020700020800020900020:00020;00020<00020=00020>00020?00021000021100021200021300021400021500021600021700021800021900021:00021;00021<00021=00021>00021?00022000019>00022200022300022400022500022600022700022800022900022:00022;00022<00022=00022>00022?00023000023100023200023300023:002<6500023;00023<00023=00019:00023>002<6600024100024200024300018000024400028900024500028<00024600024700024800024900024:00024;00024<00024=00024>00024?0003450003;900037000037100037200037300037600037700037?0003?30003860003:<0003880003:=0003890003:>00038:0003:?00038<0003<<00038>0003<=00038?0003<>0003910003;10003920003;20003930003;30003940003;40003950003;50003960003;60003970003;70003980003;80003990003;900039:0003;:00039;0003;;00039<0003;<00039=0003;=00039>0003;>00039?0003;?0003:00003<00003:10003<10003:30003<30003:40003<40003:50003<50003:60003<60003:70003<70003:80003<80003:90003<90003::0003<:0003:;0003<;0003<20003<30003<?0003=70003=00003;20003=10003;80003=50003<60003=60003<00003=80003=90003=:0003=;0003=<0003==0003=>0003=?0003>00003>10003>20003>30003>40003>50003>60003>70003>80003>90003>:0003>;0003><0003>=0003>>0003>?0003?00003;:0003?10003<10003?40003;80003?50003;50003?70003?80003?90003?20003?:0003?;0003?=00037;0003?>00037<0003??00037=00040000045000040100045100040200045200040300045300040400045400040500045500040600045600040700045700040800045800040900045900040:00045:00040;00045;00040<00045<00040=00045=00040>00045>00040?00045?00041000043000041100043100041200043200041300043300041400043400041500043500041600043600041700043700041800043800041900043900041:00043:00041;00043;00041<00043<00041=00043=00041>00043>00041?00043?00042000044000042100044100042200044200042300044300042400044400042500044500042600044600042700044700042800044800042900044900042:00044:00042;00044;00042<00044<00042=00044=00042>00044>00042?00044?00046000046100046200046300046400046500046600046700046800046900046:00046;00046<00046=00046>00046?00047000047100047200047300047400047500047600047700047800047900047:00047;00047<00047=00047>00047?00048000048100048:00048;00048<00048=00048>00048?00049000049100049200049300049400049500049600049700049800049900049:00049;00049<00049=00049>00049?0004:00004:10004:20004:30004:40004:50004:60004:70004:80004:90004::0004:;0004:<0004:=0004:>0004:?0004;00004;10004;20004;30004;40004;50004;60004;70004;80004;90004;:0004;;0004;<0004;=0004;>0004;?0004<00004<?0004<10004<20004<30004<40004<50004<60004<70004<80004<90004<:0004<;0004<<0004<=0004<>0004=00004=10004=20004=30004=40004=50004=60004=70004=80004=90004=:0004=;0004=<0004==0004=>0004=?0004>00004>10004>20004>30004>40004>50004>60004>70004>80004>90004>:0004>;0004><0004>=0004>>0004>?0004?00004?10004?20004?30004?40004?50004?60004?70004?80004?90004?:0004?;0004?<0004?=0004?>0004??00050000050100050200050300050400050500050600050700050800050900050:00050;00050<00050=00050>00050?00051000051100051200051300051400051500051600051700051800051900051:00051;00051<00051=00051>00051?00052000052100052200052300052400052500052600052700052800052900052:00052;00052<00052=00052>00052?00053100056100053200056200053300056300053400056400053500056500053600056600053700056700053800056800053900056900053:00056:00053;00056;00053<00056<00053=00056=00053>00056>00053?00056?00054000057000054100057100054200057200054300057300054400057400054500057500054600057600054700057700054800057800054900057900054:00057:00054;00057;00054<00057<00054=00057=00054>00057>00054?00057?0005500005800005510005810005520005820005530005830005540005840005550005850005560005860010:0002=000010:1002=010010:2002=020010:3002=030010:4002=040010:5002=050010:6002=060010:7002=070010:8002=080010:9002=090010::002=0:0010:;002=0;0010:<002=0<0010:=002=0=0010:>002=0>0010:?002=0?0010;0002=100010;1002=110010;2002=120010;3002=130010;4002=140010;5002=150010;6002=160010;7002=170010;8002=180010;9002=190010;:002=1:0010;;002=1;0010;<002=1<0010;=002=1=0010;>002=1>0010;?002=1?0010<0002=200010<1002=210010<2002=220010<3002=230010<4002=240010<5002=250010<7002=270010<=002=2=0013?80013?00013?90013?10013?:0013?20013?;0013?30013?<0013?40013?=0013?5001<80000432001<81000434001<8200043>001<83000441001<84000442001<85000442001<8600044:001<87000463001<8800:64;001<900010=0001<910010=1001<920010=2001<930010=3001<940010=4001<950010=5001<960010=6001<970010=7001<980010=8001<990010=9001<9:0010=:001<9;0010=;001<9<0010=<001<9=0010==001<9>0010=>001<9?0010=?001<:00010>0001<:10010>1001<:20010>2001<:30010>3001<:40010>4001<:50010>5001<:60010>6001<:70010>7001<:80010>8001<:90010>9001<::0010>:001<:;0010>;001<:<0010><001<:=0010>=001<:>0010>>001<:?0010>?001<;00010?0001<;10010?1001<;20010?2001<;30010?3001<;40010?4001<;50010?5001<;60010?6001<;70010?7001<;80010?8001<;90010?9001<;:0010?:001<;=0010?=001<;>0010?>001<;?0010??001>00001>01001>02001>03001>04001>05001>06001>07001>08001>09001>0:001>0;001>0<001>0=001>0>001>0?001>10001>11001>12001>13001>14001>15001>16001>17001>18001>19001>1:001>1;001>1<001>1=001>1>001>1?001>20001>21001>22001>23001>24001>25001>26001>27", (index - 0) * 12, (index - 0 + 1) * 12) }
+    if index < 1200 { return native_span("001>28001>29001>2:001>2;001>2<001>2=001>2>001>2?001>30001>31001>32001>33001>34001>35001>36001>37001>38001>39001>3:001>3;001>3<001>3=001>3>001>3?001>40001>41001>42001>43001>44001>45001>46001>47001>48001>49001>4:001>4;001>4<001>4=001>4>001>4?001>50001>51001>52001>53001>54001>55001>56001>57001>58001>59001>5:001>5;001>5<001>5=001>5>001>5?001>60001>61001>62001>63001>64001>65001>66001>67001>68001>69001>6:001>6;001>6<001>6=001>6>001>6?001>70001>71001>72001>73001>74001>75001>76001>77001>78001>79001>7:001>7;001>7<001>7=001>7>001>7?001>80001>81001>82001>83001>84001>85001>86001>87001>88001>89001>8:001>8;001>8<001>8=001>8>001>8?001>90001>91001>92001>93001>94001>95001>9;001>61001>9>0000=?001>:0001>:1001>:2001>:3001>:4001>:5001>:6001>:7001>:8001>:9001>::001>:;001>:<001>:=001>:>001>:?001>;0001>;1001>;2001>;3001>;4001>;5001>;6001>;7001>;8001>;9001>;:001>;;001>;<001>;=001>;>001>;?001><0001><1001><2001><3001><4001><5001><6001><7001><8001><9001><:001><;001><<001><=001><>001><?001>=0001>=1001>=2001>=3001>=4001>=5001>=6001>=7001>=8001>=9001>=:001>=;001>=<001>==001>=>001>=?001>>0001>>1001>>2001>>3001>>4001>>5001>>6001>>7001>>8001>>9001>>:001>>;001>><001>>=001>>>001>>?001>?0001>?1001>?2001>?3001>?4001>?5001>?6001>?7001>?8001>?9001>?:001>?;001>?<001>?=001>?>001>??001?08001?00001?09001?01001?0:001?02001?0;001?03001?0<001?04001?0=001?05001?0>001?06001?0?001?07001?18001?10001?19001?11001?1:001?12001?1;001?13001?1<001?14001?1=001?15001?28001?20001?29001?21001?2:001?22001?2;001?23001?2<001?24001?2=001?25001?2>001?26001?2?001?27001?38001?30001?39001?31001?3:001?32001?3;001?33001?3<001?34001?3=001?35001?3>001?36001?3?001?37001?48001?40001?49001?41001?4:001?42001?4;001?43001?4<001?44001?4=001?45001?59001?51001?5;001?53001?5=001?55001?5?001?57001?68001?60001?69001?61001?6:001?62001?6;001?63001?6<001?64001?6=001?65001?6>001?66001?6?001?67001?88001?80001?89001?81001?8:001?82001?8;001?83001?8<001?84001?8=001?85001?8>001?86001?8?001?87001?98001?90001?99001?91001?9:001?92001?9;001?93001?9<001?94001?9=001?95001?9>001?96001?9?001?97001?:8001?:0001?:9001?:1001?::001?:2001?:;001?:3001?:<001?:4001?:=001?:5001?:>001?:6001?:?001?:7001?;8001?;0001?;9001?;1001?;:001?70001?;;001?71001?;<001?;3001?;>0003;9001?<8001?72001?<9001?73001?<:001?74001?<;001?75001?<<001?<3001?=8001?=0001?=9001?=1001?=:001?76001?=;001?77001?>8001?>0001?>9001?>1001?>:001?7:001?>;001?7;001?><001?>5001??8001?78001??9001?79001??:001?7<001??;001?7=001??<001??30021260003<900212:00006;00212;0000>500213200214>00216000217000216100217100216200217200216300217300216400217400216500217500216600217600216700217700216800217800216900217900216:00217:00216;00217;00216<00217<00216=00217=00216>00217>00216?00217?0021830021840024;60024=00024;70024=10024;80024=20024;90024=30024;:0024=40024;;0024=50024;<0024=60024;=0024=70024;>0024=80024;?0024=90024<00024=:0024<10024=;0024<20024=<0024<30024==0024<40024=>0024<50024=?0024<60024>00024<70024>10024<80024>20024<90024>30024<:0024>40024<;0024>50024<<0024>60024<=0024>70024<>0024>80024<?0024>9002<00002<30002<01002<31002<02002<32002<03002<33002<04002<34002<05002<35002<06002<36002<07002<37002<08002<38002<09002<39002<0:002<3:002<0;002<3;002<0<002<3<002<0=002<3=002<0>002<3>002<0?002<3?002<10002<40002<11002<41002<12002<42002<13002<43002<14002<44002<15002<45002<16002<46002<17002<47002<18002<48002<19002<49002<1:002<4:002<1;002<4;002<1<002<4<002<1=002<4=002<1>002<4>002<1?002<4?002<20002<50002<21002<51002<22002<52002<23002<53002<24002<54002<25002<55002<26002<56002<27002<57002<28002<58002<29002<59002<2:002<5:002<2;002<5;002<2<002<5<002<2=002<5=002<2>002<5>002<2?002<5?002<60002<61002<6200026;002<63001=7=002<6400027=002<67002<68002<69002<6:002<6;002<6<002<6=000251002<6>000271002<6?000250002<70000252002<72002<73002<75002<76002<7>00023?002<7?000240002<80002<81002<82002<83002<84002<85002<86002<87002<88002<89002<8:002<8;002<8<002<8=002<8>002<8?002<90002<91002<92002<93002<94002<95002<96002<97002<98002<99002<9:002<9;002<9<002<9=002<9>002<9?002<:0002<:1002<:2002<:3002<:4002<:5002<:6002<:7002<:8002<:9002<::002<:;002<:<002<:=002<:>002<:?002<;0002<;1002<;2002<;3002<;4002<;5002<;6002<;7002<;8002<;9002<;:002<;;002<;<002<;=002<;>002<;?002<<0002<<1002<<2002<<3002<<4002<<5002<<6002<<7002<<8002<<9002<<:002<<;002<<<002<<=002<<>002<<?002<=0002<=1002<=2002<=3002<=4002<=5002<=6002<=7002<=8002<=9002<=:002<=;002<=<002<==002<=>002<=?002<>0002<>1002<>2002<>3002<>;002<><002<>=002<>>002<?2002<?300:64000:64100:64200:64300:64400:64500:64600:64700:64800:64900:64:00:64;00:64<00:64=00:64>00:64?00:65000:65100:65200:65300:65400:65500:65600:65700:65800:65900:65:00:65;00:65<00:65=00:65>00:65?00:66000:66100:66200:66300:66400:66500:66600:66700:66800:66900:66:00:66;00:66<00:66=00:68000:68100:68200:68300:68400:68500:68600:68700:68800:68900:68:00:68;00:68<00:68=00:68>00:68?00:69000:69100:69200:69300:69400:69500:69600:69700:69800:69900:69:00:69;00:72200:72300:72400:72500:72600:72700:72800:72900:72:00:72;00:72<00:72=00:72>00:72?00:73200:73300:73400:73500:73600:73700:73800:73900:73:00:73;00:73<00:73=00:73>00:73?00:74000:74100:74200:74300:74400:74500:74600:74700:74800:74900:74:00:74;00:74<00:74=00:74>00:74?00:75000:75100:75200:75300:75400:75500:75600:75700:75800:75900:75:00:75;00:75<00:75=00:75>00:75?00:76000:76100:76200:76300:76400:76500:76600:76700:76800:76900:76:00:76;00:76<00:76=00:76>00:76?00:77900:77:00:77;00:77<00:77=001=7900:77>00:77?00:78000:78100:78200:78300:78400:78500:78600:78700:78;00:78<00:78=00026500:79000:79100:79200:79300:79600:79700:79800:79900:79:00:79;00:79<00:79=00:79>00:79?00:7:000:7:100:7:200:7:300:7:400:7:500:7:600:7:700:7:800:7:900:7::00026600:7:;00025<00:7:<00026100:7:=00026<00:7:>00026:00:7;000029>00:7;100028700:7;200029=00:7;300:;5300:7;400:7;500:7;600:7;700:7;800:7;900:7;:00:7;;00:7;<00:7;=00:7;>00:7;?00:7<000:7<100:7<200:7<300:7<400:79400:7<500028200:7<6001=8>00:7<700:7<800:7<900:7<:00:7=000:7=100:7=600:7=700:7=800:7=900:7?500:7?600:;700013:000:;710013:100:;720013:200:;730013:300:;740013:400:;750013:500:;760013:600:;770013:700:;780013:800:;790013:900:;7:0013::00:;7;0013:;00:;7<0013:<00:;7=0013:=00:;7>0013:>00:;7?0013:?00:;800013;000:;810013;100:;820013;200:;830013;300:;840013;400:;850013;500:;860013;600:;870013;700:;880013;800:;890013;900:;8:0013;:00:;8;0013;;00:;8<0013;<00:;8=0013;=00:;8>0013;>00:;8?0013;?00:;900013<000:;910013<100:;920013<200:;930013<300:;940013<400:;950013<500:;960013<600:;970013<700:;980013<800:;990013<900:;9:0013<:00:;9;0013<;00:;9<0013<<00:;9=0013<=00:;9>0013<>00:;9?0013<?00:;:00013=000:;:10013=100:;:20013=200:;:30013=300:;:40013=400:;:50013=500:;:60013=600:;:70013=700:;:80013=800:;:90013=900:;::0013=:00:;:;0013=;00:;:<0013=<00:;:=0013==00:;:>0013=>00:;:?0013=?00:;;00013>000:;;10013>100:;;20013>200:;;30013>300:;;40013>400:;;50013>500:;;60013>600:;;70013>700:;;80013>800:;;90013>900:;;:0013>:00:;;;0013>;00:;;<0013><00:;;=0013>=00:;;>0013>>00:;;?0013>?00??2100??4100??2200??4200??2300??4300??2400??4400??2500??4500??2600??4600??2700??4700??2800??4800??2900??4900??2:00??4:00??2;00??4;00??2<00??4<00??2=00??4=00??2>00??4>00??2?00??4?00??3000??5000??3100??5100??3200??5200??3300??5300??3400??5400??3500??5500??3600??5600??3700??5700??3800??5800??3900??5900??3:00??5:01040001042801040101042901040201042:01040301042;01040401042<01040501042=", (index - 600) * 12, (index - 600 + 1) * 12) }
+    if index < 1800 { return native_span("01040601042>01040701042?01040801043001040901043101040:01043201040;01043301040<01043401040=01043501040>01043601040?01043701041001043801041101043901041201043:01041301043;01041401043<01041501043=01041601043>01041701043?01041801044001041901044101041:01044201041;01044301041<01044401041=01044501041>01044601041?01044701042001044801042101044901042201044:01042301044;01042401044<01042501044=01042601044>01042701044?0104;00104=80104;10104=90104;20104=:0104;30104=;0104;40104=<0104;50104==0104;60104=>0104;70104=?0104;80104>00104;90104>10104;:0104>20104;;0104>30104;<0104>40104;=0104>50104;>0104>60104;?0104>70104<00104>80104<10104>90104<20104>:0104<30104>;0104<40104><0104<50104>=0104<60104>>0104<70104>?0104<80104?00104<90104?10104<:0104?20104<;0104?30104<<0104?40104<=0104?50104<>0104?60104<?0104?70104=00104?80104=10104?90104=20104?:0104=30104?;01057001059701057101059801057201059901057301059:01057401059;01057501059<01057601059=01057701059>01057801059?0105790105:001057:0105:101057<0105:301057=0105:401057>0105:501057?0105:60105800105:70105810105:80105820105:90105830105::0105840105:;0105850105:<0105860105:=0105870105:>0105880105:?0105890105;001058:0105;101058<0105;301058=0105;401058>0105;501058?0105;60105900105;70105910105;80105920105;90105940105;;0105950105;<010<80010<<0010<81010<<1010<82010<<2010<83010<<3010<84010<<4010<85010<<5010<86010<<6010<87010<<7010<88010<<8010<89010<<9010<8:010<<:010<8;010<<;010<8<010<<<010<8=010<<=010<8>010<<>010<8?010<<?010<90010<=0010<91010<=1010<92010<=2010<93010<=3010<94010<=4010<95010<=5010<96010<=6010<97010<=7010<98010<=8010<99010<=9010<9:010<=:010<9;010<=;010<9<010<=<010<9=010<==010<9>010<=>010<9?010<=?010<:0010<>0010<:1010<>1010<:2010<>2010<:3010<>3010<:4010<>4010<:5010<>5010<:6010<>6010<:7010<>7010<:8010<>8010<:9010<>9010<::010<>:010<:;010<>;010<:<010<><010<:=010<>=010<:>010<>>010<:?010<>?010<;0010<?0010<;1010<?1010<;2010<?20118:00118<00118:10118<10118:20118<20118:30118<30118:40118<40118:50118<50118:60118<60118:70118<70118:80118<80118:90118<90118::0118<:0118:;0118<;0118:<0118<<0118:=0118<=0118:>0118<>0118:?0118<?0118;00118=00118;10118=10118;20118=20118;30118=30118;40118=40118;50118=50118;60118=60118;70118=70118;80118=80118;90118=90118;:0118=:0118;;0118=;0118;<0118=<0118;=0118==0118;>0118=>0118;?0118=?016>40016>60016>41016>61016>42016>62016>43016>63016>44016>64016>45016>65016>46016>66016>47016>67016>48016>68016>49016>69016>4:016>6:016>4;016>6;016>4<016>6<016>4=016>6=016>4>016>6>016>4?016>6?016>50016>70016>51016>71016>52016>72016>53016>73016>54016>74016>55016>75016>56016>76016>57016>77016>58016>78016>59016>79016>5:016>7:016>5;016>7;016>5<016>7<016>5=016>7=016>5>016>7>016>5?016>7?01>90001>92201>90101>92301>90201>92401>90301>92501>90401>92601>90501>92701>90601>92801>90701>92901>90801>92:01>90901>92;01>90:01>92<01>90;01>92=01>90<01>92>01>90=01>92?01>90>01>93001>90?01>93101>91001>93201>91101>93301>91201>93401>91301>93501>91401>93601>91501>93701>91601>93801>91701>93901>91801>93:01>91901>93;01>91:01>93<01>91;01>93=01>91<01>93>01>91=01>93?01>91>01>94001>91?01>94101>92001>94201>92101>943", (index - 1200) * 12, (index - 1200 + 1) * 12) }
+    return ""
+}
+func base_records() { return 904 }
+func base_record(index) {
+    if index < 600 { return native_span("0000<00000410000<10000410000<20000410000<30000410000<40000410000<50000410000<70000430000<80000450000<90000450000<:0000450000<;0000450000<<0000490000<=0000490000<>0000490000<?0000490000=100004>0000=200004?0000=300004?0000=400004?0000=500004?0000=600004?0000=90000550000=:0000550000=;0000550000=<0000550000==0000590000>00000610000>10000610000>20000610000>30000610000>40000610000>50000610000>70000630000>80000650000>90000650000>:0000650000>;0000650000><0000690000>=0000690000>>0000690000>?0000690000?100006>0000?200006?0000?300006?0000?400006?0000?500006?0000?600006?0000?90000750000?:0000750000?;0000750000?<0000750000?=0000790000??00007900010000004100010100006100010200004100010300006100010400004100010500006100010600004300010700006300010800004300010900006300010:00004300010;00006300010<00004300010=00006300010>00004400010?00006400011200004500011300006500011400004500011500006500011600004500011700006500011800004500011900006500011:00004500011;00006500011<00004700011=00006700011>00004700011?00006700012000004700012100006700012200004700012300006700012400004800012500006800012800004900012900006900012:00004900012;00006900012<00004900012=00006900012>00004900012?00006900013000004900013400004:00013500006:00013600004;00013700006;00013900004<00013:00006<00013;00004<00013<00006<00013=00004<00013>00006<00014300004>00014400006>00014500004>00014600006>00014700004>00014800006>00014<00004?00014=00006?00014>00004?00014?00006?00015000004?00015100006?00015400005200015500007200015600005200015700007200015800005200015900007200015:00005300015;00007300015<00005300015=00007300015>00005300015?00007300016000005300016100007300016200005400016300007400016400005400016500007400016800005500016900007500016:00005500016;00007500016<00005500016=00007500016>00005500016?00007500017000005500017100007500017200005500017300007500017400005700017500007700017600005900017700007900017800005900017900005:00017:00007:00017;00005:00017<00007:00017=00005:00017>00007:0001:000004?0001:100006?0001:?0000550001;00000750001<=0000410001<>0000610001<?0000490001=00000690001=100004?0001=200006?0001=30000550001=40000750001=50000550001=60000750001=70000550001=80000750001=90000550001=:0000750001=;0000550001=<0000750001=>0000410001=?0000610001>00000410001>10000610001>20000<60001>30000>60001>60000470001>70000670001>800004;0001>900006;0001>:00004?0001>;00006?0001><00004?0001>=00006?0001>>0001;70001>?0002920001?000006:0001?40000470001?50000670001?800004>0001?900006>0001?:0000410001?;0000610001?<0000<60001?=0000>60001?>0000=80001??0000?800020000004100020100006100020200004100020300006100020400004500020500006500020600004500020700006500020800004900020900006900020:00004900020;00006900020<00004?00020=00006?00020>00004?00020?00006?00021000005200021100007200021200005200021300007200021400005500021500007500021600005500021700007500021800005300021900007300021:00005400021;00007400021>00004800021?00006800022600004100022700006100022800004500022900006500022:00004?00022;00006?00022<00004?00022=00006?00022>00004?00022?00006?00023000004?00023100006?00023200005900023300007900038600039100038800039500038900039700038:00039900038<00039?00038>0003:500038?0003:90003900003;90003::0003990003:;0003:50003:<0003;10003:=0003;50003:>0003;70003:?0003;90003;00003<50003<:0003;90003<;0003<50003<<0003;?0003<=0003<50003<>0003<90003=30003=20003=40003=200040000041500040100041500040300041300040700040600040<00041:00040=00041800040>00042300041900041800043900043800045000043500045100043500045300043300045700045600045<00043:00045=00043800045>0004430004760004740004770004750004<10004160004<20004360004=00004100004=10004300004=20004100004=30004300004=60004150004=70004350004=:0004=80004=;0004=90004=<0004160004==0004360004=>0004170004=?0004370004>20004180004>30004380004>40004180004>50004380004>600041>0004>700043>0004>:0004>80004>;0004>90004><00042=0004>=00044=0004>>0004230004>?0004430004?00004230004?10004430004?20004230004?30004430004?40004270004?50004470004?800042;0004?900044;00062200062700062300062700062400064800062500062700062600064:0006<00006=50006<20006<10006=30006=200092900092800093100093000093400093300095800091500095900091600095:00091700095;00091<00095<00092100095=00092200095>00092;00095?00092?0009=<0009:10009==0009:20009=?0009:?000:33000:32000:36000:38000:59000:16000:5:000:17000:5;000:1<000:5>000:2;000;5<000;21000;5=000;22000?43000?42000?4=000?4<000?52000?51000?57000?56000?5<000?5;000?69000?40001026001025001>00000041001>01000061001>02000042001>03000062001>04000042001>05000062001>06000042001>07000062001>08000043001>09000063001>0:000044001>0;000064001>0<000044001>0=000064001>0>000044001>0?000064001>10000044001>11000064001>12000044001>13000064001>14000045001>15000065001>16000045001>17000065001>18000045001>19000065001>1:000045001>1;000065001>1<000045001>1=000065001>1>000046001>1?000066001>20000047001>21000067001>22000048001>23000068001>24000048001>25000068001>26000048001>27000068001>28000048001>29000068001>2:000048001>2;000068001>2<000049001>2=000069001>2>000049001>2?000069001>3000004;001>3100006;001>3200004;001>3300006;001>3400004;001>3500006;001>3600004<001>3700006<001>3800004<001>3900006<001>3:00004<001>3;00006<001>3<00004<001>3=00006<001>3>00004=001>3?00006=001>4000004=001>4100006=001>4200004=001>4300006=001>4400004>001>4500006>001>4600004>001>4700006>001>4800004>001>4900006>001>4:00004>001>4;00006>001>4<00004?001>4=00006?001>4>00004?001>4?00006?001>5000004?001>5100006?001>5200004?001>5300006?001>54000050001>55000070001>56000050001>57000070001>58000052001>59000072001>5:000052001>5;000072001>5<000052001>5=000072001>5>000052001>5?000072001>60000053001>61000073001>62000053001>63000073001>64000053001>65000073001>66000053001>67000073001>68000053001>69000073001>6:000054001>6;000074001>6<000054001>6=000074001>6>000054001>6?000074001>70000054001>71000074001>72000055001>73000075001>74000055001>75000075001>76000055001>77000075001>78000055001>79000075001>7:000055001>7;000075001>7<000056001>7=000076001>7>000056001>7?000076001>80000057001>81000077001>82000057001>83000077001>84000057001>85000077001>86000057001>87000077001>88000057001>89000077001>8:000058001>8;000078001>8<000058001>8=000078001>8>000059001>8?000079001>9000005:001>9100007:001>9200005:001>9300007:001>9400005:001>9500007:001>96000068001>97000074001>98000077001>99000079001>9;00017?001>:0000041001>:1000061001>:2000041001>:3000061001>:4000041001>:5000061001>:6000041001>:7000061001>:8000041001>:9000061001>::000041001>:;000061001>:<000041001>:=000061001>:>000041001>:?000061001>;0000041001>;1000061001>;2000041001>;3000061001>;4000041001>;5000061001>;6000041001>;7000061001>;8000045001>;9000065001>;:000045001>;;000065001>;<000045001>;=000065001>;>000045001>;?000065001><0000045001><1000065001><2000045001><3000065001><4000045001><5000065001><6000045001><7000065001><8000049001><9000069001><:000049001><;000069001><<00004?001><=00006?001><>00004?001><?00006?001>=000004?001>=100006?001>=200004?001>=300006?001>=400004?001>=500006?001>=600004?001>=700006?001>=800004?001>=900006?001>=:00004?001>=;00006?001>=<00004?001>==00006?001>=>00004?001>=?00006?001>>000004?001>>100006?001>>200004?001>>300006?001>>4000055001>>5000075001>>6000055001>>7000075001>>8000055001>>9000075001>>:000055001>>;000075001>><000055001>>=000075001>>>000055001>>?000075001>?0000055001>?1000075", (index - 0) * 12, (index - 0 + 1) * 12) }
+    if index < 1200 { return native_span("001>?2000059001>?3000079001>?4000059001>?5000079001>?6000059001>?7000079001>?8000059001>?9000079001?000003;1001?010003;1001?020003;1001?030003;1001?040003;1001?050003;1001?060003;1001?070003;1001?08000391001?09000391001?0:000391001?0;000391001?0<000391001?0=000391001?0>000391001?0?000391001?100003;5001?110003;5001?120003;5001?130003;5001?140003;5001?150003;5001?18000395001?19000395001?1:000395001?1;000395001?1<000395001?1=000395001?200003;7001?210003;7001?220003;7001?230003;7001?240003;7001?250003;7001?260003;7001?270003;7001?28000397001?29000397001?2:000397001?2;000397001?2<000397001?2=000397001?2>000397001?2?000397001?300003;9001?310003;9001?320003;9001?330003;9001?340003;9001?350003;9001?360003;9001?370003;9001?38000399001?39000399001?3:000399001?3;000399001?3<000399001?3=000399001?3>000399001?3?000399001?400003;?001?410003;?001?420003;?001?430003;?001?440003;?001?450003;?001?4800039?001?4900039?001?4:00039?001?4;00039?001?4<00039?001?4=00039?001?500003<5001?510003<5001?520003<5001?530003<5001?540003<5001?550003<5001?560003<5001?570003<5001?590003:5001?5;0003:5001?5=0003:5001?5?0003:5001?600003<9001?610003<9001?620003<9001?630003<9001?640003<9001?650003<9001?660003<9001?670003<9001?680003:9001?690003:9001?6:0003:9001?6;0003:9001?6<0003:9001?6=0003:9001?6>0003:9001?6?0003:9001?700003;1001?720003;5001?740003;7001?760003;9001?780003;?001?7:0003<5001?7<0003<9001?800003;1001?810003;1001?820003;1001?830003;1001?840003;1001?850003;1001?860003;1001?870003;1001?88000391001?89000391001?8:000391001?8;000391001?8<000391001?8=000391001?8>000391001?8?000391001?900003;7001?910003;7001?920003;7001?930003;7001?940003;7001?950003;7001?960003;7001?970003;7001?98000397001?99000397001?9:000397001?9;000397001?9<000397001?9=000397001?9>000397001?9?000397001?:00003<9001?:10003<9001?:20003<9001?:30003<9001?:40003<9001?:50003<9001?:60003<9001?:70003<9001?:80003:9001?:90003:9001?::0003:9001?:;0003:9001?:<0003:9001?:=0003:9001?:>0003:9001?:?0003:9001?;00003;1001?;10003;1001?;20003;1001?;30003;1001?;40003;1001?;60003;1001?;70003;1001?;8000391001?;9000391001?;:000391001?;<000391001?<20003;7001?<30003;7001?<40003;7001?<60003;7001?<70003;7001?<8000395001?<:000397001?<<000397001?=00003;9001?=10003;9001?=20003;9001?=60003;9001?=70003;9001?=8000399001?=9000399001?=:000399001?>00003<5001?>10003<5001?>20003<5001?>40003<1001?>50003<1001?>60003<5001?>70003<5001?>80003:5001?>90003:5001?>:0003:5001?><0003:1001??20003<9001??30003<9001??40003<9001??60003<9001??70003<9001??800039?001??:0003:9001??<0003:900304<00304;00304>00304=00305000304?00305200305100305400305300305600305500305800305700305:00305900305<00305;00305>00305=00306000305?00306200306100306500306400306700306600306900306800307000306?00307100306?00307300307200307400307200307600307500307700307500307900307800307:00307800307<00307;00307=00307;00309400304600309>00309=0030:<0030:;0030:>0030:=0030;00030:?0030;20030;10030;40030;30030;60030;50030;80030;70030;:0030;90030;<0030;;0030;>0030;=0030<00030;?0030<20030<10030<50030<40030<70030<60030<90030<80030=00030<?0030=10030<?0030=30030=20030=40030=20030=60030=50030=70030=50030=90030=80030=:0030=80030=<0030=;0030==0030=;0030?40030:60030?70030>?0030?80030?00030?90030?10030?:0030?20030?>0030?=00?;1=0005=900?;1?0005?200?;2:0005>900?;2;0005>900?;2<0005>900?;2=0005>900?;2>0005=000?;2?0005=000?;300005=000?;310005=100?;320005=200?;330005=300?;340005=400?;350005=500?;360005=600?;380005=800?;390005=900?;3:0005=:00?;3;0005=;00?;3<0005=<00?;3>0005=>00?;400005>000?;410005>100?;430005>300?;440005>400?;460005>600?;470005>700?;480005>800?;490005>900?;4:0005>:00?;4;0005=500?;4<0005=100?;4=0005=;00?;4>0005>401109:01109901109<01109;0110:;0110:5", (index - 600) * 12, (index - 600 + 1) * 12) }
+    return ""
+}
