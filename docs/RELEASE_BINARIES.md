@@ -39,7 +39,8 @@ It runs in two modes:
 For a tag release, the workflow:
 
 1. runs the release gate on Ubuntu
-2. builds optimized binaries with `cargo build --release --locked`
+2. runs `bash scripts/build_linux_release.sh` on Linux x64 and
+   `cargo build --release --locked` on the other targets
 3. smoke-tests each binary with:
    - `kujo --version`
    - `kujo run examples/hello.kujo`
@@ -51,6 +52,23 @@ For a tag release, the workflow:
 
 Manual runs upload artifacts to the workflow run, but they do not publish GitHub
 release assets unless the run is for a `v*` tag.
+
+### Linux x64 package
+
+On the Ubuntu 22.04 x64 builder, the release script produces one relocatable
+`kujo` executable. The static PIE runs native commands directly. For the
+language CLI and extended tool modes it executes an embedded GNU/Linux
+binary from a sealed memory file. This keeps the host dynamic loader and
+glibc in the language runtime and preserves the process ID, input streams,
+exit status and the installation path used for upgrades and self-invocation.
+The kernel reports the memory file as the running image after exec.
+
+The packaged runtime requires procfs at `/proc` and permission to create
+and execute sealed memfds. Check `kujo run examples/hello.kujo` on the
+deployment host. A version check exercises only the native entry point.
+For restrictive environments, the ordinary Cargo build retains the shared
+object loader and its disk fallback. Its startup timings can differ from
+the release package. Other platform builds are unchanged.
 
 ## npm Runtime Packages
 

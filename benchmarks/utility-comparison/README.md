@@ -164,13 +164,14 @@ Run `wrangler deploy` from `site/` to publish an approved refresh.
 
 ## Standard release comparison
 
-The utility release comparison workflow builds the unmodified default
-Linux x64 CLI on Ubuntu 22.04 with stable Rust and
-`cargo build --release --locked`. It packages just `kujo`, extracts it
-and checks byte equality. No standalone launchers or extra features are
-enabled. The candidate is a development build until its commit is released.
+The utility release comparison workflow uses the same Linux x64 build script
+as the [release workflow](../../docs/RELEASE_BINARIES.md) on Ubuntu 22.04
+with stable Rust. It packages just `kujo`, extracts it
+and checks byte equality. The archive contains no companion binaries. The candidate is a development build until its commit is released.
 Use the commit and executable SHA-256 to identify it, since the version
 string alone can match an earlier release.
+
+See the [packaged results and raw samples](packaged-linux-x64/README.md).
 
 For an existing extracted archive, use the same Linux references and Rust
 command as above, skipping the launcher build. Set `bin` to the extraction
