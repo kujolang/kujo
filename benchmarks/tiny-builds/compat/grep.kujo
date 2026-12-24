@@ -1249,10 +1249,10 @@ while a <= native_argc() {
     mut argument := ""
     mut operand := true
     if options {
-        if s == "--version" { print("grep (Kujo Tiny Builds) experimental") native_exit(0) }
+        if s == "--version" { output("grep (Kujo Tiny Builds) experimental\n", 2) native_exit(0) }
         if s == "--help" {
-            print("Usage: grep [-EFGPivnwcxbHhlLaoqszr] PATTERNS [FILE]...")
-            print("Select matching records. The native regex engine implements a subset of GNU syntax.")
+            output("Usage: grep [-EFGPivnwcxbHhlLaoqszr] PATTERNS [FILE]...\n", 2)
+            output("Select matching records. The native regex engine implements a subset of GNU syntax.\n", 2)
             native_exit(0)
         }
         if s == "--" { options = false continue }

@@ -29,10 +29,10 @@ mut files := 0
 mut a := 1
 while a <= native_argc() {
     mut s := native_arg(a)
-    if s == "--version" { print("cat (Kujo Tiny Builds) experimental") native_exit(0) }
+    if s == "--version" { output("cat (Kujo Tiny Builds) experimental\n", 1) native_exit(0) }
     if s == "--help" {
-        print("Usage: cat [-AbeEnstTuv] [FILE]...")
-        print("Concatenate files to standard output. Use - for standard input.")
+        output("Usage: cat [-AbeEnstTuv] [FILE]...\n", 1)
+        output("Concatenate files to standard output. Use - for standard input.\n", 1)
         native_exit(0)
     }
     if s == "--" {

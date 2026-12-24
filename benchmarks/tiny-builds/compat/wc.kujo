@@ -2,6 +2,7 @@ func output(text, code) {
     let err := native_try_write(text)
     if err == 0 { return }
     mut message := "wc: write error\n"
+    if err == 28 { message = "wc: write error: No space left on device\n" }
     native_warn(message)
     native_exit(code)
 }
@@ -91,10 +92,10 @@ mut list_name := ""
 mut total_index := 0
 while a <= native_argc() {
     mut s := native_arg(a)
-    if s == "--version" { print("wc (Kujo Tiny Builds) experimental") native_exit(0) }
+    if s == "--version" { output("wc (Kujo Tiny Builds) experimental\n", 1) native_exit(0) }
     if s == "--help" {
-        print("Usage: wc [-clmwL] [FILE]...")
-        print("Count lines, words, characters, bytes and maximum display width.")
+        output("Usage: wc [-clmwL] [FILE]...\n", 1)
+        output("Count lines, words, characters, bytes and maximum display width.\n", 1)
         native_exit(0)
     }
     if s == "--" {
