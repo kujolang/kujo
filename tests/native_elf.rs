@@ -31,6 +31,12 @@ fn rejects_unsupported_programs_before_codegen() {
         "print(1 + true)".into(),
         "print(open_listener(1))".into(),
         "syscall(60, 0)".into(),
+        "native_input(1, 1)".into(),
+        "print(initial_stack())".into(),
+        "print(load64(1))".into(),
+        "print(mask16(1, 2))".into(),
+        "native_read(0)".into(),
+        "native_write(1, 1)".into(),
         "print(load8(1))".into(),
         "func foo(x) { return pointer(x) }\nprint(foo(\"abc\"))".into(),
     ] {
@@ -83,6 +89,49 @@ fn deterministic_freestanding_elf() {
             let output = child.wait_with_output().unwrap();
             assert!(output.status.success());
             assert_eq!(output.stdout, expected.as_bytes());
+        }
+    }
+}
+
+#[test]
+fn stream_programs_use_the_same_freestanding_backend() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    for tool in ["cat", "grep", "wc"] {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("benchmarks/tiny-builds/{tool}.kujo"));
+        let out = Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .current_dir(dir)
+            .env("PATH", dir)
+            .args(["native", "--allow-fs-read"])
+            .arg(source)
+            .args(["-o", tool])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let bytes = fs::read(dir.join(tool)).unwrap();
+        assert_eq!(&bytes[56..58], &[1, 0]);
+        assert_eq!(&bytes[64..72], &[1, 0, 0, 0, 5, 0, 0, 0]);
+    }
+    #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+    {
+        let mut data = vec![b' '; 131071];
+        data.extend_from_slice(b"hit\0\nlast");
+        fs::write(dir.join("sample"), &data).unwrap();
+        let run = |tool: &str, args: &[&str]| {
+            let result = Command::new(dir.join(tool))
+                .current_dir(dir)
+                .args(args)
+                .arg("sample")
+                .output()
+                .unwrap();
+            assert!(result.status.success());
+            result.stdout
+        };
+        assert_eq!(run("cat", &[]), data);
+        assert_eq!(run("grep", &["hit"]), data[..131076]);
+        if std::is_x86_feature_detected!("popcnt") {
+            assert_eq!(run("wc", &[]), b"     1      2 131080 sample\n");
         }
     }
 }

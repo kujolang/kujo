@@ -1,0 +1,53 @@
+// Fixed string, one pattern, one input. Preserve bytes and supply a missing LF.
+if native_argc() < 1 { native_exit(2) }
+if native_argc() > 2 { native_exit(2) }
+let needle := native_arg(1)
+mut k := 0
+while k < native_size(needle) {
+    if native_byte(needle, k) == 10 { native_exit(2) }
+    k = k + 1
+}
+let input := native_input(2, 2)
+mut status := 1
+mut tail := ""
+while true {
+    let block := native_append(input, tail)
+    let n := native_size(block)
+    let eof := n == native_size(tail)
+    mut stop := n
+    if !eof {
+        while stop > 0 {
+            if native_byte(block, stop - 1) == 10 { break }
+            stop = stop - 1
+        }
+    }
+    let lines := native_span(block, 0, stop)
+    mut pos := 0
+    mut run := -1
+    mut add_lf := false
+    while pos < stop {
+        let hit := native_find(lines, pos, needle)
+        if hit < 0 { break }
+        mut begin := hit
+        while begin > pos {
+            if native_byte(lines, begin - 1) == 10 { break }
+            begin = begin - 1
+        }
+        let lf := native_find(lines, hit, "\n")
+        mut end := stop
+        if lf >= 0 { end = lf + 1 }
+        if begin > pos {
+            if run >= 0 { native_write(native_span(lines, run, pos), 2) }
+            run = begin
+        }
+        if run < 0 { run = begin }
+        add_lf = lf < 0
+        status = 0
+        pos = end
+    }
+    if run >= 0 { native_write(native_span(lines, run, pos), 2) }
+    if add_lf { native_write("\n", 2) }
+    if eof { break }
+    tail = native_span(block, stop, n)
+}
+native_exit(status)
