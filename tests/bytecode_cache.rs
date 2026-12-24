@@ -192,7 +192,7 @@ mod enabled {
 
 #[cfg(debug_assertions)]
 #[test]
-fn debug_runs_preserve_optimizer_diagnostics() {
+fn debug_runs_skip_cache_and_keep_captured_stderr_clean() {
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
     let cache = root.path().join("cache");
@@ -204,7 +204,8 @@ fn debug_runs_preserve_optimizer_diagnostics() {
     cmd.env_remove("KUJO_BYTECODE_CACHE").arg("run").arg(script);
     let expected = cmd.output().unwrap();
     assert!(expected.status.success());
-    assert!(String::from_utf8_lossy(&expected.stderr).contains("Compiler optimization:"));
+    assert_eq!(expected.stdout, b"42\n");
+    assert!(expected.stderr.is_empty());
     cmd.env("KUJO_BYTECODE_CACHE", &cache);
     assert_eq!(cmd.output().unwrap(), expected);
     assert_eq!(cmd.output().unwrap(), expected);
