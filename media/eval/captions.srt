@@ -1,0 +1,28 @@
+1
+00:00:00,250 --> 00:00:03,108
+Your agent sounds sure. Where’s the
+evidence?
+
+2
+00:00:04,000 --> 00:00:06,767
+Eval checks what your agent actually
+returned.
+
+3
+00:00:08,000 --> 00:00:11,958
+Here we require four fields, including a
+list of sources.
+
+4
+00:00:13,050 --> 00:00:17,418
+Drop that field. Confidence stays high.
+The check fails.
+
+5
+00:00:17,700 --> 00:00:21,289
+Eval tells you what’s missing. Restore it
+and rerun.
+
+6
+00:00:22,000 --> 00:00:23,502
+Try it on your own agent.

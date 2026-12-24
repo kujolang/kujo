@@ -1,6 +1,6 @@
 # Eval • Where are the sources?
 
-[Watch the film](Kujo-Eval.mp4) · [Read the script](transcript.txt) · [Inspect the failed check](evidence/missing.md)
+[Narrated film](Kujo-Eval-Narrated.mp4) · [Captions](captions.srt) · [Instrumental](Kujo-Eval.mp4) · [Read the script](transcript.txt) · [Inspect the failed check](evidence/missing.md)
 
 A downstream app expects sources with every response. An agent can report high confidence even when the response lacks that field. Eval can catch the omission in CI before the app tries to use the result.
 
@@ -20,7 +20,7 @@ The second check requires four JSON keys. The third reads the confidence label. 
 
 ## Edit the film
 
-Run `npm ci`, `node film.mjs preview` and `bash render.sh` here with Node 26 and FFmpeg. The renderer creates film.mp4. Keep that working copy separate from Kujo-Eval.mp4. The optional voice script is unrecorded. The instrumental uses the original Sound action cue from [Kujo Dither Proof](https://github.com/kujolang/kujo-skills/tree/f7a4bbe/skills/kujo-video-styles/assets/dither-proof). The official Kujo K and Departure Mono Regular are checked at startup. The Eval quality gates print comes from the Kujo site assets, ecosystem/eval-quality-gates.webp. All type and ink are black on white.
+Run `npm ci`, `node film.mjs preview` and `bash render.sh` here with Node 26 and FFmpeg. The renderer creates film.mp4. Keep that working copy separate from Kujo-Eval.mp4. The narrated version uses Brian on ElevenLabs v4. To reuse the six locally archived takes, restore the takes folder, copy script.json to voice.json and run bash render.sh in a fresh production directory. The instrumental uses the original Sound action cue from [Kujo Dither Proof](https://github.com/kujolang/kujo-skills/tree/f7a4bbe/skills/kujo-video-styles/assets/dither-proof). The official Kujo K and Departure Mono Regular are checked at startup. The Eval quality gates print comes from the Kujo site assets, ecosystem/eval-quality-gates.webp. All type and ink are black on white.
 
 | Seconds | Picture and purpose |
 |---|---|
@@ -30,4 +30,4 @@ Run `npm ci`, `node film.mjs preview` and `bash render.sh` here with Node 26 and
 | 13.5–21.5 | Six squares follow suite order. The cross marks the failed shape check. |
 | 21.5–25.5 | The repository link stays visible as the score resolves. |
 
-See story.json for copy and evidence, timing.json for the cue map and script.json for optional voice timings.
+See story.json for copy and evidence, timing.json for the cue map and script.json for voice timings.
