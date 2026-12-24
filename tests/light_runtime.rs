@@ -178,3 +178,18 @@ fn aliases_and_import_overrides_are_private() {
         assert_eq!(out.stdout, b"7\n2\n", "{out:?}");
     }
 }
+
+#[test]
+fn local_updates_keep_branch_and_overflow_semantics() {
+    for code in [
+        "func f(n) { mut x := 0\nmut y := 0\nwhile x < n { y = x\nx += 1 }\nreturn y }\nprint(f(0))\nprint(f(25))",
+        "func next(x) { mut y := x\ny += 1\nreturn y }\nprint(next(9223372036854775807))",
+        "func f(a) { mut x := 0\nmut i := 0\nlet n := len(a)\nwhile i < n { x = a[i] - x\ni += 1 }\nreturn x }\nprint(f([3,4,5]))",
+    ]{
+        let d=tempfile::tempdir().unwrap();
+        build(d.path(),code);
+        let a=run(d.path(),false,&[]);
+        let b=run(d.path(),true,&[]);
+        assert_eq!((a.status,a.stdout,a.stderr),(b.status,b.stdout,b.stderr),"{code}");
+    }
+}

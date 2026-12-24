@@ -191,7 +191,49 @@ impl<'a> Batch<'a> {
                     }
                     stack.push(Function(f))
                 }
-                LoadLocal(i) => stack.push(locals.get(*i)?.clone()),
+                LoadLocal(i) => {
+                    // Use the original instruction boundaries. Fuse only when
+                    // both paths have the same stack and permission checks.
+                    match &c.instructions[pc..] {
+                        [StoreLocal(dst), Pop, ..]
+                            if c.local_binding_kinds[*dst] == Kind::Mutable =>
+                        {
+                            self.fuel = self.fuel.checked_sub(2)?;
+                            locals[*dst] = locals[*i].clone();
+                            pc += 2;
+                        }
+                        [LoadConst(k), op @ (Add | Sub), StoreLocal(dst), Pop, ..]
+                            if c.local_binding_kinds[*dst] == Kind::Mutable =>
+                        {
+                            let Constant::Int(rhs) = c.constants.get(*k)? else { return None };
+                            let lhs = locals[*i].int()?;
+                            self.fuel = self.fuel.checked_sub(4)?;
+                            locals[*dst] = Int(if matches!(op, Add) {
+                                lhs.checked_add(*rhs)?
+                            } else {
+                                lhs.checked_sub(*rhs)?
+                            });
+                            pc += 4;
+                        }
+                        [LoadLocal(j), LessThan, JumpIfFalse(target), Pop, ..]
+                            if matches!(c.instructions.get(*target), Some(Pop)) =>
+                        {
+                            self.fuel = self.fuel.checked_sub(4)?;
+                            pc = if locals[*i].int()? < locals[*j].int()? {
+                                pc + 4
+                            } else {
+                                *target + 1
+                            };
+                        }
+                        [IndexGetInPlace(slot), ..] => {
+                            self.fuel = self.fuel.checked_sub(1)?;
+                            let index = usize::try_from(locals[*i].int()?).ok()?;
+                            stack.push(locals[*slot].at(index)?);
+                            pc += 1;
+                        }
+                        _ => stack.push(locals.get(*i)?.clone()),
+                    }
+                }
                 StoreLocal(i) | DefineLocal(i) => {
                     if matches!(op, StoreLocal(_))
                         && c.local_binding_kinds.get(*i)? != &Kind::Mutable
