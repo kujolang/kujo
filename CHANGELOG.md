@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Fix native pop ownership, detached local writes and cancellation of VM-backed native loops. Port selected 1.11 VM and JIT optimizations. `kujo run --vm` selects bytecode explicitly and `--auto-jit` opts into automatic promotion of hot code. The default remains the VM.
+
 - Windows builds now require Rust 1.100.1 for handle-relative file publication with arcforge-platform-fs. Linux and macOS retain the Rust 1.89 minimum.
 
 - Change low-level Rust JIT contexts and helpers to use borrowed values, explicit symbol registration and opaque entries invoked through their compiler. See [Rust integration changes](docs/NATIVE_OWNERSHIP.md#rust-jit-integration).
