@@ -16,6 +16,8 @@ enum Ty {
     Text,
     Unit,
     Input,
+    Bytes,
+    Reader,
     Request,
     Response,
     // A server carries its port followed by method/path text pairs.
@@ -434,10 +436,32 @@ impl Backend<'_> {
             ("http_response", [Int, Text]) if matches!(words[0], Imm(200 | 404)) => {
                 return Ok(Value(Response, words))
             }
-            ("native_input", [Int, Int]) if !self.allow_fs_read => {
-                return Err("native_input requires --allow-fs-read".into())
+            ("native_input", [Int, Int])
+            | ("native_open", [Int])
+            | ("native_open_path", [Text])
+                if !self.allow_fs_read =>
+            {
+                return Err("native file input requires --allow-fs-read".into())
             }
             ("native_input", [Int, Int])
+            | ("native_open", [Int])
+            | ("native_open_path", [Text])
+            | ("native_close", [Input])
+            | ("native_collect", [Input])
+            | ("native_reader", [Input])
+            | ("native_next", [Reader, Text])
+            | ("native_entries", [Input])
+            | ("native_same_output", [Input])
+            | ("native_try_write", [Text])
+            | ("native_get_word", [Bytes, Int])
+            | ("native_put_word", [Bytes, Int, Int])
+            | ("native_error", [Input])
+            | ("native_length", [Input])
+            | ("native_warn", [Text])
+            | ("native_bytes", [Int])
+            | ("native_set", [Bytes, Int, Int])
+            | ("native_view", [Bytes, Int])
+            | ("native_utf8", [])
             | ("native_arg", [Int])
             | ("native_argc", [])
             | ("native_read", [Input])
@@ -501,6 +525,14 @@ impl Backend<'_> {
                 return Ok(Value::unit());
             }
             ("load8", [Int]) => Op::Load(1),
+            ("make_reader", [Int, Int, Int, Int]) => return Ok(Value(Reader, words)),
+            ("reader_fd", [Reader]) => return Ok(Value::int(words[0])),
+            ("reader_state", [Reader]) => return Ok(Value::int(words[1])),
+            ("reader_buffer", [Reader]) => return Ok(Value::int(words[2])),
+            ("reader_pending", [Reader]) => return Ok(Value::int(words[3])),
+            ("byte_buffer", [Int, Int]) => return Ok(Value(Bytes, words)),
+            ("byte_address", [Bytes]) => return Ok(Value::int(words[0])),
+            ("byte_capacity", [Bytes]) => return Ok(Value::int(words[1])),
             ("initial_stack", []) => Op::InitialStack,
             ("mask16", [Int, Int]) => Op::Mask16,
             ("greater16", [Int, Int]) => Op::Greater16,

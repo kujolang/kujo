@@ -51,7 +51,7 @@ python3 benchmarks/tiny-builds/bench.py target/tiny > target/observations.jsonl
   exits 0, I/O failure exits 1. Search exits 0 for hits, 1 for none, 2 on error.
   Error wording differs. The initial checks compare stdout and status plus
   stderr presence only. They deliberately translate grep arguments.
-- Compile-time `--allow-fs-read` allows opening operands with the invoking user's
+- Compile-time `--allow-fs-read` allows opening files with the invoking user's
   permissions. These programs are trusted, with no sandbox. Use regular files
   and distinct outputs. Read and number spans borrow storage reused at the
   same call site. Consume them before calling again. Byte masks use SSE2,

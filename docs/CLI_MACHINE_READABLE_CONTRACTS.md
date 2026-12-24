@@ -152,7 +152,7 @@ stderr. The in-process encoder needs no external toolchain. There is no JSON mod
 
 The experimental `native_input` stream requires `--allow-fs-read` at compile
 time (otherwise exit 4), even for a program that will later receive stdin.
-This grants the generated program read access to paths passed as operands
+This grants the generated program read access to paths
 under the caller's OS permissions. See [Tiny Builds](../benchmarks/tiny-builds/README.md)
 for byte, CPU and input limits. VM capability enforcement does not run inside these ELFs.
 

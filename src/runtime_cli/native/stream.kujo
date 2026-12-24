@@ -150,3 +150,242 @@ func native_find(text, start, needle) {
     }
     return -1
 }
+
+// Nonfatal open for tools that continue after an inaccessible operand.
+func native_open(index) {
+    let p := arg_address(index)
+    if p == 0 { return make_input(0, 1) }
+    if load8(p) == 45 {
+        if load8(p + 1) == 0 { return make_input(0, 1) }
+    }
+    mut fd := -4
+    while fd == -4 { fd = syscall(2, p, 0, 0) }
+    return make_input(fd, 1)
+}
+
+func native_close(stream) {
+    if input_fd(stream) > 0 { syscall(3, input_fd(stream)) }
+}
+
+func native_error(stream) {
+    if input_fd(stream) < 0 { return 0 - input_fd(stream) }
+    if native_is_directory(stream) { return 21 }
+    return 0
+}
+
+func native_length(stream) {
+    let st := buffer(144)
+    if syscall(5, input_fd(stream), st) != 0 { return -1 }
+    if bits_and(load32(st + 24), 61440) != 32768 { return -1 }
+    return load64(st + 48)
+}
+
+func native_warn(text) {
+    mut p := pointer(text)
+    mut left := byte_count(text)
+    while left > 0 {
+        let n := syscall(1, 2, p, left)
+        if n == -4 { continue }
+        if n <= 0 { break }
+        p = p + n
+        left = left - n
+    }
+}
+
+func native_bytes(capacity) {
+    let p := buffer(capacity)
+    // Stack buffers can be reused on later loop iterations.
+    mut i := 0
+    while i < capacity {
+        store8(p + i, 0)
+        i = i + 1
+    }
+    return byte_buffer(p, capacity)
+}
+
+func native_set(bytes, i, value) {
+    if i < 0 { terminate(4) }
+    if i >= byte_capacity(bytes) { terminate(4) }
+    store8(byte_address(bytes) + i, value)
+}
+
+func native_view(bytes, n) {
+    if n < 0 { terminate(4) }
+    if n > byte_capacity(bytes) { terminate(4) }
+    return slice(byte_address(bytes), n)
+}
+
+// Restrict environment inspection to the effective character encoding.
+func native_utf8() {
+    mut slot := initial_stack() + 24 + shift_left(native_argc(), 3)
+    mut priority := 0
+    mut utf := false
+    while load64(slot) != 0 {
+        let p := load64(slot)
+        slot = slot + 8
+        mut n := 0
+        while load8(p + n) != 0 { n = n + 1 }
+        mut rank := 0
+        if n > 5 { if slice(p, 5) == "LANG=" { rank = 1 } }
+        if n > 9 { if slice(p, 9) == "LC_CTYPE=" { rank = 2 } }
+        if n > 7 { if slice(p, 7) == "LC_ALL=" { rank = 3 } }
+        if rank > priority {
+            priority = rank
+            utf = false
+            if slice(p + n - 5, 5) == "UTF-8" { utf = true }
+            if slice(p + n - 4, 4) == "utf8" { utf = true }
+            if slice(p + n - 4, 4) == "UTF8" { utf = true }
+            if slice(p + n - 5, 5) == "utf-8" { utf = true }
+        }
+    }
+    return utf
+}
+
+// Convert a bounded byte span to a Linux path without truncating at embedded NUL.
+func native_open_path(path) {
+    if path == "-" { return make_input(0, 1) }
+    let n := byte_count(path)
+    if n > 4095 { return make_input(-36, 1) }
+    let p := buffer(4096)
+    mut i := 0
+    while i < n {
+        let c := load8(pointer(path) + i)
+        if c == 0 { return make_input(-22, 1) }
+        store8(p + i, c)
+        i = i + 1
+    }
+    store8(p + n, 0)
+    mut fd := -4
+    while fd == -4 { fd = syscall(2, p, 0, 0) }
+    return make_input(fd, 1)
+}
+
+// Grow process-owned input storage on demand. No previous span is invalidated.
+// Like argv, collected data lives until exit. Prefer native_read for bounded I/O.
+func native_collect(stream) {
+    let base := syscall(12, 0)
+    mut p := base
+    while true {
+        let end := p + 65536
+        if end < p { native_io_error(2) }
+        if syscall(12, end) != end { native_io_error(2) }
+        let n := read_into(stream, p, 65536)
+        if n == 0 { break }
+        p = p + n
+    }
+    syscall(12, p)
+    return slice(base, p - base)
+}
+
+func native_get_word(bytes, index) {
+    if index < 0 { terminate(4) }
+    if index >= shift_right(byte_capacity(bytes), 3) { terminate(4) }
+    return load64(byte_address(bytes) + shift_left(index, 3))
+}
+
+func native_put_word(bytes, index, value) {
+    if index < 0 { terminate(4) }
+    if index >= shift_right(byte_capacity(bytes), 3) { terminate(4) }
+    store64(byte_address(bytes) + shift_left(index, 3), value)
+}
+
+// Return Linux dirent64 records for one batch, retaining the kernel stream offset.
+func native_entries(stream) {
+    let p := buffer(8192)
+    mut n := -4
+    while n == -4 { n = syscall(217, input_fd(stream), p, 8192) }
+    if n < 0 { native_io_error(2) }
+    return slice(p, n)
+}
+
+// Only regular files have a meaningful input/output identity for these filters.
+func native_same_output(stream) {
+    let src := buffer(144)
+    let dst := buffer(144)
+    if syscall(5, input_fd(stream), src) != 0 { return false }
+    if bits_and(load32(src + 24), 61440) != 32768 { return false }
+    if syscall(5, 1, dst) != 0 { return false }
+    if load64(src) != load64(dst) { return false }
+    return load64(src + 8) == load64(dst + 8)
+}
+
+func native_try_write(text) {
+    mut p := pointer(text)
+    mut left := byte_count(text)
+    while left > 0 {
+        let n := syscall(1, 1, p, left)
+        if n == -4 { continue }
+        if n < 0 { return 0 - n }
+        if n == 0 { return 5 }
+        p = p + n
+        left = left - n
+    }
+    return 0
+}
+
+// A reader owns a reusable private page pair. Only an oversized record
+// needs heap storage. Its incomplete suffix is always shorter than one read.
+func native_reader(stream) {
+    let state := buffer(8)
+    let buf := buffer(8192)
+    let pending := buffer(8192)
+    store64(state, 0)
+    return make_reader(input_fd(stream), state, buf, pending)
+}
+
+func native_next(reader, delimiter) {
+    if byte_count(delimiter) != 1 { terminate(4) }
+    let state := reader_state(reader)
+    let buf := reader_buffer(reader)
+    let stream := make_input(reader_fd(reader), 2)
+    let byte := load8(pointer(delimiter))
+    mut n := load64(state)
+    mut p := buf
+    mut copied := 0
+    while copied < n {
+        store8(buf + copied, load8(reader_pending(reader) + copied))
+        copied = copied + 1
+    }
+    while true {
+        if n >= 8192 {
+            if p == buf {
+                p = syscall(12, 0)
+                if syscall(12, p + n) != p + n { native_io_error(2) }
+                mut j := 0
+                while j < n {
+                    store8(p + j, load8(buf + j))
+                    j = j + 1
+                }
+            }
+            let end := p + n + 8192
+            if end < p { native_io_error(2) }
+            if syscall(12, end) != end { native_io_error(2) }
+        }
+        mut room := 8192
+        if p == buf { room = room - n }
+        let got := read_into(stream, p + n, room)
+        if got == 0 {
+            store64(state, 0)
+            return slice(p, n)
+        }
+        n = n + got
+        mut stop := n
+        while stop > n - got {
+            if load8(p + stop - 1) == byte { break }
+            stop = stop - 1
+        }
+        if stop > n - got {
+            // Copy the unread tail into a separate stack slot before returning
+            // the complete prefix. A call site can reuse its output immediately.
+            let pending := reader_pending(reader)
+            mut i := 0
+            while i < n - stop {
+                store8(pending + i, load8(p + stop + i))
+                i = i + 1
+            }
+            store64(state, n - stop)
+            return slice(p, stop)
+        }
+    }
+    return ""
+}

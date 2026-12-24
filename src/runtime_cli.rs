@@ -210,7 +210,7 @@ enum Commands {
     /// Compile a typed subset of Kujo to a freestanding Linux x86-64 executable (experimental)
     Native {
         file: PathBuf,
-        /// Permit the executable to open input paths supplied on its command line
+        /// Permit the executable to open files for reading
         #[arg(long)]
         allow_fs_read: bool,
         /// Create a new ELF executable at this path
