@@ -15,6 +15,12 @@ scheduler, JIT opt-in, failure and detached-task semantics.
 
 ## Scope and meaning
 
+With the [optional entry cache](BYTECODE_CACHE.md), source time includes
+lookup, decoding and validation. A hit skips lexing and parsing and leaves
+bytecode compilation time at zero. A miss may publish the compiled entry
+after the compilation span ends. Publication contributes to the overall
+wall measurement. The output schema is unchanged.
+
 One session per process. Fixed metric names and saturating unsigned 64-bit totals
 bound memory and cardinality. No source text, paths, function names, values,
 provider labels, exception text, or secret payloads enter this collector. There

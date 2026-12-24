@@ -59,4 +59,5 @@ the family and global figures with a relative tolerance of 1e-14 for platform
 math library rounding. Ratios are the second arm divided by the first.
 The release and main receipts use identical uncached arms. The candidate
 compares warm hits to disabled. The A/A pair order names remain unchanged
-for parsing. GitHub Actions manual dispatch selects release, main or candidate.
+for parsing. GitHub Actions manual dispatch selects release, main, candidate or direct. Use the direct
+profile for the linked GNU/Linux CLI. All profiles run the correctness jobs.

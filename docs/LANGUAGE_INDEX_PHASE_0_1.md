@@ -217,3 +217,21 @@ and one-input diagnostic counters. Each raw archive also stores expected
 answer digests without program arguments. Recompute the tables with
 replay.py in the pinned checkout. Substitute `main`, `candidate` or `direct` for
 `release` in the example to inspect the other builds.
+
+## Verification and decision
+
+[Linux verification at 3d5e3f45](https://github.com/kujolang/kujo/actions/runs/51601000540)
+passed formatting, 170 selected release Rust tests, the debug regression
+test and the frozen CLI controls. VM and dual each passed 150/150 runnable
+fixtures with 11 policy skips. The lean timing profile initially failed
+12 feature-dependent fixtures locally. The separate correctness build
+enabled database, image and archive support alongside networking. A debug
+run also exposed optimizer notes that hits could suppress. Debug builds
+now always compile and the regression test compares exact output.
+
+Keep both switches off by default. Use the directly linked VM as a named
+experimental control for Phase 2 and continue to track the ordinary
+launcher. Before release qualification, rerun under reserved hardware
+with throttle telemetry and compare native utility startup across both
+linkage options on the same machine. No benchmark result here establishes
+an upstream score change or default-release performance guarantee.

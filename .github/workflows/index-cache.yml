@@ -1,8 +1,5 @@
 name: index-cache
 on:
-  push:
-    branches: [perf/index-bytecode-cache]
-    paths: [.github/workflows/index-cache.yml]
   workflow_dispatch:
     inputs:
       mode:
@@ -48,7 +45,6 @@ jobs:
           persist-credentials: false
       - run: cargo test --locked --no-default-features --features runtime-network --test bytecode_cache
   measure:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:

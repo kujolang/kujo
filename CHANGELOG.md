@@ -7,7 +7,8 @@ This file records user-visible changes to Kujo, following
 ## [Unreleased]
 
 - Add an opt-in [private Unix bytecode cache](docs/BYTECODE_CACHE.md) for
-  trusted VM entry scripts. The default remains disabled.
+  trusted VM entry scripts and a directly linked GNU/Linux CLI build option.
+  Both remain opt-in.
 
 - Verify native register and branch state, bound compilation work and emit
   an explicit non-executable stack header in experimental standalone builds.
