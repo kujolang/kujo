@@ -74,3 +74,37 @@ load and dispersion recorded in the samples.
 [First samples](evidence/zero-unsafe/port/port.json) ·
 [Repeat](evidence/zero-unsafe/port/repeat.csv) ·
 [Repeat samples](evidence/zero-unsafe/port/repeat.json)
+
+The Mac had 12 logical CPUs. One-minute load samples ranged from 4.12
+to 6.34 in the first run and 3.10 to 4.49 in the repeat. Alternating
+the two builds reduces the influence of changes in load. It cannot remove
+thermal or scheduling effects. The slower callback results persisted at
+the lower load. A quiet-host comparison would help quantify that effect.
+
+## Linux release measurements
+
+The [final Linux job](https://github.com/kujolang/kujo/actions/runs/51486359006/job/159111079418)
+built locked release binaries on the same hosted Linux x64 runner.
+Both binaries completed the full corpus. The branch took less time in
+23 of 24 workloads by median. CLI version startup was slower in every
+pair. This test runs independently of the Mac. Each build used its own
+release settings and startup path, so these process-inclusive results
+cannot isolate VM speed from launch costs.
+
+| Workload | v1.11.0 median | Port median | Change in median | Slower pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Sustained calls | 100.765 ms | 85.695 ms | −14.96% | 0/11 |
+| Sustained captures and generators | 115.804 ms | 98.400 ms | −15.03% | 0/11 |
+| Sparse dictionary | 220.542 ms | 206.481 ms | −6.38% | 0/11 |
+| CLI version | 0.556 ms | 2.128 ms | +282.71% | 21/21 |
+
+[All 24 medians](evidence/zero-unsafe/port/linux.csv) ·
+[Build and host details](evidence/zero-unsafe/port/environment.json) ·
+[Runtime samples](evidence/zero-unsafe/port/runtime.json) ·
+[Static analysis samples](evidence/zero-unsafe/port/static.json) ·
+[Recomputed summary](evidence/zero-unsafe/port/summary.json)
+
+The Linux suite does not exercise the same nested collection callback
+as the Mac benchmark. Check that workload on a quiet host and profile
+CLI version handling separately before claiming speed parity. The
+native backend remains in place.

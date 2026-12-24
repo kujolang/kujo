@@ -1,0 +1,7415 @@
+{
+  "schema": "kujo.release-performance-summary/v1",
+  "workloads": [
+    {
+      "name": "calls",
+      "iterations": 10000,
+      "baseline_ms": {
+        "min": 21.630689,
+        "median": 22.098866,
+        "p90": 22.328872,
+        "max": 22.382754,
+        "mean": 22.081851545454544,
+        "standard_deviation": 0.22313339705059573
+      },
+      "candidate_ms": {
+        "min": 6.299257,
+        "median": 6.585982,
+        "p90": 6.663654,
+        "max": 6.849257,
+        "mean": 6.556549636363638,
+        "standard_deviation": 0.15653036660328448
+      },
+      "instrumented_ms": {
+        "min": 8.623607,
+        "median": 8.941076,
+        "p90": 9.074844,
+        "max": 9.111339,
+        "mean": 8.905350545454546,
+        "standard_deviation": 0.1552965165671281
+      },
+      "paired_candidate_delta_pct": {
+        "min": -71.81365170702408,
+        "median": -70.22183368387586,
+        "p90": -69.19767095722193,
+        "max": -68.89252600696621,
+        "mean": -70.30185483963402,
+        "standard_deviation": 0.8791307603699376
+      },
+      "cpu_seconds": {
+        "min": 0.006357,
+        "median": 0.006402,
+        "p90": 0.006471,
+        "max": 0.006474999999999999,
+        "mean": 0.0064175454545454536,
+        "standard_deviation": 0.00004813119124069052
+      },
+      "process_peak_rss_bytes": {
+        "min": 15663104,
+        "median": 15781888,
+        "p90": 15953920,
+        "max": 15953920,
+        "mean": 15812421.818181818,
+        "standard_deviation": 100837.00775717957
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 34197,
+          "median": 37272,
+          "p90": 51069,
+          "max": 57114,
+          "mean": 41529.27272727273,
+          "standard_deviation": 7668.801768332747
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 42458,
+          "median": 48620,
+          "p90": 61715,
+          "max": 63458,
+          "mean": 50716.36363636364,
+          "standard_deviation": 7512.285734626824
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 10001,
+          "median": 10001,
+          "p90": 10001,
+          "max": 10001,
+          "mean": 10001,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 6132127,
+          "median": 6158337,
+          "p90": 6237861,
+          "max": 6240833,
+          "mean": 6177207.363636363,
+          "standard_deviation": 40474.49390165418
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 10001,
+          "median": 10001,
+          "p90": 10001,
+          "max": 10001,
+          "mean": 10001,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 31850,
+          "median": 35207,
+          "p90": 39581,
+          "max": 48778,
+          "mean": 36828.63636363636,
+          "standard_deviation": 4575.0399158264145
+        }
+      }
+    },
+    {
+      "name": "captures_generators",
+      "iterations": 1000,
+      "baseline_ms": {
+        "min": 27.321708,
+        "median": 27.854354,
+        "p90": 28.234044,
+        "max": 28.624961,
+        "mean": 27.857864363636363,
+        "standard_deviation": 0.3794553314323218
+      },
+      "candidate_ms": {
+        "min": 11.88142,
+        "median": 12.189234,
+        "p90": 12.336307,
+        "max": 12.396976,
+        "mean": 12.159618181818182,
+        "standard_deviation": 0.1631766722280532
+      },
+      "instrumented_ms": {
+        "min": 12.53663,
+        "median": 12.883812,
+        "p90": 12.997934,
+        "max": 13.044222,
+        "mean": 12.857953363636364,
+        "standard_deviation": 0.13106835865599611
+      },
+      "paired_candidate_delta_pct": {
+        "min": -57.80415783933104,
+        "median": -56.05056134227482,
+        "p90": -55.12588012433191,
+        "max": -55.07072451378562,
+        "mean": -56.34054887546541,
+        "standard_deviation": 0.9588043262167529
+      },
+      "cpu_seconds": {
+        "min": 0.010144,
+        "median": 0.010244000000000001,
+        "p90": 0.010327,
+        "max": 0.010391999999999998,
+        "mean": 0.010245,
+        "standard_deviation": 0.00007182807756910009
+      },
+      "process_peak_rss_bytes": {
+        "min": 16052224,
+        "median": 16261120,
+        "p90": 16318464,
+        "max": 16404480,
+        "mean": 16241757.090909092,
+        "standard_deviation": 92864.2360295683
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 57461,
+          "median": 64784,
+          "p90": 77766,
+          "max": 87799,
+          "mean": 68215.63636363637,
+          "standard_deviation": 9254.94593346741
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 60618,
+          "median": 70384,
+          "p90": 76845,
+          "max": 79227,
+          "mean": 70254.90909090909,
+          "standard_deviation": 5942.4665747259805
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 4001,
+          "median": 4001,
+          "p90": 4001,
+          "max": 4001,
+          "mean": 4001,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 136000,
+          "median": 136000,
+          "p90": 136000,
+          "max": 136000,
+          "mean": 136000,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 1002,
+          "median": 1002,
+          "p90": 1002,
+          "max": 1002,
+          "mean": 1002,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 3001,
+          "median": 3001,
+          "p90": 3001,
+          "max": 3001,
+          "mean": 3001,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 3000,
+          "median": 3000,
+          "p90": 3000,
+          "max": 3000,
+          "mean": 3000,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 360000,
+          "median": 360000,
+          "p90": 360000,
+          "max": 360000,
+          "mean": 360000,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 10272798,
+          "median": 10373612,
+          "p90": 10446375,
+          "max": 10549514,
+          "mean": 10376299,
+          "standard_deviation": 77682.32867261383
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 3001,
+          "median": 3001,
+          "p90": 3001,
+          "max": 3001,
+          "mean": 3001,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 30154,
+          "median": 32789,
+          "p90": 36458,
+          "max": 37934,
+          "mean": 33390.36363636364,
+          "standard_deviation": 2207.039369123148
+        }
+      }
+    },
+    {
+      "name": "tasks",
+      "iterations": 100,
+      "baseline_ms": {
+        "min": 127.353733,
+        "median": 129.675456,
+        "p90": 130.304615,
+        "max": 130.426322,
+        "mean": 129.40074581818183,
+        "standard_deviation": 1.019199115869268
+      },
+      "candidate_ms": {
+        "min": 110.472165,
+        "median": 110.692456,
+        "p90": 111.192419,
+        "max": 111.216805,
+        "mean": 110.76617272727275,
+        "standard_deviation": 0.280803630498769
+      },
+      "instrumented_ms": {
+        "min": 111.045253,
+        "median": 111.297796,
+        "p90": 111.948844,
+        "max": 112.711582,
+        "mean": 111.45091572727274,
+        "standard_deviation": 0.46577646412124585
+      },
+      "paired_candidate_delta_pct": {
+        "min": -15.025806677274856,
+        "median": -14.648606267705865,
+        "p90": -13.313103543824589,
+        "max": -13.218762892486236,
+        "mean": -14.39620912146479,
+        "standard_deviation": 0.5956465041783113
+      },
+      "cpu_seconds": {
+        "min": 0.0024760000000000003,
+        "median": 0.0026000000000000003,
+        "p90": 0.003934,
+        "max": 0.004217,
+        "mean": 0.0028583636363636363,
+        "standard_deviation": 0.0005832124628808134
+      },
+      "process_peak_rss_bytes": {
+        "min": 16478208,
+        "median": 16695296,
+        "p90": 16961536,
+        "max": 16998400,
+        "mean": 16749661.090909092,
+        "standard_deviation": 155079.50813898043
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 53608,
+          "median": 61843,
+          "p90": 71269,
+          "max": 77069,
+          "mean": 63763.454545454544,
+          "standard_deviation": 6519.344018361975
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 101,
+          "median": 101,
+          "p90": 101,
+          "max": 101,
+          "mean": 101,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 201,
+          "median": 201,
+          "p90": 201,
+          "max": 201,
+          "mean": 201,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 100,
+          "median": 100,
+          "p90": 100,
+          "max": 100,
+          "mean": 100,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 101,
+          "median": 101,
+          "p90": 101,
+          "max": 101,
+          "mean": 101,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 72799,
+          "median": 81233,
+          "p90": 96885,
+          "max": 109105,
+          "mean": 83409.09090909091,
+          "standard_deviation": 10294.119649361566
+        },
+        "task_bodies_exited": {
+          "min": 100,
+          "median": 100,
+          "p90": 100,
+          "max": 100,
+          "mean": 100,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 100,
+          "median": 100,
+          "p90": 100,
+          "max": 100,
+          "mean": 100,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 662756,
+          "median": 710720,
+          "p90": 1963274,
+          "max": 5719242,
+          "mean": 1341696.3636363635,
+          "standard_deviation": 1442138.205704059
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 100,
+          "median": 100,
+          "p90": 100,
+          "max": 100,
+          "mean": 100,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 100,
+          "median": 100,
+          "p90": 100,
+          "max": 100,
+          "mean": 100,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 201,
+          "median": 201,
+          "p90": 201,
+          "max": 201,
+          "mean": 201,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 202,
+          "median": 202,
+          "p90": 202,
+          "max": 202,
+          "mean": 202,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 822904,
+          "median": 853779,
+          "p90": 1169372,
+          "max": 1336203,
+          "mean": 929488,
+          "standard_deviation": 159121.85568927985
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 201,
+          "median": 201,
+          "p90": 201,
+          "max": 201,
+          "mean": 201,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 37865,
+          "median": 41584,
+          "p90": 51285,
+          "max": 52496,
+          "mean": 43807.454545454544,
+          "standard_deviation": 4964.287632931772
+        }
+      }
+    },
+    {
+      "name": "calls_sustained",
+      "iterations": 200000,
+      "baseline_ms": {
+        "min": 99.932873,
+        "median": 100.765006,
+        "p90": 101.456124,
+        "max": 103.723123,
+        "mean": 100.93130763636364,
+        "standard_deviation": 0.9997087834586702
+      },
+      "candidate_ms": {
+        "min": 85.232412,
+        "median": 85.6954,
+        "p90": 88.635115,
+        "max": 88.676356,
+        "mean": 86.22506009090908,
+        "standard_deviation": 1.1831589088833678
+      },
+      "instrumented_ms": {
+        "min": 124.914259,
+        "median": 125.492291,
+        "p90": 128.443718,
+        "max": 129.601436,
+        "mean": 126.08402363636364,
+        "standard_deviation": 1.4653891434107975
+      },
+      "paired_candidate_delta_pct": {
+        "min": -16.9131120357801,
+        "median": -14.773048490783191,
+        "p90": -12.47651990921701,
+        "max": -11.596805476640359,
+        "mean": -14.563407783181008,
+        "standard_deviation": 1.3723079547849535
+      },
+      "cpu_seconds": {
+        "min": 0.12148,
+        "median": 0.122022,
+        "p90": 0.125055,
+        "max": 0.126024,
+        "mean": 0.12255109090909092,
+        "standard_deviation": 0.0014463443859069754
+      },
+      "process_peak_rss_bytes": {
+        "min": 15482880,
+        "median": 15761408,
+        "p90": 15867904,
+        "max": 15884288,
+        "mean": 15732736,
+        "standard_deviation": 122482.1681180942
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 55414,
+          "median": 59490,
+          "p90": 65869,
+          "max": 68558,
+          "mean": 60392.454545454544,
+          "standard_deviation": 3776.460304273311
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 73052,
+          "median": 76068,
+          "p90": 84396,
+          "max": 85055,
+          "mean": 77794.72727272728,
+          "standard_deviation": 3921.3579533558404
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 200001,
+          "median": 200001,
+          "p90": 200001,
+          "max": 200001,
+          "mean": 200001,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 121106292,
+          "median": 121707621,
+          "p90": 124656029,
+          "max": 125637426,
+          "mean": 122166922.72727273,
+          "standard_deviation": 1444724.3074010594
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 200001,
+          "median": 200001,
+          "p90": 200001,
+          "max": 200001,
+          "mean": 200001,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 32269,
+          "median": 43608,
+          "p90": 51399,
+          "max": 52443,
+          "mean": 43089.181818181816,
+          "standard_deviation": 6196.608527224341
+        }
+      }
+    },
+    {
+      "name": "captures_generators_sustained",
+      "iterations": 10000,
+      "baseline_ms": {
+        "min": 115.082911,
+        "median": 115.80371,
+        "p90": 115.921564,
+        "max": 115.988356,
+        "mean": 115.64054700000001,
+        "standard_deviation": 0.2832211136836051
+      },
+      "candidate_ms": {
+        "min": 97.720856,
+        "median": 98.400222,
+        "p90": 98.915359,
+        "max": 98.942137,
+        "mean": 98.401332,
+        "standard_deviation": 0.37102505929972407
+      },
+      "instrumented_ms": {
+        "min": 101.581067,
+        "median": 101.99181,
+        "p90": 102.736258,
+        "max": 102.818553,
+        "mean": 102.12396518181818,
+        "standard_deviation": 0.41465967076558147
+      },
+      "paired_candidate_delta_pct": {
+        "min": -15.652178941834261,
+        "median": -15.028437344537583,
+        "p90": -14.362054405267832,
+        "max": -14.048612308738006,
+        "mean": -14.906837698806482,
+        "standard_deviation": 0.4327281725376813
+      },
+      "cpu_seconds": {
+        "min": 0.098065,
+        "median": 0.098436,
+        "p90": 0.099112,
+        "max": 0.099139,
+        "mean": 0.09850272727272726,
+        "standard_deviation": 0.00033157094151357603
+      },
+      "process_peak_rss_bytes": {
+        "min": 15953920,
+        "median": 16203776,
+        "p90": 16334848,
+        "max": 16437248,
+        "mean": 16200424.727272727,
+        "standard_deviation": 136976.17922510262
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 78740,
+          "median": 86330,
+          "p90": 98371,
+          "max": 101671,
+          "mean": 89157.27272727272,
+          "standard_deviation": 7825.657440762744
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 83204,
+          "median": 98250,
+          "p90": 107911,
+          "max": 108966,
+          "mean": 98563.63636363637,
+          "standard_deviation": 8408.39896416053
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 40001,
+          "median": 40001,
+          "p90": 40001,
+          "max": 40001,
+          "mean": 40001,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 10000,
+          "median": 10000,
+          "p90": 10000,
+          "max": 10000,
+          "mean": 10000,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 1360000,
+          "median": 1360000,
+          "p90": 1360000,
+          "max": 1360000,
+          "mean": 1360000,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 10002,
+          "median": 10002,
+          "p90": 10002,
+          "max": 10002,
+          "mean": 10002,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 30001,
+          "median": 30001,
+          "p90": 30001,
+          "max": 30001,
+          "mean": 30001,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 30000,
+          "median": 30000,
+          "p90": 30000,
+          "max": 30000,
+          "mean": 30000,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 10000,
+          "median": 10000,
+          "p90": 10000,
+          "max": 10000,
+          "mean": 10000,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 3600000,
+          "median": 3600000,
+          "p90": 3600000,
+          "max": 3600000,
+          "mean": 3600000,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 10000,
+          "median": 10000,
+          "p90": 10000,
+          "max": 10000,
+          "mean": 10000,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 101609372,
+          "median": 102005735,
+          "p90": 102608926,
+          "max": 102684428,
+          "mean": 102058269.81818181,
+          "standard_deviation": 320110.0539592362
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 30001,
+          "median": 30001,
+          "p90": 30001,
+          "max": 30001,
+          "mean": 30001,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 35744,
+          "median": 40643,
+          "p90": 46360,
+          "max": 50704,
+          "mean": 41487.72727272727,
+          "standard_deviation": 4435.119145492119
+        }
+      }
+    },
+    {
+      "name": "tasks_sustained",
+      "iterations": 1000,
+      "baseline_ms": {
+        "min": 1090.630454,
+        "median": 1092.9684,
+        "p90": 1095.796617,
+        "max": 1097.082709,
+        "mean": 1093.6105450909092,
+        "standard_deviation": 1.9081697336622885
+      },
+      "candidate_ms": {
+        "min": 1072.879425,
+        "median": 1076.371176,
+        "p90": 1078.659831,
+        "max": 1079.067301,
+        "mean": 1076.2191950909094,
+        "standard_deviation": 2.0226454900166986
+      },
+      "instrumented_ms": {
+        "min": 1074.374359,
+        "median": 1076.446959,
+        "p90": 1078.308211,
+        "max": 1078.975426,
+        "mean": 1076.2915420909092,
+        "standard_deviation": 1.375942143167746
+      },
+      "paired_candidate_delta_pct": {
+        "min": -2.1488482870620107,
+        "median": -1.5104928460933809,
+        "p90": -1.3008066066711899,
+        "max": -1.1449627344789715,
+        "mean": -1.5898742471859821,
+        "standard_deviation": 0.2870299858890377
+      },
+      "cpu_seconds": {
+        "min": 0.021841,
+        "median": 0.028732,
+        "p90": 0.03267,
+        "max": 0.038041,
+        "mean": 0.029083363636363636,
+        "standard_deviation": 0.00424173717141986
+      },
+      "process_peak_rss_bytes": {
+        "min": 16510976,
+        "median": 16674816,
+        "p90": 17006592,
+        "max": 17022976,
+        "mean": 16745192.727272727,
+        "standard_deviation": 192926.05235689797
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 53445,
+          "median": 60539,
+          "p90": 66916,
+          "max": 76909,
+          "mean": 60853.90909090909,
+          "standard_deviation": 7015.843401053017
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 1001,
+          "median": 1001,
+          "p90": 1001,
+          "max": 1001,
+          "mean": 1001,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 2001,
+          "median": 2001,
+          "p90": 2001,
+          "max": 2001,
+          "mean": 2001,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 1001,
+          "median": 1001,
+          "p90": 1001,
+          "max": 1001,
+          "mean": 1001,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 73261,
+          "median": 81313,
+          "p90": 86996,
+          "max": 87028,
+          "mean": 81099,
+          "standard_deviation": 5119.865410162832
+        },
+        "task_bodies_exited": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 11547198,
+          "median": 30330595,
+          "p90": 64001673,
+          "max": 88142288,
+          "mean": 36626827.09090909,
+          "standard_deviation": 21492582.676276807
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 2001,
+          "median": 2001,
+          "p90": 2001,
+          "max": 2001,
+          "mean": 2001,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 2002,
+          "median": 2002,
+          "p90": 2002,
+          "max": 2002,
+          "mean": 2002,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 7188865,
+          "median": 8644268,
+          "p90": 9620748,
+          "max": 9625727,
+          "mean": 8791790.181818182,
+          "standard_deviation": 779582.7019720018
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 2001,
+          "median": 2001,
+          "p90": 2001,
+          "max": 2001,
+          "mean": 2001,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 40428,
+          "median": 43723,
+          "p90": 51679,
+          "max": 52020,
+          "mean": 45462.63636363636,
+          "standard_deviation": 4376.881066212401
+        }
+      }
+    },
+    {
+      "name": "language_collections_structs",
+      "iterations": 5000,
+      "baseline_ms": {
+        "min": 27.956636,
+        "median": 28.496794,
+        "p90": 29.64543,
+        "max": 29.684521,
+        "mean": 28.69020763636363,
+        "standard_deviation": 0.6174243509394157
+      },
+      "candidate_ms": {
+        "min": 12.265714,
+        "median": 12.751199,
+        "p90": 12.871047,
+        "max": 12.895407,
+        "mean": 12.662314909090908,
+        "standard_deviation": 0.21842550491662532
+      },
+      "instrumented_ms": {
+        "min": 12.696811,
+        "median": 12.978085,
+        "p90": 13.405314,
+        "max": 13.837458,
+        "mean": 13.071805363636361,
+        "standard_deviation": 0.31455757568434617
+      },
+      "paired_candidate_delta_pct": {
+        "min": -58.127778693963414,
+        "median": -55.07977508215338,
+        "p90": -54.69228128877881,
+        "max": -54.37598506905266,
+        "mean": -55.84459923840462,
+        "standard_deviation": 1.2307401243664886
+      },
+      "cpu_seconds": {
+        "min": 0.010124000000000001,
+        "median": 0.010338,
+        "p90": 0.010384,
+        "max": 0.010391000000000001,
+        "mean": 0.01030209090909091,
+        "standard_deviation": 0.00009120053283880877
+      },
+      "process_peak_rss_bytes": {
+        "min": 15269888,
+        "median": 15872000,
+        "p90": 15970304,
+        "max": 16031744,
+        "mean": 15814283.636363637,
+        "standard_deviation": 196091.08907818267
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 29183,
+          "median": 33563,
+          "p90": 45786,
+          "max": 47094,
+          "mean": 37101.27272727273,
+          "standard_deviation": 6474.08944936252
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 60933,
+          "median": 64646,
+          "p90": 87903,
+          "max": 102490,
+          "mean": 72633.81818181818,
+          "standard_deviation": 13173.512928449763
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 9885928,
+          "median": 10085919,
+          "p90": 10142140,
+          "max": 10169337,
+          "mean": 10057262.181818182,
+          "standard_deviation": 85202.8910220328
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 29237,
+          "median": 35227,
+          "p90": 45977,
+          "max": 60479,
+          "mean": 38083.27272727273,
+          "standard_deviation": 8481.660848194866
+        }
+      }
+    },
+    {
+      "name": "closures_retained",
+      "iterations": 250,
+      "baseline_ms": {
+        "min": 17.313971,
+        "median": 18.03275,
+        "p90": 18.520199,
+        "max": 19.296883,
+        "mean": 18.030407727272728,
+        "standard_deviation": 0.5296255808987897
+      },
+      "candidate_ms": {
+        "min": 2.396973,
+        "median": 2.73566,
+        "p90": 2.96993,
+        "max": 3.07425,
+        "mean": 2.730168090909091,
+        "standard_deviation": 0.18834331200156548
+      },
+      "instrumented_ms": {
+        "min": 2.800329,
+        "median": 3.034778,
+        "p90": 3.300488,
+        "max": 3.434587,
+        "mean": 3.0854740000000005,
+        "standard_deviation": 0.19095530792879742
+      },
+      "paired_candidate_delta_pct": {
+        "min": -86.96306548575747,
+        "median": -84.54825874434005,
+        "p90": -83.53035449390693,
+        "max": -83.40055633311499,
+        "mean": -84.84574056960119,
+        "standard_deviation": 1.1085533100979226
+      },
+      "cpu_seconds": {
+        "min": 0.0007190000000000002,
+        "median": 0.0007469999999999998,
+        "p90": 0.000789,
+        "max": 0.0007939999999999998,
+        "mean": 0.0007507272727272727,
+        "standard_deviation": 0.00002701881805197287
+      },
+      "process_peak_rss_bytes": {
+        "min": 15454208,
+        "median": 16175104,
+        "p90": 16363520,
+        "max": 16449536,
+        "mean": 16136750.545454545,
+        "standard_deviation": 243103.55383826332
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 47260,
+          "median": 54808,
+          "p90": 60511,
+          "max": 61088,
+          "mean": 54433.90909090909,
+          "standard_deviation": 4560.263199233241
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 54842,
+          "median": 59461,
+          "p90": 65406,
+          "max": 67247,
+          "mean": 59814.63636363636,
+          "standard_deviation": 3772.7865099402034
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 252,
+          "median": 252,
+          "p90": 252,
+          "max": 252,
+          "mean": 252,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 250,
+          "median": 250,
+          "p90": 250,
+          "max": 250,
+          "mean": 250,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 34000,
+          "median": 34000,
+          "p90": 34000,
+          "max": 34000,
+          "mean": 34000,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 251,
+          "median": 251,
+          "p90": 251,
+          "max": 251,
+          "mean": 251,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 456177,
+          "median": 488518,
+          "p90": 498065,
+          "max": 506906,
+          "mean": 481763.8181818182,
+          "standard_deviation": 17375.208921272035
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 252,
+          "median": 252,
+          "p90": 252,
+          "max": 252,
+          "mean": 252,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 27827,
+          "median": 30260,
+          "p90": 35526,
+          "max": 36919,
+          "mean": 31005.81818181818,
+          "standard_deviation": 2851.0573100384995
+        }
+      }
+    },
+    {
+      "name": "generator_nested_alias",
+      "iterations": 5000,
+      "baseline_ms": {
+        "min": 73.900123,
+        "median": 74.116306,
+        "p90": 74.740319,
+        "max": 75.72861,
+        "mean": 74.33184781818183,
+        "standard_deviation": 0.5012801333090426
+      },
+      "candidate_ms": {
+        "min": 57.937154,
+        "median": 58.357282,
+        "p90": 58.810645,
+        "max": 58.896957,
+        "mean": 58.383817545454534,
+        "standard_deviation": 0.34105170020563874
+      },
+      "instrumented_ms": {
+        "min": 60.850779,
+        "median": 61.561711,
+        "p90": 61.86623,
+        "max": 61.952266,
+        "mean": 61.540808636363636,
+        "standard_deviation": 0.2924531131347917
+      },
+      "paired_candidate_delta_pct": {
+        "min": -22.482062191894048,
+        "median": -21.28982376007308,
+        "p90": -21.000718544087505,
+        "max": -20.81052587710873,
+        "mean": -21.453144136589845,
+        "standard_deviation": 0.5008423976545134
+      },
+      "cpu_seconds": {
+        "min": 0.057546,
+        "median": 0.058014,
+        "p90": 0.058313000000000004,
+        "max": 0.058355000000000004,
+        "mean": 0.05804499999999999,
+        "standard_deviation": 0.00023293736965506107
+      },
+      "process_peak_rss_bytes": {
+        "min": 15450112,
+        "median": 16097280,
+        "p90": 16199680,
+        "max": 16330752,
+        "mean": 16058926.545454545,
+        "standard_deviation": 212312.58963071994
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 71447,
+          "median": 80447,
+          "p90": 87728,
+          "max": 87904,
+          "mean": 79830.45454545454,
+          "standard_deviation": 5706.030627385482
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 86966,
+          "median": 93161,
+          "p90": 114345,
+          "max": 119594,
+          "mean": 97487.27272727272,
+          "standard_deviation": 10351.44199959959
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 20001,
+          "median": 20001,
+          "p90": 20001,
+          "max": 20001,
+          "mean": 20001,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 2,
+          "median": 2,
+          "p90": 2,
+          "max": 2,
+          "mean": 2,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 30001,
+          "median": 30001,
+          "p90": 30001,
+          "max": 30001,
+          "mean": 30001,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 30000,
+          "median": 30000,
+          "p90": 30000,
+          "max": 30000,
+          "mean": 30000,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 10000,
+          "median": 10000,
+          "p90": 10000,
+          "max": 10000,
+          "mean": 10000,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 3600000,
+          "median": 3600000,
+          "p90": 3600000,
+          "max": 3600000,
+          "mean": 3600000,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 10000,
+          "median": 10000,
+          "p90": 10000,
+          "max": 10000,
+          "mean": 10000,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 80601829,
+          "median": 81211623,
+          "p90": 81564913,
+          "max": 81620160,
+          "mean": 81208782.54545455,
+          "standard_deviation": 286695.70495129615
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 10001,
+          "median": 10001,
+          "p90": 10001,
+          "max": 10001,
+          "mean": 10001,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 33789,
+          "median": 42005,
+          "p90": 49180,
+          "max": 59533,
+          "mean": 43484.09090909091,
+          "standard_deviation": 6722.8584485327565
+        }
+      }
+    },
+    {
+      "name": "promise_observers",
+      "iterations": 1000,
+      "baseline_ms": {
+        "min": 1094.394841,
+        "median": 1098.014816,
+        "p90": 1099.770556,
+        "max": 1102.043864,
+        "mean": 1097.3976047272727,
+        "standard_deviation": 2.328863824634229
+      },
+      "candidate_ms": {
+        "min": 1074.988796,
+        "median": 1077.595252,
+        "p90": 1079.896527,
+        "max": 1080.502303,
+        "mean": 1077.9413616363638,
+        "standard_deviation": 1.7752133529997742
+      },
+      "instrumented_ms": {
+        "min": 1075.383607,
+        "median": 1078.265326,
+        "p90": 1080.85729,
+        "max": 1084.04632,
+        "mean": 1078.0932059090908,
+        "standard_deviation": 2.5135612849589863
+      },
+      "paired_candidate_delta_pct": {
+        "min": -2.454990121881395,
+        "median": -1.7520248105278413,
+        "p90": -1.4503113643753784,
+        "max": -1.399864996473854,
+        "mean": -1.7723965673334616,
+        "standard_deviation": 0.3001482428089831
+      },
+      "cpu_seconds": {
+        "min": 0.018699,
+        "median": 0.034610999999999996,
+        "p90": 0.04322,
+        "max": 0.044362000000000006,
+        "mean": 0.033567454545454546,
+        "standard_deviation": 0.007325340108314381
+      },
+      "process_peak_rss_bytes": {
+        "min": 16633856,
+        "median": 16867328,
+        "p90": 17108992,
+        "max": 17113088,
+        "mean": 16886318.545454547,
+        "standard_deviation": 146420.84405287734
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 59706,
+          "median": 67634,
+          "p90": 82781,
+          "max": 83386,
+          "mean": 69150,
+          "standard_deviation": 8070.8980011802
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 1001,
+          "median": 1001,
+          "p90": 1001,
+          "max": 1001,
+          "mean": 1001,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 2001,
+          "median": 2001,
+          "p90": 2001,
+          "max": 2001,
+          "mean": 2001,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 1001,
+          "median": 1001,
+          "p90": 1001,
+          "max": 1001,
+          "mean": 1001,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 78613,
+          "median": 87123,
+          "p90": 89807,
+          "max": 90661,
+          "mean": 85043.45454545454,
+          "standard_deviation": 4307.646296014826
+        },
+        "task_bodies_exited": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 5727866,
+          "median": 49718174,
+          "p90": 87116661,
+          "max": 95391201,
+          "mean": 53913131.36363637,
+          "standard_deviation": 28577032.052479316
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 2001,
+          "median": 2001,
+          "p90": 2001,
+          "max": 2001,
+          "mean": 2001,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 2002,
+          "median": 2002,
+          "p90": 2002,
+          "max": 2002,
+          "mean": 2002,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 6800399,
+          "median": 10505322,
+          "p90": 12699284,
+          "max": 13881642,
+          "mean": 10575111.545454545,
+          "standard_deviation": 1987184.3816618053
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 2001,
+          "median": 2001,
+          "p90": 2001,
+          "max": 2001,
+          "mean": 2001,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 41408,
+          "median": 45128,
+          "p90": 50920,
+          "max": 52858,
+          "mean": 45865.27272727273,
+          "standard_deviation": 3783.134440955953
+        }
+      }
+    },
+    {
+      "name": "scheduler_channels",
+      "iterations": 1000,
+      "baseline_ms": {
+        "min": 1091.828316,
+        "median": 1093.21378,
+        "p90": 1099.856082,
+        "max": 1103.616728,
+        "mean": 1095.4031525454543,
+        "standard_deviation": 3.6720501861575774
+      },
+      "candidate_ms": {
+        "min": 1073.708932,
+        "median": 1077.230896,
+        "p90": 1080.375072,
+        "max": 1082.338204,
+        "mean": 1077.6025696363636,
+        "standard_deviation": 2.3228144177964465
+      },
+      "instrumented_ms": {
+        "min": 1076.354641,
+        "median": 1078.89361,
+        "p90": 1081.643355,
+        "max": 1083.327964,
+        "mean": 1079.2434360000002,
+        "standard_deviation": 2.1945149321578326
+      },
+      "paired_candidate_delta_pct": {
+        "min": -2.304555862078239,
+        "median": -1.6449868570079684,
+        "p90": -1.1468043217283008,
+        "max": -0.9441757032162768,
+        "mean": -1.6238642081157166,
+        "standard_deviation": 0.40619077794694086
+      },
+      "cpu_seconds": {
+        "min": 0.024155999999999997,
+        "median": 0.032118,
+        "p90": 0.039752,
+        "max": 0.041554,
+        "mean": 0.03296527272727273,
+        "standard_deviation": 0.005107287433229097
+      },
+      "process_peak_rss_bytes": {
+        "min": 17641472,
+        "median": 17797120,
+        "p90": 17920000,
+        "max": 18022400,
+        "mean": 17813504,
+        "standard_deviation": 113175.27033443625
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 60649,
+          "median": 67877,
+          "p90": 72110,
+          "max": 80302,
+          "mean": 67616.27272727272,
+          "standard_deviation": 5518.286543861717
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 1001,
+          "median": 1001,
+          "p90": 1001,
+          "max": 1001,
+          "mean": 1001,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 2001,
+          "median": 2001,
+          "p90": 2001,
+          "max": 2001,
+          "mean": 2001,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 1001,
+          "median": 1001,
+          "p90": 1001,
+          "max": 1001,
+          "mean": 1001,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 84229,
+          "median": 90568,
+          "p90": 100759,
+          "max": 101774,
+          "mean": 91734.63636363637,
+          "standard_deviation": 5736.165099575393
+        },
+        "task_bodies_exited": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 9173161,
+          "median": 20524473,
+          "p90": 55686524,
+          "max": 62956851,
+          "mean": 30266669.454545453,
+          "standard_deviation": 18059926.861178767
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 1000,
+          "median": 1000,
+          "p90": 1000,
+          "max": 1000,
+          "mean": 1000,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 4002,
+          "median": 4002,
+          "p90": 4002,
+          "max": 4002,
+          "mean": 4002,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 2002,
+          "median": 2002,
+          "p90": 2002,
+          "max": 2002,
+          "mean": 2002,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 8761359,
+          "median": 10988443,
+          "p90": 13173027,
+          "max": 13518521,
+          "mean": 11448467.727272727,
+          "standard_deviation": 1472794.3208158053
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 2001,
+          "median": 2001,
+          "p90": 2001,
+          "max": 2001,
+          "mean": 2001,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 41259,
+          "median": 46159,
+          "p90": 52379,
+          "max": 59613,
+          "mean": 47742.63636363636,
+          "standard_deviation": 4853.280170485024
+        }
+      }
+    },
+    {
+      "name": "task_admission_rejection",
+      "iterations": 100,
+      "baseline_ms": {
+        "min": 20.566959,
+        "median": 21.707755,
+        "p90": 22.442457,
+        "max": 22.725375,
+        "mean": 21.613850727272723,
+        "standard_deviation": 0.6183388819780256
+      },
+      "candidate_ms": {
+        "min": 4.693185,
+        "median": 5.074738,
+        "p90": 5.265405,
+        "max": 5.310795,
+        "mean": 5.051023181818182,
+        "standard_deviation": 0.1881366775540003
+      },
+      "instrumented_ms": {
+        "min": 4.993725,
+        "median": 5.45864,
+        "p90": 5.55086,
+        "max": 5.748765,
+        "mean": 5.400713636363637,
+        "standard_deviation": 0.2065038267843843
+      },
+      "paired_candidate_delta_pct": {
+        "min": -78.33254327055717,
+        "median": -76.39357256447988,
+        "p90": -75.74412922939291,
+        "max": -75.32577373251922,
+        "mean": -76.62205126105985,
+        "standard_deviation": 0.8453233537952283
+      },
+      "cpu_seconds": {
+        "min": 0.0017339999999999999,
+        "median": 0.001822,
+        "p90": 0.0019160000000000002,
+        "max": 0.001987,
+        "mean": 0.0018483636363636367,
+        "standard_deviation": 0.00006882556703497586
+      },
+      "process_peak_rss_bytes": {
+        "min": 17326080,
+        "median": 17731584,
+        "p90": 17813504,
+        "max": 17891328,
+        "mean": 17664558.545454547,
+        "standard_deviation": 160313.68137859294
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 30914,
+          "median": 42450,
+          "p90": 49397,
+          "max": 55141,
+          "mean": 41215.72727272727,
+          "standard_deviation": 7792.7525081252625
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 18,
+          "median": 18,
+          "p90": 18,
+          "max": 18,
+          "mean": 18,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 34,
+          "median": 34,
+          "p90": 34,
+          "max": 34,
+          "mean": 34,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 16,
+          "median": 16,
+          "p90": 16,
+          "max": 16,
+          "mean": 16,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 3,
+          "median": 3,
+          "p90": 3,
+          "max": 3,
+          "mean": 3,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 55507,
+          "median": 69530,
+          "p90": 81452,
+          "max": 86646,
+          "mean": 68885.18181818182,
+          "standard_deviation": 9082.70328019324
+        },
+        "task_bodies_exited": {
+          "min": 16,
+          "median": 16,
+          "p90": 16,
+          "max": 16,
+          "mean": 16,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 16,
+          "median": 16,
+          "p90": 16,
+          "max": 16,
+          "mean": 16,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 826715,
+          "median": 850021,
+          "p90": 872003,
+          "max": 872237,
+          "mean": 847498.6363636364,
+          "standard_deviation": 16156.120356034664
+        },
+        "tasks_admission_rejected": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 16,
+          "median": 16,
+          "p90": 16,
+          "max": 16,
+          "mean": 16,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 16,
+          "median": 16,
+          "p90": 16,
+          "max": 16,
+          "mean": 16,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 34,
+          "median": 34,
+          "p90": 34,
+          "max": 34,
+          "mean": 34,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 20,
+          "median": 20,
+          "p90": 20,
+          "max": 20,
+          "mean": 20,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 9542678,
+          "median": 10190926,
+          "p90": 10492376,
+          "max": 10569841,
+          "mean": 10175182.363636363,
+          "standard_deviation": 281460.6407430782
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 31652,
+          "median": 33559,
+          "p90": 44151,
+          "max": 52644,
+          "mean": 37339.545454545456,
+          "standard_deviation": 6568.945610198952
+        }
+      }
+    },
+    {
+      "name": "task_cancellation",
+      "iterations": 40,
+      "baseline_ms": {
+        "min": 19.67867,
+        "median": 20.388924,
+        "p90": 22.474715,
+        "max": 22.600159,
+        "mean": 20.98263372727273,
+        "standard_deviation": 0.983952762771585
+      },
+      "candidate_ms": {
+        "min": 3.034129,
+        "median": 3.389778,
+        "p90": 3.573829,
+        "max": 3.583997,
+        "mean": 3.3512438181818185,
+        "standard_deviation": 0.1876190314720561
+      },
+      "instrumented_ms": {
+        "min": 3.28356,
+        "median": 3.718972,
+        "p90": 3.895208,
+        "max": 3.925394,
+        "mean": 3.678352,
+        "standard_deviation": 0.19260880189884644
+      },
+      "paired_candidate_delta_pct": {
+        "min": -85.63383601073325,
+        "median": -84.05320378923604,
+        "p90": -83.11145796609964,
+        "max": -82.46271824385603,
+        "mean": -84.01436299817797,
+        "standard_deviation": 0.8412338902290492
+      },
+      "cpu_seconds": {
+        "min": 0.001352,
+        "median": 0.001415,
+        "p90": 0.001496,
+        "max": 0.001548,
+        "mean": 0.0014261818181818182,
+        "standard_deviation": 0.0000553399710579452
+      },
+      "process_peak_rss_bytes": {
+        "min": 17797120,
+        "median": 17956864,
+        "p90": 18214912,
+        "max": 18264064,
+        "mean": 17991121.454545453,
+        "standard_deviation": 133244.80049508574
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 37474,
+          "median": 45755,
+          "p90": 52194,
+          "max": 52962,
+          "mean": 44651.454545454544,
+          "standard_deviation": 5179.458156350761
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 40,
+          "median": 40,
+          "p90": 40,
+          "max": 40,
+          "mean": 40,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 40,
+          "median": 40,
+          "p90": 40,
+          "max": 40,
+          "mean": 40,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 64583,
+          "median": 75658,
+          "p90": 86104,
+          "max": 95574,
+          "mean": 75715.45454545454,
+          "standard_deviation": 8830.694519825684
+        },
+        "task_bodies_exited": {
+          "min": 40,
+          "median": 40,
+          "p90": 40,
+          "max": 40,
+          "mean": 40,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 40,
+          "median": 40,
+          "p90": 40,
+          "max": 40,
+          "mean": 40,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 174701,
+          "median": 195948,
+          "p90": 219474,
+          "max": 221595,
+          "mean": 193810.54545454544,
+          "standard_deviation": 14647.990742534912
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 40,
+          "median": 40,
+          "p90": 40,
+          "max": 40,
+          "mean": 40,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 40,
+          "median": 40,
+          "p90": 40,
+          "max": 40,
+          "mean": 40,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 399,
+          "median": 408,
+          "p90": 446,
+          "max": 462,
+          "mean": 415.72727272727275,
+          "standard_deviation": 18.978892146472568
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 41,
+          "median": 41,
+          "p90": 41,
+          "max": 41,
+          "mean": 41,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 856685,
+          "median": 880842,
+          "p90": 950089,
+          "max": 977839,
+          "mean": 895116.9090909091,
+          "standard_deviation": 37244.412531410904
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 30928,
+          "median": 36057,
+          "p90": 42737,
+          "max": 45665,
+          "mean": 37020.72727272727,
+          "standard_deviation": 4515.246174521266
+        }
+      }
+    },
+    {
+      "name": "ai_native_hash",
+      "iterations": 100,
+      "baseline_ms": {
+        "min": 17.74714,
+        "median": 18.060641,
+        "p90": 18.526247,
+        "max": 20.222661,
+        "mean": 18.27188018181818,
+        "standard_deviation": 0.6615578798887328
+      },
+      "candidate_ms": {
+        "min": 2.494421,
+        "median": 2.787489,
+        "p90": 2.855359,
+        "max": 2.951599,
+        "mean": 2.738561272727273,
+        "standard_deviation": 0.14655959317820852
+      },
+      "instrumented_ms": {
+        "min": 2.790631,
+        "median": 3.06291,
+        "p90": 3.176332,
+        "max": 3.471648,
+        "mean": 3.048154727272727,
+        "standard_deviation": 0.1850054897470937
+      },
+      "paired_candidate_delta_pct": {
+        "min": -86.279938406453,
+        "median": -84.61933493599648,
+        "p90": -84.25089338338458,
+        "max": -84.1827461724612,
+        "mean": -85.00462141486697,
+        "standard_deviation": 0.7690055329917097
+      },
+      "cpu_seconds": {
+        "min": 0.0007139999999999998,
+        "median": 0.0007440000000000001,
+        "p90": 0.0007900000000000001,
+        "max": 0.0008149999999999998,
+        "mean": 0.0007540909090909091,
+        "standard_deviation": 0.00002897790551893739
+      },
+      "process_peak_rss_bytes": {
+        "min": 16564224,
+        "median": 17350656,
+        "p90": 17604608,
+        "max": 17698816,
+        "mean": 17304482.90909091,
+        "standard_deviation": 288126.69518853066
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 36783,
+          "median": 42757,
+          "p90": 52689,
+          "max": 53880,
+          "mean": 45065.09090909091,
+          "standard_deviation": 5648.882036692111
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 49968,
+          "median": 59783,
+          "p90": 66179,
+          "max": 70805,
+          "mean": 59617.454545454544,
+          "standard_deviation": 6168.204326347357
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 103,
+          "median": 103,
+          "p90": 103,
+          "max": 103,
+          "mean": 103,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 490698,
+          "median": 502218,
+          "p90": 536035,
+          "max": 545169,
+          "mean": 508256.1818181818,
+          "standard_deviation": 17018.751304574085
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 29170,
+          "median": 32149,
+          "p90": 36273,
+          "max": 38002,
+          "mean": 32821.90909090909,
+          "standard_deviation": 2577.089353745827
+        }
+      }
+    },
+    {
+      "name": "collection_serialization",
+      "iterations": 200,
+      "baseline_ms": {
+        "min": 23.138969,
+        "median": 23.746895,
+        "p90": 23.970657,
+        "max": 24.78153,
+        "mean": 23.758574636363633,
+        "standard_deviation": 0.38813059789557547
+      },
+      "candidate_ms": {
+        "min": 7.397503,
+        "median": 7.83536,
+        "p90": 7.981113,
+        "max": 7.982888,
+        "mean": 7.781035727272727,
+        "standard_deviation": 0.18830872545809674
+      },
+      "instrumented_ms": {
+        "min": 7.73957,
+        "median": 8.097089,
+        "p90": 8.612898,
+        "max": 9.026477,
+        "mean": 8.212259454545453,
+        "standard_deviation": 0.34502061322592503
+      },
+      "paired_candidate_delta_pct": {
+        "min": -68.87133677639984,
+        "median": -66.89034013544143,
+        "p90": -66.44959173020499,
+        "max": -66.36332697851832,
+        "mean": -67.24148477309792,
+        "standard_deviation": 0.931909482134058
+      },
+      "cpu_seconds": {
+        "min": 0.0054080000000000005,
+        "median": 0.005516,
+        "p90": 0.005674,
+        "max": 0.005692,
+        "mean": 0.005531727272727272,
+        "standard_deviation": 0.00009560058093118546
+      },
+      "process_peak_rss_bytes": {
+        "min": 17420288,
+        "median": 18018304,
+        "p90": 18251776,
+        "max": 18284544,
+        "mean": 17928564.363636363,
+        "standard_deviation": 277762.80694777
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 36794,
+          "median": 43392,
+          "p90": 57555,
+          "max": 60285,
+          "mean": 46117.63636363636,
+          "standard_deviation": 7709.954017935366
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 55784,
+          "median": 61082,
+          "p90": 74544,
+          "max": 76127,
+          "mean": 63779.545454545456,
+          "standard_deviation": 6627.577362994666
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 605,
+          "median": 605,
+          "p90": 605,
+          "max": 605,
+          "mean": 605,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 5173193,
+          "median": 5281755,
+          "p90": 5384300,
+          "max": 5817364,
+          "mean": 5319268.818181818,
+          "standard_deviation": 170503.27789587996
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 28857,
+          "median": 33729,
+          "p90": 39468,
+          "max": 45402,
+          "mean": 34747.36363636364,
+          "standard_deviation": 5009.901872977105
+        }
+      }
+    },
+    {
+      "name": "sparse_dictionary",
+      "iterations": 5000,
+      "baseline_ms": {
+        "min": 219.51011,
+        "median": 220.541606,
+        "p90": 221.477897,
+        "max": 221.651612,
+        "mean": 220.6145041818182,
+        "standard_deviation": 0.6070042378135456
+      },
+      "candidate_ms": {
+        "min": 205.47636,
+        "median": 206.48146,
+        "p90": 207.309104,
+        "max": 207.481518,
+        "mean": 206.595423,
+        "standard_deviation": 0.6617086678616733
+      },
+      "instrumented_ms": {
+        "min": 206.035836,
+        "median": 207.578833,
+        "p90": 207.918315,
+        "max": 207.980281,
+        "mean": 207.40344299999998,
+        "standard_deviation": 0.547622918954276
+      },
+      "paired_candidate_delta_pct": {
+        "min": -7.231209759936242,
+        "median": -6.334660012198611,
+        "p90": -5.829053530978856,
+        "max": -5.723893645942146,
+        "mean": -6.353458882259153,
+        "standard_deviation": 0.4788544892418399
+      },
+      "cpu_seconds": {
+        "min": 0.202326,
+        "median": 0.203768,
+        "p90": 0.204252,
+        "max": 0.204443,
+        "mean": 0.20371118181818185,
+        "standard_deviation": 0.0005650286908534829
+      },
+      "process_peak_rss_bytes": {
+        "min": 19107840,
+        "median": 19374080,
+        "p90": 19505152,
+        "max": 19537920,
+        "mean": 19359185.454545453,
+        "standard_deviation": 125085.36464668195
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 65096,
+          "median": 72718,
+          "p90": 77349,
+          "max": 81672,
+          "mean": 73379,
+          "standard_deviation": 4911.324983231011
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 71465,
+          "median": 83102,
+          "p90": 90045,
+          "max": 90983,
+          "mean": 82399.63636363637,
+          "standard_deviation": 5820.938432195015
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 6,
+          "median": 6,
+          "p90": 6,
+          "max": 6,
+          "mean": 6,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 201816755,
+          "median": 203247864,
+          "p90": 203709196,
+          "max": 203997078,
+          "mean": 203193182.9090909,
+          "standard_deviation": 586889.4419316214
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 41044,
+          "median": 45688,
+          "p90": 49975,
+          "max": 52434,
+          "mean": 46087.454545454544,
+          "standard_deviation": 3344.1173414502714
+        }
+      }
+    },
+    {
+      "name": "schema_regex",
+      "iterations": 100,
+      "baseline_ms": {
+        "min": 20.891825,
+        "median": 21.52021,
+        "p90": 22.226546,
+        "max": 22.852818,
+        "mean": 21.644648818181818,
+        "standard_deviation": 0.5340442812760035
+      },
+      "candidate_ms": {
+        "min": 5.395263,
+        "median": 5.677295,
+        "p90": 5.859184,
+        "max": 5.860751,
+        "mean": 5.670005454545454,
+        "standard_deviation": 0.1687702624378442
+      },
+      "instrumented_ms": {
+        "min": 5.781981,
+        "median": 6.102361,
+        "p90": 6.298506,
+        "max": 6.380103,
+        "mean": 6.06979018181818,
+        "standard_deviation": 0.18354690525055944
+      },
+      "paired_candidate_delta_pct": {
+        "min": -75.97436342423941,
+        "median": -73.41548237755543,
+        "p90": -72.56180235559046,
+        "max": -72.27303840921775,
+        "mean": -73.77881247871478,
+        "standard_deviation": 1.2240987439174589
+      },
+      "cpu_seconds": {
+        "min": 0.003488,
+        "median": 0.0035329999999999997,
+        "p90": 0.0036220000000000002,
+        "max": 0.0036220000000000002,
+        "mean": 0.0035451818181818184,
+        "standard_deviation": 0.00004450090536733384
+      },
+      "process_peak_rss_bytes": {
+        "min": 17682432,
+        "median": 18526208,
+        "p90": 18702336,
+        "max": 18878464,
+        "mean": 18437957.818181816,
+        "standard_deviation": 302687.89307134
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 53746,
+          "median": 58962,
+          "p90": 77041,
+          "max": 79796,
+          "mean": 64131,
+          "standard_deviation": 9057.699406883325
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 59190,
+          "median": 63818,
+          "p90": 74955,
+          "max": 75130,
+          "mean": 65724.36363636363,
+          "standard_deviation": 5396.139213662222
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 105,
+          "median": 105,
+          "p90": 105,
+          "max": 105,
+          "mean": 105,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 3237362,
+          "median": 3276894,
+          "p90": 3304546,
+          "max": 3330226,
+          "mean": 3274101.090909091,
+          "standard_deviation": 25064.857591509368
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 27489,
+          "median": 33029,
+          "p90": 40660,
+          "max": 53375,
+          "mean": 35031.818181818184,
+          "standard_deviation": 6668.2282888632935
+        }
+      }
+    },
+    {
+      "name": "schema_integer_dictionary",
+      "iterations": 2000,
+      "baseline_ms": {
+        "min": 27.83912,
+        "median": 28.601313,
+        "p90": 28.935211,
+        "max": 29.050839,
+        "mean": 28.516623454545456,
+        "standard_deviation": 0.3785373577549066
+      },
+      "candidate_ms": {
+        "min": 12.709565,
+        "median": 12.997318,
+        "p90": 13.347977,
+        "max": 13.385452,
+        "mean": 13.047686181818182,
+        "standard_deviation": 0.21782649312440422
+      },
+      "instrumented_ms": {
+        "min": 13.117514,
+        "median": 13.448764,
+        "p90": 13.732927,
+        "max": 14.021859,
+        "mean": 13.482497454545456,
+        "standard_deviation": 0.2559604368052232
+      },
+      "paired_candidate_delta_pct": {
+        "min": -56.03404776020411,
+        "median": -54.081816073158336,
+        "p90": -53.3193048268477,
+        "max": -53.199868831196675,
+        "mean": -54.239300642330434,
+        "standard_deviation": 0.870222408078921
+      },
+      "cpu_seconds": {
+        "min": 0.010679000000000001,
+        "median": 0.01083,
+        "p90": 0.011006,
+        "max": 0.011185,
+        "mean": 0.010847818181818182,
+        "standard_deviation": 0.000141554883787056
+      },
+      "process_peak_rss_bytes": {
+        "min": 16728064,
+        "median": 17432576,
+        "p90": 17752064,
+        "max": 17760256,
+        "mean": 17401297.454545453,
+        "standard_deviation": 343244.1455959363
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 56170,
+          "median": 64391,
+          "p90": 73664,
+          "max": 77827,
+          "mean": 65938.63636363637,
+          "standard_deviation": 6545.56484503025
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 60340,
+          "median": 66240,
+          "p90": 75547,
+          "max": 79300,
+          "mean": 67665.90909090909,
+          "standard_deviation": 5322.086030778558
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 2005,
+          "median": 2005,
+          "p90": 2005,
+          "max": 2005,
+          "mean": 2005,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 10420850,
+          "median": 10562546,
+          "p90": 10708946,
+          "max": 10892753,
+          "mean": 10580096.272727273,
+          "standard_deviation": 129217.63208429056
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 26868,
+          "median": 33957,
+          "p90": 42675,
+          "max": 46893,
+          "mean": 34847.27272727273,
+          "standard_deviation": 5715.714464064028
+        }
+      }
+    },
+    {
+      "name": "ai_context_fitting",
+      "iterations": 100,
+      "baseline_ms": {
+        "min": 17.956849,
+        "median": 18.477857,
+        "p90": 19.67799,
+        "max": 20.530312,
+        "mean": 18.675027727272727,
+        "standard_deviation": 0.7682649647066129
+      },
+      "candidate_ms": {
+        "min": 2.831639,
+        "median": 3.04045,
+        "p90": 3.197766,
+        "max": 3.53168,
+        "mean": 3.0771200000000003,
+        "standard_deviation": 0.18067764427489996
+      },
+      "instrumented_ms": {
+        "min": 3.183305,
+        "median": 3.450155,
+        "p90": 3.583365,
+        "max": 3.602706,
+        "mean": 3.4119630909090906,
+        "standard_deviation": 0.14099512199844144
+      },
+      "paired_candidate_delta_pct": {
+        "min": -84.43332481760008,
+        "median": -83.41465619259853,
+        "p90": -82.79772854888907,
+        "max": -82.69406457686084,
+        "mean": -83.52556068193779,
+        "standard_deviation": 0.6019230062836523
+      },
+      "cpu_seconds": {
+        "min": 0.001074,
+        "median": 0.0010969999999999999,
+        "p90": 0.0011489999999999998,
+        "max": 0.00115,
+        "mean": 0.0011060909090909092,
+        "standard_deviation": 0.00002631091907953643
+      },
+      "process_peak_rss_bytes": {
+        "min": 16699392,
+        "median": 17014784,
+        "p90": 17211392,
+        "max": 17252352,
+        "mean": 17014411.636363637,
+        "standard_deviation": 161726.74821847596
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 53935,
+          "median": 58431,
+          "p90": 67723,
+          "max": 82778,
+          "mean": 61017.454545454544,
+          "standard_deviation": 8112.058715983894
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 57558,
+          "median": 61393,
+          "p90": 69619,
+          "max": 73911,
+          "mean": 63033.181818181816,
+          "standard_deviation": 5298.330951916185
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 105,
+          "median": 105,
+          "p90": 105,
+          "max": 105,
+          "mean": 105,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 831939,
+          "median": 849924,
+          "p90": 868529,
+          "max": 870992,
+          "mean": 850164.7272727273,
+          "standard_deviation": 14575.54971419858
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 27921,
+          "median": 31818,
+          "p90": 33542,
+          "max": 35620,
+          "mean": 31724.363636363636,
+          "standard_deviation": 1935.1727323761647
+        }
+      }
+    },
+    {
+      "name": "token_text_ascii",
+      "iterations": 100,
+      "baseline_ms": {
+        "min": 18.070336,
+        "median": 18.584822,
+        "p90": 19.60807,
+        "max": 20.493235,
+        "mean": 18.85005827272727,
+        "standard_deviation": 0.6807259523022715
+      },
+      "candidate_ms": {
+        "min": 2.786193,
+        "median": 3.032366,
+        "p90": 3.145054,
+        "max": 3.157718,
+        "mean": 3.0022511818181816,
+        "standard_deviation": 0.12047586312001424
+      },
+      "instrumented_ms": {
+        "min": 3.054511,
+        "median": 3.390846,
+        "p90": 3.497738,
+        "max": 3.499618,
+        "mean": 3.3347119090909088,
+        "standard_deviation": 0.15229734840791753
+      },
+      "paired_candidate_delta_pct": {
+        "min": -85.41160348774764,
+        "median": -83.766648818351,
+        "p90": -83.22371537529794,
+        "max": -82.8983991490781,
+        "mean": -84.05611925127432,
+        "standard_deviation": 0.7880606705274963
+      },
+      "cpu_seconds": {
+        "min": 0.0009880000000000002,
+        "median": 0.0010060000000000002,
+        "p90": 0.00106,
+        "max": 0.0010700000000000002,
+        "mean": 0.0010242727272727272,
+        "standard_deviation": 0.000027951551946150413
+      },
+      "process_peak_rss_bytes": {
+        "min": 15753216,
+        "median": 16601088,
+        "p90": 16736256,
+        "max": 16801792,
+        "mean": 16390702.545454545,
+        "standard_deviation": 392929.9234835563
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 34670,
+          "median": 39739,
+          "p90": 47163,
+          "max": 51195,
+          "mean": 41246.27272727273,
+          "standard_deviation": 4645.5213444761475
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 43720,
+          "median": 54122,
+          "p90": 56606,
+          "max": 56705,
+          "mean": 52283.181818181816,
+          "standard_deviation": 4600.652143855296
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 105,
+          "median": 105,
+          "p90": 105,
+          "max": 105,
+          "mean": 105,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 761672,
+          "median": 784208,
+          "p90": 813176,
+          "max": 819074,
+          "mean": 789308,
+          "standard_deviation": 18122.89027219946
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 28158,
+          "median": 31513,
+          "p90": 37462,
+          "max": 45485,
+          "mean": 33184.181818181816,
+          "standard_deviation": 4600.253072449223
+        }
+      }
+    },
+    {
+      "name": "token_text_unicode",
+      "iterations": 100,
+      "baseline_ms": {
+        "min": 30.462273,
+        "median": 31.289141,
+        "p90": 31.869282,
+        "max": 31.900447,
+        "mean": 31.232164636363635,
+        "standard_deviation": 0.4803163304545471
+      },
+      "candidate_ms": {
+        "min": 14.882283,
+        "median": 15.197633,
+        "p90": 15.380323,
+        "max": 15.489944,
+        "mean": 15.167377000000004,
+        "standard_deviation": 0.18017378881715093
+      },
+      "instrumented_ms": {
+        "min": 15.127599,
+        "median": 15.508186,
+        "p90": 15.751563,
+        "max": 15.775765,
+        "mean": 15.496743545454542,
+        "standard_deviation": 0.17282413102729283
+      },
+      "paired_candidate_delta_pct": {
+        "min": -53.0056835880701,
+        "median": -51.389249019493064,
+        "p90": -50.4941858263223,
+        "max": -50.12522210670228,
+        "mean": -51.42648296372898,
+        "standard_deviation": 0.8729049505595815
+      },
+      "cpu_seconds": {
+        "min": 0.012765,
+        "median": 0.012866,
+        "p90": 0.012902,
+        "max": 0.012914,
+        "mean": 0.012853000000000002,
+        "standard_deviation": 0.000050720266704202745
+      },
+      "process_peak_rss_bytes": {
+        "min": 15495168,
+        "median": 16592896,
+        "p90": 16822272,
+        "max": 16867328,
+        "mean": 16427938.909090908,
+        "standard_deviation": 423733.45742501307
+      },
+      "counters": {
+        "bytecode_compile_wall_ns": {
+          "min": 37519,
+          "median": 41064,
+          "p90": 56035,
+          "max": 56337,
+          "mean": 44588,
+          "standard_deviation": 6704.641716412186
+        },
+        "detached_tasks_observed": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_hits": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_cache_lookup_misses": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_call_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_compile_inclusive_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_boundary_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_native_function_entries": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_owned_argument_dispatches": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_failures": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "jit_type_guard_passes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_pending_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "promise_ready_polls": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "scheduler_rounds": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "source_parse_wall_ns": {
+          "min": 52805,
+          "median": 57443,
+          "p90": 64053,
+          "max": 64540,
+          "mean": 58494.27272727273,
+          "standard_deviation": 4509.921992691813
+        },
+        "task_bodies_exited": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_cancellations_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_completions_published": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "task_queue_wall_ns": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admission_rejected": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_admitted": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "tasks_started": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_call_opcodes": {
+          "min": 105,
+          "median": 105,
+          "p90": 105,
+          "max": 105,
+          "mean": 105,
+          "standard_deviation": 0
+        },
+        "vm_capture_cells_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_capture_value_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_closures_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_entries": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_generator_resume_attempts": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_drops": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_state_shallow_bytes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_generator_states_created": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_inclusive_wall_ns": {
+          "min": 12520184,
+          "median": 12603207,
+          "p90": 12661556,
+          "max": 12664157,
+          "mean": 12599767.818181818,
+          "standard_deviation": 49757.51197342089
+        },
+        "vm_native_call_opcodes": {
+          "min": 0,
+          "median": 0,
+          "p90": 0,
+          "max": 0,
+          "mean": 0,
+          "standard_deviation": 0
+        },
+        "vm_return_opcodes": {
+          "min": 1,
+          "median": 1,
+          "p90": 1,
+          "max": 1,
+          "mean": 1,
+          "standard_deviation": 0
+        },
+        "vm_setup_wall_ns": {
+          "min": 29181,
+          "median": 34570,
+          "p90": 42898,
+          "max": 52526,
+          "mean": 36383.63636363636,
+          "standard_deviation": 6080.138878089834
+        }
+      }
+    }
+  ],
+  "static_workloads": [
+    {
+      "name": "startup",
+      "baseline_ms": {
+        "min": 0.493715,
+        "median": 0.556029,
+        "p90": 0.594385,
+        "max": 0.611099,
+        "mean": 0.5556104761904761,
+        "standard_deviation": 0.031404292690527046
+      },
+      "candidate_ms": {
+        "min": 2.014651,
+        "median": 2.12797,
+        "p90": 2.214947,
+        "max": 2.285911,
+        "mean": 2.129357619047619,
+        "standard_deviation": 0.07780524508239188
+      }
+    },
+    {
+      "name": "project_check",
+      "baseline_ms": {
+        "min": 17.066822,
+        "median": 17.950283,
+        "p90": 19.2019,
+        "max": 19.499303,
+        "mean": 18.20729885714286,
+        "standard_deviation": 0.7015452639756711
+      },
+      "candidate_ms": {
+        "min": 3.180185,
+        "median": 3.403348,
+        "p90": 3.489585,
+        "max": 3.521872,
+        "mean": 3.4143766190476192,
+        "standard_deviation": 0.07250239614462424
+      }
+    },
+    {
+      "name": "lsp_diagnostics",
+      "baseline_ms": {
+        "min": 18.679802,
+        "median": 19.145337,
+        "p90": 20.732195,
+        "max": 21.147794,
+        "mean": 19.473280666666664,
+        "standard_deviation": 0.7466749280365036
+      },
+      "candidate_ms": {
+        "min": 3.735979,
+        "median": 3.916913,
+        "p90": 4.012937,
+        "max": 4.060374,
+        "mean": 3.9172645238095227,
+        "standard_deviation": 0.0753708224849574
+      }
+    }
+  ],
+  "interpretation": "Warm process-inclusive samples; VM counters and CPU/RSS are separate instrumented runs. RSS is process-lifetime peak, not retained heap. Null is unsupported/unavailable, never zero. A/A differences are noise, not improvements."
+}
