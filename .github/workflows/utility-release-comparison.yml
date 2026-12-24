@@ -6,8 +6,10 @@ on:
     paths: ['.github/workflows/utility-release-comparison.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
   package:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
@@ -33,7 +35,7 @@ jobs:
           path: bench/kujo-linux-x64.tar.gz
           retention-days: 1
   measure:
-    if: github.event_name == 'workflow_dispatch'
+    if: always() && (github.event_name == 'push' || needs.package.result == 'success')
     needs: package
     runs-on: ubuntu-22.04
     timeout-minutes: 20
@@ -46,7 +48,12 @@ jobs:
         with:
           name: kujo-linux-x64-candidate
           path: bench
+          run-id: ${{ github.event_name == 'push' && '51606779720' || github.run_id }}
+          github-token: ${{ github.token }}
       - run: mkdir -p bench/bin bench/results && tar -xzf bench/kujo-linux-x64.tar.gz -C bench/bin
+      - name: Verify the archived release candidate
+        if: github.event_name == 'push'
+        run: echo "b744f7a8ceaf69f9dbd3cb73fc45288c8b0bde3342a39179618704fc8e38ad2c  bench/bin/kujo" | sha256sum -c -
       - name: Prepare benchmarks and reference executables
         run: |
           dir=benchmarks/utility-comparison
@@ -55,7 +62,7 @@ jobs:
           docker run --rm -v "$PWD/bench:/out" debian:trixie-slim cp /usr/bin/du /out/du
           docker build -t comparison - <<'IMAGE'
           FROM ubuntu:26.04
-          RUN apt-get update && apt-get install -y --no-install-recommends gawk jq time findutils grep
+          RUN apt-get update && apt-get install -y --no-install-recommends gawk jq time findutils grep util-linux
           IMAGE
       - name: Compare the extracted executable in isolation
         run: |
@@ -76,6 +83,10 @@ jobs:
         run: |
           wc -l bench/results/*.csv
           cat bench/results/summary.csv bench/results/search.csv
+          test "$(wc -l <bench/results/summary.csv)" -eq 37
+          test "$(wc -l <bench/results/search.csv)" -eq 25
+          test "$(wc -l <bench/results/runs.csv)" -eq 865
+          test "$(wc -l <bench/results/search-runs.csv)" -eq 577
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
