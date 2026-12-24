@@ -117,6 +117,8 @@ func checked_address(text, pos, count) {
 }
 
 func native_byte(text, pos) { return load8(checked_address(text, pos, 1)) }
+func native_mask32(text, pos, c) { return mask32(checked_address(text, pos, 32), c) }
+func native_gt32(text, pos, c) { return greater32(checked_address(text, pos, 32), c) }
 func native_mask(text, pos, c) { return mask16(checked_address(text, pos, 16), bits_and(c, 255)) }
 func native_gt(text, pos, c) { return greater16(checked_address(text, pos, 16), bits_and(c, 255)) }
 
@@ -397,6 +399,12 @@ func native_next(reader, delimiter) {
 // transfers resume through the caller's ordinary buffered read/write path.
 func native_transfer(input) {
     if native_length(input) <= 0 { return false }
+    // Allow the filesystem to clone extents when supported. If the
+    // kernel refuses or makes no progress, continue at the current offset.
+    while true {
+        let copied := syscall(326, input_fd(input), 0, 1, 0, 2147479552, 0)
+        if copied <= 0 { if copied != -4 { break } }
+    }
     while true {
         let n := syscall(40, 1, input_fd(input), 0, 2147479552)
         if n == 0 { return true }
@@ -423,7 +431,8 @@ func native_tally(text, byte) {
     let n := byte_count(text)
     let p := pointer(text)
     mut i := 0
-    mut hits := 0
+    mut hits := tally128(p, n, byte)
+    i = n - bits_and(n, 127)
     while i + 64 <= n {
         hits = hits + native_popcount(mask64(p + i, byte))
         i = i + 64

@@ -286,23 +286,23 @@ while pass < 2 {
                     lines = lines + native_tally(block, 10)
                     continue
                 }
-                // In the C locale, two 16-bit masks distinguish word-start
+                // In the C locale, two 32-bit masks distinguish word-start
                 // bytes from separators. Other bytes preserve the previous state.
                 if !utf {
                     if native_and(flags, 16) == 0 {
                         chars = chars + n
                         mut prev := 1
                         if word { prev = 0 }
-                        while i + 16 <= n {
-                            let controls := native_gt(block, i, 8) - native_gt(block, i, 13)
-                            let spaces := native_or(controls, native_mask(block, i, 32))
-                            let printable := native_gt(block, i, 32) - native_mask(block, i, 127)
-                            let starts := 65535 - printable + spaces + prev
+                        while i + 32 <= n {
+                            let controls := native_gt32(block, i, 8) - native_gt32(block, i, 13)
+                            let spaces := native_or(controls, native_mask32(block, i, 32))
+                            let printable := native_gt32(block, i, 32) - native_mask32(block, i, 127)
+                            let starts := 4294967295 - printable + spaces + prev
                             words = words + native_popcount(native_and(starts, printable))
-                            lines = lines + native_popcount(native_mask(block, i, 10))
+                            lines = lines + native_popcount(native_mask32(block, i, 10))
                             prev = 0
-                            if starts >= 65536 { prev = 1 }
-                            i = i + 16
+                            if starts >= 4294967296 { prev = 1 }
+                            i = i + 32
                         }
                         word = prev == 0
                         chars = chars - (n - i)

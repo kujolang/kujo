@@ -384,8 +384,9 @@ impl Code {
                 self.bytes.extend([0x72, 0]); // jb done
                 let tail = self.bytes.len();
                 if a.len() == 4 {
-                    self.bytes.extend([0xc5, 0x7d, 0x74, 0x04, 0x07]); // vpcmpeqb ymm8,ymm0,[rdi+rax]
-                    self.bytes.extend([0xc5, 0x75, 0x74, 0x0c, 0x07]); // vpcmpeqb ymm9,ymm1,[rdi+rax]
+                    self.bytes.extend([0xc5, 0x7e, 0x6f, 0x14, 0x07]); // vmovdqu ymm10,[rdi+rax]
+                    self.bytes.extend([0xc4, 0x41, 0x7d, 0x74, 0xc2]); // vpcmpeqb ymm8,ymm0,ymm10
+                    self.bytes.extend([0xc4, 0x41, 0x75, 0x74, 0xca]); // vpcmpeqb ymm9,ymm1,ymm10
                     self.bytes.extend([0xc4, 0x41, 0x3d, 0xeb, 0xc1]); // vpor ymm8,ymm8,ymm9
                     self.bytes.extend([0xc4, 0xc1, 0x7d, 0xd7, 0xc8]); // vpmovmskb ecx,ymm8
                 } else {
@@ -401,6 +402,44 @@ impl Code {
                 self.bytes[tail - 1] = (done - tail) as u8;
                 self.bytes[hit - 1] = (done - hit) as u8;
                 self.bytes.extend([0xc5, 0xf8, 0x77]); // vzeroupper
+                AX
+            }
+            Op::Mask32 | Op::Greater32 => {
+                self.load(DI, a[0]);
+                self.load(CX, a[1]);
+                self.bytes.extend([0xc5, 0xf9, 0x6e, 0xc1]); // vmovd xmm0,ecx
+                self.bytes.extend([0xc4, 0xe2, 0x7d, 0x78, 0xc0]); // vpbroadcastb
+                self.bytes.extend([0xc5, 0xfe, 0x6f, 0x0f]); // vmovdqu ymm1,[rdi]
+                let op = if ins.op == Op::Greater32 { 0x64 } else { 0x74 };
+                self.bytes.extend([0xc5, 0xf5, op, 0xc0]); // compare signed bytes
+                self.bytes.extend([0xc5, 0xfd, 0xd7, 0xc0]); // vpmovmskb eax,ymm0
+                self.bytes.extend([0xc5, 0xf8, 0x77]);
+                AX
+            }
+            Op::Tally128 => {
+                // Count a byte in complete 128-byte groups, keeping the
+                // invariant broadcast live and reducing four masks per trip.
+                self.load(DI, a[0]);
+                self.load(DX, a[1]);
+                self.load(CX, a[2]);
+                self.bytes.extend([0xc5, 0xf9, 0x6e, 0xc1]);
+                self.bytes.extend([0xc4, 0xe2, 0x7d, 0x78, 0xc0]);
+                self.bytes.extend([0x31, 0xc0]); // xor eax,eax
+                self.bytes.extend([0x48, 0xc1, 0xea, 7]); // shr rdx,7
+                self.bytes.extend([0x74, 0]);
+                let top = self.bytes.len();
+                for off in [0, 32, 64, 96] {
+                    self.bytes.extend([0xc5, 0xfd, 0x74, 0x4f, off]); // vpcmpeqb
+                    self.bytes.extend([0xc5, 0xfd, 0xd7, 0xc9]); // vpmovmskb
+                    self.bytes.extend([0xf3, 0x0f, 0xb8, 0xc9]); // popcnt ecx,ecx
+                    self.bytes.extend([0x48, 0x01, 0xc8]); // add rax,rcx
+                }
+                self.bytes.extend([0x48, 0x83, 0xef, 0x80]); // sub rdi,-128
+                self.bytes.extend([0x48, 0xff, 0xca, 0x75, 0]); // dec rdx / jnz
+                let end = self.bytes.len();
+                self.bytes[top - 1] = (end - top) as u8;
+                self.bytes[end - 1] = (top as isize - end as isize) as u8;
+                self.bytes.extend([0xc5, 0xf8, 0x77]);
                 AX
             }
             Op::Mask64 => {

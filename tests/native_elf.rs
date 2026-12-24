@@ -38,6 +38,7 @@ fn rejects_unsupported_programs_before_codegen() {
         "print(initial_stack())".into(),
         "print(load64(1))".into(),
         "print(mask16(1, 2))".into(),
+        "print(tally128(0, 128, 0))".into(),
         "print(mask64(1, 2))".into(),
         "clear_bytes(1, 2)".into(),
         "copy_bytes(1, 2, 3)".into(),
@@ -171,6 +172,9 @@ fn native_vector_boundaries() {
         print(native_search(s, 64, "xy"))
         print(native_search(s, 0, "z"))
         print(native_tally(s, 46))
+        print(native_tally(".................................................................................................................................................................................................................................................................", 46))
+        print(native_mask32(s, 0, 46))
+        print(native_gt32(s, 0, 45))
         print(native_search_until(s, 0, "xyz", 121))
         print(native_search_until(s, 0, "xy", 0))
     "#;
@@ -179,6 +183,6 @@ fn native_vector_boundaries() {
     if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("popcnt") {
         let output = Command::new(temp.path().join("scan")).output().unwrap();
         assert!(output.status.success());
-        assert_eq!(output.stdout, b"63\n64\n-1\n-1\n69\n64\n63\n");
+        assert_eq!(output.stdout, b"63\n64\n-1\n-1\n69\n257\n4294967295\n4294967295\n64\n63\n");
     }
 }
