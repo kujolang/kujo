@@ -15,7 +15,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: |
             target/release
@@ -37,6 +37,8 @@ jobs:
           stat -c %s bench/bin/kujo
           bench/bin/kujo --version
           bench/bin/kujo run examples/hello.kujo
+          bash -c 'exec -a unrelated bench/bin/kujo run examples/hello.kujo'
+          bench/bin/kujo test --help >/dev/null
           bench/bin/kujo lsp --help >/dev/null
           bench/bin/kujo grep -q -F Kujo README.md
           bench/bin/kujo du --kujo-events -b README.md >bench/events
@@ -82,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        repeat: [1]
+        repeat: [1, 2, 3]
     needs: package
     runs-on: ubuntu-22.04
     timeout-minutes: 20
