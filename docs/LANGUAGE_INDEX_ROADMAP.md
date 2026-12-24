@@ -1,6 +1,6 @@
 # Kujo performance roadmap to the top five
 
-**Proposed · 2026-12-23 · Kujo 1.11.0 baseline**
+**In progress · 2026-12-24 · Kujo 1.11.0 baseline**
 
 [Benchmark runbook](LANGUAGE_INDEX_BENCHMARKS.md) · [Native compiler checklist](NATIVE_COMPILATION_CHECKLIST.md) · [Performance guide](PERFORMANCE.md)
 
@@ -88,7 +88,7 @@ documenting the original result and rationale.
 ## 1. Persistent bytecode cache
 
 The index launches one 26,989-byte suite for each selected task. A fresh
-VM currently parses and compiles all 96 functions. The 26.77 ms published
+VM without caching parses and compiles all 96 functions. The 26.77 ms published
 one-input probe includes work beyond compilation. Measure the removable
 cost directly.
 
@@ -113,8 +113,10 @@ cost directly.
   entry and read-only cache across fresh processes. In a separate diagnostic
   pass prove 100% warm hits, zero parse/compile calls on hits and zero stale
   executions. All 96 profiled warm launches skipped compilation and passed.
-- [ ] Require first-fill p95 wall ≤110% of disabled and warm RSS
-  no higher than disabled. Apply the phase table to warm hits.
+- [x] Meet Phase 1 budgets on the [direct Linux VM](LANGUAGE_INDEX_PHASE_0_1.md#direct-linux-result).
+  Startup fell 50.5%, batch wall 26.3% and RSS 11.8%. First-fill p95
+  was 106.1% of disabled. All three pairs passed. The ordinary embedded
+  launcher missed the speed gates. Keep both changes opt-in.
 - [x] Ship a disable switch and cache purge procedure before considering
   defaults. Preserve no-write behavior when disabled.
 

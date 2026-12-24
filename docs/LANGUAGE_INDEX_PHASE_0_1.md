@@ -3,7 +3,63 @@
 [Roadmap](LANGUAGE_INDEX_ROADMAP.md) · [Cache contract](BYTECODE_CACHE.md) ·
 [Harness and controls](../benchmarks/language-index/README.md)
 
-## Scope
+## Direct Linux result
+
+**The optional directly linked VM passed the Phase 1 engineering thresholds.**
+The default GNU/Linux packaging missed both speed thresholds. Caching
+remains disabled by default. There is no published rank change.
+
+[Trial 51600020521](https://github.com/kujolang/kujo/actions/runs/51600020521)
+used commit 59991049, AMD EPYC 9V74 and logical CPU 3 on a hosted Linux
+x86-64 runner. [Summary](../benchmarks/language-index/evidence/linux/direct.json)
+and [raw trials](../benchmarks/language-index/evidence/linux/direct) include
+the binary hash and all three pairs. Each arm ran the same executable and
+source. The only runtime difference was the dedicated cache directory.
+The trial predates the debug-only diagnostic bypass. Neither measurements
+nor debug assertions were enabled during timed launches.
+
+| Pair | Startup off → warm ms | Batch wall off → warm ms | CPU off → warm ms | RSS off → warm KiB | Fill p95 / disabled p95 ms |
+|---|---|---|---|---|---|
+| 1 | 5.317 → 2.644 | 10.312 → 7.599 | 9.414 → 6.695 | 16,562 → 14,601 | 5.833 / 5.478 |
+| 2 | 5.212 → 2.580 | 10.114 → 7.458 | 9.239 → 6.584 | 16,537 → 14,609 | 5.609 / 5.285 |
+| 3 | 5.228 → 2.583 | 10.139 → 7.484 | 9.245 → 6.585 | 16,577 → 14,582 | 5.624 / 5.308 |
+
+| Gate | Required | Median paired result |
+|---|---:|---:|
+| One-input startup reduction | ≥30% | 50.50% |
+| 160-input wall reduction | ≥15% | 26.26% |
+| Peak RSS change | ≤0% | −11.84% |
+| First-fill p95 relative to disabled | ≤110% | 106.12% |
+| Disabled wall / CPU spread | ≤5% each | 1.95% / 1.90% |
+
+All three pairs passed the speed, memory and first-fill budgets. CPU fell
+28.77%, batch p95 fell 7.42% and the 1,280-input panel's median paired
+throughput rose 7.08%. No family regressed. Ordering had the smallest
+wall improvement at 12.88%. Replaying the archived trials verified the
+scheduled answer digests for 737,280 measured batch answers across both
+arms plus warmups, startup, initial fills and volume probes. The independent
+RSS launches checked the same answers during collection.
+
+Reproduce the direct build from the repository root. Use an absolute path
+to the executable and the pinned checkout from the [runbook](LANGUAGE_INDEX_BENCHMARKS.md).
+The direct build uses the existing linked CLI instead of copying an
+embedded image at launch. The scanner and other native utility costs need
+separate qualification before changing release packaging.
+
+```sh
+KUJO_DIRECT_RUNTIME=1 CARGO_PROFILE_RELEASE_LTO=false \
+CARGO_PROFILE_RELEASE_OPT_LEVEL=2 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+cargo build --release --locked --no-default-features --features runtime-network --bin kujo
+export KUJO_REPO="$PWD" KUJO_BIN="$PWD/target/release/kujo"
+cd "$LAB/index"
+PYTHONPATH=. python3 -B "$KUJO_REPO/benchmarks/language-index/paired.py" "$KUJO_BIN" "$LAB/direct" --cpu 3
+PYTHONPATH=. python3 -B "$KUJO_REPO/benchmarks/language-index/replay.py" "$LAB/direct"
+```
+
+Use an available CPU. The collector creates isolated caches and changes the
+setting between arms. For normal use and rollback see [the cache guide](BYTECODE_CACHE.md).
+
+## Initial trial scope
 
 Kujo 1.11.0. Main control aa321eda5fd49ba48d353c68827afd0d673ad3d3,
 candidate source b09eb89d, edition 12 generator b17ba1b1cd7c8157bf80695a66cea4156b93a5c3.
@@ -141,7 +197,7 @@ arms identical within that trial. Also validate compiler output directly at
 first fill instead of building a duplicate in-memory tree. The new profile
 cannot establish the cost of either change in isolation across machines.
 
-### Excluded macOS timing series
+## Excluded macOS timing series
 
 [Three additional pairs](../benchmarks/language-index/evidence/macos/rejected)
 for the first implementation passed replay but exceeded the 5% spread
@@ -151,7 +207,7 @@ profiles and 3,220 fresh answers per mode. All warm profiles skipped
 compilation. Local timing variance is a reason to use the Linux paired
 results for engineering decisions.
 
-### Reproduction details
+## Reproduction details
 
 Use the [maintenance scripts](../benchmarks/language-index/README.md).
 The indexed Python harness owns the input generator, expected outputs,
@@ -159,5 +215,5 @@ C timer, RSS collector and aggregation rules. The scripts call that API
 directly. The Linux summaries identify the runner CPU, binary hash, job,
 and one-input diagnostic counters. Each raw archive also stores expected
 answer digests without program arguments. Recompute the tables with
-replay.py in the pinned checkout. Substitute `main` or `candidate` for
+replay.py in the pinned checkout. Substitute `main`, `candidate` or `direct` for
 `release` in the example to inspect the other builds.
