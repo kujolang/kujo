@@ -163,7 +163,7 @@ enum TestRuntimeMode {
     Dual,
 }
 
-#[derive(Args)]
+#[derive(Args, Debug, Default)]
 struct RunCommandArgs {
     /// Path to the .kujo file
     file: PathBuf,
@@ -1375,15 +1375,34 @@ fn run_cli(cli: Option<Cli>) {
     runtime.block_on(async_main(cli));
 }
 
-fn parse_fast_run_cli() -> Option<Cli> {
+fn plain_script(args: &[std::ffi::OsString]) -> Option<RunCommandArgs> {
+    let (file, rest) = args.split_first()?;
+    let path = file.to_str()?;
+    if path.is_empty() || path.starts_with('-') {
+        return None;
+    }
+    let script_args = match rest {
+        [] => Vec::new(),
+        [sep, tail @ ..] if sep == "--" => {
+            tail.iter().map(|v| v.to_str().map(str::to_owned)).collect::<Option<Vec<_>>>()?
+        }
+        _ => return None,
+    };
+    Some(RunCommandArgs { file: file.into(), script_args, ..Default::default() })
+}
+
+fn parse_fast_run_cli() -> Option<RunCommandArgs> {
     let mut raw_args = std::env::args_os();
     let executable = raw_args.next()?;
     if raw_args.next().as_deref() != Some(std::ffi::OsStr::new("run")) {
         return None;
     }
-
-    let fast = FastRunCli::parse_from(std::iter::once(executable).chain(raw_args));
-    Some(Cli { command: Some(Commands::Run(fast.args)) })
+    let args: Vec<_> = raw_args.collect();
+    Some(
+        plain_script(&args).unwrap_or_else(|| {
+            FastRunCli::parse_from(std::iter::once(executable).chain(args)).args
+        }),
+    )
 }
 
 fn main() -> std::process::ExitCode {
@@ -1400,11 +1419,22 @@ fn main() -> std::process::ExitCode {
     }
 
     let fast_run_cli = parse_fast_run_cli();
+    #[cfg(all(
+        any(target_os = "linux", target_os = "macos"),
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
+    let fast_run_cli = match fast_run_cli {
+        Some(args) if !args.interpreter && !args.jit && !args.auto_jit => {
+            stacker::grow(VM_EXECUTION_STACK_SIZE, || run_script(args, true));
+            return std::process::ExitCode::SUCCESS;
+        }
+        other => other,
+    };
     let runner = std::thread::Builder::new()
         .name("kujo-cli-runner".to_string())
         .stack_size(VM_EXECUTION_STACK_SIZE)
         .spawn(move || match fast_run_cli {
-            Some(cli) => futures::executor::block_on(async_main(Some(cli))),
+            Some(args) => run_script(args, false),
             None => run_cli(None),
         })
         .unwrap_or_else(|error| {
@@ -1416,6 +1446,313 @@ fn main() -> std::process::ExitCode {
         std::panic::resume_unwind(payload);
     }
     std::process::ExitCode::SUCCESS
+}
+
+fn run_script(args: RunCommandArgs, inline: bool) {
+    let RunCommandArgs {
+        file,
+        isolated_imports,
+        kill_children_on_exit,
+        interpreter,
+        jit,
+        vm: _,
+        auto_jit,
+        scheduler_timeout_ms,
+        measurements,
+        scheduler_no_timeout,
+        json_runtime_diagnostics,
+        capabilities,
+        script_args,
+    } = args;
+    if kill_children_on_exit {
+        if let Err(error) = process_lifetime::own_descendants() {
+            report_cli_error_and_exit(error.to_string(), CliExitCode::RuntimeError);
+        }
+    }
+    if isolated_imports {
+        std::env::set_var("KUJO_ISOLATED_IMPORTS", "1");
+    }
+    if module::isolated_imports_enabled() {
+        // Preserve exact argv, including no arguments and unit separators.
+        std::env::set_var("KUJO_SCRIPT_ARGS_JSON", serde_json::to_string(&script_args).unwrap());
+    }
+    let scheduler_timeout =
+        match cooperative_scheduler_timeout(scheduler_timeout_ms, scheduler_no_timeout) {
+            Ok(timeout) => timeout,
+            Err(error_message) => {
+                report_cli_error_and_exit(error_message, CliExitCode::UsageError);
+            }
+        };
+    apply_untrusted_network_destination_policy_defaults(&capabilities);
+    let capability_policy = build_runtime_capability_policy(&capabilities);
+
+    // Store script arguments in environment for args() function to retrieve
+    // We need to prepend the script filename so the filtering logic works correctly
+    if !script_args.is_empty() {
+        // Create a modified args list: [script_name, ...script_args]
+        let mut full_args: Vec<String> = std::env::args().take(3).collect(); // kujo, run, script_name
+        full_args.extend(script_args);
+
+        // Clear current args and set new ones
+        // Note: This is a workaround since we can't directly modify env::args()
+        // Instead, we'll pass these to the interpreter through the environment
+        std::env::set_var("KUJO_SCRIPT_ARGS", full_args[3..].join("\x1f"));
+        // Use unit separator
+    }
+
+    let source_parse_started = std::time::Instant::now();
+    let (code, filename, stmts) = parse_kujo_program(&file);
+    let source_parse_wall_ns = source_parse_started.elapsed().as_nanos();
+    let mut measurement_output = measurements.map(|path| {
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let output = options.open(path).unwrap_or_else(|error| {
+            report_cli_error_and_exit(
+                format!("Cannot create measurements: {error}"),
+                CliExitCode::IoError,
+            )
+        });
+        benchmarks::profiler::runtime::start().expect("one CLI run per process");
+        output
+    });
+    if measurement_output.is_some() {
+        benchmarks::profiler::runtime::add(
+            benchmarks::profiler::runtime::Metric::SourceParseWallNs,
+            source_parse_wall_ns.min(u64::MAX as u128) as u64,
+        );
+    }
+
+    // Debug: print AST for inspection
+    if !interpreter && std::env::var("DEBUG_AST").is_ok() {
+        eprintln!("DEBUG AST: {:#?}", stmts);
+    }
+
+    if !interpreter {
+        // Use bytecode compiler and VM
+
+        let mut compiler = compiler::Compiler::new();
+        let compile_started = benchmarks::profiler::runtime::clock();
+        let compile_result = compiler.compile(&stmts);
+        benchmarks::profiler::runtime::elapsed(
+            benchmarks::profiler::runtime::Metric::BytecodeCompileWallNs,
+            compile_started,
+        );
+        match compile_result {
+            Ok(chunk) => {
+                let execute = move || {
+                    let setup_started = benchmarks::profiler::runtime::clock();
+                    let mut vm = vm::VM::new_for_script();
+                    vm.disposable_cli = true;
+                    for search_path in entry_script_search_paths(&file) {
+                        vm.add_module_search_path(search_path);
+                    }
+                    let jit_requested = jit && std::env::var("DISABLE_JIT").is_err();
+                    if auto_jit
+                        && cfg!(feature = "runtime-jit")
+                        && std::env::var_os("DISABLE_JIT").is_none()
+                    {
+                        vm.enable_auto_jit();
+                    } else {
+                        vm.set_jit_enabled(jit_requested);
+                    }
+                    if jit_requested {
+                        if let Err(reason) = vm.validate_jit_supported_surfaces(&chunk) {
+                            eprintln!(
+                                            "JIT opt-in requested; unsupported bytecode regions will use the VM ({}).",
+                                            reason
+                                        );
+                        }
+                    }
+                    vm.set_capability_policy(capability_policy.clone());
+
+                    benchmarks::profiler::runtime::elapsed(
+                        benchmarks::profiler::runtime::Metric::VmSetupWallNs,
+                        setup_started,
+                    );
+
+                    // Execute using cooperative suspend/resume for true concurrency
+                    // Initial execution
+                    let exec_result = match vm.execute_until_suspend(chunk.clone()) {
+                        Ok(vm::VmExecutionResult::Completed) => Ok(()),
+                        Ok(vm::VmExecutionResult::Suspended { .. }) => {
+                            // Run scheduler until all contexts complete.
+                            // Use a timeout budget so long-running async workloads
+                            // can complete without relying on a fixed round count.
+                            match scheduler_timeout {
+                                Some(timeout) => {
+                                    vm.run_scheduler_until_complete_with_timeout(timeout)
+                                }
+                                None => vm.run_scheduler_until_complete_unbounded(),
+                            }
+                        }
+                        Err(e) => Err(e),
+                    };
+
+                    (exec_result, vm.get_call_stack())
+                };
+                // Plain VM runs already have a guarded execution stack.
+                // Keep the runner boundary for executor-hosted commands.
+                let result = if inline {
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(execute))
+                } else {
+                    std::thread::Builder::new()
+                        .name("kujo-vm-runner".to_string())
+                        .stack_size(VM_EXECUTION_STACK_SIZE)
+                        .spawn(execute)
+                        .unwrap_or_else(|error| {
+                            eprintln!("Error: failed to start Kujo VM thread: {}", error);
+                            std::process::exit(1);
+                        })
+                        .join()
+                };
+
+                let measurement_outcome = match &result {
+                    Ok((Ok(_), _)) => "success",
+                    Ok((Err(_), _)) => "runtime_error",
+                    Err(_) => "internal_error",
+                };
+                finish_runtime_measurements(&mut measurement_output, measurement_outcome);
+                match result {
+                    Ok((Ok(_result), _)) => {
+                        // Success - program executed cooperatively to completion
+                    }
+                    Ok((Err(e), call_stack)) => {
+                        // Create a proper error with call stack
+                        use crate::errors::{
+                            DiagnosticSubsystem, KujoError, SourceLocation, DIAGNOSTIC_CODE_VM,
+                        };
+                        let error = KujoError::runtime_error(e, SourceLocation::unknown())
+                            .with_diagnostic_code(DIAGNOSTIC_CODE_VM)
+                            .with_subsystem(DiagnosticSubsystem::Vm)
+                            .with_call_stack(call_stack);
+                        report_run_runtime_error_and_exit(
+                            &error,
+                            CliExitCode::RuntimeError,
+                            json_runtime_diagnostics,
+                        );
+                    }
+                    Err(_) => {
+                        let diagnostic = errors::Diagnostic::new(
+                            errors::DIAGNOSTIC_CODE_VM,
+                            errors::DiagnosticSeverity::Error,
+                            errors::DiagnosticSubsystem::Vm,
+                            "VM execution panicked".to_string(),
+                        );
+                        report_run_runtime_diagnostic_and_exit(
+                            &diagnostic,
+                            CliExitCode::InternalError,
+                            json_runtime_diagnostics,
+                        );
+                    }
+                }
+            }
+            Err(e) => {
+                finish_runtime_measurements(&mut measurement_output, "compile_error");
+                let diagnostic = errors::Diagnostic::new(
+                    errors::DIAGNOSTIC_CODE_VM,
+                    errors::DiagnosticSeverity::Error,
+                    errors::DiagnosticSubsystem::Vm,
+                    format!("Compilation error: {}", e),
+                );
+                report_run_runtime_diagnostic_and_exit(
+                    &diagnostic,
+                    CliExitCode::RuntimeError,
+                    json_runtime_diagnostics,
+                );
+            }
+        }
+    } else {
+        // Use tree-walking interpreter (fallback mode)
+        // Type checking phase (optional - won't stop execution even if errors found)
+        let search_paths = entry_script_search_paths(&file);
+        let (_, errors) = analyzed_program::analyze_statements(
+            &stmts,
+            search_paths.iter(),
+            std::sync::Arc::new(type_checker::ModuleAnalysisCache::default()),
+        );
+        if !errors.is_empty() {
+            eprintln!("Type checking warnings:");
+            for error in &errors {
+                eprintln!("  {}", error);
+            }
+            eprintln!();
+        }
+
+        // The synchronous PostgreSQL driver owns an internal Tokio runtime and
+        // cannot be entered from the CLI's async runtime. Keep the complete
+        // tree-walking interpreter on a dedicated OS thread, matching the VM
+        // execution boundary above. Async Kujo primitives continue to use the
+        // shared runtime through async_runtime::block_on.
+        let result = std::thread::Builder::new()
+            .name("kujo-interpreter-runner".to_string())
+            .stack_size(VM_EXECUTION_STACK_SIZE)
+            .spawn(move || {
+                let mut interpreter =
+                    interpreter::Interpreter::with_capability_policy(capability_policy);
+                for search_path in entry_script_search_paths(&file) {
+                    interpreter.module_loader.add_search_path(search_path);
+                }
+                interpreter.set_source(filename, &code);
+                interpreter.eval_stmts(&stmts);
+
+                if let Some(ref val) = interpreter.return_value {
+                    use crate::errors::KujoError;
+                    match val {
+                        interpreter::Value::Error(msg) => {
+                            let err = KujoError::runtime_error(
+                                msg.clone(),
+                                crate::errors::SourceLocation::unknown(),
+                            )
+                            .with_call_stack(interpreter.get_call_stack());
+                            report_run_runtime_error_and_exit(
+                                &err,
+                                CliExitCode::RuntimeError,
+                                json_runtime_diagnostics,
+                            );
+                        }
+                        interpreter::Value::ErrorObject { message, .. } => {
+                            let err = KujoError::runtime_error(
+                                message.clone(),
+                                crate::errors::SourceLocation::unknown(),
+                            )
+                            .with_call_stack(interpreter.get_call_stack());
+                            report_run_runtime_error_and_exit(
+                                &err,
+                                CliExitCode::RuntimeError,
+                                json_runtime_diagnostics,
+                            );
+                        }
+                        _ => {}
+                    }
+                }
+
+                interpreter.cleanup();
+            })
+            .unwrap_or_else(|error| {
+                eprintln!("Error: failed to start Kujo interpreter thread: {}", error);
+                std::process::exit(1);
+            })
+            .join();
+
+        if result.is_err() {
+            let diagnostic = errors::Diagnostic::new(
+                errors::DIAGNOSTIC_CODE_RUNTIME,
+                errors::DiagnosticSeverity::Error,
+                errors::DiagnosticSubsystem::Runtime,
+                "Interpreter execution panicked in dedicated runner thread".to_string(),
+            );
+            report_run_runtime_diagnostic_and_exit(
+                &diagnostic,
+                CliExitCode::InternalError,
+                json_runtime_diagnostics,
+            );
+        }
+    }
 }
 
 async fn async_main(cli: Option<Cli>) {
@@ -1500,307 +1837,7 @@ async fn async_main(cli: Option<Cli>) {
                 }
             }
         }
-        Commands::Run(RunCommandArgs {
-            file,
-            isolated_imports,
-            kill_children_on_exit,
-            interpreter,
-            jit,
-            vm: _,
-            auto_jit,
-            scheduler_timeout_ms,
-            measurements,
-            scheduler_no_timeout,
-            json_runtime_diagnostics,
-            capabilities,
-            script_args,
-        }) => {
-            if kill_children_on_exit {
-                if let Err(error) = process_lifetime::own_descendants() {
-                    report_cli_error_and_exit(error.to_string(), CliExitCode::RuntimeError);
-                }
-            }
-            if isolated_imports {
-                std::env::set_var("KUJO_ISOLATED_IMPORTS", "1");
-            }
-            if module::isolated_imports_enabled() {
-                // Preserve exact argv, including no arguments and unit separators.
-                std::env::set_var(
-                    "KUJO_SCRIPT_ARGS_JSON",
-                    serde_json::to_string(&script_args).unwrap(),
-                );
-            }
-            let scheduler_timeout =
-                match cooperative_scheduler_timeout(scheduler_timeout_ms, scheduler_no_timeout) {
-                    Ok(timeout) => timeout,
-                    Err(error_message) => {
-                        report_cli_error_and_exit(error_message, CliExitCode::UsageError);
-                    }
-                };
-            apply_untrusted_network_destination_policy_defaults(&capabilities);
-            let capability_policy = build_runtime_capability_policy(&capabilities);
-
-            // Store script arguments in environment for args() function to retrieve
-            // We need to prepend the script filename so the filtering logic works correctly
-            if !script_args.is_empty() {
-                // Create a modified args list: [script_name, ...script_args]
-                let mut full_args: Vec<String> = std::env::args().take(3).collect(); // kujo, run, script_name
-                full_args.extend(script_args);
-
-                // Clear current args and set new ones
-                // Note: This is a workaround since we can't directly modify env::args()
-                // Instead, we'll pass these to the interpreter through the environment
-                std::env::set_var("KUJO_SCRIPT_ARGS", full_args[3..].join("\x1f"));
-                // Use unit separator
-            }
-
-            let source_parse_started = std::time::Instant::now();
-            let (code, filename, stmts) = parse_kujo_program(&file);
-            let source_parse_wall_ns = source_parse_started.elapsed().as_nanos();
-            let mut measurement_output = measurements.map(|path| {
-                let mut options = fs::OpenOptions::new();
-                options.write(true).create_new(true);
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::OpenOptionsExt;
-                    options.mode(0o600);
-                }
-                let output = options.open(path).unwrap_or_else(|error| {
-                    report_cli_error_and_exit(
-                        format!("Cannot create measurements: {error}"),
-                        CliExitCode::IoError,
-                    )
-                });
-                benchmarks::profiler::runtime::start().expect("one CLI run per process");
-                output
-            });
-            if measurement_output.is_some() {
-                benchmarks::profiler::runtime::add(
-                    benchmarks::profiler::runtime::Metric::SourceParseWallNs,
-                    source_parse_wall_ns.min(u64::MAX as u128) as u64,
-                );
-            }
-
-            // Debug: print AST for inspection
-            if !interpreter && std::env::var("DEBUG_AST").is_ok() {
-                eprintln!("DEBUG AST: {:#?}", stmts);
-            }
-
-            if !interpreter {
-                // Use bytecode compiler and VM
-
-                let mut compiler = compiler::Compiler::new();
-                let compile_started = benchmarks::profiler::runtime::clock();
-                let compile_result = compiler.compile(&stmts);
-                benchmarks::profiler::runtime::elapsed(
-                    benchmarks::profiler::runtime::Metric::BytecodeCompileWallNs,
-                    compile_started,
-                );
-                match compile_result {
-                    Ok(chunk) => {
-                        // Run the VM on a dedicated large-stack thread so deep
-                        // value operations do not inherit tokio's smaller default stack.
-                        let result = std::thread::Builder::new()
-                            .name("kujo-vm-runner".to_string())
-                            .stack_size(VM_EXECUTION_STACK_SIZE)
-                            .spawn(move || {
-                                let setup_started = benchmarks::profiler::runtime::clock();
-                                let mut vm = vm::VM::new_for_script();
-                                vm.disposable_cli = true;
-                                for search_path in entry_script_search_paths(&file) {
-                                    vm.add_module_search_path(search_path);
-                                }
-                                let jit_requested = jit && std::env::var("DISABLE_JIT").is_err();
-                                if auto_jit && cfg!(feature = "runtime-jit") && std::env::var_os("DISABLE_JIT").is_none() {
-                                    vm.enable_auto_jit();
-                                } else {
-                                    vm.set_jit_enabled(jit_requested);
-                                }
-                                if jit_requested {
-                                    if let Err(reason) = vm.validate_jit_supported_surfaces(&chunk)
-                                    {
-                                        eprintln!(
-                                            "JIT opt-in requested; unsupported bytecode regions will use the VM ({}).",
-                                            reason
-                                        );
-                                    }
-                                }
-                                vm.set_capability_policy(capability_policy.clone());
-
-                                benchmarks::profiler::runtime::elapsed(
-                                    benchmarks::profiler::runtime::Metric::VmSetupWallNs,
-                                    setup_started,
-                                );
-
-                                // Execute using cooperative suspend/resume for true concurrency
-                                // Initial execution
-                                let exec_result = match vm.execute_until_suspend(chunk.clone()) {
-                                    Ok(vm::VmExecutionResult::Completed) => Ok(()),
-                                    Ok(vm::VmExecutionResult::Suspended { .. }) => {
-                                        // Run scheduler until all contexts complete.
-                                        // Use a timeout budget so long-running async workloads
-                                        // can complete without relying on a fixed round count.
-                                        match scheduler_timeout {
-                                            Some(timeout) => vm
-                                                .run_scheduler_until_complete_with_timeout(timeout),
-                                            None => vm.run_scheduler_until_complete_unbounded(),
-                                        }
-                                    }
-                                    Err(e) => Err(e),
-                                };
-
-                                (exec_result, vm.get_call_stack())
-                            })
-                            .unwrap_or_else(|error| {
-                                eprintln!("Error: failed to start Kujo VM thread: {}", error);
-                                std::process::exit(1);
-                            })
-                            .join();
-
-                        let measurement_outcome = match &result {
-                            Ok((Ok(_), _)) => "success",
-                            Ok((Err(_), _)) => "runtime_error",
-                            Err(_) => "internal_error",
-                        };
-                        finish_runtime_measurements(&mut measurement_output, measurement_outcome);
-                        match result {
-                            Ok((Ok(_result), _)) => {
-                                // Success - program executed cooperatively to completion
-                            }
-                            Ok((Err(e), call_stack)) => {
-                                // Create a proper error with call stack
-                                use crate::errors::{
-                                    DiagnosticSubsystem, KujoError, SourceLocation,
-                                    DIAGNOSTIC_CODE_VM,
-                                };
-                                let error = KujoError::runtime_error(e, SourceLocation::unknown())
-                                    .with_diagnostic_code(DIAGNOSTIC_CODE_VM)
-                                    .with_subsystem(DiagnosticSubsystem::Vm)
-                                    .with_call_stack(call_stack);
-                                report_run_runtime_error_and_exit(
-                                    &error,
-                                    CliExitCode::RuntimeError,
-                                    json_runtime_diagnostics,
-                                );
-                            }
-                            Err(_) => {
-                                let diagnostic = errors::Diagnostic::new(
-                                    errors::DIAGNOSTIC_CODE_VM,
-                                    errors::DiagnosticSeverity::Error,
-                                    errors::DiagnosticSubsystem::Vm,
-                                    "VM execution panicked in dedicated VM thread".to_string(),
-                                );
-                                report_run_runtime_diagnostic_and_exit(
-                                    &diagnostic,
-                                    CliExitCode::InternalError,
-                                    json_runtime_diagnostics,
-                                );
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        finish_runtime_measurements(&mut measurement_output, "compile_error");
-                        let diagnostic = errors::Diagnostic::new(
-                            errors::DIAGNOSTIC_CODE_VM,
-                            errors::DiagnosticSeverity::Error,
-                            errors::DiagnosticSubsystem::Vm,
-                            format!("Compilation error: {}", e),
-                        );
-                        report_run_runtime_diagnostic_and_exit(
-                            &diagnostic,
-                            CliExitCode::RuntimeError,
-                            json_runtime_diagnostics,
-                        );
-                    }
-                }
-            } else {
-                // Use tree-walking interpreter (fallback mode)
-                // Type checking phase (optional - won't stop execution even if errors found)
-                let search_paths = entry_script_search_paths(&file);
-                let (_, errors) = analyzed_program::analyze_statements(
-                    &stmts,
-                    search_paths.iter(),
-                    std::sync::Arc::new(type_checker::ModuleAnalysisCache::default()),
-                );
-                if !errors.is_empty() {
-                    eprintln!("Type checking warnings:");
-                    for error in &errors {
-                        eprintln!("  {}", error);
-                    }
-                    eprintln!();
-                }
-
-                // The synchronous PostgreSQL driver owns an internal Tokio runtime and
-                // cannot be entered from the CLI's async runtime. Keep the complete
-                // tree-walking interpreter on a dedicated OS thread, matching the VM
-                // execution boundary above. Async Kujo primitives continue to use the
-                // shared runtime through async_runtime::block_on.
-                let result = std::thread::Builder::new()
-                    .name("kujo-interpreter-runner".to_string())
-                    .stack_size(VM_EXECUTION_STACK_SIZE)
-                    .spawn(move || {
-                        let mut interpreter =
-                            interpreter::Interpreter::with_capability_policy(capability_policy);
-                        for search_path in entry_script_search_paths(&file) {
-                            interpreter.module_loader.add_search_path(search_path);
-                        }
-                        interpreter.set_source(filename, &code);
-                        interpreter.eval_stmts(&stmts);
-
-                        if let Some(ref val) = interpreter.return_value {
-                            use crate::errors::KujoError;
-                            match val {
-                                interpreter::Value::Error(msg) => {
-                                    let err = KujoError::runtime_error(
-                                        msg.clone(),
-                                        crate::errors::SourceLocation::unknown(),
-                                    )
-                                    .with_call_stack(interpreter.get_call_stack());
-                                    report_run_runtime_error_and_exit(
-                                        &err,
-                                        CliExitCode::RuntimeError,
-                                        json_runtime_diagnostics,
-                                    );
-                                }
-                                interpreter::Value::ErrorObject { message, .. } => {
-                                    let err = KujoError::runtime_error(
-                                        message.clone(),
-                                        crate::errors::SourceLocation::unknown(),
-                                    )
-                                    .with_call_stack(interpreter.get_call_stack());
-                                    report_run_runtime_error_and_exit(
-                                        &err,
-                                        CliExitCode::RuntimeError,
-                                        json_runtime_diagnostics,
-                                    );
-                                }
-                                _ => {}
-                            }
-                        }
-
-                        interpreter.cleanup();
-                    })
-                    .unwrap_or_else(|error| {
-                        eprintln!("Error: failed to start Kujo interpreter thread: {}", error);
-                        std::process::exit(1);
-                    })
-                    .join();
-
-                if result.is_err() {
-                    let diagnostic = errors::Diagnostic::new(
-                        errors::DIAGNOSTIC_CODE_RUNTIME,
-                        errors::DiagnosticSeverity::Error,
-                        errors::DiagnosticSubsystem::Runtime,
-                        "Interpreter execution panicked in dedicated runner thread".to_string(),
-                    );
-                    report_run_runtime_diagnostic_and_exit(
-                        &diagnostic,
-                        CliExitCode::InternalError,
-                        json_runtime_diagnostics,
-                    );
-                }
-            }
-        }
+        Commands::Run(args) => run_script(args, false),
 
         Commands::Check { file, quiet, verbose, json } => {
             let (_code, filename, stmts) = parse_kujo_program(&file);
@@ -3182,6 +3219,26 @@ mod tests {
         DEFAULT_COOPERATIVE_SCHEDULER_TIMEOUT_MS,
     };
     use std::time::Duration;
+
+    #[test]
+    fn plain_script_matches_clap_and_defers_options() {
+        use clap::Parser;
+        for values in
+            [vec!["x.kujo"], vec!["x.kujo", "--"], vec!["λ.kujo", "--", "--jit", "", "--", "a b"]]
+        {
+            let args: Vec<std::ffi::OsString> = values.iter().copied().map(Into::into).collect();
+            let parsed = super::FastRunCli::try_parse_from(std::iter::once("kujo").chain(values))
+                .unwrap()
+                .args;
+            assert_eq!(format!("{parsed:?}"), format!("{:?}", super::plain_script(&args).unwrap()));
+        }
+        for values in
+            [vec!["--help"], vec!["--untrusted", "x.kujo"], vec!["x.kujo", "--jit"], vec!["-"]]
+        {
+            let args: Vec<std::ffi::OsString> = values.into_iter().map(Into::into).collect();
+            assert!(super::plain_script(&args).is_none());
+        }
+    }
 
     fn with_scheduler_timeout_env<F>(value: Option<&str>, test_fn: F)
     where
