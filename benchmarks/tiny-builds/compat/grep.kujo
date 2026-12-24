@@ -149,6 +149,15 @@ func mapped_point(point, folding) {
     return point
 }
 
+// In Turkic locales I pairs with dotless i, and dotted I pairs with i.
+func case_key(point, turkic) {
+    if turkic {
+        if point == 73 { return 305 }
+        if point == 304 { return 105 }
+    }
+    return mapped_point(point, true)
+}
+
 func valid_text(line) {
     mut i := 0
     while i < native_size(line) {
@@ -210,7 +219,7 @@ func named_id(pat, name) {
     return 0
 }
 
-func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf, path) {
+func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf, path, turkic) {
     let limit := native_size(line)
     let size := native_size(pat)
     mut i := start
@@ -700,14 +709,13 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf, 
                     if kind == 17 { ok = c == 9 if c == 32 { ok = true } }
                 }
                 if kind == 18 { ok = property(codepoint(line, i, utf), token) }
-                if kind == 0 { if insensitive { if utf { if c >= 128 {
-                    ok = mapped_point(codepoint(line, i, utf), true) == fold(atom, true)
-                    if ok { scalar = true }
-                } } } }
-                if kind == 19 {
+                mut compare_point := kind == 19
+                if kind == 0 { if insensitive { if utf { compare_point = true } } }
+                if compare_point {
                     let point := codepoint(line, i, utf)
                     ok = point == atom
-                    if insensitive { ok = mapped_point(point, true) == mapped_point(atom, true) }
+                    if insensitive { ok = case_key(point, turkic) == case_key(atom, turkic) }
+                    if ok { if point >= 128 { scalar = true } }
                 }
                 if kind == 20 {
                     let point := codepoint(line, i, utf)
@@ -1204,7 +1212,7 @@ mut perl := false
 mut follow := false
 mut root := "."
 mut recursive := false
-let utf := native_utf8()
+mut utf := native_utf8()
 let queue := native_bytes(49152)
 mut read_at := 0
 mut queued := 0
@@ -1423,6 +1431,11 @@ if !supplied { usage() }
 mut sgr := ""
 if color { sgr = match_color() }
 let locale := native_ctype()
+mut turkic := false
+if utf {
+    if native_find(locale, 0, "tr_") == 0 { turkic = true }
+    if native_find(locale, 0, "az_") == 0 { turkic = true }
+}
 mut euc := native_find(locale, 0, "EUC-JP") >= 0
 if native_find(locale, 0, "eucJP") >= 0 { euc = true }
 if euc { if perl { regex_error("grep: -P supports only unibyte and UTF-8 locales\n") } }
@@ -1431,6 +1444,13 @@ if invert { if !whole { if length == 1 { max = 0 } } }
 if max == 0 { if listing != -1 { if !count { native_exit(1) } } }
 let staging := native_bytes(32768)
 mut pats := native_view(patterns, length)
+if perl {
+    if native_find(pats, 0, "(*UTF)") == 0 {
+        utf = true
+        pats = native_span(pats, 6, length)
+        length = length - 6
+    }
+}
 if !fixed {
     mut scratch := staging
     if length >= 16384 { scratch = native_alloc(length * 2) }
@@ -1750,7 +1770,7 @@ while true {
                                     let y := codepoint(pat, k, utf)
                                     if x < 0 { break }
                                     if utf {
-                                        if mapped_point(x, true) != mapped_point(y, true) { break }
+                                        if case_key(x, turkic) != case_key(y, turkic) { break }
                                     } else { if fold(x, true) != fold(y, true) { break } }
                                     pos = pos + scalar_width(x, utf)
                                     k = k + scalar_width(y, utf)
@@ -1758,7 +1778,7 @@ while true {
                                 if k == native_size(pat) { hit = pos }
                             }
                         } else {
-                            hit = match_at(line, i, pat, extended, perl, insensitive, whole, stack, utf, path)
+                            hit = match_at(line, i, pat, extended, perl, insensitive, whole, stack, utf, path, turkic)
                             if hit >= 0 { if perl { i = native_get_word(stack, 4095) } }
                         }
                         if euc { if hit >= 0 { if !euc_boundary(line, i) { hit = -1 } } }
