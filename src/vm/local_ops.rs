@@ -6,6 +6,7 @@ use super::{
     OpCode, Value, VM,
 };
 use std::sync::Arc;
+mod buckets;
 
 #[derive(Clone, Copy)]
 pub(crate) enum LocalOp {
@@ -222,7 +223,9 @@ impl VM {
         use LocalOp::*;
         let frame = self.call_frames.last_mut()?;
         let plan = self.chunk.local_ops()?;
-        if counted_stores(plan, self.ip, frame).is_some() {
+        if counted_stores(plan, self.ip, frame).is_some()
+            || buckets::run(&self.chunk, self.ip, frame).is_some()
+        {
             return Some(());
         }
         let mut builtins = Builtins::default();
