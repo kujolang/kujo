@@ -45,6 +45,37 @@ jobs:
             bench/kujo-linux-x64.tar.gz
             bench/kujo.sha256
           retention-days: 1
+      - name: Profile native command startup separately from release scoring
+        continue-on-error: true
+        run: |
+          cargo rustc --release --locked --bin kujo -- -C target-feature=+crt-static
+          target/release/kujo --version
+          mkdir -p testdir
+          echo hello > testdir/input
+          cat > /tmp/start.rs <<'RS'
+          use std::{process::{Command,Stdio},time::Instant};
+          fn main(){
+            for args in [&["du","-sk","testdir"][..], &["grep","-F","hello","testdir/input"], &["find","-t","f","hello","testdir"]] {
+              for exe in ["bench/bin/kujo","target/release/kujo",args[0]]{
+                let mut cmd=Command::new(exe);
+                if exe==args[0] {
+                  if exe=="find" {cmd.args(["testdir","-type","f","-name","hello"]);} else {cmd.args(&args[1..]);}
+                } else {cmd.args(args);}
+                cmd.stdout(Stdio::null()).stdin(Stdio::null()).env("LC_ALL","C");
+                let mut times=vec![];
+                for _ in 0..101 {
+                  let start=Instant::now();
+                  assert!(cmd.status().unwrap().success());
+                  times.push(start.elapsed().as_micros());
+                }
+                times.sort();
+                println!("startup {:?} {} {}us",args,exe,times[50]);
+              }
+            }
+          }
+          RS
+          rustc -O /tmp/start.rs -o /tmp/start
+          /tmp/start
   measure:
     strategy:
       fail-fast: false
