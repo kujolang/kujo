@@ -1,6 +1,6 @@
 # GNU compatibility candidates · batch 1
 
-> **Historical single-host snapshot.** See [two-host replication and full upstream test results](verification/) for the current status. The 10/10 result did not reproduce on the hosted runner.
+> **Historical single-host snapshot.** See [two-host replication and full upstream test results](verification/) for the current status. The original binaries did not reproduce a clean sweep on the hosted runner. Later builds have separate measurements.
 
 **Experimental. Full GNU compatibility remains unverified.** [Charts](../site)
 and raw files refer to [030f7a8d](https://github.com/kujolang/kujo/tree/030f7a8d2abd15fc5c69e273c5dfdd2cd7fabf5b/benchmarks/tiny-builds/compat)

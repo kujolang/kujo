@@ -1,58 +1,80 @@
-# Two-host verification · batch 1
+# Tiny Builds · two-host verification · 2026-12-23
 
-The [original report](../README.md) describes a single local observation.
-Use this directory for follow-up measurements and compatibility status.
-All builds here remain experimental. The targeted checks pass, but the
-upstream suites expose behavioral differences. Avoid drop-in claims.
+[Candidate](https://github.com/kujolang/kujo/tree/de1820975eeee047f57d8a5af8bed193e3e1ec4f/benchmarks/tiny-builds/compat)
+led on 10/10 [GitHub](hosted.json) and 10/10 [local](local.json) medians.
+The ten rows cover five commands on one 16 MiB log, each run with a path
+and a redirected regular file. These results describe this workload only.
+The builds remain experimental. Full GNU compatibility is unverified.
 
-## Final results
+Cells show Kujo / GNU median milliseconds, the percentage of GNU time saved
+and how often Kujo finished first in the 18 measured pairs. Negative savings
+indicate a slower Kujo run.
 
-In the last comparison, the published tools had lower medians on 4/10
-hosted and 9/10 local comparisons. The updated tools led on 7/10 hosted
-and 10/10 local comparisons. A sizeable lead on every command was not
-reproduced. On the hosted runner default wc took about one eleventh of
-GNU's time. File cat saved 5.2%. Three of four hosted grep medians were slower.
-
-Each cell lists median milliseconds for published Kujo / updated Kujo / GNU.
-
-| Command | Input | GitHub AMD EPYC 7763 | Colima Intel i7-9750H |
-|---|---|---:|---:|
-| `cat` | file | 7.898 / 7.871 / 8.303 | 12.879 / 12.757 / 13.565 |
-| `cat` | stdin | 7.835 / 7.845 / 8.267 | 13.353 / 13.692 / 15.400 |
-| `wc -l` | file | 2.610 / 1.773 / 2.383 | 6.063 / 5.460 / 8.280 |
-| `wc -l` | stdin | 2.589 / 1.706 / 2.387 | 6.286 / 6.027 / 8.213 |
-| `wc` | file | 15.020 / 10.691 / 119.730 | 35.375 / 22.125 / 364.164 |
-| `wc` | stdin | 14.893 / 10.287 / 119.750 | 36.195 / 21.701 / 366.035 |
-| `grep -F ERROR` | file | 3.101 / 2.893 / 2.863 | 7.116 / 7.364 / 8.100 |
-| `grep -F ERROR` | stdin | 2.904 / 2.719 / 2.637 | 5.956 / 7.338 / 7.919 |
-| `grep -E ^ERROR` | file | 2.942 / 2.616 / 2.666 | 7.389 / 6.750 / 8.140 |
-| `grep -E ^ERROR` | stdin | 2.996 / 2.891 / 2.729 | 8.582 / 7.065 / 8.297 |
-
-The matched default checks covered 1,472 test entries per configuration.
-Six coreutils and 34 grep tests passed with GNU and failed after substitution.
-The grep hash-collision-perf fixture hit the test file limit, 21 grep passes
-became skips and two expected failures became unexpected passes. The
-two shared deep-path errors were caused by the environment's pathname
-length limit. Do not count the 1,144 passes as direct equivalence tests.
-See the per-test ledger below for exact outcomes.
-
-Reproduced examples include grep treating an invalid cross-pattern BRE
-backreference as no match (status 1 instead of 2) and wc missing padding
-for a redirected regular input list with --files0-from=-. The smaller
-CLI and Spencer checks remain green despite these failures.
-
-## Revisions and runs
-
-| Candidate | GitHub-hosted Ubuntu 24.04 | Colima Ubuntu 24.04 | Change |
+| Command | Input | [GitHub Actions](https://github.com/kujolang/kujo/actions/runs/51486986955) | Lima · i7-9750H |
 |---|---|---|---|
-| [3f1c5025](https://github.com/kujolang/kujo/actions/runs/51479186809) | [Raw samples](mapped-hosted.json) | [Raw samples](mapped-local.json) | AVX2 32-byte word masks and 128-byte tally loop, filesystem copy attempt and shared search load |
-| [2642ae06](https://github.com/kujolang/kujo/actions/runs/51479908039) | [Raw samples](small-hosted.json) | [Raw samples](small-local.json) | Buffered line counts and 8 KiB grep records |
-| [981ef916](https://github.com/kujolang/kujo/actions/runs/51480777386) | [Raw samples](hosted.json) | [Raw samples](local.json) | 128 KiB grep records and bulk tail copies |
+| cat | file | 5.834 / 6.162 (5.3%, 18/18) | 16.863 / 17.723 (4.9%, 12/18) |
+| cat | stdin | 5.811 / 6.145 (5.4%, 18/18) | 18.173 / 18.726 (3.0%, 10/18) |
+| wc -l | file | 1.046 / 1.662 (37.1%, 18/18) | 7.109 / 9.656 (26.4%, 16/18) |
+| wc -l | stdin | 1.017 / 1.669 (39.1%, 18/18) | 8.509 / 9.249 (8.0%, 15/18) |
+| wc | file | 5.250 / 66.081 (92.1%, 18/18) | 26.501 / 432.247 (93.9%, 18/18) |
+| wc | stdin | 5.583 / 65.905 (91.5%, 18/18) | 26.182 / 421.123 (93.8%, 18/18) |
+| grep -F ERROR | file | 1.264 / 1.882 (32.8%, 18/18) | 8.645 / 10.726 (19.4%, 12/18) |
+| grep -F ERROR | stdin | 1.207 / 1.743 (30.7%, 18/18) | 8.868 / 9.829 (9.8%, 12/18) |
+| grep -E ^ERROR | file | 1.160 / 1.750 (33.7%, 18/18) | 8.102 / 12.182 (33.5%, 15/18) |
+| grep -E ^ERROR | stdin | 1.196 / 1.766 (32.3%, 18/18) | 8.036 / 10.702 (24.9%, 14/18) |
 
-The first three-way rerun used the mapped version. The second tested
-buffered reads because the first hosted run favored GNU on line counts and
-literal searches. The 8 KiB grep reader regressed on the hosted runner. The third run uses paired 128 KiB buffers, with a 512 KiB aggregate native stack buffer ceiling. All rounds are retained. Compare improvements **within**
-a run. Load and hardware differ between hosts and between runs.
+## Size and behavior
+
+Complete x86-64 ELF sizes, including headers and embedded data, compared
+with [installed GNU files](references.json) on the local guest. The counts
+exclude shared libraries. Kujo grep carries Unicode 14 ranges, simple
+case folding and accent data.
+
+| Tool | Kujo bytes | GNU bytes |
+|---|---:|---:|
+| cat | 9,638 | 39,384 |
+| wc | 15,756 | 55,824 |
+| grep | 294,276 | 186,824 |
+
+All 664 CLI and 368 Spencer comparisons passed. All 12 separate Kujo
+help and version checks passed. The [raw banners](new.jsonl) differ in all 12.
+A further 76 [boundary and write-error checks](../boundaries.py) passed.
+
+The [previous suite comparison](previous-suites.json) recorded 40 failures
+and one additional error. Of these 41 tests, 39 now pass with both builds,
+including hash-collision-perf. The two shared deep-path errors also cleared
+in the fresh VM. Across the default 1,472 entries, including gnulib, the
+[ledger](suites.json) records the following outcomes.
+
+- GNU control — 1260 PASS, 0 FAIL, 0 ERROR, 210 SKIP, 2 XFAIL, 0 XPASS
+- Kujo substitution — 1258 PASS, 2 FAIL, 0 ERROR, 210 SKIP, 0 XFAIL, 2 XPASS
+
+The remaining failures are GNU grep help-version and version-pcre. One
+expects GNU's version number, the other a PCRE2 version declaration.
+Kujo keeps its own name and uses its own experimental regex engine.
+The two unexpected passes are glibc-infloop and triple-backref. Skipped
+tests provide no evidence of equivalence.
+
+## Measurements over time
+
+[Previous GitHub](previous-hosted.json) and [previous Colima](previous-local.json)
+results are preserved with [CLI](previous-new.jsonl) and [regex](previous-regex.jsonl)
+evidence for revision 981ef916. Earlier mapped and 8 KiB trials remain in
+this directory. The [original report](../README.md) covers the first snapshot.
+
+Intermediate pushes used the same workflow. These runs include different
+candidate binaries and runner hardware can vary. They show why a median lead
+on two machines cannot establish a universal speedup.
+
+| Development commit | Hosted job | Lower medians |
+|---|---|---:|
+| 3fce1812 | [51485052317](https://github.com/kujolang/kujo/actions/runs/51485052317) | [10/10](development/51485052317.json) |
+| 468b67cf | [51486108524](https://github.com/kujolang/kujo/actions/runs/51486108524) | [10/10](development/51486108524.json) |
+| 56f8f2f8 | [51486361791](https://github.com/kujolang/kujo/actions/runs/51486361791) | [10/10](development/51486361791.json) |
+| cf1118cf | [51486454082](https://github.com/kujolang/kujo/actions/runs/51486454082) | [10/10](development/51486454082.json) |
+| 6d13c3c3 | [51486784657](https://github.com/kujolang/kujo/actions/runs/51486784657) | [6/10](development/51486784657.json) |
+
+## Reproduction
 
 The [workflow](../../../../.github/workflows/tiny-replication.yml) builds
 the published revision 9961b8dd and the candidate with their respective
@@ -63,7 +85,7 @@ input hash, exit success and the expected SHA-256 for every full output.
 The same candidate hashes must appear in the two environments and in
 [CLI](new.jsonl) and [Spencer](regex.jsonl) checks. The GNU versions are
 9.4 and 3.11. Check same_gnu for binary identity versus the original run.
-The hosted coreutils and guest coreutils are different distribution builds.
+The local coreutils package changed since the original snapshot.
 
 Each command has one warmup followed by 18 measured triples, using each of
 the six execution orders three times and shuffling row order each round.
@@ -73,22 +95,21 @@ covers posix_spawn through waitpid, including startup. Input setup and
 output hashing are outside the timer. Raw sample columns in nanoseconds
 are published Kujo, candidate Kujo, installed GNU. The paired win counts
 compare each Kujo build to GNU in the same round. A median lead with
-overlapping results does not imply consistent superiority. The shared
-Colima host also ran other workloads. The GNU test container was paused
-during the local trials. GitHub Actions is a separate machine running our
-verification code. No independent third party has certified these results.
-For the final local run, we used the unchanged published binaries and the
-new ELFs from the hosted job artifact after verifying the ZIP checksum.
-The cat and wc hashes match the previous round, so those coreutils
-results apply unchanged. The final grep binary ran the entire grep suite.
+overlapping results does not imply consistent superiority. The local runner used
+Lima with two vCPUs, 3 GiB RAM and Ubuntu 24.04.5 after both test suites
+finished. We compiled locally using the repository frontend and native backend
+in a minimal Rust driver. GitHub built the full CLI independently. SHA-256
+identities link both sets of timings, the CLI checks and the suite ledger.
+These are two executions of our verifier. No external party certified them.
 
 To replicate, build both revisions as in the workflow on Linux x86-64
-with AVX2, POPCNT and Python 3.12. Run from the candidate checkout:
+with AVX2, POPCNT and Python 3.12. Use the verification checkout for the scripts and the linked candidate for the binaries.
 
 ```sh
 D=benchmarks/tiny-builds/compat
 python3 "$D/replicate.py" target/old target/new > replica.json
 python3 "$D/parity.py" target/new
+python3 "$D/boundaries.py" target/new
 python3 "$D/spencer.py" target/new target/grep-3.11.tar.xz
 ```
 
@@ -104,13 +125,13 @@ add to Kujo parity coverage. Identity tests remain untouched upstream.
 A skip is unverified. XFAIL is an expected failure and XPASS an unexpected
 pass. ERROR is a harness error. The dashboard distinguishes these outcomes.
 
-Use a disposable Ubuntu 24.04 container as an ordinary user with a writable
+Use a disposable Ubuntu 24.04 VM as an ordinary user with a writable
 /build, the GNU release archives [coreutils](https://ftp.gnu.org/gnu/coreutils/coreutils-9.4.tar.xz)
 and [grep](https://ftp.gnu.org/gnu/grep/grep-3.11.tar.xz) under /audit and
 the candidate binaries under /audit/runner. Install gcc, libc6-dev, make,
 perl, xz-utils, libpcre2-dev, gettext, gawk, diffutils, libacl1-dev,
 libattr1-dev, python3, locales, strace, file, bison, libgmp-dev and libcap-dev.
-The verification used a 900 MiB tmpfs build directory. Configure used
+The verification used the VM root filesystem for /build. Configure used
 --disable-nls. The final paired checks had C, C.utf8, en_US, fr_FR, cs_CZ,
 tr_TR and zh_CN UTF-8, fr_FR Latin-1, zh_CN GB18030, ja_JP EUC-JP and
 ru_RU KOI8-R locales installed. Some locale probes at configure time
@@ -131,5 +152,4 @@ node /audit/suites.mjs > suites.json
 
 [upstream.sh](../upstream.sh) collects outcomes even when make check exits
 2. Inspect package logs and totals to distinguish test failures from build
-failures. The first grep pass had fewer locales installed and was repeated
-with the final candidate and matched environment for the published ledger.
+failures.
