@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "sharp": "^0.35.6",
+    "wawoff2": "^2.0.1"
+  },
+  "name": "kujo-radix-film",
+  "private": true
+}
