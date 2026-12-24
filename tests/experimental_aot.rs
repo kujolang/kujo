@@ -279,3 +279,38 @@ mod preview {
         }
     }
 }
+
+#[cfg(feature = "experimental-aot")]
+#[test]
+fn layout_statistics_follow_publication_and_match_the_elf() {
+    use std::fs;
+    let dir = tempfile::tempdir().unwrap();
+    let build = || {
+        Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .current_dir(dir.path())
+            .args(["native", "case.kujo", "--stats", "-o", "program"])
+            .output()
+            .unwrap()
+    };
+    fs::write(dir.path().join("case.kujo"), include_str!("../benchmarks/aot-preview/spills.kujo"))
+        .unwrap();
+    let result = build();
+    assert!(result.status.success(), "{result:?}");
+    assert!(result.stderr.is_empty());
+    let text = String::from_utf8(result.stdout).unwrap();
+    let fields: Vec<_> = text.split_whitespace().map(|s| s.split_once('=').unwrap()).collect();
+    assert_eq!(
+        fields.iter().map(|f| f.0).collect::<Vec<_>>(),
+        ["header_bytes", "code_bytes", "literal_bytes", "total_bytes", "spill_bytes"]
+    );
+    let values: Vec<usize> = fields.iter().map(|f| f.1.parse().unwrap()).collect();
+    let bytes = fs::read(dir.path().join("program")).unwrap();
+    assert_eq!(values[0], 176);
+    assert_eq!(values[0] + values[1] + values[2], bytes.len());
+    assert_eq!(values[3], bytes.len());
+    assert!(values[1] > 0 && values[2] > 0 && values[4] > 0);
+    let conflict = build();
+    assert_eq!(conflict.status.code(), Some(5));
+    assert!(conflict.stdout.is_empty());
+    assert_eq!(bytes, fs::read(dir.path().join("program")).unwrap());
+}

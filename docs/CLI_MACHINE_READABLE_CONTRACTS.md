@@ -450,7 +450,12 @@ Plain run and check file arguments can bypass command-tree construction. Options
 
 Only builds with Cargo feature `experimental-aot` reserve `native`.
 Use `kujo native FILE -o OUTPUT [--target linux-x86_64]`. Success creates a
-new Linux ELF and exits 0 silently. Errors use stderr. Invalid targets and
+new Linux ELF and exits 0 silently by default. With `--stats`, success
+prints one line to stdout after publication. Space-separated decimal
+fields in order are `header_bytes`, `code_bytes`, `literal_bytes`,
+`total_bytes` and `spill_bytes`, each written as `name=value`. The first
+three sum to the file length. Spill storage is stack space, excluded
+from the file. A failed compilation emits no statistics. Errors use stderr. Invalid targets and
 usage exit 2, lexical or syntax failures 3, unsupported programs and expansion
 limits 4, file and publication errors 5, internal encoding failures 6.
 Directories, kujo.toml, kujo.lock, imports and exports are unsupported

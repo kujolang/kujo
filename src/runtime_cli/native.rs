@@ -74,6 +74,7 @@ pub(super) fn compile(
     output: &Path,
     batch: bool,
     effects: EffectArgs,
+    stats: bool,
 ) -> Result<(), Failure> {
     // Parser spans are emitted in postorder. Retain the outer statement
     // for each diagnostic, including the call site of an inlined function.
@@ -99,7 +100,7 @@ pub(super) fn compile(
     compiler::Compiler::new()
         .compile_with_optimization(&parsed.stmts, false)
         .map_err(diagnostic)?;
-    let bytes = x64::emit(&ir).map_err(|e| {
+    let (bytes, spill_bytes) = x64::emit(&ir).map_err(|e| {
         if e.contains("limit exceeded") {
             diagnostic(e)
         } else {
@@ -107,7 +108,15 @@ pub(super) fn compile(
         }
     })?;
     publish(output, &bytes, |file| file.write_all(&bytes))
-        .map_err(|e| (format!("{}: {e}", output.display()), CliExitCode::IoError))
+        .map_err(|e| (format!("{}: {e}", output.display()), CliExitCode::IoError))?;
+    if stats {
+        let header = elf::HEADER;
+        let literals = ir.data.len();
+        let total = bytes.len();
+        let code = total - header - literals;
+        println!("header_bytes={header} code_bytes={code} literal_bytes={literals} total_bytes={total} spill_bytes={spill_bytes}");
+    }
+    Ok(())
 }
 
 fn publish(
@@ -198,7 +207,7 @@ mod execution {
         for optimized in [false, true] {
             let ir =
                 lower::translate(&parsed.stmts, &Cell::new(0), Policy::TRUSTED, optimized).unwrap();
-            let bytes = x64::emit(&ir).unwrap();
+            let (bytes, _) = x64::emit(&ir).unwrap();
             let file = dir.path().join(format!("case-{optimized}"));
             publish(&file, &bytes, |f| f.write_all(&bytes)).unwrap();
             assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o700);

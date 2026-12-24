@@ -2,7 +2,7 @@ name: Standalone compiler gates
 on:
   workflow_dispatch:
   push:
-    branches: [feat/native-aot-preview, feat/aot-backend-verification, feat/aot-subset-parity, feat/aot-capabilities]
+    branches: [feat/native-aot-preview, feat/aot-backend-verification, feat/aot-subset-parity, feat/aot-capabilities, feat/aot-reproducible-preview]
   pull_request:
     paths:
       - .github/workflows/experimental-aot.yml
@@ -15,6 +15,7 @@ on:
       - tests/experimental_aot.rs
       - tests/native_subset.rs
       - tests/native_effects.rs
+      - benchmarks/aot-preview/**
       - scripts/check_aot_effects.sh
       - examples/*.kujo
       - scripts/check_aot_corpus.sh

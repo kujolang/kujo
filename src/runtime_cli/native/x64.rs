@@ -528,7 +528,7 @@ impl Code {
     }
 }
 
-pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
+pub fn emit(ir: &Program) -> Result<(Vec<u8>, usize), String> {
     ir.verify()?;
     let mut code = Code {
         colors: ir.allocate()?,
@@ -614,7 +614,7 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
             &u32::try_from(ptr).map_err(|_| "data address overflow")?.to_le_bytes(),
         );
     }
-    Ok(super::elf::image(&code.bytes, &ir.data))
+    Ok((super::elf::image(&code.bytes, &ir.data), code.spill_bytes))
 }
 
 #[cfg(test)]

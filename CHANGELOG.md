@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add `native --stats` for experimental ELF size and spill accounting.
+  The separate Linux x86-64 preview kit includes a reproducible VM comparison.
+
 - Add `--untrusted`, `--allow-stdin` and `--allow-stdout` for opt-in
   standalone builds. Generated Linux programs retry interrupted stream
   operations up to eight times per helper call.

@@ -232,6 +232,9 @@ enum Commands {
         /// Enable the experimental bounded argument and integer-vector subset
         #[arg(long)]
         batch: bool,
+        /// Report ELF byte counts and stack spill storage on stdout after publication.
+        #[arg(long)]
+        stats: bool,
         /// Create a new executable without overwriting any existing path
         #[arg(short, long)]
         output: PathBuf,
@@ -1946,7 +1949,7 @@ async fn async_main(cli: Cli) {
             unreachable!("run is dispatched before entering an executor")
         }
         #[cfg(feature = "experimental-aot")]
-        Commands::Native { file, output, target, batch, effects } => {
+        Commands::Native { file, output, target, batch, stats, effects } => {
             debug_assert_eq!(target, "linux-x86_64");
             if file.is_dir()
                 || matches!(
@@ -1971,7 +1974,7 @@ async fn async_main(cli: Cli) {
                 report_parser_diagnostics_and_exit(&filename, &parsed.diagnostics);
             }
             if let Err((message, code)) =
-                native::compile(&parsed, &filename, &output, batch, effects)
+                native::compile(&parsed, &filename, &output, batch, effects, stats)
             {
                 report_cli_error_and_exit(message, code);
             }
