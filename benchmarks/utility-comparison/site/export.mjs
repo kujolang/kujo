@@ -4,6 +4,8 @@ const read = name => readFileSync(new URL('public/'+name, import.meta.url));
 const embed = (name,type) => 'data:'+type+';base64,'+read(name).toString('base64');
 const html = read('index.html').toString()
   .replace(/<link rel="preload".*\n/, '')
+  .replace(/(src|href)="(share\/[\w-]+\.(png|zip))"/g, (_,attr,path,ext) =>
+    attr+'="'+embed(path,ext==='zip'?'application/zip':'image/png')+'"')
   .replaceAll('k.svg', embed('k.svg','image/svg+xml'))
   .replace('<link rel="stylesheet" href="style.css">', () => '<style>'+read('style.css')+'</style>')
   .replace('chip.svg', embed('chip.svg','image/svg+xml'))

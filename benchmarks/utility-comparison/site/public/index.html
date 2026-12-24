@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kujo CLI Benchmarks · Kujo vs Blood and the originals</title>
 <meta name="description" content="Compare du, awk and jq across Kujo, Blood and the original tools on Linux.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://kujo-utility-benchmarks.devio-digital.workers.dev/">
+<meta property="og:title" content="Kujo CLI Benchmarks · 36 of 36 median wins">
+<meta property="og:description" content="Compare Kujo, Blood and the originals across 2,592 timed launches of du, awk and jq on Linux x64.">
+<meta property="og:image" content="https://kujo-utility-benchmarks.devio-digital.workers.dev/share/preview.png">
+<meta property="og:image:alt" content="Kujo CLI Benchmarks. 36 of 36 median wins, 1.76× vs Blood and 3.56× vs the originals.">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="k.svg">
 <link rel="preload" href="DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -15,7 +24,7 @@
 <body>
 <header><div class="wrap nav">
 <a class="brand" href="https://kujolang.ai"><img src="k.svg" width="34" height="34" alt="">Kujo</a><span class="slash">/</span><span class="section">Benchmarks</span>
-<nav><a href="#method">Method</a><a class="source" href="https://github.com/kujolang/kujo/tree/5fc56cdaf869eeb27a03a5d51dd34a3c1bd65e02/benchmarks/utility-comparison"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Source ↗</a></nav>
+<nav><a href="#share">Charts</a><a href="#method">Method</a><a class="source" href="https://github.com/kujolang/kujo/tree/5b23173650e03a31c5a96dde368b9ad1e199bd27/benchmarks/utility-comparison"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Source ↗</a></nav>
 </div></header>
 <main class="wrap">
 <section class="hero">
@@ -60,6 +69,63 @@
     <thead><tr><th scope="col">100,000 inputs</th><th scope="col">Batch 01</th><th scope="col">Batch 02</th></tr></thead>
     <tbody id="comparison"></tbody>
   </table>
+</section>
+<section id="share">
+  <div class="label"><i></i>Share <b>/</b> Batch 02</div>
+  <div class="title"><h2>Share the charts</h2>
+    <a class="bundle" href="share/kujo-utilities.zip" download="kujo-utilities.zip">Download all 12 PNGs ↓</a>
+  </div>
+  <p>Open a chart at full size or download it below. The portrait charts are 1080 × 1350. The wide preview is 1200 × 630.</p>
+  <div class="gallery">
+    <div>
+      <a class="thumb" href="share/overview.png"><img loading="lazy" src="share/overview.png" alt="Open 36 / 36 wins chart"></a>
+      <a class="save" href="share/overview.png" download="overview.png" aria-label="Download 36 / 36 wins PNG">36 / 36 wins<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/progress.png"><img loading="lazy" src="share/progress.png" alt="Open 29 → 36 wins chart"></a>
+      <a class="save" href="share/progress.png" download="progress.png" aria-label="Download 29 → 36 wins PNG">29 → 36 wins<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/preview.png"><img loading="lazy" src="share/preview.png" alt="Open Wide preview chart"></a>
+      <a class="save" href="share/preview.png" download="preview.png" aria-label="Download Wide preview PNG">Wide preview<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/du-100000.png"><img loading="lazy" src="share/du-100000.png" alt="Open du · 100,000 files chart"></a>
+      <a class="save" href="share/du-100000.png" download="du-100000.png" aria-label="Download du · 100,000 files PNG">du · 100,000 files<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/awk-100000.png"><img loading="lazy" src="share/awk-100000.png" alt="Open awk · 100,000 rows chart"></a>
+      <a class="save" href="share/awk-100000.png" download="awk-100000.png" aria-label="Download awk · 100,000 rows PNG">awk · 100,000 rows<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/jq-100000.png"><img loading="lazy" src="share/jq-100000.png" alt="Open jq · 100,000 rows chart"></a>
+      <a class="save" href="share/jq-100000.png" download="jq-100000.png" aria-label="Download jq · 100,000 rows PNG">jq · 100,000 rows<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/du-1000.png"><img loading="lazy" src="share/du-1000.png" alt="Open du · 1,000 files chart"></a>
+      <a class="save" href="share/du-1000.png" download="du-1000.png" aria-label="Download du · 1,000 files PNG">du · 1,000 files<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/awk-1000.png"><img loading="lazy" src="share/awk-1000.png" alt="Open awk · 1,000 rows chart"></a>
+      <a class="save" href="share/awk-1000.png" download="awk-1000.png" aria-label="Download awk · 1,000 rows PNG">awk · 1,000 rows<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/jq-1000.png"><img loading="lazy" src="share/jq-1000.png" alt="Open jq · 1,000 rows chart"></a>
+      <a class="save" href="share/jq-1000.png" download="jq-1000.png" aria-label="Download jq · 1,000 rows PNG">jq · 1,000 rows<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/du-1.png"><img loading="lazy" src="share/du-1.png" alt="Open du · 1 file chart"></a>
+      <a class="save" href="share/du-1.png" download="du-1.png" aria-label="Download du · 1 file PNG">du · 1 file<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/awk-1.png"><img loading="lazy" src="share/awk-1.png" alt="Open awk · 1 row chart"></a>
+      <a class="save" href="share/awk-1.png" download="awk-1.png" aria-label="Download awk · 1 row PNG">awk · 1 row<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/jq-1.png"><img loading="lazy" src="share/jq-1.png" alt="Open jq · 1 row chart"></a>
+      <a class="save" href="share/jq-1.png" download="jq-1.png" aria-label="Download jq · 1 row PNG">jq · 1 row<span>PNG ↓</span></a>
+    </div>
+  </div>
 </section>
 <section id="method">
   <div class="label"><i></i>Method <b>/</b> 24 Dec 2026 UTC</div>

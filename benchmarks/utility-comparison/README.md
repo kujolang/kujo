@@ -146,3 +146,18 @@ SHA-256 for the Rig evidence, including headers and final newlines
 01036e5a31b6f6c07580e88ddd8120b5e1e0f841eb8e0aa2bf7e2c17bd3b5f9b  runs.csv
 f7d9a65dd5a57935859fd32846f9cbacb085bda43a62ce93ce659011cd9dff53  summary.csv
 ```
+
+## Share charts
+
+[Open the Worker](https://kujo-utility-benchmarks.devio-digital.workers.dev/)
+or [download the twelve PNGs](https://kujo-utility-benchmarks.devio-digital.workers.dev/share/kujo-utilities.zip).
+The gallery covers all 36 cases in nine tool and input-size charts, plus
+the overall results, the seven changed outcomes and a landscape link preview.
+All times come from the committed snapshots. Chart generation runs no benchmarks.
+
+From `site/`, use Node, playwright-core 1.65.1 on the Node module path,
+a Chromium executable and zip. Set `CHROME_BIN` to the browser path.
+`node share.cjs` rebuilds the cards and archive using the Tiny Builds style,
+the local K mark and bundled Departure Mono. Regenerate the offline export
+after rebuilding the cards. The Worker serves only `site/public/`.
+Run `wrangler deploy` from `site/` to publish an approved refresh.

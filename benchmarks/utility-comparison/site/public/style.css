@@ -114,3 +114,17 @@ small{display:block;font:13px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sa
   table{font-size:12px}td{font-size:15px}
   small{font-size:11px}th,td{overflow-wrap:anywhere}
 }
+#share{margin-top:62px;scroll-margin-top:24px}
+#share .title{padding:16px 0;border:0;justify-content:space-between}
+.bundle{font:14px var(--mono);background:var(--mint);color:#0a1612;padding:12px 16px;border-radius:6px}
+.bundle:hover{background:#a9ffdd;color:#0a1612}
+.gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:26px}
+.gallery>div{background:var(--panel);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.gallery>div:hover{border-color:var(--mint)}
+.thumb{display:grid;place-items:center;aspect-ratio:4/5;background:#090b0d}
+.thumb img{display:block;width:100%}
+.save{display:flex;justify-content:space-between;padding:14px;font:14px var(--mono);border-top:1px solid var(--line)}
+.save span{color:var(--mint)}
+@media(max-width:920px){.gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
+@media(max-width:600px){.gallery{grid-template-columns:1fr}.nav{gap:6px}nav{gap:10px;font-size:12px}.source{padding:8px}.brand{gap:5px;font-size:20px}}
+@media(max-width:360px){nav a[href="#method"]{display:none}}
