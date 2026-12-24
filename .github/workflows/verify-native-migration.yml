@@ -168,10 +168,20 @@ jobs:
           NODE
           cat performance-evidence/kernels.csv
       - name: Separate short script startup from version-only loader costs
+        shell: bash
         run: |
           harness=docs/audits/evidence/zero-unsafe
           node "$harness/paired.cjs" "$RUNNER_TEMP/release-control" "$RUNNER_TEMP/perf-runtime/target/release" performance-evidence/startup.json 40 --startup-cli
           node "$harness/summarize.cjs" performance-evidence/startup.json | tee performance-evidence/startup.csv
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const samples = require('./performance-evidence/startup.json');
+          const env = require('./performance-evidence/environment.json');
+          assert.deepEqual(Object.keys(samples.workloads).sort(), ['cli/startup', 'cli/version']);
+          assert.equal(samples.pairs, 40);
+          assert.deepEqual(samples.hashes.map(x => x.kujo),
+              [env.baseline.binary_sha256, env.candidate.binary_sha256]);
+          NODE
           # Collect loader diagnostics outside the timing samples.
           for side in release-control perf-runtime/target/release; do
             echo "$side"
