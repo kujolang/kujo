@@ -123,7 +123,10 @@ impl VMContext<'_> {
     }
 
     fn shared_globals(&self) -> bool {
+        // A detached globals map is never the callee's local scope, even
+        // when a VM is supplied for callbacks.
         self.locals.is_none()
+            && self.globals.is_none()
             && self
                 .vm
                 .as_deref()
@@ -5991,34 +5994,21 @@ impl BytecodeTranslator {
         constants: &[Constant],
     ) -> Result<bool, String> {
         // Every backward control-flow edge is a cancellation safepoint, including
-        // conditional jumps and self-edges. The common non-task path skips the
-        // Rust helper; the token itself is read atomically only in that helper.
+        // conditional jumps and self-edges. The helper checks both detached
+        // cancellation tokens and the token owned by a live VM.
         if self.cancellation_checks
             && matches!(instruction, OpCode::Jump(target) | OpCode::JumpBack(target)
             | OpCode::JumpIfFalse(target) | OpCode::JumpIfTrue(target) if *target <= pc)
         {
             let ctx = self.ctx_param.ok_or("Missing native cancellation context")?;
-            let token = builder.ins().load(
-                types::I64,
-                MemFlags::new(),
-                ctx,
-                std::mem::offset_of!(VMContext, task_cancellation) as i32,
-            );
-            let poll = builder.create_block();
-            let resume = builder.create_block();
-            builder.ins().brif(token, poll, &[], resume, &[]);
-            builder.switch_to_block(poll);
-            builder.seal_block(poll);
             let helper = self.runtime_error_func.ok_or("Missing native cancellation helper")?;
             let call = builder.ins().call(helper, &[ctx]);
             self.exit_on_assignment_error(builder, builder.inst_results(call)[0]);
-            builder.ins().jump(resume, &[]);
-            builder.switch_to_block(resume);
-            builder.seal_block(resume);
         }
         if self.guard_loop_callback(builder, pc, instruction)? {
             return Ok(true);
         }
+        let integer = self.integer_sites.get(pc).copied().unwrap_or(false);
         // Returns Ok(true) if this instruction terminates the block
 
         match instruction {
@@ -6985,7 +6975,9 @@ impl BytecodeTranslator {
                 );
                 let result = builder.inst_results(call)[0];
                 self.capture_loaded_operand(builder, ctx, result);
-                for index in indices {
+                // The fallback still needs the call operands. Only path
+                // indices die on both branches. Success consumes calls below.
+                for index in indices.into_iter().take(count) {
                     self.release_operand(builder, index);
                 }
                 let kind = self.scalar_kind(builder, result);
@@ -12212,14 +12204,21 @@ mod tests {
             assert!(status.success(), "{log}");
             return;
         }
-        for mode in ["loop", "function", "direct"] {
+        for mode in ["loop", "vm_loop", "function", "direct"] {
             let mut compiler = JitCompiler::new_with_cancellation(true).unwrap();
             let mut chunk = BytecodeChunk::new();
             chunk.emit(OpCode::JumpBack(0));
-            let mut context = VMContext::new(None, None, None);
             let cancelled = Arc::new(AtomicBool::new(false));
-            context.task_cancellation = Some(&cancelled);
-            let compiled = if mode == "loop" {
+            let mut vm;
+            let mut context = if mode == "vm_loop" {
+                vm = VM::with_task_policy(true, Some(cancelled.clone()));
+                VMContext::new_with_vm(&mut vm, None, None, None)
+            } else {
+                let mut context = VMContext::new(None, None, None);
+                context.task_cancellation = Some(&cancelled);
+                context
+            };
+            let compiled = if matches!(mode, "loop" | "vm_loop") {
                 Some(compiler.compile(&chunk, 0).unwrap())
             } else if mode == "function" {
                 Some(compiler.compile_function(&chunk, "spin").unwrap())
@@ -13877,7 +13876,8 @@ mod tests {
                     slots <= 4,
                     "{pattern}: {repetitions} repetitions retained {slots} root slots"
                 );
-                assert_eq!(Arc::strong_count(&source), 2);
+                assert!(!globals.contains_key("saved"), "{pattern} leaked a local into globals");
+                assert_eq!(Arc::strong_count(&source), 2, "{pattern}");
                 assert!(stack.is_empty());
             }
         }
