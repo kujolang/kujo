@@ -1,20 +1,43 @@
 # Kujo versus the original Language Index field
 
-**Phase 4 scored 43.42 on a new Linux run.** Insert that score into the original
-94-entry field and Kujo would move from **69th to 31st**, just below Fire
-(43.99) and above Quod (42.75). Fifth place was H0 at 69.57. The gap is
-**26.15 points**.
+**Native Kujo scored 73.45, equivalent to fourth in the original 94-entry
+field.** All three runs placed it between BuildLang (78.30) and Omega
+(71.03). Removing any single family left that estimate at fourth.
+The median clears H0's fifth-place 69.57 by 3.88 points.
 
-The 31st-place estimate requires a prebuilt artifact and the experimental
-static `kujo-light` launcher. The ordinary `kujo run` command in this build
-scored **23.69**, equivalent to 65th against the same frozen scores.
-The original edition 12 result remains **69th**. No new entry was submitted.
+This is a historical estimate for a precompiled Linux x86-64 executable.
+The other 93 published scores stay fixed. **Published edition 12 Kujo
+remains 69th at 22.57.** No submission has been made. Ordinary source
+execution last measured 23.69 in the Phase 4 panel.
 
-[Phase 4 tests and benchmarks](LANGUAGE_INDEX_PHASE_4.md) ·
-[Roadmap and remaining work](LANGUAGE_INDEX_ROADMAP.md#5-ahead-of-time-native-compilation) ·
-[Replay instructions](../benchmarks/language-index/README.md#comparing-with-other-languages)
+[Native measurements](LANGUAGE_INDEX_PHASE_5.md) ·
+[Checklist](LANGUAGE_INDEX_ROADMAP.md#5-ahead-of-time-native-compilation) ·
+[Replay](../benchmarks/language-index/README.md#phase-5)
 
-## Original versus current Kujo
+## Phase 5 on one Linux host
+
+Medians across three paired trials of the unchanged 96-program suite.
+Wins count tasks where native Kujo used less wall time, CPU or peak RSS
+than the row's implementation. Counts are medians across trials.
+
+| Implementation | Wall ms | CPU ms | Peak KiB | Index | Native wins wall / CPU / RSS |
+|---|---:|---:|---:|---:|---:|
+| **Kujo native** | **0.195** | **0.141** | **54** | **73.45** | — |
+| C | 0.428 | 0.370 | 1,895 | 50.00 | 90 / 90 / 96 |
+| C++ | 0.428 | 0.370 | 1,895 | 49.98 | 90 / 90 / 96 |
+| Kujo Phase 4 | 1.058 | 0.990 | 2,098 | 43.32 | 96 / 96 / 96 |
+| Go | 0.951 | 0.765 | 2,161 | 42.94 | 95 / 94 / 96 |
+| Rust | 0.984 | 0.636 | 2,308 | 37.34 | 95 / 92 / 96 |
+| Python | 19.609 | 19.536 | 15,437 | 22.39 | 96 / 96 / 96 |
+
+The [fresh panel](../benchmarks/language-index/evidence/linux/native-final/)
+puts native **30.13 points above Phase 4** with unchanged source points.
+Native scored 67.46 for time, 97.20 for memory and 55.68 for source.
+These are separate medians of upstream scores. Edit distance was the
+largest gap against C in every trial. The native run excludes compilation
+and requires the experimental batch profile.
+
+## Earlier Phase 4 comparison
 
 | Configuration | Index | Time | Memory | Source | Position in original field |
 |---|---:|---:|---:|---:|---:|
@@ -33,7 +56,7 @@ choices. Phase 4 adds 2.88 points over Phase 3, mostly through faster
 execution. The largest gain came in Phase 3 when the launcher reduced
 both startup and memory use.
 
-## Nine configurations on one Linux host
+## Earlier nine configurations on one Linux host
 
 Lower wall, CPU and peak RSS are better. Higher index scores are better.
 The last column counts the tasks where Phase 4 used less wall time than
@@ -59,7 +82,7 @@ Python on all 96 tasks. C and C++ beat it on every task for all three
 runtime measures. The upstream C and C++ emitters generated identical
 source text for this suite and used different compilers.
 
-## What it takes to reach fifth
+## Progress against fifth
 
 Time, memory and source each contribute one third of the index.
 With Kujo's source held at 55.68, matching C on time and memory would
@@ -69,15 +92,14 @@ to about **153.03**. Phase 4 achieved **74.58**.
 - **Phase 4 passed** the Linux execution, allocation, correctness and
   Josephus recovery gates. The [Mac diagnostic](LANGUAGE_INDEX_PHASE_4.md#supplemental-macos-diagnostic)
   missed the timing targets and had excessive variation.
-- **Phase 5 remains open.** Compile all 96 programs and the shared driver
-  into one native executable. Validate it against the VM and measure it
-  against contemporaneous C. None of the 96 tasks reached the roadmap's
-  0.55× C wall, 0.55× C CPU or 0.05× C RSS targets in this panel.
+- **Phase 5 passed the aggregate gate.** Native time and memory sum to
+  164.66. The final panel met the stricter task budgets on 75/96 for wall,
+  79–81/96 for CPU and 96/96 for memory.
 - **Publication remains open.** Confirm eligible commands, recheck the
   current field and qualify a supported release. The original fifth-place
   threshold plus the planned two-point margin is 71.57.
 
-## Evidence and limits
+## Phase 4 evidence and limits
 
 The [comparison job](https://github.com/kujolang/kujo/actions/runs/51625200676/job/159570650569)
 used an Intel Xeon 6973P-C. It rebuilt C and C++ with GCC/G++ 13.3,

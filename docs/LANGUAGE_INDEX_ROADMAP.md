@@ -214,6 +214,10 @@ against Phase 3 and 74.86% against Phase 2. See the [paired results](LANGUAGE_IN
 
 ## 5. Ahead-of-time native compilation
 
+**Edition 12 performance gate passed.** The [Phase 5 report](LANGUAGE_INDEX_PHASE_5.md)
+records 73.45 against 43.32 for the paired Phase 4 control. The [comparison](LANGUAGE_INDEX_COMPARISON.md)
+estimates fourth against the frozen field. Publication remains open.
+
 Use the [standalone compiler checklist](NATIVE_COMPILATION_CHECKLIST.md)
 as the authority for implementation and promotion. The first experiment
 targets Linux x86-64 direct machine code and ELF emission. The HTTP prototype
@@ -225,16 +229,21 @@ alone establishes no index coverage. Keep normal source execution VM-first.
   Reject unsupported constructs explicitly. No VM fallback in native results.
   [Batch inventory](LANGUAGE_INDEX_PHASE_5.md#coverage-and-limits) covers the
   unchanged driver and all 96 kernels. Cross-emulation matched 15,360 answers.
-- [ ] Complete native phases 3–4 with VM differential checks and capability
-  enforcement. Track 24, 48, 72 and 96 supported kernels as development
-  milestones. Only a single executable containing all 96 qualifies for scoring.
-- [ ] Measure code, data, headers, total file size, build time and compiler
+- [x] Validate all 96 in one ELF against the VM and the upstream oracle.
+  All four coverage milestones passed. The clean host verified 3,220 inputs.
+- [ ] Complete broader native phases 3–4, including independent capability
+  review. The experimental batch profile rejects unsupported host effects.
+- [x] Measure code, data, headers, total file size, build time and compiler
   peak separately. Target ≤1 MiB executable and ≤2 seconds compilation on
   the reference host. Inspect dynamic dependencies and run on a clean host.
+  The executable measured 28,576 bytes and compiled in 18.70 ms at median.
+- [x] Reproduce ≥71.57 three times with 55.68 source points. The buffered
+  executable scored 73.48, 73.45 and 73.43.
 - [ ] Target per-task wall and CPU ≤0.55× C and RSS ≤0.05× C. Track the
   number of tasks meeting each ratio, worst outliers and family scores.
   Use the actual upstream score as the aggregate gate. Preserve ≥55.68
-  source points on the pinned suite. Confirm repeatability across all pairs.
+  source points on the pinned suite. Wall passed 75/96, CPU 79–81/96 and
+  RSS 96/96. Edit distance was the largest remaining time outlier.
 - [ ] Complete native phase 5 independent preview and clean-install checks.
   Qualify each advertised target under phases 6–7 before stable claims.
   Rebuild after compiler fixes and retain the previous known-good release.
