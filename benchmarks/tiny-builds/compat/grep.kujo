@@ -1062,7 +1062,7 @@ if !fixed {
     extended = true
 }
 // If one case-sensitive literal is required by every match, skip entire
-// runs of nonmatching records. The normal matcher still checks each hit.
+// runs of nonmatching records. Word and whole-line rules still need validation.
 mut required := ""
 mut skip_rows := true
 if insensitive { skip_rows = false }
@@ -1090,6 +1090,14 @@ if skip_rows {
         }
     }
 }
+// Unqualified literal hits already establish the match interval. A
+// leading anchor additionally requires that the first hit starts the row.
+mut direct := native_size(required) > 0
+if words { direct = false }
+if whole { direct = false }
+if only { direct = false }
+if native_find(required, 0, sep) >= 0 { direct = false }
+let anchored := native_size(required) + 1 < length
 if names == 0 { if files > 1 { names = 1 } }
 mut status := 1
 mut file := 0
@@ -1238,6 +1246,7 @@ while true {
         mut printed := 0
         mut pos := 0
         while pos < native_size(data) {
+            mut first_match := -1
             if native_size(required) > 0 {
                 mut hit := -1
                 if indexed {
@@ -1254,6 +1263,7 @@ while true {
                     start_of_line = start_of_line - 1
                 }
                 pos = start_of_line
+                first_match = hit - pos
             }
             row = row + 1
             let base := pos
@@ -1267,6 +1277,12 @@ while true {
                 mut best := -1
                 mut finish := -1
                 mut p := 0
+                if direct {
+                    best = first_match
+                    if anchored { if best != 0 { best = -1 } }
+                    finish = best + native_size(required)
+                    p = length
+                }
                 while p < length {
                     let next := native_find(pats, p, "\n")
                     let pat := native_span(pats, p, next)
