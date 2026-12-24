@@ -88,6 +88,7 @@ pub struct Inst {
 pub struct Program {
     pub code: Vec<Inst>,
     pub unoptimized: bool,
+    pub buffered: bool,
     pub data: Vec<u8>,
     pub stack: usize,
     pub labels: usize,

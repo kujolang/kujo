@@ -144,3 +144,18 @@ fn bounded_failures_return_runtime_status() {
         assert!(out.stdout.is_empty());
     }
 }
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn batch_output_crosses_pages_and_flushes_before_traps() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = "x".repeat(5000);
+    let src = format!("mut i := 0\nwhile i < 3000 {{ print(i)\ni += 1 }}\nprint(\"{text}\")\nprint(23)\nprint(args()[0])");
+    let out = compile(dir.path(), &src, "app");
+    assert!(out.status.success(), "{out:?}");
+    let out = Command::new(dir.path().join("app")).output().unwrap();
+    let mut expected: String = (0..3000).map(|i| format!("{i}\n")).collect();
+    expected.push_str(&format!("{text}\n23\n"));
+    assert_eq!(out.status.code(), Some(4));
+    assert_eq!(out.stdout, expected.as_bytes());
+}

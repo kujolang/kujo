@@ -3,6 +3,7 @@ use super::elf::{BASE, HEADER};
 use super::ir::{Arg, Bin, Cond, Inst, Op, Program};
 use super::limits;
 use Arg::*;
+const OUTPUT: usize = 4096;
 const AX: u8 = 0;
 const CX: u8 = 1;
 const DX: u8 = 2;
@@ -36,6 +37,7 @@ struct Code {
     short: Vec<bool>,
     spill_bytes: usize,
     frame: usize,
+    pending: Option<i32>,
     colors: Vec<usize>,
     overflow: usize,
 }
@@ -318,6 +320,66 @@ impl Code {
         self.load(AX, args[0]);
         self.bytes.extend([0x0f, 0x05]);
     }
+    fn new_label(&mut self) -> usize {
+        self.labels.push(0);
+        self.labels.len() - 1
+    }
+    // Reserve the last word and page of the frame for the pending byte
+    // count and data. Only touch syscall scratch registers outside POOL.
+    fn flush(&mut self) {
+        let Some(off) = self.pending else { return };
+        let again = self.new_label();
+        let done = self.new_label();
+        let error = self.new_label();
+        self.memory(0x8b, true, DX, SP, off);
+        self.rr(0x85, DX, DX);
+        self.jump(Some(4), done);
+        self.memory(0x8d, true, SI, SP, off + 8);
+        self.imm(DI, 1);
+        self.labels[again] = self.bytes.len();
+        self.imm(AX, 1);
+        self.bytes.extend([0x0f, 0x05]);
+        self.alu(0x39, AX, Imm(-4)); // EINTR
+        self.jump(Some(4), again);
+        self.rr(0x85, AX, AX);
+        self.jump(Some(14), error);
+        self.rr(1, SI, AX);
+        self.rr(0x29, DX, AX);
+        self.jump(Some(5), again);
+        self.memory(0x89, true, DX, SP, off);
+        self.jump(None, done);
+        self.labels[error] = self.bytes.len();
+        self.syscall(&[Imm(60), Imm(4)]);
+        self.labels[done] = self.bytes.len();
+    }
+    fn io(&mut self, args: &[Arg]) {
+        // The private write_all loop accepts partial writes. If a slice
+        // won't fit, drain pending data and write that slice directly.
+        let (Some(off), [Imm(1), Imm(1), address, size]) = (self.pending, args) else {
+            self.flush();
+            return self.syscall(args);
+        };
+        let direct = self.new_label();
+        let done = self.new_label();
+        self.memory(0x8b, true, DX, SP, off);
+        self.imm(AX, OUTPUT as i64);
+        self.rr(0x29, AX, DX);
+        self.load(CX, *size);
+        self.rr(0x39, CX, AX);
+        self.jump(Some(7), direct); // unsigned length > remaining
+        self.memory(0x8d, true, DI, SP, off + 8);
+        self.rr(1, DI, DX);
+        self.rr(1, DX, CX);
+        self.memory(0x89, true, DX, SP, off);
+        self.load(SI, *address);
+        self.mov(AX, CX);
+        self.bytes.extend([0xf3, 0xa4]); // rep movsb
+        self.jump(None, done);
+        self.labels[direct] = self.bytes.len();
+        self.flush();
+        self.syscall(args);
+        self.labels[done] = self.bytes.len();
+    }
     fn instruction(&mut self, ins: &Inst) {
         let a = &ins.args;
         let dst = ins.dst.and_then(|n| self.reg(Reg(n))).unwrap_or(AX);
@@ -340,6 +402,7 @@ impl Code {
                 return;
             }
             Op::Exit => {
+                self.flush();
                 self.syscall(&[Imm(60), a[0]]);
                 return;
             }
@@ -376,7 +439,7 @@ impl Code {
                 AX
             }
             Op::Syscall => {
-                self.syscall(a);
+                self.io(a);
                 if ins.dst.is_none() {
                     return;
                 }
@@ -414,7 +477,11 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
     };
     code.spill_bytes =
         code.colors.iter().max().map_or(0, |c| (c + 1).saturating_sub(POOL.len()) * 8);
-    let frame = ir.stack + code.spill_bytes;
+    let mut frame = ir.stack + code.spill_bytes;
+    if ir.buffered {
+        code.pending = Some(frame as i32);
+        frame += 8 + OUTPUT;
+    }
     code.frame = frame;
     limits::check(frame, limits::FRAME, "frame")?;
     let mut passes = limits::PASSES;
@@ -426,12 +493,18 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
         if frame > 0 {
             code.alu(0x29, SP, Imm(frame as i64));
         }
+        code.labels.truncate(ir.labels + 1);
+        if let Some(off) = code.pending {
+            code.imm(AX, 0);
+            code.memory(0x89, true, AX, SP, off);
+        }
         for ins in &ir.code {
             code.instruction(ins);
             limits::check(code.bytes.len(), limits::CODE, "code size")?;
         }
         code.labels[ir.labels] = code.bytes.len();
         if code.fixes.iter().any(|f| f.target == ir.labels) {
+            code.flush();
             code.syscall(&[Imm(60), Imm(4)]);
         }
         limits::check(code.bytes.len(), limits::CODE, "code size")?;

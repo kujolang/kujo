@@ -11,7 +11,9 @@ Use `kujo native --batch suite.kujo -o suite` for bounded argument-driven
 programs. Pass arguments directly to the ELF. This profile adds argument
 access, byte operations, local integer scratch vectors (1024 entries per
 owner), integer division and remainder, short-circuit conditions and
-selection from fixed unary function tables. Out-of-bounds access, malformed
+selection from fixed unary function tables. Batch stdout uses 4 KiB of
+buffering. It flushes before stdin reads, at normal exit and on generated
+runtime traps. Use the default profile when immediate writes matter. Out-of-bounds access, malformed
 input and unsupported dispatch fail closed. There is no VM fallback.
 Use trusted inputs within those limits. These executables run with the
 caller's OS privileges. The stdin profile below remains the default.

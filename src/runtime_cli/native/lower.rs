@@ -116,6 +116,7 @@ fn translate_profile(
         position,
         called: Default::default(),
     };
+    b.ir.buffered = batch;
     b.ir.unoptimized = !optimize;
     let mut f = Frame { entry: true, ..Frame::default() };
     b.block(&mut f, program)?;
