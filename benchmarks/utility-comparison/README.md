@@ -161,3 +161,32 @@ a Chromium executable and zip. Set `CHROME_BIN` to the browser path.
 the local K mark and bundled Departure Mono. Regenerate the offline export
 after rebuilding the cards. The Worker serves only `site/public/`.
 Run `wrangler deploy` from `site/` to publish an approved refresh.
+
+## Standard release comparison
+
+The utility release comparison workflow builds the unmodified default
+Linux x64 CLI on Ubuntu 22.04 with stable Rust and
+`cargo build --release --locked`. It packages just `kujo`, extracts it
+and checks byte equality. No standalone launchers or extra features are
+enabled. The candidate is a development build until its commit is released.
+Use the commit and executable SHA-256 to identify it, since the version
+string alone can match an earlier release.
+
+For an existing extracted archive, use the same Linux references and Rust
+command as above, skipping the launcher build. Set `bin` to the extraction
+directory, pass `--search` after `target/blood` to blood.sh, and run the
+normal 36 cases. To measure search separately with the same executable run
+
+```sh
+target/compare --search "$bin/kujo" /usr/bin/find /usr/bin/grep \
+  target/blood/bfd target/blood/bgrep >search-runs.csv 2>search.csv
+```
+
+The additional 24 cases use GNU find and grep, bfd 0.1.5 and bgrep 0.1.9.
+Find lists regular files under tree or selects just the files named alias.
+Kujo and bfd use `-t f` with `.` or `alias`. GNU find uses `-type f` and
+optionally `-name alias`. The harness sorts paths for the output check.
+Grep searches data.jsonl with `-F id` (all rows) or `-F :0,` (one row).
+Programs may short-circuit when writing to /dev/null. Use the file sink
+for comparisons that require writing the full result. Keep these workloads
+separate from the original utility chart.
