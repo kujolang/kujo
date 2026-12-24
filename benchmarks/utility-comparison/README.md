@@ -190,3 +190,5 @@ Grep searches data.jsonl with `-F id` (all rows) or `-F :0,` (one row).
 Programs may short-circuit when writing to /dev/null. Use the file sink
 for comparisons that require writing the full result. Keep these workloads
 separate from the original utility chart.
+
+[Standard Linux x64 release candidate results and raw data](release-linux-x64/README.md)
