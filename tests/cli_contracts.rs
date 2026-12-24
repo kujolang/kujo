@@ -67,11 +67,12 @@ fn cli_help_exits_zero() {
 
 #[test]
 fn cli_version_exits_zero_and_prints_crate_version() {
-    let output = run_kujo(&["--version"]);
-    assert_eq!(output.status.code(), Some(0));
-
-    let stdout = String::from_utf8(output.stdout).expect("stdout should be utf-8");
-    assert!(stdout.contains(env!("CARGO_PKG_VERSION")));
+    for flag in ["--version", "-V"] {
+        let output = run_kujo(&[flag]);
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(output.stdout, concat!("kujo ", env!("CARGO_PKG_VERSION"), "\n").as_bytes());
+        assert!(output.stderr.is_empty());
+    }
 }
 
 #[test]

@@ -8,13 +8,11 @@
 //! used by `kujo run`.
 
 use kujo::compiler::Compiler;
-use kujo::interpreter::{Environment, Value};
 use kujo::parser::Parser;
 use kujo::vm::{VmExecutionResult, VM};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
 const EXECUTION_STACK_SIZE: usize = 64 * 1024 * 1024;
 const USAGE: &str = "Usage: kujo-run [--jit] FILE";
@@ -87,21 +85,11 @@ fn run(args: RunArgs) -> Result<(), String> {
         .name("kujo-runtime".to_string())
         .stack_size(EXECUTION_STACK_SIZE)
         .spawn(move || -> Result<(), String> {
-            let mut vm = VM::new();
+            let mut vm = VM::new_for_script();
             for search_path in entry_script_search_paths(&args.file) {
                 vm.add_module_search_path(search_path);
             }
             vm.set_jit_enabled(args.jit && std::env::var("DISABLE_JIT").is_err());
-
-            let env = Arc::new(Mutex::new(Environment::new()));
-            {
-                let mut globals = env.lock().map_err(|error| error.to_string())?;
-                for (name, value) in kujo::builtins::get_builtins() {
-                    globals.set(name, value);
-                }
-                globals.set("null".to_string(), Value::Null);
-            }
-            vm.set_globals(env);
 
             match vm.execute_until_suspend(chunk)? {
                 VmExecutionResult::Completed => Ok(()),

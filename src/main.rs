@@ -1388,8 +1388,15 @@ fn parse_fast_run_cli() -> Option<Cli> {
 
 fn main() -> std::process::ExitCode {
     let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() == Some(std::ffi::OsStr::new("grep")) {
-        return search::cli(args, "kujo grep");
+    match args.next().as_deref() {
+        Some(command) if command == "grep" => return search::cli(args, "kujo grep"),
+        Some(flag) if (flag == "--version" || flag == "-V") && args.next().is_none() => {
+            use std::io::Write;
+            let version = concat!("kujo ", env!("CARGO_PKG_VERSION"), "\n");
+            let _ = std::io::stdout().lock().write_all(version.as_bytes());
+            return std::process::ExitCode::SUCCESS;
+        }
+        _ => {}
     }
 
     let fast_run_cli = parse_fast_run_cli();
