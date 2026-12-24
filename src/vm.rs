@@ -8,6 +8,7 @@ mod borrowed_fold;
 mod integer_leaf;
 mod integer_sort;
 pub(crate) mod local_ops;
+mod packed;
 mod string_map;
 use crate::ast::Pattern;
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constant, OpCode};
@@ -428,6 +429,8 @@ impl LocalNumber {
 /// Call frame for function calls
 #[derive(Debug, Clone)]
 pub(crate) struct CallFrame {
+    packed: packed::Packed,
+
     /// Return address (instruction pointer)
     return_ip: usize,
 
@@ -3037,10 +3040,12 @@ impl VM {
             return Ok(false);
         }
         let Some(index) = frame.local_slots.get(index_slot).cloned() else { return Ok(false) };
-        let Some(object) = frame.local_slots.get_mut(*dest) else { return Ok(false) };
+        if *dest >= frame.local_slots.len() {
+            return Ok(false);
+        }
         let Some(value) = self.stack.pop() else { return Ok(false) };
         self.ip += 2;
-        match Self::set_indexed_value(object, index, value) {
+        match frame.write_index(*dest, index, value) {
             Ok(()) => self.ip += 1,
             Err(error) => self.throw_runtime_value(Value::Error(error))?,
         }
@@ -3919,6 +3924,21 @@ impl VM {
             // These operations only borrow opcode metadata while resolving values.
             match &self.chunk.instructions[self.ip] {
                 &OpCode::LoadLocal(slot) => {
+                    if let Some(frame) = self.call_frames.last_mut() {
+                        if let Some(a) = frame.packed.get(slot) {
+                            if let [OpCode::LoadLocal(other), op @ (OpCode::Equal | OpCode::NotEqual), ..] =
+                                &self.chunk.instructions[self.ip + 1..]
+                            {
+                                if let Some(b) = frame.packed.get(*other) {
+                                    self.stack
+                                        .push(Value::Bool((a == b) == matches!(op, OpCode::Equal)));
+                                    self.ip += 3;
+                                    continue;
+                                }
+                            }
+                            frame.materialize(slot);
+                        }
+                    }
                     if self.interpreter.task_cancellation.is_none() {
                         // The normal IndexGetInPlace consumes its index before
                         // raising an error. Borrow both operands, so neither the
@@ -3930,7 +3950,15 @@ impl VM {
                                 if let (Some(object), Some(index)) =
                                     (frame.local_slots.get(*container), frame.local_slots.get(slot))
                                 {
-                                    let result = Self::get_indexed_value(object, index);
+                                    let result = if frame.packed.get(*container).is_some() {
+                                        let index = index.clone();
+                                        self.call_frames
+                                            .last_mut()
+                                            .unwrap()
+                                            .read_index(*container, &index)
+                                    } else {
+                                        Self::get_indexed_value(object, index)
+                                    };
                                     self.ip += 2;
                                     self.push_arithmetic_result(result)?;
                                     continue;
@@ -4126,6 +4154,15 @@ impl VM {
                     };
                     if let Some(initialized) = frame.local_slot_initialized.get_mut(slot) {
                         *initialized = true;
+                    }
+                    if defining
+                        && (frame.packed.get(slot).is_some()
+                            || (!debug_vm
+                                && !self.jit_enabled
+                                && self.interpreter.task_cancellation.is_none()
+                                && matches!(frame.local_slots[slot], Value::Array(_))))
+                    {
+                        frame.pack_local(&self.chunk, slot);
                     }
                     continue;
                 }
@@ -6382,13 +6419,8 @@ impl VM {
                     let index = self.stack.pop().ok_or("Stack underflow")?;
 
                     let frame =
-                        self.call_frames.last().ok_or("IndexGetInPlace requires call frame")?;
-
-                    let object = frame
-                        .local_slots
-                        .get(slot)
-                        .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-                    let result = match Self::get_indexed_value(object, &index) {
+                        self.call_frames.last_mut().ok_or("IndexGetInPlace requires call frame")?;
+                    let result = match frame.read_index(slot, &index) {
                         Ok(value) => value,
                         Err(error) => {
                             self.throw_runtime_value(Value::Error(error))?;
@@ -6438,12 +6470,7 @@ impl VM {
                     }
 
                     {
-                        let object = frame
-                            .local_slots
-                            .get_mut(slot)
-                            .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-
-                        if let Err(error) = Self::set_indexed_value(object, index, value) {
+                        if let Err(error) = frame.write_index(slot, index, value) {
                             self.throw_runtime_value(Value::Error(error))?;
                             continue;
                         }
@@ -8005,6 +8032,7 @@ impl VM {
                 local_slot_initialized,
                 captured,
                 captured_binding_kinds,
+                packed: Default::default(),
                 captured_slots: Vec::new(),
                 prev_chunk: if chunk.is_generator {
                     None
@@ -11660,6 +11688,7 @@ mod tests {
                 local_slot_initialized: vec![true],
                 captured: HashMap::new(),
                 captured_binding_kinds: HashMap::new(),
+                packed: Default::default(),
                 captured_slots: Vec::new(),
                 prev_chunk: None,
             });
@@ -13110,6 +13139,7 @@ mod tests {
             local_slot_initialized: vec![true, true],
             captured: HashMap::new(),
             captured_binding_kinds: HashMap::new(),
+            packed: Default::default(),
             captured_slots: Vec::new(),
             prev_chunk: Some(frame_chunk),
         });
