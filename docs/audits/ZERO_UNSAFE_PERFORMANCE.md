@@ -1,8 +1,8 @@
-# Deferred performance checks
+# Performance checks
 
-Timing stopped on December 23 at the owner's request. No scheduled run is
-pending. These observations on a loaded Mac do not establish speed parity.
-The final integrated runtime still requires comparison.
+The [integrated comparison](ZERO_UNSAFE_V111_VERIFICATION.md) found speed
+regressions. The earlier diagnostics below predate those runs. The checklist
+also covers broader profiling for follow-up after correctness fixes.
 
 ## Partial observations
 

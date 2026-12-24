@@ -88,7 +88,7 @@ its tests passed a separate x86_64-pc-windows-msvc type check with Rust
 1.100.1. The Windows test still needs native execution.
 
 At the earlier eight-block revision, isolated Unix lifecycle and file tests
-and both codec builds passed targeted checks. Full runtime execution and
-[paired performance checks](ZERO_UNSAFE_PERFORMANCE.md) remain pending.
+and both codec builds passed targeted checks. The [integrated regression and performance runs](ZERO_UNSAFE_V111_VERIFICATION.md)
+found seven distinct runtime regressions and repeated slowdowns. Hold the merge.
 Changed Rust files pass formatting. Repository-wide checks previously
 reproduced existing differences in search command, scan and walk files.
