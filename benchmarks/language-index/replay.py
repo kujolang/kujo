@@ -114,7 +114,9 @@ if "artifact" in manifest:
     build_ms = median(s[0] for s in samples)/1e6
     print("artifact bytes", manifest["artifact"]["bytes"], "build ms", build_ms,
           "build peak KiB", median(s[2] for s in samples))
-    saved = median(r["off"]["startup"] - r["warm"]["startup"] for r in pairs)
+    # Both artifact runners pay the same build cost. Amortize against source.
+    baseline = "source" if "light" in manifest else "off"
+    saved = median(r[baseline]["startup"] - r["warm"]["startup"] for r in pairs)
     print("break-even launches", math.ceil(build_ms/saved) if saved > 0 else "none")
     for i, r in enumerate(pairs, 1):
         print("pair", i, "startup ratio", r["warm"]["startup"]/r["off"]["startup"],

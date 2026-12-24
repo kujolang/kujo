@@ -82,10 +82,10 @@ to include the artifact runner in the CLI controls.
 The [four-arm runbook](../../docs/LANGUAGE_INDEX_PHASE_3.md) adds
 `--light PATH` to the artifact comparison. Use the matching replay script
 and `--require-gates` to check timed panel thresholds. The separate launch
-profile uses 120 alternating fresh launches per configuration after two
-warmups. Run `python3 -B launch_report.py PATH/launch.json` to summarize
+profile uses 120 order-balanced fresh launches per configuration after two
+warmups. Run `python3 -B launch_report.py PATH/launch.json --require-gates` to check
 the first-use rows. Fields are wall ns, CPU µs, peak KiB and minor faults.
-File sizes are bytes. Linux statm samples count mapped and resident pages
-in that order. The sampled peaks can differ from the external meter's
-independent peak RSS launches. Valgrind allocation samples and inclusive
+File sizes are bytes. Linux smaps counts mapped and resident pages in that
+order at a blocked output boundary. Multiply by `page_bytes` for bytes.
+These snapshots differ from independent peak RSS measurements. Valgrind allocation samples and inclusive
 instruction counts are diagnostic only.

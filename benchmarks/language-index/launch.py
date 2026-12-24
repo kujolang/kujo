@@ -90,7 +90,13 @@ for label, code, answer in inputs():
         continue
     rows = profile["samples"][label] = {name: [] for name in commands}
     for block in range(-2, 120):
-        for name in list(commands)[::(-1 if block % 2 else 1)]:
+        # Even-order Williams design. Each arm sees every position and
+        # follows every other arm equally often within measured blocks.
+        names = list(commands)
+        assert len(names) % 2 == 0 and 120 % len(names) == 0
+        for pos in range(len(names)):
+            offset = (pos + 1)//2 if pos % 2 else -(pos//2)
+            name = names[(block + offset) % len(names)]
             if name in ("artifact", "source-eager"):
                 os.environ["KUJO_EAGER_RUNTIME"] = "1"
             else:

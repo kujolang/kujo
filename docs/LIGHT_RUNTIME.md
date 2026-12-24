@@ -17,7 +17,12 @@ printf 'print(parse_int(args()[0]) * 2)\n' > "$lab/double.kujo"
 cat "$lab/result"
 ```
 
-The result is `42`. On Unix the source entrypoint also accepts a warmed
+The result is `42`. For the measured Linux static PIE, run
+`sh benchmarks/language-index/build-light.sh` after the Cargo build and
+before launching. Only the batch launcher links libc statically. Rebuild
+it after libc updates. The default Cargo build remains dynamic on GNU/Linux.
+
+On Unix the source entrypoint also accepts a warmed
 [private bytecode cache](BYTECODE_CACHE.md). The initial miss runs the
 general CLI to fill the cache. Each subsequent launch still reads source
 and checks its identity. No cache is required for explicit artifacts.
