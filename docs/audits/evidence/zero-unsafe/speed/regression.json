@@ -1,0 +1,31 @@
+{
+  "commit": "dcff3cf2af746f31c844faa3ad11534923676dc1",
+  "run": 51498031039,
+  "job": 159149571375,
+  "artifact": 17733620413,
+  "scope": "Linux default Rust suite, VM and dual fixtures",
+  "count_order": [
+    "passed",
+    "failed",
+    "ignored"
+  ],
+  "counts": [
+    4879,
+    0,
+    30
+  ],
+  "failures": [],
+  "fixtures": [
+    "[i] Fixture outcomes: passed=150, failed=0, skipped=11, expected_fail=0, runnable=150, discovered=161",
+    "[i] Fixture outcomes: passed=150, failed=0, skipped=11, expected_fail=0, runnable=150, discovered=161"
+  ],
+  "previous_regressions_passed": {
+    "interpreter::native_functions::async_ops::tests::parallel_bytecode_workers_inherit_parent_cancellation": 2,
+    "jit::tests::compiled_discarded_owned_operands_reuse_root_storage": 2,
+    "collection_fast_paths_survive_optimizer_relocation_and_jit_fallback": 1,
+    "cancellation_releases_execution_capacity_after_language_body_exits": 1,
+    "native_pop_rebind_preserves_nested_snapshots_and_shadowed_calls": 1,
+    "native_pop_rebind_preserves_replacement_errors_and_loop_pairs": 1,
+    "native_task_cancellation_crosses_callback_bridges_and_recovers_admission": 1
+  }
+}

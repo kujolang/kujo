@@ -1,5 +1,7 @@
 # VM and JIT port verification
 
+See the [follow-up measurements](ZERO_UNSAFE_SPEED.md) for the callback and startup changes after this port.
+
 The tested branch at `ece8ba34` includes selected optimizations from
 v1.11.0 (`82c79a67`). It still reports 1.10.0. The port includes bytecode
 and optimizer changes, VM call and collection fast paths, guarded native
