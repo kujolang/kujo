@@ -60,6 +60,13 @@ fn eligible(chunk: &BytecodeChunk, slot: usize) -> bool {
 }
 
 impl CallFrame {
+    pub(super) fn packed_mut(&mut self, slot: usize) -> Option<&mut [u32]> {
+        if self.local_slot_binding_kinds.get(slot) != Some(&super::BytecodeBindingKind::Mutable) {
+            return None;
+        }
+        self.packed.0.get_mut(slot)?.as_deref_mut()
+    }
+
     pub(super) fn pack_local(&mut self, chunk: &BytecodeChunk, slot: usize) {
         if let Some(old) = self.packed.0.get_mut(slot) {
             *old = None;
@@ -132,5 +139,49 @@ impl CallFrame {
             index,
             value,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bytecode::BytecodeBindingKind;
+
+    #[test]
+    fn private_buffers_materialize_before_incompatible_writes() {
+        use OpCode::*;
+        let mut chunk = BytecodeChunk::new();
+        chunk.instructions =
+            vec![Call(2), DefineLocal(0), Pop, LoadConst(0), IndexGetInPlace(0), Return];
+        let values = Value::array((0..512).map(Value::Int).collect());
+        let mut frame = CallFrame {
+            return_ip: 0,
+            stack_offset: 0,
+            locals: Default::default(),
+            locals_binding_kinds: Default::default(),
+            local_slots: vec![values.clone()],
+            local_slot_binding_kinds: vec![BytecodeBindingKind::Mutable],
+            local_slot_initialized: vec![true],
+            packed: Default::default(),
+            captured: Default::default(),
+            captured_binding_kinds: Default::default(),
+            captured_slots: vec![],
+            prev_chunk: None,
+        };
+        frame.pack_local(&chunk, 0);
+        assert_eq!(frame.packed.get(0).unwrap().len(), 512);
+        frame.write_index(0, Value::Int(-1), Value::Int(4000000000)).unwrap();
+        assert!(matches!(frame.read_index(0, &Value::Int(511)), Ok(Value::Int(4000000000))));
+        assert!(matches!(VM::get_indexed_value(&values, &Value::Int(-1)), Ok(Value::Int(511))));
+        frame.write_index(0, Value::Int(4), Value::Bool(true)).unwrap();
+        assert!(frame.packed.get(0).is_none());
+        assert!(matches!(frame.read_index(0, &Value::Int(-1)), Ok(Value::Int(4000000000))));
+        assert!(matches!(frame.read_index(0, &Value::Int(4)), Ok(Value::Bool(true))));
+        frame.pack_local(&chunk, 0);
+        assert!(frame.packed.get(0).is_none());
+        frame.local_slots[0] = values;
+        chunk.instructions.push(MakeClosure(1));
+        frame.pack_local(&chunk, 0);
+        assert!(frame.packed.get(0).is_none());
     }
 }
