@@ -221,32 +221,55 @@ func native_view(bytes, n) {
 }
 
 // Restrict environment inspection to the effective character encoding.
-func native_utf8() {
+func native_ctype() {
     mut slot := initial_stack() + 24 + shift_left(native_argc(), 3)
     mut priority := 0
-    mut utf := false
+    mut locale := ""
     while load64(slot) != 0 {
         let p := load64(slot)
         slot = slot + 8
         mut n := 0
         while load8(p + n) != 0 { n = n + 1 }
-        mut rank := 0
-        if n > 5 { if slice(p, 5) == "LANG=" { rank = 1 } }
-        if n > 9 { if slice(p, 9) == "LC_CTYPE=" { rank = 2 } }
-        if n > 7 { if slice(p, 7) == "LC_ALL=" { rank = 3 } }
-        if rank > priority {
-            priority = rank
-            utf = false
-            if slice(p + n - 5, 5) == "UTF-8" { utf = true }
-            if slice(p + n - 4, 4) == "utf8" { utf = true }
-            if slice(p + n - 4, 4) == "UTF8" { utf = true }
-            if slice(p + n - 5, 5) == "utf-8" { utf = true }
-        }
+        if n > 5 { if slice(p, 5) == "LANG=" { if priority == 0 { locale = slice(p + 5, n - 5) } } }
+        if n > 9 { if slice(p, 9) == "LC_CTYPE=" { priority = 1 locale = slice(p + 9, n - 9) } }
+        if n > 7 { if slice(p, 7) == "LC_ALL=" { return slice(p + 7, n - 7) } }
     }
-    return utf
+    return locale
 }
 
-// Convert a bounded byte span to a Linux path without truncating at embedded NUL.
+// Only expose terminal presentation settings.
+func native_style(name) {
+    if name != "GREP_COLOR" { if name != "GREP_COLORS" { if name != "NO_COLOR" { return "" } } }
+    let width := byte_count(name)
+    mut slot := initial_stack() + 24 + shift_left(native_argc(), 3)
+    while load64(slot) != 0 {
+        let p := load64(slot)
+        slot = slot + 8
+        mut n := 0
+        while load8(p + n) != 0 { n = n + 1 }
+        if n > width { if load8(p + width) == 61 {
+            if slice(p, width) == name { return slice(p + width + 1, n - width - 1) }
+        } }
+    }
+    return ""
+}
+
+func native_utf8() {
+    let locale := native_ctype()
+    let n := byte_count(locale)
+    if n >= 5 {
+        let end := native_span(locale, n - 5, n)
+        if end == "UTF-8" { return true }
+        if end == "utf-8" { return true }
+    }
+    if n >= 4 {
+        let end := native_span(locale, n - 4, n)
+        if end == "utf8" { return true }
+        if end == "UTF8" { return true }
+    }
+    return false
+}
+
 // Follow the final symlink without blocking on FIFOs.
 func native_kind(path) {
     let n := byte_count(path)
@@ -268,6 +291,22 @@ func native_alloc(capacity) {
     return byte_buffer(p, capacity)
 }
 
+// Compare the opened directory with a traversal ancestor by device and inode.
+func native_ancestor(stream, path) {
+    let n := byte_count(path)
+    if n > 4095 { return false }
+    let p := buffer(4096)
+    copy_bytes(p, pointer(path), n)
+    store8(p + n, 0)
+    let src := buffer(144)
+    let dst := buffer(144)
+    if syscall(5, input_fd(stream), src) != 0 { return false }
+    if syscall(4, p, dst) != 0 { return false }
+    if load64(src) != load64(dst) { return false }
+    return load64(src + 8) == load64(dst + 8)
+}
+
+// Convert a bounded byte span to a Linux path without truncating at embedded NUL.
 func native_open_path(path) {
     if path == "-" { return make_input(0, 1) }
     let n := byte_count(path)
@@ -357,6 +396,15 @@ func native_reader(stream) {
     let pending := buffer(131072)
     store64(state, 0)
     return make_reader(input_fd(stream), state, buf, pending)
+}
+
+// Restore seekable input after reading ahead. Pipes cannot be rewound.
+func native_rewind(stream, amount) {
+    if amount > 0 { syscall(8, input_fd(stream), 0 - amount, 1) }
+}
+
+func native_tail(reader) {
+    return slice(reader_pending(reader), load64(reader_state(reader)))
 }
 
 func native_next(reader, delimiter) {

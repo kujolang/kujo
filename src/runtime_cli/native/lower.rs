@@ -95,7 +95,7 @@ pub(super) fn translate(program: &[Stmt], allow_fs_read: bool) -> R<Program> {
         ir: Program::default(),
         active: vec![],
         allow_fs_read,
-        budget: 50000,
+        budget: 75_000,
     };
     let mut f = Frame { entry: true, ..Frame::default() };
     b.block(&mut f, program)?;
@@ -440,6 +440,7 @@ impl Backend<'_> {
             | ("native_open", [Int])
             | ("native_open_path", [Text])
             | ("native_kind", [Text])
+            | ("native_ancestor", [Input, Text])
                 if !self.allow_fs_read =>
             {
                 return Err("native file input requires --allow-fs-read".into())
@@ -448,6 +449,11 @@ impl Backend<'_> {
             | ("native_open", [Int])
             | ("native_open_path", [Text])
             | ("native_kind", [Text])
+            | ("native_ancestor", [Input, Text])
+            | ("native_ctype", [])
+            | ("native_style", [Text])
+            | ("native_tail", [Reader])
+            | ("native_rewind", [Input, Int])
             | ("native_close", [Input])
             | ("native_collect", [Input])
             | ("native_reader", [Input])

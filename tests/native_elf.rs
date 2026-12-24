@@ -191,7 +191,10 @@ fn native_vector_boundaries() {
     if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("popcnt") {
         let output = Command::new(temp.path().join("scan")).output().unwrap();
         assert!(output.status.success());
-        assert_eq!(output.stdout, b"63\n64\n-1\n-1\n69\n257\n4294967295\n4294967295\n64\n63\n254\n255\n-1\n");
+        assert_eq!(
+            output.stdout,
+            b"63\n64\n-1\n-1\n69\n257\n4294967295\n4294967295\n64\n63\n254\n255\n-1\n"
+        );
     }
 }
 

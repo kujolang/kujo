@@ -382,20 +382,6 @@ impl Program {
             budget = budget.checked_sub(next.len() + 1).ok_or("native dataflow limit exceeded")?;
             if let Some(d) = ins.dst {
                 next.remove(&d);
-                for &r in &next {
-                    edges[d].insert(r);
-                    edges[r].insert(d);
-                }
-                if matches!(ins.op, Op::Copy | Op::Binary(_)) {
-                    if let Arg::Reg(src) = ins.args[0] {
-                        pref[d] = Some(src);
-                    }
-                }
-            }
-            if ins.op == Op::Syscall && ins.args.len() > 4 {
-                for &r in &next {
-                    across[r] = true;
-                }
             }
             for a in &ins.args {
                 if let Arg::Reg(r) = a {
@@ -406,6 +392,31 @@ impl Program {
                 live[i] = next;
                 for &pred in &incoming[i] {
                     dirty.insert(pred);
+                }
+            }
+        }
+        // Definitions and syscalls fall through. Build interference just once
+        // from the final live-out sets, after all backedges have converged.
+        for (i, ins) in self.code.iter().enumerate() {
+            let next = &live[i + 1];
+            if let Some(d) = ins.dst {
+                for &r in next {
+                    if r != d {
+                        edges[d].insert(r);
+                        edges[r].insert(d);
+                    }
+                }
+                if matches!(ins.op, Op::Copy | Op::Binary(_)) {
+                    if let Arg::Reg(src) = ins.args[0] {
+                        pref[d] = Some(src);
+                    }
+                }
+            }
+            if ins.op == Op::Syscall && ins.args.len() > 4 {
+                for &r in next {
+                    if Some(r) != ins.dst {
+                        across[r] = true;
+                    }
                 }
             }
         }
