@@ -12,8 +12,9 @@ fn io(error: std::io::Error) -> Failure {
     (error.to_string(), CliExitCode::IoError)
 }
 
-pub(super) fn compile(program: &[Stmt], output: &Path) -> Result<(), Failure> {
-    let ir = lower::translate(program).map_err(|e| (e, CliExitCode::RuntimeError))?;
+pub(super) fn compile(program: &[Stmt], output: &Path, allow_fs_read: bool) -> Result<(), Failure> {
+    let ir =
+        lower::translate(program, allow_fs_read).map_err(|e| (e, CliExitCode::RuntimeError))?;
     let bytes = x64::emit(&ir).map_err(|e| (e, CliExitCode::InternalError))?;
     let parent = output.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let staged = tempfile::NamedTempFile::new_in(parent).map_err(io)?;

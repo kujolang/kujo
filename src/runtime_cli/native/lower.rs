@@ -15,6 +15,7 @@ enum Ty {
     Bool,
     Text,
     Unit,
+    Input,
     Request,
     Response,
     // A server carries its port followed by method/path text pairs.
@@ -58,6 +59,7 @@ struct Backend<'a> {
     lib: Functions<'a>,
     ir: Program,
     active: Vec<(bool, String)>,
+    allow_fs_read: bool,
     budget: usize,
 }
 fn functions(stmts: &[Stmt]) -> R<Functions<'_>> {
@@ -71,8 +73,14 @@ fn functions(stmts: &[Stmt]) -> R<Functions<'_>> {
     }
     Ok(out)
 }
-pub(super) fn translate(program: &[Stmt]) -> R<Program> {
-    let source = concat!(include_str!("io.kujo"), "\n", include_str!("http.kujo"));
+pub(super) fn translate(program: &[Stmt], allow_fs_read: bool) -> R<Program> {
+    let source = concat!(
+        include_str!("io.kujo"),
+        "\n",
+        include_str!("http.kujo"),
+        "\n",
+        include_str!("stream.kujo")
+    );
     let tokens = lexer::tokenize_with_file(source, Some("native library"))
         .map_err(|_| "invalid native library")?;
     let lib = parser::Parser::new(tokens).parse_without_ast_spans();
@@ -84,6 +92,7 @@ pub(super) fn translate(program: &[Stmt]) -> R<Program> {
         lib: functions(&lib.stmts)?,
         ir: Program::default(),
         active: vec![],
+        allow_fs_read,
         budget: 50000,
     };
     let mut f = Frame { entry: true, ..Frame::default() };
@@ -425,6 +434,38 @@ impl Backend<'_> {
             ("http_response", [Int, Text]) if matches!(words[0], Imm(200 | 404)) => {
                 return Ok(Value(Response, words))
             }
+            ("native_input", [Int, Int]) if !self.allow_fs_read => {
+                return Err("native_input requires --allow-fs-read".into())
+            }
+            ("native_input", [Int, Int])
+            | ("native_arg", [Int])
+            | ("native_argc", [])
+            | ("native_read", [Input])
+            | ("native_append", [Input, Text])
+            | ("native_write", [Text, Int])
+            | ("native_is_directory", [Input])
+            | ("native_io_error", [Int])
+            | ("native_width", [Input])
+            | ("native_byte", [Text, Int])
+            | ("native_span", [Text, Int, Int])
+            | ("native_find", [Text, Int, Text])
+            | ("native_number", [Int, Int])
+            | ("native_mask", [Text, Int, Int])
+            | ("native_gt", [Text, Int, Int]) => return self.call(true, name, v),
+            ("native_size", [Text]) => return Ok(Value::int(words[1])),
+            ("native_exit", [Int]) => {
+                self.ir.effect(Op::Exit, &words);
+                return Ok(Value::unit());
+            }
+            ("native_popcount", [Int]) => {
+                return Ok(Value::int(self.ir.emit(Op::Popcount, &words)))
+            }
+            ("native_and", [Int, Int]) => {
+                return Ok(Value::int(self.ir.emit(Op::Binary(Bin::And), &words)))
+            }
+            ("native_or", [Int, Int]) => {
+                return Ok(Value::int(self.ir.emit(Op::Binary(Bin::Or), &words)))
+            }
             _ if !f.library => return Err(format!("unsupported native call: {name}({types:?})")),
             _ => (),
         }
@@ -442,7 +483,7 @@ impl Backend<'_> {
                 return Ok(Value::unit());
             }
             ("buffer", [Int]) => {
-                let Imm(n @ 1..=65537) = words[0] else {
+                let Imm(n @ 1..=262144) = words[0] else {
                     return Err("invalid native buffer".into());
                 };
                 if self.ir.stack + n as usize > 262144 {
@@ -460,6 +501,14 @@ impl Backend<'_> {
                 return Ok(Value::unit());
             }
             ("load8", [Int]) => Op::Load(1),
+            ("initial_stack", []) => Op::InitialStack,
+            ("mask16", [Int, Int]) => Op::Mask16,
+            ("greater16", [Int, Int]) => Op::Greater16,
+            ("first_bit", [Int]) => Op::FirstBit,
+            ("make_input", [Int, Int]) => return Ok(Value(Input, words)),
+            ("input_fd", [Input]) => return Ok(Value::int(words[0])),
+            ("input_error", [Input]) => return Ok(Value::int(words[1])),
+            ("load64", [Int]) => Op::Load(8),
             ("load32", [Int]) => Op::Load(4),
             ("bits_and", [Int, Int]) => Op::Binary(Bin::And),
             ("bits_or", [Int, Int]) => Op::Binary(Bin::Or),

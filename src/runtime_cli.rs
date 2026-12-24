@@ -210,6 +210,9 @@ enum Commands {
     /// Compile a typed subset of Kujo to a freestanding Linux x86-64 executable (experimental)
     Native {
         file: PathBuf,
+        /// Permit the executable to open input paths supplied on its command line
+        #[arg(long)]
+        allow_fs_read: bool,
         /// Create a new ELF executable at this path
         #[arg(short, long)]
         output: PathBuf,
@@ -1816,9 +1819,9 @@ async fn async_main(cli: Cli) {
             }
         }
         Commands::Run(_) => unreachable!("run is dispatched before entering an executor"),
-        Commands::Native { file, output } => {
+        Commands::Native { file, output, allow_fs_read } => {
             let (_, _, program) = parse_kujo_program(&file);
-            if let Err((message, code)) = native::compile(&program, &output) {
+            if let Err((message, code)) = native::compile(&program, &output, allow_fs_read) {
                 report_cli_error_and_exit(message, code);
             }
         }

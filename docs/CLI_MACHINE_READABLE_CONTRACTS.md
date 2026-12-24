@@ -142,13 +142,19 @@ Top-level array of issue objects. Per item fields:
 - `message` (string)
 - `fix` (object or null)
 
-### `kujo native FILE -o OUTPUT` (experimental)
+### `kujo native [--allow-fs-read] FILE -o OUTPUT` (experimental)
 
 Creates a new Linux x86-64 ELF file. Successful compilation is silent (0).
 Usage errors return 2, parse errors 3, unsupported programs 4, file errors
 including existing output paths 5, and internal code generation failures 6. Errors go to
 stderr. The in-process encoder needs no external toolchain. There is no JSON mode or VM fallback. See the
 [native subset and dependencies](../benchmarks/http-pong/README.md).
+
+The experimental `native_input` stream requires `--allow-fs-read` at compile
+time (otherwise exit 4), even for a program that will later receive stdin.
+This grants the generated program read access to paths passed as operands
+under the caller's OS permissions. See [Tiny Builds](../benchmarks/tiny-builds/README.md)
+for byte, CPU and input limits. VM capability enforcement does not run inside these ELFs.
 
 ### `kujo check --json`
 

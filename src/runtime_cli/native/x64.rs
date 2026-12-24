@@ -34,6 +34,8 @@ struct Code {
     fixes: Vec<Fix>,
     data: Vec<(usize, usize)>,
     short: Vec<bool>,
+    broadcasts: Vec<i64>,
+    frame: usize,
     spill_bytes: usize,
     colors: Vec<usize>,
     overflow: usize,
@@ -301,6 +303,17 @@ impl Code {
         self.load(AX, args[0]);
         self.bytes.extend([0x0f, 0x05]);
     }
+    // The freestanding ABI has no calls. Linux syscalls preserve XMM registers.
+    fn broadcast(&mut self, value: Arg, vector: u8) {
+        if let Imm(n) = value {
+            self.imm(CX, n * 0x01010101);
+        } else {
+            self.load(CX, value);
+            self.bytes.extend([0x69, 0xc9, 1, 1, 1, 1]); // imul ecx,ecx,0x01010101
+        }
+        self.bytes.extend([0x66, 0x0f, 0x6e, 0xc1 | vector << 3]); // movd
+        self.bytes.extend([0x66, 0x0f, 0x70, 0xc0 | vector << 3 | vector, 0]); // pshufd
+    }
     fn instruction(&mut self, ins: &Inst) {
         let a = &ins.args;
         let dst = ins.dst.and_then(|n| self.reg(Reg(n))).unwrap_or(AX);
@@ -348,6 +361,34 @@ impl Code {
                 }
                 AX
             }
+            Op::InitialStack => {
+                self.memory(0x8d, true, dst, SP, self.frame as i32);
+                dst
+            }
+            Op::Mask16 | Op::Greater16 => {
+                self.load(AX, a[0]);
+                let vector =
+                    if let Some(index) = self.broadcasts.iter().position(|&n| a[1] == Imm(n)) {
+                        index as u8 + 2
+                    } else {
+                        self.broadcast(a[1], 1);
+                        1
+                    };
+                self.bytes.extend([0xf3, 0x0f, 0x6f, 0x00]); // movdqu
+                let compare = if ins.op == Op::Mask16 { 0x74 } else { 0x64 }; // pcmpeqb / pcmpgtb
+                self.bytes.extend([0x66, 0x0f, compare, 0xc0 | vector]);
+                self.bytes.extend([0x66, 0x0f, 0xd7, 0xc0]); // pmovmskb
+                AX
+            }
+            Op::Popcount | Op::FirstBit => {
+                self.load(AX, a[0]);
+                if ins.op == Op::Popcount {
+                    self.bytes.extend([0xf3, 0x48, 0x0f, 0xb8, 0xc0]); // popcnt
+                } else {
+                    self.bytes.extend([0x48, 0x0f, 0xbc, 0xc0]); // bsf, nonzero operand
+                }
+                AX
+            }
             Op::Load(width) => {
                 let p = self.read(a[0], AX);
                 self.memory(if width == 1 { 0xb6 } else { 0x8b }, width == 8, dst, p, 0);
@@ -380,12 +421,25 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
     code.spill_bytes =
         code.colors.iter().max().map_or(0, |c| (c + 1).saturating_sub(POOL.len()) * 8);
     let frame = ir.stack + code.spill_bytes;
+    code.frame = frame;
+    for ins in &ir.code {
+        if matches!(ins.op, Op::Mask16 | Op::Greater16) {
+            if let Imm(value @ 0..=255) = ins.args[1] {
+                if code.broadcasts.len() < 6 && !code.broadcasts.contains(&value) {
+                    code.broadcasts.push(value);
+                }
+            }
+        }
+    }
     loop {
         code.bytes.clear();
         code.fixes.clear();
         code.data.clear();
         if frame > 0 {
             code.alu(0x29, SP, Imm(frame as i64));
+        }
+        for index in 0..code.broadcasts.len() {
+            code.broadcast(Imm(code.broadcasts[index]), index as u8 + 2);
         }
         for ins in &ir.code {
             code.instruction(ins);

@@ -1,0 +1,152 @@
+// Linux entry stack, one-based operands, with an empty sentinel for missing args.
+func native_argc() { return load64(initial_stack()) - 1 }
+
+func arg_address(index) {
+    if index < 1 { terminate(2) }
+    if index > native_argc() { return 0 }
+    return load64(initial_stack() + 8 + shift_left(index, 3))
+}
+
+func native_arg(index) {
+    let p := arg_address(index)
+    if p == 0 { return "" }
+    mut n := 0
+    while load8(p + n) != 0 { n = n + 1 }
+    return slice(p, n)
+}
+
+func native_io_error(code) {
+    let msg := "I/O error\n"
+    syscall(1, 2, pointer(msg), byte_count(msg))
+    terminate(code)
+}
+
+func native_input(index, code) {
+    let p := arg_address(index)
+    if p == 0 { return make_input(0, code) }
+    if load8(p) == 45 {
+        if load8(p + 1) == 0 { return make_input(0, code) }
+    }
+    mut fd := -4
+    while fd == -4 { fd = syscall(2, p, 0, 0) }
+    if fd < 0 { native_io_error(code) }
+    return make_input(fd, code)
+}
+
+func read_into(stream, p, limit) {
+    mut n := -4
+    while n == -4 { n = syscall(0, input_fd(stream), p, limit) }
+    if n < 0 { native_io_error(input_error(stream)) }
+    return n
+}
+
+func native_read(stream) {
+    let p := buffer(65536)
+    return slice(p, read_into(stream, p, 65536))
+}
+
+// Forward copy is safe even when sliding an unconsumed suffix down in place.
+func native_append(stream, tail) {
+    let p := buffer(262144)
+    let n := byte_count(tail)
+    if n >= 262144 { native_io_error(input_error(stream)) }
+    mut i := 0
+    while i < n {
+        store8(p + i, load8(pointer(tail) + i))
+        i = i + 1
+    }
+    mut room := 262144 - n
+    if room > 131072 { room = 131072 }
+    let got := read_into(stream, p + n, room)
+    return slice(p, n + got)
+}
+
+func native_write(text, code) {
+    mut p := pointer(text)
+    mut left := byte_count(text)
+    while left > 0 {
+        let n := syscall(1, 1, p, left)
+        if n == -4 { continue }
+        if n <= 0 { native_io_error(code) }
+        p = p + n
+        left = left - n
+    }
+}
+
+func native_is_directory(stream) {
+    let st := buffer(144)
+    if syscall(5, input_fd(stream), st) != 0 { return false }
+    return bits_and(load32(st + 24), 61440) == 16384
+}
+
+func native_width(stream) {
+    let st := buffer(144)
+    if syscall(5, input_fd(stream), st) != 0 { return 7 }
+    if bits_and(load32(st + 24), 61440) != 32768 { return 7 }
+    mut size := load64(st + 48)
+    mut width := 1
+    while size >= 10 {
+        size = unsigned_divide(size, 10)
+        width = width + 1
+    }
+    return width
+}
+
+func native_number(value, width) {
+    if width > 20 { terminate(4) }
+    let stop := buffer(20) + 20
+    mut p := stop
+    mut n := value
+    while true {
+        p = p - 1
+        store8(p, 48 + unsigned_remainder(n, 10))
+        n = unsigned_divide(n, 10)
+        if n == 0 { break }
+    }
+    while stop - p < width {
+        p = p - 1
+        store8(p, 32)
+    }
+    return slice(p, stop - p)
+}
+
+func checked_address(text, pos, count) {
+    if pos < 0 { terminate(4) }
+    if pos > byte_count(text) - count { terminate(4) }
+    return pointer(text) + pos
+}
+
+func native_byte(text, pos) { return load8(checked_address(text, pos, 1)) }
+func native_mask(text, pos, c) { return mask16(checked_address(text, pos, 16), bits_and(c, 255)) }
+func native_gt(text, pos, c) { return greater16(checked_address(text, pos, 16), bits_and(c, 255)) }
+
+func native_span(text, start, stop) {
+    if start < 0 { terminate(4) }
+    if stop < start { terminate(4) }
+    if stop > byte_count(text) { terminate(4) }
+    return slice(pointer(text) + start, stop - start)
+}
+
+// Find candidate first bytes in parallel, then check the whole needle.
+func native_find(text, start, needle) {
+    let n := byte_count(needle)
+    let last := byte_count(text) - n
+    if start < 0 { terminate(4) }
+    if start > last { return -1 }
+    if n == 0 { return start }
+    let first := load8(pointer(needle))
+    mut i := start
+    while i <= last {
+        if i + 15 <= last {
+            let mask := mask16(pointer(text) + i, first)
+            if mask == 0 {
+                i = i + 16
+                continue
+            }
+            i = i + first_bit(mask)
+        }
+        if slice(pointer(text) + i, n) == needle { return i }
+        i = i + 1
+    }
+    return -1
+}
