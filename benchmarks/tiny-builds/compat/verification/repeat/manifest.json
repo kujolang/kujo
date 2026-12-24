@@ -1,0 +1,12 @@
+{
+  "commit": "3c5417b7141245b79a1c63670c5ca1f06b0607d6",
+  "run": 51492716963,
+  "cpus": {
+    "hosted1": "Intel(R) Xeon(R) 6975P-C",
+    "local1": "Intel Core i7-9750H",
+    "hosted2": "AMD EPYC 9V74 80-Core Processor",
+    "local2": "Intel Core i7-9750H",
+    "hosted3": "AMD EPYC 7763 64-Core Processor",
+    "local3": "Intel Core i7-9750H"
+  }
+}
