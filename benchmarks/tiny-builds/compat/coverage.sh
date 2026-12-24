@@ -22,12 +22,12 @@ for site in https://ftp.gnu.org/gnu https://mirrors.kernel.org/gnu https://ftpmi
 done
 echo "$sha  source.tar.xz" | sha256sum -c -
 sudo apt-get update -qq
-sudo apt-get install -y --no-install-recommends acl attr cvs valgrind gdb libcap-dev libacl1-dev libattr1-dev libpcre2-dev gettext gawk libgmp-dev locales
-for pair in fr_FR:ISO-8859-1 fr_FR:UTF-8 en_US:UTF-8 tr_TR:UTF-8 ja_JP:EUC-JP ja_JP:SHIFT_JIS zh_CN:GB18030 ru_RU:KOI8-R cs_CZ:UTF-8; do
+sudo apt-get install -y --no-install-recommends acl attr cvs valgrind gdb libcap-dev libacl1-dev libattr1-dev libpcre2-dev gettext gawk libgmp-dev locales python3-pyinotify libexpect-perl
+for pair in fr_FR:ISO-8859-1 fr_FR:UTF-8 en_US:UTF-8 tr_TR:UTF-8 ja_JP:EUC-JP ja_JP:SHIFT_JIS zh_CN:GB18030 ru_RU:KOI8-R cs_CZ:UTF-8 de_DE:UTF-8 sv_SE:ISO-8859-1 zh_HK:BIG5-HKSCS; do
   lang=${pair%:*}
   code=${pair#*:}
   name=$lang.$code
-  case $code in ISO-8859-1) name=$lang;; SHIFT_JIS) name=ja_JP.SJIS;; esac
+  case $code in ISO-8859-1) name=$lang;; SHIFT_JIS) name=ja_JP.SJIS;; BIG5-HKSCS) name=zh_HK.big5hkscs;; esac
   sudo localedef --no-warnings=ascii -i "$lang" -f "$code" "$name"
 done
 locale -a >"$out/locales"
@@ -42,13 +42,25 @@ cd /tmp/tiny-coverage/"$pkg"
 export LC_ALL=C
 flags=(--disable-nls)
 if [[ $pkg = core* ]]; then flags+=(--enable-install-program=arch); fi
-CFLAGS='-O2 -g0' ./configure "${flags[@]}" >"$out/configure.log" 2>&1 || { tail "$out/configure.log"; exit 1; }
+mkdir "$RUNNER_TEMP/full"
+sudo mount -t tmpfs -o size=1M tmpfs "$RUNNER_TEMP/full"
+export FULL_PARTITION_TMPDIR="$RUNNER_TEMP/full"
+dd if=/dev/zero of="$FULL_PARTITION_TMPDIR/fill" bs=1M count=1
+export PATH="/usr/bin:$PATH"
+CFLAGS='-O0 -g' ./configure "${flags[@]}" >"$out/configure.log" 2>&1 || { tail "$out/configure.log"; exit 1; }
 make -j4 >"$out/build.log" 2>&1 || { tail "$out/build.log"; exit 1; }
 make -j4 check TESTS= >"$out/helpers.log" 2>&1 || { tail "$out/helpers.log"; exit 1; }
 sha256sum "${tools[@]/#/src/}" >"$out/control.hash"
 # Automake removes script suffixes from .trs paths for package tests only.
 sed -n "/^all_root_tests =/,/^$/p" Makefile >root-list
 while read -r name; do
+  # Follow-up for unmet prerequisites from Actions 51488354782.
+  if [[ ${RETRY_PREREQUISITES:-} = yes ]]; then
+    case $name in
+      *nl_langinfo-mt|*setlocale_null-mt-*|tests/false-match-mb-non-utf8|tests/tty/tty-eof|tests/sort/sort-h-thousands-sep|tests/tac/tac-continue|tests/du/move-dir-while-traversing|tests/tail/inotify-race*|tests/df/skip-duplicates|tests/df/no-mtab-status|tests/cp/nfs-removal-race|tests/rm/r-root) ;;
+      *) continue;;
+    esac
+  fi
   case $name in
     tests/factor/*) echo "$name" >>"$out/deferred"; continue;;
     gnulib-tests/*) echo "${name#*/}" >>"$out/library"; continue;;

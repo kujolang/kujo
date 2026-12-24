@@ -23,6 +23,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh run download 51486986955 -n linux-replication -D "$RUNNER_TEMP/original"
       - name: Run paired supplemental checks in disposable guest
+        env:
+          RETRY_PREREQUISITES: "yes"
         run: bash benchmarks/tiny-builds/compat/coverage.sh ${{ matrix.package }}
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
