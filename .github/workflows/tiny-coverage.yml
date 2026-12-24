@@ -1,0 +1,31 @@
+name: Tiny Builds supplemental coverage
+on:
+  push:
+    branches: [bench/tiny-builds-batch-1]
+    paths: [.github/workflows/tiny-coverage.yml, benchmarks/tiny-builds/compat/coverage.sh]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  skipped:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [coreutils-9.4, grep-3.11]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Recover the exact original comparison binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 51486986955 -n linux-replication -D "$RUNNER_TEMP/original"
+      - name: Run paired supplemental checks in disposable guest
+        run: bash benchmarks/tiny-builds/compat/coverage.sh ${{ matrix.package }}
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: coverage-${{ matrix.package }}
+          path: ${{ runner.temp }}/evidence/
