@@ -129,3 +129,13 @@ Histograms (2.6153), Graphs (2.6147), Combinatorics (2.6146) and Dynamic
 programming (2.6132). These are theoretical ceilings. The submitted source
 hash remains `47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a`
 and the source score remains 55.68. No upstream result or rank changed.
+
+The [corrected Linux test job](https://github.com/kujolang/kujo/actions/runs/51621882285/job/159559498675)
+at `5ff00def` passed formatting, 1,526 library tests (two ignored),
+one separate documentation check and 207 integration tests. The extended
+feature build passed VM and dual 150/150 each, with 11 skips apiece and
+zero interpreter fallback. The [final JIT job](https://github.com/kujolang/kujo/actions/runs/51621584842/job/159558493489)
+repeated all 174 checks successfully at `01c9acba`. The only change from
+this revision to the corrected fixture job was workflow configuration.
+Both allocator builds used rustc 1.100.1 (20ddd0171) and Ubuntu glibc
+2.39-0ubuntu8.12.

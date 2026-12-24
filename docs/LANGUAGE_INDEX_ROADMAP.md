@@ -183,7 +183,8 @@ medians. See [paired evidence](LANGUAGE_INDEX_PHASE_3.md#phase-3-qualification).
 
 ## 4. VM execution and allocation
 
-The register VM runs inside the Phase 3 launcher. Local debug verification
+The [register VM](LANGUAGE_INDEX_PHASE_4.md) runs inside the Phase 3
+launcher. Local debug verification
 passed 207 integration tests, all 96 first batches and 3,220 source-free
 held-out inputs. Timing and allocation gates use independent Linux builds.
 
@@ -198,7 +199,7 @@ held-out inputs. Timing and allocation gates use independent Linux builds.
 - [ ] Prototype one change per paired comparison. Use guarded fast paths
   with ordinary semantics on misses. Keep output ordering and error flushing.
   Do not recognize benchmark programs, specialize answers or change algorithms.
-- [ ] Run VM/interpreter differential tests on valid and failing inputs,
+- [x] Run VM/interpreter differential tests on valid and failing inputs,
   including empty arrays, invalid indices, nested closures and integer limits.
   Preserve documented divergences and run existing JIT parity coverage.
 - [ ] Apply throughput gate to 1,280-answer runs and CPU/wall gates to
