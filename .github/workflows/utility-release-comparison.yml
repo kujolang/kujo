@@ -35,6 +35,10 @@ jobs:
           path: bench/kujo-linux-x64.tar.gz
           retention-days: 1
   measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [2, 3]
     if: always() && (github.event_name == 'push' || needs.package.result == 'success')
     needs: package
     runs-on: ubuntu-22.04
@@ -90,5 +94,5 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: utility-release-timings
+          name: utility-release-timings-${{ matrix.repeat }}
           path: bench/results/*.csv
