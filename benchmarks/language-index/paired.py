@@ -21,7 +21,11 @@ parser.add_argument("--smoke", action="store_true")
 parser.add_argument("--control", action="store_true", help="repeat disabled as A/A")
 parser.add_argument("--artifact-runner", type=Path, help="compare warm source and precompiled VM")
 parser.add_argument("--light", type=Path, help="add lightweight batch launchers")
+parser.add_argument("--phase3", type=Path, help="frozen light runner for Phase 4")
+parser.add_argument("--scalar", type=Path, help="register prototype without scratch vectors")
 args = parser.parse_args()
+if bool(args.phase3) != bool(args.scalar) or (args.phase3 and not args.light):
+    parser.error("Phase 4 requires --phase3, --scalar and --light")
 if args.light and not args.artifact_runner:
     parser.error("--light needs --artifact-runner")
 os.environ.pop("KUJO_EAGER_RUNTIME", None)
@@ -77,6 +81,12 @@ if args.artifact_runner:
         shutil.copy2(args.light.resolve(), light)
         manifest["light"] = digest(light)
         manifest["artifact"]["arms"] = dict(off="phase2", warm="light", source="phase1", cached="light_source")
+    if args.phase3:
+        manifest["phase4"] = dict(phase3=digest(args.phase3), scalar=digest(args.scalar))
+        manifest["artifact"]["arms"] = dict(off="phase3", warm="phase4", scalar="scalar", phase2="phase2")
+        runners = {"off": args.phase3.resolve(), "scalar": args.scalar.resolve(), "warm": light}
+        if len(set(map(digest, runners.values()))) != len(runners):
+            sys.exit("expected independent VM builds")
 print(manifest, flush=True)
 (out / "manifest.json").write_text(json.dumps(manifest))
 
@@ -101,6 +111,11 @@ def select(mode):
 
 def trial_mode(mode):
     global command, cwd
+    if args.phase3:
+        select("warm")
+        if mode != "phase2":
+            command = [str(runners[mode]), "run-bytecode", str(artifact), "--"]
+        return
     if not args.light:
         select(mode)
         return
@@ -174,6 +189,8 @@ profile("warm")
 results = []
 for pair in range(1 if args.smoke else 3):
     arms = ["off", "warm", "source", "cached"] if args.light else ["off", "warm"]
+    if args.phase3:
+        arms = ["off", "warm", "scalar", "phase2"]
     order = arms[::(-1 if pair % 2 else 1)]
     rows = {m: [] for m in order}
     starts = {m: [] for m in order}

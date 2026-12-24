@@ -36,7 +36,9 @@ def replay(pair, expected, task_walls):
     path = root / f"trial-{pair}.jsonl"
     stream = path.open() if path.exists() else gzip.open(str(path)+".gz", "rt")
     batch = {"off": [], "warm": []}
-    if "light" in manifest:
+    if "phase4" in manifest:
+        batch.update(scalar=[], phase2=[])
+    elif "light" in manifest:
         batch.update(source=[], cached=[])
     starts = {m: {1: [], 2: []} for m in batch}
     large = {m: [] for m in batch}
@@ -69,7 +71,7 @@ def replay(pair, expected, task_walls):
         for name, members in analysis.FAMILIES.items():
             tasks = [list(map(median, zip(sessions[1,t,"Kujo"], sessions[2,t,"Kujo"])))
                      for t in members]
-            if mode in ("off", "warm"):
+            if mode in ("off", "warm") or "phase4" in manifest:
                 for task, costs in zip(members, tasks):
                     task_walls.setdefault(task, {})[mode] = costs[0]
             families[name] = list(map(geometric_mean, zip(*tasks)))
@@ -126,9 +128,10 @@ if "artifact" in manifest:
     print("artifact bytes", manifest["artifact"]["bytes"], "build ms", build_ms,
           "build peak KiB", median(s[2] for s in samples))
     # Both artifact runners pay the same build cost. Amortize against source.
-    baseline = "source" if "light" in manifest else "off"
-    saved = median(r[baseline]["startup"] - r["warm"]["startup"] for r in pairs)
-    print("break-even launches", math.ceil(build_ms/saved) if saved > 0 else "none")
+    if "phase4" not in manifest:
+        baseline = "source" if "light" in manifest else "off"
+        saved = median(r[baseline]["startup"] - r["warm"]["startup"] for r in pairs)
+        print("break-even launches", math.ceil(build_ms/saved) if saved > 0 else "none")
     for i, r in enumerate(pairs, 1):
         print("pair", i, "startup ratio", r["warm"]["startup"]/r["off"]["startup"],
               "RSS ratio", r["warm"]["cost"][2]/r["off"]["cost"][2])
@@ -139,7 +142,19 @@ if "artifact" in manifest:
         return row["warm"]["cost"][key] / row["off"]["cost"][key]
 
     failures = []
-    if "light" in manifest:
+    if "phase4" in manifest:
+        for key, limit, label in ((0, .70, "wall"), (1, .70, "CPU"), ("volume", .5, "inverse throughput")):
+            gains = [r["off"]["volume"]/r["warm"]["volume"] if key == "volume"
+                     else ratio(r, key) for r in pairs]
+            print(label, gains)
+            if median(gains) > limit or sum(v < 1 for v in gains) < 2:
+                failures.append(label)
+        for mode in ("off", "phase2"):
+            ratios = [t["josephus"]["warm"]/t["josephus"][mode] for t in task_walls]
+            print("Josephus vs", mode, ratios)
+            if median(ratios) >= 1:
+                failures.append("Josephus vs " + mode)
+    elif "light" in manifest:
         for before, after in [("source", "warm"), ("source", "cached"), ("off", "warm")]:
             print(before, after, "startup and batch p95 ratios",
                   *(median(r[after][k]/r[before][k] for r in pairs)
@@ -153,6 +168,8 @@ if "artifact" in manifest:
         if median(r["warm"]["batch_p95"]/r["source"]["batch_p95"] for r in pairs) > 1:
             failures.append("batch p95")
     for key, limit, name in (("startup", 0.80, "startup"), (2, 0.90, "RSS")):
+        if "phase4" in manifest:
+            break
         if "light" in manifest:
             limit = .5
         gains = [ratio(r, key) for r in pairs]
@@ -167,6 +184,6 @@ if "artifact" in manifest:
                       for r in pairs]
             if median(values) > 1.05:
                 failures.append(f"{family} {name} regression")
-    print("Phase 3 numeric gates:" if "light" in manifest else "Phase 2 numeric gates:", ", ".join(failures) if failures else "pass")
+    print("Phase 4 numeric gates:" if "phase4" in manifest else "Phase 3 numeric gates:" if "light" in manifest else "Phase 2 numeric gates:", ", ".join(failures) if failures else "pass")
     if "--require-gates" in sys.argv[2:] and failures:
         sys.exit(1)
