@@ -451,6 +451,11 @@ usage exit 2, lexical or syntax failures 3, unsupported programs and expansion
 limits 4, file and publication errors 5, internal encoding failures 6.
 Directories, kujo.toml, kujo.lock, imports and exports are unsupported
 inputs (4). A standalone source does not consult adjacent package metadata.
+The optional `--untrusted` flag denies stdin and stdout. Either
+`--allow-stdin` or `--allow-stdout` selects restricted mode and grants
+only the named streams. With no policy flags both are permitted.
+Capability denials exit 4 before output creation. Unsupported policy
+flags exit 2. See the [effect matrix](EXPERIMENTAL_AOT.md#phase-4-executable-capabilities).
 There is no JSON mode or interpreter fallback. See the
 [preview scope](NATIVE_COMPILATION_CHECKLIST.md).
 

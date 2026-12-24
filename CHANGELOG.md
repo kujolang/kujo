@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add `--untrusted`, `--allow-stdin` and `--allow-stdout` for opt-in
+  standalone builds. Generated Linux programs retry interrupted stream
+  operations up to eight times per helper call.
+
 - Keep debug optimizer statistics on interactive stderr so redirected VM
   diagnostics contain only program and error output.
 
