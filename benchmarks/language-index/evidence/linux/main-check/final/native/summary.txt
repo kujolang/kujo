@@ -1,0 +1,20 @@
+0 index {'before': [73.84, 68.64, 97.21, 55.68], 'after': [73.86, 68.7, 97.2, 55.68], 'C': [50.0, 50.0, 50.0, 50.0]} edit {'before': [0.6175645000000001, 0.56575, 63.0], 'after': [0.6267087499999999, 0.575, 66.0], 'C': [0.59522625, 0.54, 1899.0]}
+1 index {'before': [73.86, 68.69, 97.2, 55.68], 'after': [73.88, 68.76, 97.21, 55.68], 'C': [50.0, 50.0, 50.0, 50.0]} edit {'before': [0.6040570000000001, 0.5547500000000001, 64.0], 'after': [0.63550575, 0.5847499999999999, 64.0], 'C': [0.6003585, 0.54525, 1900.0]}
+2 index {'before': [73.87, 68.72, 97.21, 55.68], 'after': [73.87, 68.74, 97.21, 55.68], 'C': [50.0, 50.0, 50.0, 50.0]} edit {'before': [0.6313297499999999, 0.57875, 67.0], 'after': [0.607312, 0.557, 65.0], 'C': [0.60467725, 0.544, 1898.0]}
+native wall ms, CPU ms, RSS KiB, batch p95, startup median and p95 ms
+before [0.18942, 0.13651, 53.49792, 0.70535, 0.13291, 0.15602]
+before max RSS KiB 68
+after [0.18987, 0.13763, 53.7587, 0.69727, 0.13279, 0.15512]
+after max RSS KiB 68
+0 spread 0.03268 ratios [1.00238, 0.99051, 1.01588] median 1.00238
+families improved 11 worst Bit operations 1.02519 over 5% []
+tasks improved 53 worst clock_time 1.06811 over 5% ['clock_time', 'choose', 'convolution']
+1 spread 0.01911 ratios [1.00821, 0.99674, 1.00107] median 1.00107
+families improved 16 worst Graphs 1.01921 over 5% []
+tasks improved 57 worst prime 1.05322 over 5% ['prime']
+2 spread 0.01105 ratios [1.00487, 0.99678, 1.00477] median 1.00477
+families improved 11 worst Scheduling 1.01887 over 5% []
+tasks improved 32 worst tabs 1.05769 over 5% ['tabs']
+3 spread 0.02547 ratios [0.96379, 0.99258, 0.99429] median 0.99258
+4 spread 0.00145 ratios [1.00633, 0.99974, 0.99732] median 0.99974
+5 spread 0.01615 ratios [1.00531, 0.99043, 0.9972] median 0.9972

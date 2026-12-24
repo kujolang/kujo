@@ -1,0 +1,23 @@
+{
+  "group": "vm",
+  "cpu": 3,
+  "builds": {
+    "before": {
+      "revision": "1e8f14bbfeb8a42e591b6b17851a759235de0840",
+      "toolchain": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+      "compiler": "2d68e383b1fdfd36a8fd5cb98789479a624ff2c87f2c266a4caad24fc9e24f90",
+      "artifact": "d1a6be8d784cbc7d88b8d31ccfa93aa9686f18a7639a50d14b7f6c7c2ec2d3c6",
+      "light": "a16f7126d5f023bc470ec25abd3052b84868637a5aec27e301c03e09bdbb17e1",
+      "runner": "fd7750b3eb7bf9263cd984ec664a0bd1a7ead603be012d0fa9ab716bb61affdf"
+    },
+    "after": {
+      "revision": "c2f2bd4e3aac75767a3bbd416255c565c0d0f96a",
+      "toolchain": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+      "compiler": "9b679ef840ef003455d23bed5ae8f3d558a6e79d17d48bf8ff250fa75386e2e3",
+      "artifact": "dd258ade36045210ade5a15fc8808c57dd848e3bc75ec843f99a97ee3a44f3f5",
+      "light": "b165e7bf10a994ba942d87da658e501ab8ae2d6630d1a242d400990e85ffa301",
+      "runner": "7bc9b9adf7a095c8bdb53bc624932b28eec3930464b704854a330e9adbb661f6"
+    }
+  },
+  "suite": "47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a"
+}

@@ -1,0 +1,17 @@
+source wall ms, CPU ms, RSS KiB, batch p95, startup median and p95 ms
+before [28.84792, 27.8772, 16038.78687, 69.9723, 23.85119, 24.3882]
+before max RSS KiB 16364
+after [28.94563, 27.98302, 16297.73331, 70.13044, 23.94197, 24.46415]
+after max RSS KiB 16612
+0 spread 0.00466 ratios [1.00405, 1.005, 1.0002] median 1.00405
+families improved 1 worst Filtering 1.00652 over 5% []
+tasks improved 19 worst partition 1.0169 over 5% []
+1 spread 0.00457 ratios [1.00414, 1.00474, 1.00035] median 1.00414
+families improved 1 worst Combinatorics 1.00576 over 5% []
+tasks improved 22 worst partition 1.01697 over 5% []
+2 spread 0.00083 ratios [1.01566, 1.01638, 1.01621] median 1.01621
+families improved 0 worst Graphs 1.02091 over 5% []
+tasks improved 0 worst depth 1.02311 over 5% []
+3 spread 0.01058 ratios [1.00226, 1.01052, 0.99961] median 1.00226
+4 spread 0.00716 ratios [1.00392, 1.00417, 1.00381] median 1.00392
+5 spread 0.00959 ratios [1.00311, 1.00686, 1.00434] median 1.00434
