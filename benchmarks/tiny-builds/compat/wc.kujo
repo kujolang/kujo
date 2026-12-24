@@ -2,7 +2,6 @@ func output(text, code) {
     let err := native_try_write(text)
     if err == 0 { return }
     mut message := "wc: write error\n"
-    if err == 28 { message = "wc: write error: No space left on device\n" }
     native_warn(message)
     native_exit(code)
 }
