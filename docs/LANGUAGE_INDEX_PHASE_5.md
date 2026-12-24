@@ -60,3 +60,20 @@ score at the median and missed the 71.57 gate. Native wall time was
 all 96 reaching the RSS target. The 160 separate writes per batch make
 output a candidate for buffering. Retain this valid panel separately
 and rerun all controls after changing output behavior.
+
+## Buffered batch output
+
+[ecbb8a2b](https://github.com/kujolang/kujo/commit/ecbb8a2b) reserves
+4,096 bytes plus a length word on the native stack. Small writes share
+the buffer. A write that won't fit drains pending data and goes directly
+to stdout. Generated exits, traps and stdin reads drain pending output.
+This changes when consumers see output. Keep the default profile for
+interactive use. The compiler and benchmark source remain separate.
+
+On macOS the new cross-build passed all 15,360 smoke answers again.
+In an additional untimed differential the VM and emulated ELF produced
+identical stdout and successful exits on 3,220 fresh inputs across 96
+programs. Emulation injected EINTR on the first flush and limited writes
+to 91 bytes thereafter. The debug VM printed compiler statistics on
+stderr, so this diagnostic compares stdout and status only. The scored
+Linux launches reject any stderr.

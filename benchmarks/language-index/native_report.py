@@ -85,6 +85,17 @@ def summarize(pair):
             counts = published["tasks"][task]["Kujo" if mode in variants else mode][3:]
             tasks[task][mode] = times + counts
     local = score.index(tasks)
+    # Preserve each task's measured Kujo:C ratios when estimating the
+    # sensitivity of the historical insertion to dropping one family.
+    frozen = {}
+    for task, costs in tasks.items():
+        old = published["tasks"][task]
+        adjusted = [old["C"][i] * costs["native"][i] / costs["C"][i] for i in range(3)]
+        frozen[task] = dict(old, Kujo=adjusted + costs["native"][3:])
+    insertion = score.index(frozen)
+    if insertion["overall"]["Kujo"] != local["overall"]["native"]:
+        sys.exit("ratio reconstruction changed the score")
+    print(pair, "historical omission range", insertion["rankRange"]["Kujo"])
     metrics = {}
     families = {}
     for family, members in analysis.FAMILIES.items():

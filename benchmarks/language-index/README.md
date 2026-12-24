@@ -149,3 +149,9 @@ seven-mode schedule. Each extra file contains the two Kujo startup and
 volume schedules. Rows store session, task, block, mode, wall ns, CPU µs,
 RSS KiB, minor and major faults, involuntary switches and stdout SHA-256.
 Only the scored panel uses a second launch for RSS.
+
+Use native-lines in place of native-final to replay the first output
+implementation. The historical sensitivity calculation keeps each
+native-to-C ratio fixed per task, applies it to historical C, and omits
+one family at a time with the upstream scorer. It checks that the full
+reconstruction preserves the independently computed local native score.
