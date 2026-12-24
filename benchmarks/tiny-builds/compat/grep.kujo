@@ -1486,6 +1486,7 @@ while a <= native_argc() {
 if !supplied { usage() }
 mut sgr := ""
 if color { sgr = match_color() }
+let wide := native_wide_bytes()
 let locale := native_ctype()
 mut turkic := false
 if utf {
@@ -1805,7 +1806,7 @@ while true {
                         indexed = true
                         mut scan := 0
                         while true {
-                            let at := native_search_until(data, scan, required, 0)
+                            let at := native_scan_until(data, scan, required, 0, wide)
                             if at < 0 { break }
                             if native_byte(data, at) == 0 { binary = true indexed = false break }
                             if found == 2048 { indexed = false break }

@@ -510,7 +510,7 @@ func native_transfer(input) {
 // Read-only, process-lifetime view. Only use on stable regular files.
 // The kernel offset must reflect consumption, including repeated '-' operands.
 // On wide-vector Intel servers, a regular-file mapping can avoid
-// an extra kernel copy. CPUID is a hint only. No AVX-512 is emitted.
+// an extra kernel copy. CPUID is a hint only.
 func native_prefer_mapping() {
     if cpuid_b(0) != 1970169159 { return false }
     return bits_and(cpuid_b(7), 65536) != 0
@@ -575,7 +575,13 @@ func native_search(text, start, needle) {
 }
 
 // Find the first needle or delimiter, whichever starts earlier.
+func native_wide_bytes() { return wide_bytes() != 0 }
+
 func native_search_until(text, start, needle, delimiter) {
+    return native_scan_until(text, start, needle, delimiter, false)
+}
+
+func native_scan_until(text, start, needle, delimiter, wide) {
     if start < 0 { terminate(4) }
     let n := byte_count(text)
     let m := byte_count(needle)
@@ -585,7 +591,15 @@ func native_search_until(text, start, needle, delimiter) {
     let p := pointer(text)
     mut i := start
     while i < n {
-        i = i + skip_either32(p + i, n - i, first, delimiter)
+        // Test the prefix once before advancing to a cache-line boundary.
+        if i + 64 <= n {
+            let misaligned := bits_and(p + i, 63)
+            if misaligned != 0 {
+                let prefix := bits_or(mask64(p + i, first), mask64(p + i, delimiter))
+                if prefix == 0 { i = i + 64 - misaligned }
+            }
+        }
+        i = i + skip_either32(p + i, n - i, first, delimiter, wide)
         if i >= n { break }
         if i + 64 <= n {
             let mask := bits_or(mask64(p + i, first), mask64(p + i, delimiter))

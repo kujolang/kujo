@@ -373,12 +373,35 @@ impl Code {
                 self.load(CX, a[2]);
                 self.bytes.extend([0x66, 0x0f, 0x6e, 0xc1]); // movd xmm0,ecx
                 self.bytes.extend([0xc4, 0xe2, 0x7d, 0x78, 0xc0]); // vpbroadcastb
-                if a.len() == 4 {
+                if a.len() >= 4 {
                     self.load(CX, a[3]);
                     self.bytes.extend([0x66, 0x0f, 0x6e, 0xc9]); // movd xmm1,ecx
                     self.bytes.extend([0xc4, 0xe2, 0x7d, 0x78, 0xc9]); // vpbroadcastb
                 }
                 self.bytes.extend([0x31, 0xc0]); // xor eax,eax
+                if a.len() == 5 {
+                    self.load(CX, a[4]);
+                    self.bytes.extend([0x48, 0x85, 0xc9, 0x74, 0]); // test rcx,rcx; jz avx2
+                    let narrow = self.bytes.len();
+                    // Broadcast the same two keys into all 64 lanes.
+                    self.bytes.extend([0x62, 0xf2, 0x7d, 0x48, 0x78, 0xc0]);
+                    self.bytes.extend([0x62, 0xf2, 0x7d, 0x48, 0x78, 0xc9]);
+                    let scan = self.bytes.len();
+                    self.bytes.extend([0x48, 0x83, 0xfa, 64, 0x72, 0]); // jb tail
+                    let tail = self.bytes.len();
+                    // vmovdqu64 zmm2,[rdi+rax]; vpcmpeqb k1/k2,zmm0/1,zmm2
+                    self.bytes.extend([0x62, 0xf1, 0xfe, 0x48, 0x6f, 0x14, 0x07]);
+                    self.bytes.extend([0x62, 0xf1, 0x7d, 0x48, 0x74, 0xca]);
+                    self.bytes.extend([0x62, 0xf1, 0x75, 0x48, 0x74, 0xd2]);
+                    self.bytes.extend([0xc4, 0xe1, 0xf8, 0x98, 0xca, 0x75, 0]); // kortestq
+                    let hit = self.bytes.len();
+                    self.bytes.extend([0x48, 0x83, 0xc0, 64, 0x48, 0x83, 0xea, 64, 0xeb, 0]);
+                    let done = self.bytes.len();
+                    self.bytes[done - 1] = (scan as isize - done as isize) as u8;
+                    for pos in [narrow, tail, hit] {
+                        self.bytes[pos - 1] = (done - pos) as u8;
+                    }
+                }
                 if ins.op == Op::SkipEither32 {
                     // Check four independent vectors per branch. On a hit,
                     // the 32-byte loop below finds the first matching block.
@@ -412,7 +435,7 @@ impl Code {
                 self.bytes.extend([0x48, 0x83, 0xea, 32]); // sub rdx,32
                 self.bytes.extend([0x72, 0]); // jb done
                 let tail = self.bytes.len();
-                if a.len() == 4 {
+                if a.len() >= 4 {
                     self.bytes.extend([0xc5, 0x7e, 0x6f, 0x14, 0x07]); // vmovdqu ymm10,[rdi+rax]
                     self.bytes.extend([0xc4, 0x41, 0x7d, 0x74, 0xc2]); // vpcmpeqb ymm8,ymm0,ymm10
                     self.bytes.extend([0xc4, 0x41, 0x75, 0x74, 0xca]); // vpcmpeqb ymm9,ymm1,ymm10
@@ -443,6 +466,24 @@ impl Code {
                 self.bytes.extend([0xc5, 0xf5, op, 0xc0]); // compare signed bytes
                 self.bytes.extend([0xc5, 0xfd, 0xd7, 0xc0]); // vpmovmskb eax,ymm0
                 self.bytes.extend([0xc5, 0xf8, 0x77]);
+                AX
+            }
+            Op::WideBytes => {
+                // AVX2 is the baseline. Check OSXSAVE before XGETBV and
+                // require SSE/YMM, opmask and both ZMM state components.
+                self.bytes.extend([0x53, 0xb8, 1, 0, 0, 0, 0x0f, 0xa2]);
+                self.bytes.extend([0x31, 0xc0, 0x0f, 0xba, 0xe1, 27, 0x73, 0]);
+                let no_os = self.bytes.len();
+                self.bytes.extend([0x31, 0xc9, 0x0f, 0x01, 0xd0, 0x24, 0xe6, 0x3c, 0xe6]);
+                self.bytes.extend([0xb8, 0, 0, 0, 0, 0x75, 0]);
+                let no_state = self.bytes.len();
+                self.bytes.extend([0xb0, 7, 0x0f, 0xa2]); // leaf 7, subleaf 0
+                self.bytes.extend([0x81, 0xe3, 0, 0, 1, 0x40]); // AVX512F and AVX512BW
+                self.bytes.extend([0x31, 0xc0, 0x81, 0xfb, 0, 0, 1, 0x40, 0x0f, 0x94, 0xc0]);
+                let done = self.bytes.len();
+                self.bytes[no_os - 1] = (done - no_os) as u8;
+                self.bytes[no_state - 1] = (done - no_state) as u8;
+                self.byte(0x5b);
                 AX
             }
             Op::CpuIdB => {

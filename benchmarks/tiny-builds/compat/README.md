@@ -135,3 +135,9 @@ for an isolated comparison via replicate.py --strategies. These secondary
 measurements never replace the standard ten rows. CPUID leaf zero and leaf
 seven select bounded regular-file mappings on wide-vector Intel servers.
 The fallback remains AVX2 buffered input. No AVX-512 instruction is required.
+
+The two-byte scan now has an optional 64-byte AVX-512BW loop with a
+32-byte AVX2 fallback. It checks CPUID, OSXSAVE and XCR0 once at startup.
+The wide loop stops on either byte and falls through to the narrow loop to
+locate the first hit. Both paths check the remaining length before loading.
+The hosted replicas run boundary and grep parity tests on the selected path.

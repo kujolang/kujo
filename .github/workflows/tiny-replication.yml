@@ -77,6 +77,8 @@ jobs:
           chmod +x "$RUNNER_TEMP/cat"
       - name: Check cat boundaries and run supplemental comparisons
         run: |
+          python3 benchmarks/tiny-builds/compat/boundaries.py target/new
+          python3 benchmarks/tiny-builds/compat/parity.py target/new grep > grep-parity.jsonl
           python3 benchmarks/tiny-builds/compat/cat_edges.py target/new
           python3 benchmarks/tiny-builds/compat/parity.py target/new cat > cat-parity.jsonl
           python3 benchmarks/tiny-builds/compat/cat_trials.py "$RUNNER_TEMP" target/new > cat-trials.json
@@ -86,6 +88,7 @@ jobs:
           path: |
             cpu.txt
             strategies.json
+            grep-parity.jsonl
             cat-parity.jsonl
             cat-trials.json
             replica.json
