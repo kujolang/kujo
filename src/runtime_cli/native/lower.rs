@@ -450,6 +450,10 @@ impl Backend<'_> {
             | ("native_collect", [Input])
             | ("native_reader", [Input])
             | ("native_next", [Reader, Text])
+            | ("native_transfer", [Input])
+            | ("native_map", [Input])
+            | ("native_tally", [Text, Int])
+            | ("native_search", [Text, Int, Text])
             | ("native_entries", [Input])
             | ("native_same_output", [Input])
             | ("native_try_write", [Text])
@@ -480,6 +484,9 @@ impl Backend<'_> {
             ("native_exit", [Int]) => {
                 self.ir.effect(Op::Exit, &words);
                 return Ok(Value::unit());
+            }
+            ("native_half", [Int]) => {
+                return Ok(Value::int(self.ir.emit(Op::Binary(Bin::Shr), &[words[0], Imm(1)])))
             }
             ("native_popcount", [Int]) => {
                 return Ok(Value::int(self.ir.emit(Op::Popcount, &words)))
@@ -534,6 +541,8 @@ impl Backend<'_> {
             ("byte_address", [Bytes]) => return Ok(Value::int(words[0])),
             ("byte_capacity", [Bytes]) => return Ok(Value::int(words[1])),
             ("initial_stack", []) => Op::InitialStack,
+            ("mask64", [Int, Int]) => Op::Mask64,
+            ("skip32", [Int, Int, Int]) => Op::Skip32,
             ("mask16", [Int, Int]) => Op::Mask16,
             ("greater16", [Int, Int]) => Op::Greater16,
             ("first_bit", [Int]) => Op::FirstBit,

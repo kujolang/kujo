@@ -38,6 +38,8 @@ fn rejects_unsupported_programs_before_codegen() {
         "print(initial_stack())".into(),
         "print(load64(1))".into(),
         "print(mask16(1, 2))".into(),
+        "print(mask64(1, 2))".into(),
+        "print(skip32(1, 2, 3))".into(),
         "native_read(0)".into(),
         "native_write(1, 1)".into(),
         "print(load8(1))".into(),
@@ -154,5 +156,25 @@ fn native_compat_candidates_compile_without_host_tools() {
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
+    }
+}
+
+#[test]
+fn native_vector_boundaries() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = r#"
+        let s := "...............................................................xy......"
+        print(native_search(s, 0, "xy"))
+        print(native_search(s, 1, "y"))
+        print(native_search(s, 64, "xy"))
+        print(native_search(s, 0, "z"))
+        print(native_tally(s, 46))
+    "#;
+    compile(temp.path(), source, "scan", 0);
+    #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+    if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("popcnt") {
+        let output = Command::new(temp.path().join("scan")).output().unwrap();
+        assert!(output.status.success());
+        assert_eq!(output.stdout, b"63\n64\n-1\n-1\n69\n");
     }
 }

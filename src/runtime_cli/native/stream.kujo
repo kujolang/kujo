@@ -389,3 +389,74 @@ func native_next(reader, delimiter) {
     }
     return ""
 }
+
+// Transfer from the current offset. Unsupported descriptors and short
+// transfers resume through the caller's ordinary buffered read/write path.
+func native_transfer(input) {
+    if native_length(input) <= 0 { return false }
+    while true {
+        let n := syscall(40, 1, input_fd(input), 0, 2147479552)
+        if n == 0 { return true }
+        if n < 0 { if n != -4 { return false } }
+    }
+    return false
+}
+
+// Read-only, process-lifetime view. Only use on stable regular files.
+// The kernel offset must reflect consumption, including repeated '-' operands.
+func native_map(input) {
+    let fd := input_fd(input)
+    let n := native_length(input)
+    if n < 131072 { return "" }
+    if syscall(8, fd, 0, 1) != 0 { return "" }
+    let addr := syscall(9, 0, n, 1, 2, fd, 0)
+    if addr < 0 { return "" }
+    if syscall(8, fd, n, 0) != n { syscall(11, addr, n) return "" }
+    return slice(addr, n)
+}
+
+// AVX2 reduction with a scalar tail. The bounds precede every wide load.
+func native_tally(text, byte) {
+    let n := byte_count(text)
+    let p := pointer(text)
+    mut i := 0
+    mut hits := 0
+    while i + 64 <= n {
+        hits = hits + native_popcount(mask64(p + i, byte))
+        i = i + 64
+    }
+    while i < n {
+        if load8(p + i) == byte { hits = hits + 1 }
+        i = i + 1
+    }
+    return hits
+}
+
+// AVX2 candidate search. Check first bytes before comparing spans.
+func native_search(text, start, needle) {
+    let n := byte_count(needle)
+    let last := byte_count(text) - n
+    if start < 0 { terminate(4) }
+    if start > last { return -1 }
+    if n == 0 { return start }
+    let p := pointer(text)
+    let first := load8(pointer(needle))
+    mut i := start
+    while i <= last {
+        if i + 31 <= last {
+            i = i + skip32(p + i, last - i + 1, first)
+            if i > last { break }
+        }
+        if i + 63 <= last {
+            let mask := mask64(p + i, first)
+            if mask == 0 {
+                i = i + 64
+                continue
+            }
+            i = i + first_bit(mask)
+        }
+        if slice(p + i, n) == needle { return i }
+        i = i + 1
+    }
+    return -1
+}

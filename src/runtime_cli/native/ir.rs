@@ -66,6 +66,8 @@ pub enum Op {
     EqualBytes,
     InitialStack,
     Mask16,
+    Mask64,
+    Skip32,
     Greater16,
     Popcount,
     FirstBit,

@@ -365,6 +365,47 @@ impl Code {
                 self.memory(0x8d, true, dst, SP, self.frame as i32);
                 dst
             }
+            Op::Skip32 => {
+                // Skip complete 32-byte blocks that lack the requested byte.
+                // DI = base, DX = available bytes, CX = byte, AX = offset.
+                self.load(DI, a[0]);
+                self.load(DX, a[1]);
+                self.load(CX, a[2]);
+                self.bytes.extend([0x66, 0x0f, 0x6e, 0xc1]); // movd xmm0,ecx
+                self.bytes.extend([0xc4, 0xe2, 0x7d, 0x78, 0xc0]); // vpbroadcastb
+                self.bytes.extend([0x31, 0xc0]); // xor eax,eax
+                let top = self.bytes.len();
+                self.bytes.extend([0x48, 0x83, 0xea, 32]); // sub rdx,32
+                self.bytes.extend([0x72, 0]); // jb done
+                let tail = self.bytes.len();
+                self.bytes.extend([0xc5, 0xfd, 0x74, 0x0c, 0x07]); // vpcmpeqb ymm1,ymm0,[rdi+rax]
+                self.bytes.extend([0xc5, 0xfd, 0xd7, 0xc9]); // vpmovmskb ecx,ymm1
+                self.bytes.extend([0x85, 0xc9, 0x75, 0]); // test ecx,ecx / jnz done
+                let hit = self.bytes.len();
+                self.bytes.extend([0x48, 0x83, 0xc0, 32]); // add rax,32
+                self.bytes.extend([0xeb, 0]);
+                let done = self.bytes.len();
+                self.bytes[done - 1] = (top as isize - done as isize) as u8;
+                self.bytes[tail - 1] = (done - tail) as u8;
+                self.bytes[hit - 1] = (done - hit) as u8;
+                self.bytes.extend([0xc5, 0xf8, 0x77]); // vzeroupper
+                AX
+            }
+            Op::Mask64 => {
+                // AVX2. Compare two 32-byte lanes. Scratch xmm0/1 leave
+                // the constant broadcasts held in xmm2..7 intact.
+                self.load(DI, a[0]);
+                self.load(CX, a[1]);
+                self.bytes.extend([0x66, 0x0f, 0x6e, 0xc1]); // movd xmm0,ecx
+                self.bytes.extend([0xc4, 0xe2, 0x7d, 0x78, 0xc0]); // vpbroadcastb
+                self.bytes.extend([0xc5, 0xfd, 0x74, 0x0f]); // vpcmpeqb ymm1,ymm0,[rdi]
+                self.bytes.extend([0xc5, 0xfd, 0x74, 0x47, 32]); // second lane
+                self.bytes.extend([0xc5, 0xfd, 0xd7, 0xc1]); // vpmovmskb eax,ymm1
+                self.bytes.extend([0xc5, 0xfd, 0xd7, 0xc8]); // vpmovmskb ecx,ymm0
+                self.bytes.extend([0x48, 0xc1, 0xe1, 32, 0x48, 0x09, 0xc8]);
+                self.bytes.extend([0xc5, 0xf8, 0x77]); // vzeroupper
+                AX
+            }
             Op::Mask16 | Op::Greater16 => {
                 self.load(AX, a[0]);
                 let vector =
