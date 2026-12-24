@@ -241,3 +241,49 @@ fn stdin_limit_is_not_eof() {
     let event: serde_json::Value = serde_json::from_str(last.lines().last().unwrap()).unwrap();
     assert_eq!(event["truncated"], true);
 }
+
+#[test]
+fn static_file_plans_match_module_execution() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("records with spaces");
+    let file = path.to_str().unwrap();
+    for (tool, flag, program, data) in [
+        ("awk", "-F:", "$2 % 3 != 1 {print $1}", "x:7\ny:5\nz:9"),
+        ("awk", "-F:", "{sum[$2]+=$1} END {print sum[NR-2]}", "7:1\n-5:1\n3:2\n"),
+        ("awk", "-F:", "{sum[$1]+=$2} END {print sum[\"x\"]}", "x:2\nx:3\n"),
+        ("awk", "-F:", "$1>1 {print $2}", "2:y\n3.5:z\n"),
+        ("jq", "-c", ".user.name", r#"{"user":{"name":"a"}} {}"#),
+        ("jq", "-c", "{z:.a.b,x}", r#"{"a":{"b":42},"x":true} {}"#),
+        ("jq", "-c", ".a", r#"{"a":1} {"a":[true]}"#),
+        ("jq", "-c", ".a", r#"{"a":1} {"#),
+    ] {
+        std::fs::write(&path, data).unwrap();
+        let expected = run(&[tool, flag, program], data.as_bytes());
+        let actual = run(&[tool, flag, program, file], b"");
+        assert_eq!(actual.status, expected.status, "{program}: {actual:?}");
+        assert_eq!(actual.stdout, expected.stdout, "{program}");
+        assert_eq!(actual.stderr.is_empty(), expected.stderr.is_empty(), "{program}");
+        let denied = run(&[tool, "--kujo-untrusted", flag, program, file], b"");
+        assert!(!denied.status.success());
+        assert!(denied.stdout.is_empty());
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn parallel_usage_preserves_postorder_and_link_ownership() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    for name in ["z", "a", "d", "b", "e", "c"] {
+        std::fs::create_dir(root.join(name)).unwrap();
+        std::fs::write(root.join(name).join("data"), name).unwrap();
+    }
+    std::fs::hard_link(root.join("z/data"), root.join("a/alias")).unwrap();
+    let path = root.to_str().unwrap();
+    for flags in ["-ab", "-ak", "-sb", "-sk", "-al0"] {
+        let a = run(&["du", flags, path], b"");
+        let b = run(&["du", "--kujo-allow-fs-read", flags, path], b"");
+        assert!(a.status.success() && b.status.success(), "{a:?} {b:?}");
+        assert_eq!(a.stdout, b.stdout, "{flags}");
+    }
+}

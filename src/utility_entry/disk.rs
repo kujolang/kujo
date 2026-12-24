@@ -1,0 +1,257 @@
+//! Linux descriptor-relative no-follow walk. Read metadata in parallel but
+//! account for links and emit rows on one thread in byte-sorted postorder.
+use super::{OsString, LIMIT};
+use rustix::fs::{openat, statat, AtFlags, FileType, Mode, OFlags, RawDir, Stat, CWD};
+use std::{
+    collections::HashSet,
+    ffi::OsStr,
+    io::{self, Write},
+    mem::MaybeUninit,
+    os::unix::ffi::OsStrExt,
+    path::{Path, PathBuf},
+};
+
+#[derive(Default)]
+struct Walk {
+    all: bool,
+    summary: bool,
+    apparent: bool,
+    links: bool,
+    zero: bool,
+    unit: u64,
+    seen: HashSet<(u64, u64)>,
+    failed: bool,
+}
+struct Entry {
+    name: Vec<u8>,
+    meta: io::Result<Stat>,
+}
+type Listing = io::Result<Vec<Entry>>;
+
+fn directory(m: &Stat) -> bool {
+    FileType::from_raw_mode(m.st_mode) == FileType::Directory
+}
+fn list(path: &Path) -> Listing {
+    let fd = openat(
+        CWD,
+        path,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
+    let mut buf = [MaybeUninit::uninit(); 8192];
+    let mut dir = RawDir::new(&fd, &mut buf);
+    let mut entries = Vec::with_capacity(32);
+    let mut left = LIMIT;
+    while let Some(row) = dir.next() {
+        let row = row?;
+        let name = row.file_name();
+        if matches!(name.to_bytes(), b"." | b"..") {
+            continue;
+        }
+        left = left
+            .checked_sub(path.as_os_str().len() + name.to_bytes().len() + 65)
+            .ok_or_else(|| io::Error::other("directory exceeds 8 MiB"))?;
+        let meta = statat(&fd, name, AtFlags::SYMLINK_NOFOLLOW).map_err(io::Error::from);
+        entries.push(Entry { name: name.to_bytes().to_vec(), meta });
+    }
+    entries.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    Ok(entries)
+}
+impl Walk {
+    fn error(&mut self, path: &Path, e: impl std::fmt::Display) {
+        eprintln!("du: {}: {e}", path.display());
+        self.failed = true;
+    }
+    fn size(&self, m: &Stat) -> u64 {
+        if self.apparent {
+            if directory(m) {
+                0
+            } else {
+                m.st_size as u64
+            }
+        } else {
+            m.st_blocks as u64 * 512
+        }
+    }
+    fn emit(&self, out: &mut dyn Write, path: &Path, n: u64) -> io::Result<()> {
+        out.write_all(itoa::Buffer::new().format(n.div_ceil(self.unit)).as_bytes())?;
+        out.write_all(b"\t")?;
+        out.write_all(path.as_os_str().as_bytes())?;
+        out.write_all(if self.zero { b"\0" } else { b"\n" })
+    }
+    fn leaf(&mut self, m: &Stat) -> u64 {
+        if !self.links && m.st_nlink > 1 && !self.seen.insert((m.st_dev as u64, m.st_ino as u64)) {
+            return 0;
+        }
+        self.size(m)
+    }
+    fn children(
+        &mut self,
+        path: &mut PathBuf,
+        depth: usize,
+        rows: Listing,
+        out: &mut dyn Write,
+        parallel: bool,
+    ) -> io::Result<u64> {
+        let rows = match rows {
+            Ok(rows) => rows,
+            Err(e) => {
+                self.error(path, e);
+                return Ok(0);
+            }
+        };
+        let mut sum = 0u64;
+        let fanout = parallel
+            && depth <= 256
+            && rows.iter().filter(|e| e.meta.as_ref().is_ok_and(directory)).take(4).count() >= 4;
+        let consume = |this: &mut Self,
+                       path: &mut PathBuf,
+                       entry: &Entry,
+                       listing: Option<Listing>,
+                       out: &mut dyn Write|
+         -> io::Result<u64> {
+            let meta = match &entry.meta {
+                Ok(m) => m,
+                Err(e) => {
+                    this.error(path, e);
+                    return Ok(0);
+                }
+            };
+            if depth > 256 {
+                this.error(path, "directory depth exceeded");
+                return Ok(0);
+            }
+            if directory(meta) {
+                let listing = listing.unwrap_or_else(|| list(path));
+                let n = this.size(meta)
+                    + this.children(path, depth + 1, listing, out, parallel && !fanout)?;
+                if !this.summary {
+                    this.emit(out, path, n)?
+                }
+                Ok(n)
+            } else {
+                if !this.links
+                    && meta.st_nlink > 1
+                    && !this.seen.insert((meta.st_dev as u64, meta.st_ino as u64))
+                {
+                    return Ok(0);
+                }
+                let n = this.size(meta);
+                if this.all {
+                    this.emit(out, path, n)?
+                }
+                Ok(n)
+            }
+        };
+        if !fanout {
+            for entry in &rows {
+                if !self.all && depth <= 256 {
+                    if let Ok(m) = &entry.meta {
+                        if !directory(m) {
+                            sum += self.leaf(m);
+                            continue;
+                        }
+                    }
+                }
+                path.push(OsStr::from_bytes(&entry.name));
+                sum += consume(self, path, entry, None, out)?;
+                path.pop();
+            }
+            return Ok(sum);
+        }
+        std::thread::scope(|scope| -> io::Result<()> {
+            let (tx, rx) = std::sync::mpsc::sync_channel(1);
+            let worker = if fanout {
+                let root = path.clone();
+                let items = &rows;
+                std::thread::Builder::new()
+                    .spawn_scoped(scope, move || {
+                        for e in items
+                            .iter()
+                            .filter(|e| e.meta.as_ref().is_ok_and(directory))
+                            .skip(1)
+                            .step_by(2)
+                        {
+                            if tx.send(list(&root.join(OsStr::from_bytes(&e.name)))).is_err() {
+                                break;
+                            }
+                        }
+                    })
+                    .is_ok()
+            } else {
+                false
+            };
+            let mut alternate = false;
+            for entry in &rows {
+                if !self.all && depth <= 256 {
+                    if let Ok(m) = &entry.meta {
+                        if !directory(m) {
+                            sum += self.leaf(m);
+                            continue;
+                        }
+                    }
+                }
+                path.push(OsStr::from_bytes(&entry.name));
+                let mut listing = None;
+                if worker && entry.meta.as_ref().is_ok_and(directory) {
+                    if alternate {
+                        listing = rx.recv().ok()
+                    }
+                    alternate = !alternate;
+                }
+                sum += consume(self, path, entry, listing, out)?;
+                path.pop();
+            }
+            Ok(())
+        })?;
+        Ok(sum)
+    }
+    fn execute(mut self, path: &Path) -> io::Result<()> {
+        let meta = statat(CWD, path, AtFlags::SYMLINK_NOFOLLOW)
+            .map_err(|e| io::Error::other(format!("{}: {e}", path.display())))?;
+        let mut out = io::BufWriter::with_capacity(65536, io::stdout().lock());
+        let mut n = self.size(&meta);
+        if directory(&meta) {
+            n += self.children(&mut path.to_owned(), 1, list(path), &mut out, true)?
+        }
+        self.emit(&mut out, path, n)?;
+        out.flush()?;
+        if self.failed {
+            return Err(io::Error::other("incomplete traversal"));
+        }
+        Ok(())
+    }
+}
+pub(super) fn run(args: &[OsString]) -> Option<io::Result<()>> {
+    let mut walk = Walk { unit: 1024, ..Walk::default() };
+    let mut root = None;
+    for a in args {
+        let s = a.as_bytes();
+        if !s.starts_with(b"-") || s == b"-" {
+            if root.replace(Path::new(a)).is_some() {
+                return None;
+            }
+            continue;
+        }
+        for flag in &s[1..] {
+            match flag {
+                b'a' => walk.all = true,
+                b's' => walk.summary = true,
+                b'0' => walk.zero = true,
+                b'l' => walk.links = true,
+                b'P' => {}
+                b'k' => walk.unit = 1024,
+                b'm' => walk.unit = 1048576,
+                b'b' => {
+                    walk.unit = 1;
+                    walk.apparent = true
+                }
+                _ => return None,
+            }
+        }
+    }
+    if walk.summary && walk.all {
+        return None;
+    }
+    Some(walk.execute(root.unwrap_or(Path::new("."))))
+}

@@ -3,15 +3,16 @@
 
 #[cfg(kujo_deferred_cli)]
 mod runtime_image;
+mod utility_entry;
 
 use std::{io::Write, process::ExitCode};
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     match args.next().as_deref() {
-        Some(command) if command == "du" => return kujo::utility::cli("du", args, false),
-        Some(command) if command == "awk" => return kujo::utility::cli("awk", args, false),
-        Some(command) if command == "jq" => return kujo::utility::cli("jq", args, false),
+        Some(command) if command == "du" => return utility_entry::cli("du", args, false),
+        Some(command) if command == "awk" => return utility_entry::cli("awk", args, false),
+        Some(command) if command == "jq" => return utility_entry::cli("jq", args, false),
         Some(command) if command == "grep" => return kujo::search::cli(args, "kujo grep"),
         Some(command) if command == "find" => {
             return kujo::find::cli_from_process_args(args, 2, "kujo find");
@@ -25,7 +26,7 @@ fn main() -> ExitCode {
     }
 
     #[cfg(kujo_deferred_cli)]
-    return match runtime_image::run() {
+    return match runtime_image::run(0) {
         Ok(status) => ExitCode::from(status),
         Err(error) => {
             eprintln!("Error loading Kujo runtime: {error}");

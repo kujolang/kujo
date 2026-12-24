@@ -16,6 +16,14 @@ pub fn cli(
     args: impl Iterator<Item = std::ffi::OsString>,
     standalone: bool,
 ) -> ExitCode {
+    ExitCode::from(status(tool, args, standalone))
+}
+
+pub(crate) fn status(
+    tool: &'static str,
+    args: impl Iterator<Item = std::ffi::OsString>,
+    standalone: bool,
+) -> u8 {
     let mut argv = Vec::new();
     let mut policy = RuntimeCapabilityPolicy::trusted();
     let mut events = false;
@@ -40,7 +48,7 @@ pub fn cli(
                     "{}",
                     serde_json::json!({"version":1,"tool":tool,"experimental":true,"events":true,"max_record_bytes":8388608,"permissions":["filesystem-read"]})
                 );
-                return ExitCode::SUCCESS;
+                return 0;
             }
             prefix = false;
         }
@@ -54,7 +62,7 @@ pub fn cli(
             #[cfg(not(unix))]
             Err(_) => {
                 eprintln!("invalid Unicode argument");
-                return ExitCode::from(2);
+                return 2;
             }
         }
     }
@@ -62,7 +70,7 @@ pub fn cli(
         "du" => include_str!("../modules/du.kujo"),
         "awk" => include_str!("../modules/awk.kujo"),
         "jq" => include_str!("../modules/jq.kujo"),
-        _ => return ExitCode::from(2),
+        _ => return 2,
     };
     let result = stacker::grow(32 * 1024 * 1024, || -> Result<Value, String> {
         let code = format!("{source}\nreturn utility_main(utility_argv, utility_events)");
@@ -84,14 +92,14 @@ pub fn cli(
         vm.execute(chunk)
     });
     match result {
-        Ok(Value::Int(status)) => ExitCode::from(status as u8),
+        Ok(Value::Int(status)) => status as u8,
         Ok(_) => {
             eprintln!("{tool}: utility returned an invalid status");
-            ExitCode::from(6)
+            6
         }
         Err(e) => {
             eprintln!("{tool}: {e}");
-            ExitCode::from(4)
+            4
         }
     }
 }

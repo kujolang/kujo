@@ -71,11 +71,23 @@ mod zip_compat;
 
 #[cfg(kujo_runtime_image)]
 #[no_mangle]
-extern "C" fn kujo_runtime_cli_v1() -> u8 {
+extern "C" fn kujo_runtime_cli_v2(command: u8) -> u8 {
     // Keep a Rust unwind within the runtime image and return the usual
     // process status for an uncaught Rust panic.
-    match std::panic::catch_unwind(runtime_cli::run) {
-        Ok(()) => 0,
-        Err(_) => 101,
-    }
+    std::panic::catch_unwind(|| {
+        if command == 0 {
+            runtime_cli::run();
+            return 0;
+        }
+        // The launcher encodes the tool and whether argv includes a subcommand.
+        let tool = match command {
+            1 | 4 => "du",
+            2 | 5 => "awk",
+            3 | 6 => "jq",
+            _ => return 6,
+        };
+        let standalone = command > 3;
+        utility::status(tool, std::env::args_os().skip(if standalone { 1 } else { 2 }), standalone)
+    })
+    .unwrap_or(101)
 }

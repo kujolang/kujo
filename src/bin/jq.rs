@@ -1,3 +1,9 @@
+#[cfg(kujo_deferred_cli)]
+#[path = "../runtime_image.rs"]
+mod runtime_image;
+#[path = "../utility_entry/mod.rs"]
+mod utility_entry;
+
 fn main() -> std::process::ExitCode {
-    kujo::utility::cli("jq", std::env::args_os().skip(1), true)
+    utility_entry::cli("jq", std::env::args_os().skip(1), true)
 }

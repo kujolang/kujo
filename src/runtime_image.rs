@@ -16,7 +16,7 @@ use std::{
 static IMAGE: [u8; include_bytes!(env!("KUJO_RUNTIME_IMAGE")).len()] =
     *include_bytes!(env!("KUJO_RUNTIME_IMAGE"));
 
-pub(super) fn run() -> io::Result<u8> {
+pub(super) fn run(command: u8) -> io::Result<u8> {
     let entry = match load_from_memory() {
         Ok(entry) => entry,
         Err(error)
@@ -28,8 +28,8 @@ pub(super) fn run() -> io::Result<u8> {
     };
     // SAFETY: the image is compiled with this entry point and neither
     // unwinding nor Rust-owned data cross the C ABI.
-    let entry = unsafe { std::mem::transmute::<*mut c_void, extern "C" fn() -> u8>(entry) };
-    Ok(entry())
+    let entry = unsafe { std::mem::transmute::<*mut c_void, extern "C" fn(u8) -> u8>(entry) };
+    Ok(entry(command))
 }
 
 fn write_image(image: &mut File) -> io::Result<()> {
@@ -137,7 +137,7 @@ fn load_symbol(path: &CStr) -> io::Result<*mut c_void> {
         if handle.is_null() {
             return Err(loader_error());
         }
-        let entry = libc::dlsym(handle, c"kujo_runtime_cli_v1".as_ptr());
+        let entry = libc::dlsym(handle, c"kujo_runtime_cli_v2".as_ptr());
         if entry.is_null() {
             return Err(loader_error());
         }
