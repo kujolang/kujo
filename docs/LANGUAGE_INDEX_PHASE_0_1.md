@@ -140,3 +140,24 @@ the cache. Test a separately labeled, directly linked profile, keeping both
 arms identical within that trial. Also validate compiler output directly at
 first fill instead of building a duplicate in-memory tree. The new profile
 cannot establish the cost of either change in isolation across machines.
+
+### Excluded macOS timing series
+
+[Three additional pairs](../benchmarks/language-index/evidence/macos/rejected)
+for the first implementation passed replay but exceeded the 5% spread
+ceiling (6.54% wall and 6.52% CPU). Discard the series for promotion.
+The separate rerun of the two-size diagnostic panel again passed 96/96
+profiles and 3,220 fresh answers per mode. All warm profiles skipped
+compilation. Local timing variance is a reason to use the Linux paired
+results for engineering decisions.
+
+### Reproduction details
+
+Use the [maintenance scripts](../benchmarks/language-index/README.md).
+The indexed Python harness owns the input generator, expected outputs,
+C timer, RSS collector and aggregation rules. The scripts call that API
+directly. The Linux summaries identify the runner CPU, binary hash, job,
+and one-input diagnostic counters. Each raw archive also stores expected
+answer digests without program arguments. Recompute the tables with
+replay.py in the pinned checkout. Substitute `main` or `candidate` for
+`release` in the example to inspect the other builds.
