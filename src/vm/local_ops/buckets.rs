@@ -5,6 +5,7 @@
 //! leaving the PC at the comparison for any short batch or guard miss.
 use super::{int, BytecodeBindingKind, BytecodeChunk, CallFrame, Constant, OpCode, Value};
 use std::sync::Arc;
+mod parallel;
 
 #[derive(Clone, Copy)]
 struct Key {
@@ -38,6 +39,11 @@ impl Divider {
     }
 }
 impl Key {
+    #[inline]
+    fn digit(self, x: u32) -> usize {
+        let q = self.divisor.quotient(x);
+        (q - self.modulus.quotient(q as u32) * self.modulus.d) as usize
+    }
     #[inline]
     fn index(self, value: i64) -> Option<usize> {
         let x = u64::try_from(value).ok()?;
@@ -188,30 +194,34 @@ pub(super) fn run(chunk: &BytecodeChunk, start: usize, frame: &mut CallFrame) ->
     else {
         return None;
     };
-    let (done, x, k, aux) = match (input, left, right) {
-        (Value::Array(src), Value::Array(a), Value::Array(b)) => batch(
-            src,
-            Arc::get_mut(a)?.as_mut_slice(),
-            Arc::get_mut(b)?.as_mut_slice(),
-            from,
-            limit,
-            first,
-            action,
-        )?,
-        (
-            Value::DenseIntDictIntFull(src),
-            Value::DenseIntDictIntFull(a),
-            Value::DenseIntDictIntFull(b),
-        ) if !super::super::hashmap_profile_enabled() => batch(
-            src,
-            Arc::get_mut(a)?.as_mut_slice(),
-            Arc::get_mut(b)?.as_mut_slice(),
-            from,
-            limit,
-            first,
-            action,
-        )?,
-        _ => return None,
+    let (done, x, k, aux) = if let Some((src, l, r)) = frame.packed.three([*src, a, b]) {
+        packed_batch(src, l, r, from, limit, first, action)?
+    } else {
+        match (input, left, right) {
+            (Value::Array(src), Value::Array(a), Value::Array(b)) => batch(
+                src,
+                Arc::get_mut(a)?.as_mut_slice(),
+                Arc::get_mut(b)?.as_mut_slice(),
+                from,
+                limit,
+                first,
+                action,
+            )?,
+            (
+                Value::DenseIntDictIntFull(src),
+                Value::DenseIntDictIntFull(a),
+                Value::DenseIntDictIntFull(b),
+            ) if !super::super::hashmap_profile_enabled() => batch(
+                src,
+                Arc::get_mut(a)?.as_mut_slice(),
+                Arc::get_mut(b)?.as_mut_slice(),
+                from,
+                limit,
+                first,
+                action,
+            )?,
+            _ => return None,
+        }
     };
     *item = x;
     *index = k;
@@ -263,6 +273,85 @@ fn batch<T: Integer>(
     Some((done, x, k, aux))
 }
 
+// For common adjacent digits, compute the quotient once for both histograms.
+// Prove counts fit before entering the loop. Bounds on each digit follow
+// from its modulus. Other projections retain the checked scalar path.
+fn packed_batch(
+    input: &[u32],
+    left: &mut [u32],
+    right: &mut [u32],
+    from: usize,
+    limit: usize,
+    first: Key,
+    action: Action,
+) -> Option<(i64, i64, i64, i64)> {
+    let remaining = input.get(from..limit.min(input.len()))?;
+    if let Some(result) = parallel::run(remaining, left, right, first, action) {
+        return Some(result);
+    }
+    let end = limit.min(input.len()).min(from.saturating_add(262144));
+    let input = input.get(from..end)?;
+    let base = u32::try_from(first.modulus.d).ok()?;
+    if input.is_empty() || base < 2 || base as usize > left.len() {
+        return None;
+    }
+    let scale = first.modulus.factor;
+    let div = |v: u32| ((v as u128 * scale as u128) >> 64) as u32;
+    let rem = |v: u32| (v - div(v) * base) as usize;
+    let mut done = 0usize;
+    match action {
+        Action::Count(second, ..) => {
+            if first.divisor.d != 1
+                || second.divisor.d != first.modulus.d
+                || second.modulus.d != first.modulus.d
+                || base as usize > right.len()
+            {
+                return None;
+            }
+            let max = u32::MAX - input.len() as u32;
+            if left[..base as usize].iter().chain(&right[..base as usize]).any(|&n| n > max) {
+                return None;
+            }
+            for &v in input {
+                let q = div(v);
+                left[(v - q * base) as usize] += 1;
+                right[rem(q)] += 1;
+            }
+            done = input.len();
+        }
+        Action::Scatter(..) => {
+            if right.len() > u32::MAX as usize {
+                return None;
+            }
+            if first.divisor.d == 1 {
+                for &v in input {
+                    let x = &mut left[rem(v)];
+                    let Some(dest) = right.get_mut(*x as usize) else { break };
+                    *dest = v;
+                    *x += 1;
+                    done += 1;
+                }
+            } else {
+                let factor = first.divisor.factor;
+                for &v in input {
+                    let q = ((v as u128 * factor as u128) >> 64) as u32;
+                    let x = &mut left[rem(q)];
+                    let Some(dest) = right.get_mut(*x as usize) else { break };
+                    *dest = v;
+                    *x += 1;
+                    done += 1;
+                }
+            }
+        }
+    }
+    let &last = input.get(done.checked_sub(1)?)?;
+    let key = first.digit(last);
+    let aux = match action {
+        Action::Count(second, ..) => second.digit(last) as i64,
+        Action::Scatter(..) => i64::from(left[key]) - 1,
+    };
+    Some((done as i64, i64::from(last), key as i64, aux))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
