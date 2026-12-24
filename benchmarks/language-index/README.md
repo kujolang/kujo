@@ -103,3 +103,22 @@ the pinned index root so the reducer can also verify the historical
 score file. Rows in `alloc.json` record bytecodes charged, stack call
 dispatches, copied argument slots, printed lines, allocation requests and
 requested bytes per 160-answer batch in that order.
+
+## Comparing with other languages
+
+The [field workflow](../../.github/workflows/index-field.yml) reuses the
+`phase3` and `phase4` artifacts of a trusted [VM run](../../.github/workflows/index-vm.yml).
+Dispatch it within the one-day binary retention window. It builds five
+controls from the pinned upstream emitters and compares all nine modes
+on the same CPU. To replay the checked-in results, use the pinned index
+checkout and start in the Kujo tree.
+
+```sh
+panel="$PWD/benchmarks/language-index"
+cd "$LAB/index"
+PYTHONPATH=. python3 -B "$panel/field_report.py" "$panel/evidence/linux/field"
+```
+
+This is a single two-session comparison. It estimates a position against
+frozen scores. The three paired trials in the Phase 4 replay determine
+whether the engineering gates pass.

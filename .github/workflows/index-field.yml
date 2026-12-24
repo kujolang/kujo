@@ -1,7 +1,5 @@
 name: index-field
 on:
-  push:
-    branches: [perf/index-vm-execution]
   workflow_dispatch:
     inputs:
       build_run:
@@ -27,7 +25,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run || '51621584842' }}
+          run-id: ${{ inputs.build_run }}
           pattern: phase[34]
           path: runners
       - working-directory: index
