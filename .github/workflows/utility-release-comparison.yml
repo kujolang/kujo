@@ -1,9 +1,6 @@
 name: Utility release comparison
 on:
   workflow_dispatch:
-  push:
-    branches: [perf/stock-utilities]
-    paths: ['src/**','build.rs','.github/workflows/utility-release-comparison.yml','Cargo.toml','scripts/build_linux_release.sh']
 permissions:
   contents: read
 jobs:
@@ -15,14 +12,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/cache/restore@v4
-        with:
-          path: |
-            target/release
-            ~/.cargo/registry
-          key: stock-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
-          restore-keys: |
-            stock-${{ hashFiles('Cargo.lock') }}-
       - name: Build the standard Linux x64 release and unpack it
         run: |
           rustc -Vv

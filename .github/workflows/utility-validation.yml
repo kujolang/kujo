@@ -1,8 +1,5 @@
 name: Utility validation
 on:
-  push:
-    branches: [perf/stock-utilities]
-    paths: ['src/**', 'tests/**', 'build.rs', '.github/workflows/utility-validation.yml']
   workflow_dispatch:
 permissions:
   contents: read
