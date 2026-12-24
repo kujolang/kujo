@@ -294,6 +294,12 @@ describing the ecosystem as fully promoted.
 
 ## 8. Tagging And Publication Order
 
+**Standalone preview.** After v1.11, do not create releases in
+`kujolang/kujo`. The [experimental compiler workflow](../.github/workflows/aot-preview.yml)
+stages temporary CI artifacts only. It does not change the stable installer.
+Public distribution requires a separately authorized destination and
+independent verification of those downloads.
+
 ### 8.0 Explicit Release Directive
 
 Tagging, crate publication, GitHub release publication, and tag-time artifact

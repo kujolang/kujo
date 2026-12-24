@@ -138,11 +138,11 @@ stay disabled. A smaller binary never overrides a denied operation.
 
 | ID | Work and required evidence | Status |
 | --- | --- | --- |
-| 5.1 | Ship examples for a text filter, a computation with register spills and a multi-function utility. Include a capability-denied case and the unchanged pong source as a separate size experiment. Document build, inspection, execution and failure recovery. | Open |
-| 5.2 | Set per-workload size, compilation time, peak memory, cold start and throughput budgets before collecting results. Record hardware, OS, toolchain, sample counts, variance and baseline VM commands. Report code, literal, header and total bytes separately. | Open |
-| 5.3 | Compare identical workloads and outputs. Track regressions with a reproducible report and explain size increases from safety or compatibility work. Keep the 783-byte result as historical evidence without imposing it as a release ceiling. | Open |
-| 5.4 | Package the experimental compiler separately from stable installer defaults. Publish a pinned source archive, host binaries, checksums, provenance, supported-target table, known limits and verification instructions using the [release process](RELEASE_PROCESS.md). | Open |
-| 5.5 | Have an independent reviewer download the public artifacts without repository credentials, verify checksums and rebuild examples in a fresh directory. Run the resulting files in a clean target environment. Record failures and remediation. | Open |
+| 5.1 | Ship examples for a text filter, a computation with register spills and a multi-function utility. Include a capability-denied case and the unchanged pong source as a separate size experiment. Document build, inspection, execution and failure recovery. | [Examples and verification](../benchmarks/aot-preview/README.md) |
+| 5.2 | Set per-workload size, compilation time, peak memory, cold start and throughput budgets before collecting results. Record hardware, OS, toolchain, sample counts, variance and baseline VM commands. Report code, literal, header and total bytes separately. | [Budgets and measurements](AOT_PREVIEW_RESULTS.md) |
+| 5.3 | Compare identical workloads and outputs. Track regressions with a reproducible report and explain size increases from safety or compatibility work. Keep the 783-byte result as historical evidence without imposing it as a release ceiling. | [Baseline and variance](AOT_PREVIEW_RESULTS.md#original-summaries) |
+| 5.4 | Package the experimental compiler separately from stable installer defaults. Publish a pinned source archive, host binaries, checksums, provenance, supported-target table, known limits and verification instructions using the [release process](RELEASE_PROCESS.md). | Staged only. No further releases in this repository after v1.11. |
+| 5.5 | Have an independent reviewer download the public artifacts without repository credentials, verify checksums and rebuild examples in a fresh directory. Run the resulting files in a clean target environment. Record failures and remediation. | [Clean-runner checks passed](AOT_PREVIEW_RESULTS.md#reproduction-and-evidence). Independent public review pending. |
 
 **Exit.** A reviewer can reproduce the published results using only the listed
 prerequisites. Public pages label the preview experimental and distinguish

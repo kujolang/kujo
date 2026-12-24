@@ -274,3 +274,21 @@ terminal supplied by the launcher. Set up the streams, close unrelated
 descriptors and impose external resource limits before execution.
 Read the [effect review](NATIVE_API_SECURITY_POSTURE.md#standalone-executable-review)
 before using the preview.
+
+## Phase 5 preview measurements
+
+See the [measurement report](AOT_PREVIEW_RESULTS.md) and
+[example kit](../benchmarks/aot-preview/README.md). A successful
+`kujo native filter.kujo --allow-stdin --allow-stdout --stats -o filter`
+prints header, code, literal and total file bytes. Only the first three
+add up to the total. Spill storage is stack space at execution time.
+Without `--stats`, successful compilation remains silent.
+
+To reproduce from source on a fresh Ubuntu 24.04 x86-64 checkout with
+Rust 1.96.0, install build-essential, pkg-config, libssl-dev, perl, time
+and the utilities listed in the kit. Run `bash scripts/package_aot_preview.sh`
+from the clean repository root. Use a separate checkout for each run.
+The script builds the host, checks each executable and writes archives,
+hashes, machine details and measurements under `target/aot-preview`.
+Compare your output with the pinned data, including the hashes of the
+generated programs. The script does not tag or publish anything.

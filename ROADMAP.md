@@ -61,6 +61,8 @@ cover IR validation, ELF permissions and repeatable builds. The
 the supported subset with the VM. [Phase 4](docs/EXPERIMENTAL_AOT.md#phase-4-executable-capabilities)
 adds restricted stdin and stdout builds. Filesystem and network APIs
 remain unavailable to standalone programs.
+[Phase 5](docs/AOT_PREVIEW_RESULTS.md) measures three example programs
+and stages a separate experimental compiler kit for verification.
 Automatic JIT selection has its own evaluation below.
 
 The [pinned HTTP pong experiment](https://github.com/kujolang/kujo/tree/2c744b8b080007c05d5110090cd67505f7b97e37/benchmarks/http-pong)
