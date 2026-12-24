@@ -390,7 +390,7 @@ impl Code {
         self.syscall(args);
         self.labels[done] = self.bytes.len();
     }
-    fn instruction(&mut self, ins: &Inst) {
+    fn instruction(&mut self, ins: &Inst, slow: Option<usize>) {
         let a = &ins.args;
         let dst = ins.dst.and_then(|n| self.reg(Reg(n))).unwrap_or(AX);
         let value = match ins.op {
@@ -460,16 +460,19 @@ impl Code {
                 // -len..-1, adding len wraps to the normalized offset and
                 // sets carry. Neither positive overflow nor an index below
                 // -len sets carry (lengths fit in signed words).
-                let ready = self.new_label();
-                let index = AX;
-                self.load(index, a[1]);
-                self.alu(0x39, index, a[2]);
-                self.jump(Some(2), ready);
-                // Require ADD even for length one, since INC preserves CF.
-                let len = self.read(a[2], CX);
-                self.rr(1, index, len);
-                self.jump(Some(3), self.overflow);
-                self.labels[ready] = self.bytes.len();
+                let index = if let Some(target) = slow {
+                    let r = self.read(a[1], AX);
+                    self.alu(0x39, r, a[2]);
+                    self.jump(Some(3), target);
+                    r
+                } else {
+                    self.load(AX, a[1]);
+                    // Require ADD even for length one, since INC preserves CF.
+                    let len = self.read(a[2], CX);
+                    self.rr(1, AX, len);
+                    self.jump(Some(3), self.overflow);
+                    AX
+                };
                 let base = self.read(a[0], CX);
                 let byte = ins.op == Op::IndexedLoad(1);
                 let store = ins.op == Op::IndexedStore;
@@ -546,8 +549,25 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
             code.imm(AX, 0);
             code.memory(0x89, true, AX, SP, off);
         }
+        // Place negative-index handling outside the hot loop. Both paths
+        // include the same load/store and spill code before rejoining.
+        let mut slow_paths = Vec::new();
         for ins in &ir.code {
-            code.instruction(ins);
+            if matches!(ins.op, Op::IndexedLoad(_) | Op::IndexedStore) {
+                let target = code.new_label();
+                code.instruction(ins, Some(target));
+                let resume = code.new_label();
+                code.labels[resume] = code.bytes.len();
+                slow_paths.push((target, resume, ins));
+            } else {
+                code.instruction(ins, None);
+            }
+            limits::check(code.bytes.len(), limits::CODE, "code size")?;
+        }
+        for (target, resume, ins) in slow_paths {
+            code.labels[target] = code.bytes.len();
+            code.instruction(ins, None);
+            code.jump(None, resume);
             limits::check(code.bytes.len(), limits::CODE, "code size")?;
         }
         code.labels[ir.labels] = code.bytes.len();
