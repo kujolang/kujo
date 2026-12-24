@@ -77,3 +77,68 @@ access to the upstream Python meter, fixtures and answer checks.
   overrides. Unit tests verify concurrent sharing, alias identity and
   capability classification. Denied I/O leaves the file absent. A late
   fallback writes both approved appends exactly once.
+
+## First panel and loader investigation
+
+The [initial panel](https://github.com/kujolang/kujo/actions/runs/51610202837/job/159520302766)
+at `d35afd02` used an AMD EPYC 9V74, logical CPU 3. Three paired
+[trials](../benchmarks/language-index/evidence/linux/light-first/) gave
+42.42% lower startup, 74.06% lower RSS and 15.99% lower batch p95.
+Startup missed the 50% target. The baseline spreads were 0.72% wall
+and 0.31% CPU. A [fresh host](https://github.com/kujolang/kujo/actions/runs/51610202837/job/159527237141)
+passed startup and all 3,220 extra inputs. This first trial predates the
+shared import catalog and flat JSON path. It is retained separately.
+
+| Pair | Phase 2 → light startup ms | Ratio | Peak KiB | Ratio | Batch p95 ms |
+|---|---|---|---|---|---|
+| 1 | 2.222 → 1.279 | 0.576 | 12,566 → 3,259 | 0.259 | 50.944 → 42.924 |
+| 2 | 2.210 → 1.275 | 0.577 | 12,559 → 3,259 | 0.260 | 51.028 → 42.755 |
+| 3 | 2.245 → 1.281 | 0.570 | 12,579 → 3,260 | 0.259 | 50.961 → 42.812 |
+
+[Linux release checks](https://github.com/kujolang/kujo/actions/runs/51610930757/job/159522710526)
+at `2791809a` passed 23 selected unit tests, 183 integration tests,
+CLI controls, VM 150/150 and dual 150/150. The
+[diagnostic run](https://github.com/kujolang/kujo/actions/runs/51610930757/job/159522710611)
+used small isolated fixtures. The [profile archive](../benchmarks/language-index/evidence/linux/light-profile/)
+contains the measurements and compressed Callgrind and Massif reports.
+The initial statm samples caught only seven pages during exec, so discard
+that field. The replacement probe reads smaps during blocked output.
+
+| One integer print | Binary bytes | Wall median ms | Peak KiB | Heap peak bytes | Loader / total instructions |
+|---|---:|---:|---:|---:|---:|
+| Full source CLI | 30,925,320 | 1.683 | 11,602 | 6,664 | 1,202,722 / 1,499,015 |
+| kujo-run | 22,911,312 | 1.647 | 10,130 | 7,208 | 1,047,534 / 1,230,216 |
+| kujo-data | 9,081,648 | 1.094 | 7,256 | 7,320 | 516,801 / 810,982 |
+| Phase 2 artifact | 23,418,264 | 1.615 | 11,062 | 7,408 | 1,055,962 / 1,359,776 |
+| Dynamic light | 1,680,776 | 0.738 | 2,664 | 3,504 | 281,833 / 416,036 |
+
+The control launchers are trusted-only. `kujo-run` compiles source on
+each launch, starts a worker and accepts no script arguments. The restricted
+data build omits broad native surfaces, including HTTP serving. Neither
+launcher replaces a capability-aware execution path.
+
+The one-line artifact spent 77.66% of Callgrind instructions under
+`_dl_start`. The lean binary still spent 67.74% there. The light read path
+accounted for 23,803 instructions including 22,281 in artifact decode.
+On the data control, script VM construction used 13,146 instructions.
+For 24 imports, module loading accounted for 1,142,726 instructions
+including 391,209 under environment initialization. Across that run
+malloc accounted for 524,311 instructions and heap peak was 227,824
+bytes. These inclusive counts overlap. Heap samples include allocator
+overhead and exclude stack pages. File I/O and wall time are separate
+from instruction counts. These results motivated testing a static PIE
+for the compact launcher alone.
+
+| First use | Eager artifact p95 ms | Light p95 ms | Eager source p95 ms | Source p95 ms |
+|---|---:|---:|---:|---:|
+| Empty | 1.653 | 0.752 | 1.567 | 1.704 |
+| Integer print | 1.701 | 0.780 | 1.645 | 1.780 |
+| JSON projection | 1.707 | 0.774 | 1.807 | 1.843 |
+| 24 imports | 5.568 | 2.932 | 6.951 | 3.680 |
+
+For each fixture the external meter checked 120 fresh launches per arm
+after two warmups. JSON and imports stayed within the 5% first-use limit
+on both paths. The empty and integer source controls were 8.71% and 8.22%
+slower at p95 even though neither initializes a module. The selector only
+changes registration on import. Retain these controls and repeat before
+attributing that difference to code.
