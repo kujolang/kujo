@@ -38,16 +38,16 @@ Executable matches include declarations and attributes. See UNSAFE_INVENTORY.jso
 | src/interpreter/native_functions/pdf.rs | 1102 | non_executable | src_comment_or_string |             let error = render_html(html).expect_err("unsafe HTML must fail closed"); |
 | src/interpreter/native_functions/pdf.rs | 1105 | non_executable | src_comment_or_string |                     \|\| error.contains("unsafe") |
 | src/interpreter/native_functions/tls.rs | 758 | non_executable | src_comment_or_string |             &[plain, string_value("unsafe")], |
-| src/jit.rs | 343 | executable | jit_executable |     let status = unsafe { |
-| src/jit.rs | 344 | executable | jit_executable |         let call = std::mem::transmute::<*const u8, unsafe extern "C" fn(&mut VMContext) -> i64>( |
-| src/jit.rs | 366 | executable | jit_executable |     let status = unsafe { |
-| src/jit.rs | 367 | executable | jit_executable |         let call = std::mem::transmute::<*const u8, unsafe extern "C" fn(&mut VMContext, i64) -> i64>( |
+| src/jit.rs | 369 | executable | jit_executable |     let status = unsafe { |
+| src/jit.rs | 370 | executable | jit_executable |         let call = std::mem::transmute::<*const u8, unsafe extern "C" fn(&mut VMContext) -> i64>( |
+| src/jit.rs | 392 | executable | jit_executable |     let status = unsafe { |
+| src/jit.rs | 393 | executable | jit_executable |         let call = std::mem::transmute::<*const u8, unsafe extern "C" fn(&mut VMContext, i64) -> i64>( |
 | src/module.rs | 1043 | non_executable | src_comment_or_string |             "expected unsafe traversal error, got: {}", |
 | src/upgrade.rs | 269 | non_executable | src_comment_or_string |             return Err("unsafe ZIP entry".into()); |
 | src/upgrade.rs | 288 | non_executable | src_comment_or_string |                 return Err("unsafe, duplicate, or oversized TAR entry".into()); |
 | src/upgrade.rs | 504 | non_executable | src_comment_or_string |         return Err("unsafe upgrade lock path".into()); |
 | src/upgrade/tests.rs | 499 | non_executable | src_comment_or_string |     archive.extend(tar_bytes(&[("../unsafe", b"evil", b'0')])); |
-| src/vm.rs | 434 | executable | vm_executable |             unsafe { module.free_memory() }; |
+| src/vm.rs | 487 | executable | vm_executable |             unsafe { module.free_memory() }; |
 | tests/benchmark_publication_policy_contract.rs | 58 | non_executable | tests_comment_or_string |             "retired launch-unsafe artifact should stay removed: {path}" |
 | tests/generated_artifact_freshness_contract.rs | 150 | non_executable | tests_comment_or_string |     let output_md = temp_dir.join("unsafe.md"); |
 | tests/generated_artifact_freshness_contract.rs | 151 | non_executable | tests_comment_or_string |     let output_csv = temp_dir.join("unsafe.csv"); |

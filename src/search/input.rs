@@ -722,10 +722,10 @@ mod tests {
 
     #[test]
     fn binary_records_preserve_or_replace_nuls_at_the_same_byte_offset() {
-        let input = b"TODO\nbinary\0TODO\n";
+        let input = b"FIND\nbinary\0FIND\n";
         for (mode, expected) in [
             (BinaryRecords::PreserveNul, &input[..]),
-            (BinaryRecords::SplitAtNul, &b"TODO\nbinary\nTODO\n"[..]),
+            (BinaryRecords::SplitAtNul, &b"FIND\nbinary\nFIND\n"[..]),
         ] {
             let offset = Cell::new(None);
             let mut output = Vec::new();

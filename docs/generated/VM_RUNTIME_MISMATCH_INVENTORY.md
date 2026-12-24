@@ -1,7 +1,7 @@
 # VM Runtime Mismatch Inventory
 
-Generated: 2026-11-29
-Runner: `/home/runner/work/kujo/kujo/target/debug/kujo`
+Generated: 2026-12-23
+Runner: `target/verify111/candidate/kujo`
 Fixture root: `tests`
 
 | Fixture | VM Exit | Interpreter Exit | VM Matches Snapshot | Interpreter Matches Snapshot | Delta Type | Mismatch Bucket | Owner | Priority | Rationale |
