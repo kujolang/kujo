@@ -18,6 +18,21 @@ names = controls + variants
 if set(meta["binaries"]) != set(names) or meta["suite"] != "47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a":
     sys.exit("unexpected field or suite")
 
+# Refuse to mix binaries from a different VM panel or token counts from
+# another source emitter.
+vm = json.loads((root.parent / "vm-final/manifest.json").read_text())
+expected = {"phase2": vm["artifact"]["binary"], "phase3": vm["phase4"]["phase3"],
+            "phase4": vm["light"], "source": vm["binary"]}
+if meta["artifact"] != vm["artifact"]["sha256"] or any(
+        meta["binaries"][name] != digest for name, digest in expected.items()):
+    sys.exit("different Kujo builds")
+published_tokens = json.loads(tokens.FILE.read_text())["records"]
+for name in controls:
+    if published_tokens[name]["sha256"] not in meta["versions"][name]["sources"].values():
+        sys.exit(f"source mismatch for {name}")
+if meta["suite"] != published_tokens["Kujo"]["sha256"]:
+    sys.exit("source mismatch for Kujo")
+
 rows = []
 with stream:
     for session, task, block, order, _, answer in run.schedule():
@@ -65,6 +80,9 @@ for name in names:
     else:
         print("  Kujo phase4 task wins (wall, CPU, RSS)",
               *[sum(v["phase4"][i] < v[name][i] for v in tasks.values()) for i in range(3)])
+print("Phase 5 targets met (wall, CPU, RSS)",
+      *[sum(v["phase4"][i] <= limit * v["C"][i] for v in tasks.values())
+        for i, limit in enumerate((.55, .55, .05))])
 print("Family index, time, memory and source scores")
 for family, values in local["families"].items():
     print(family, "phase3", values["phase3"], "phase4", values["phase4"])

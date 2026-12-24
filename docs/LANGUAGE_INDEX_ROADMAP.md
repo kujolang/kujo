@@ -2,7 +2,7 @@
 
 **In progress · 2026-12-24 · Kujo 1.11.0 baseline**
 
-[Benchmark runbook](LANGUAGE_INDEX_BENCHMARKS.md) · [Native compiler checklist](NATIVE_COMPILATION_CHECKLIST.md) · [Performance guide](PERFORMANCE.md)
+[Kujo vs. the 94-entry field](LANGUAGE_INDEX_COMPARISON.md) · [Benchmark runbook](LANGUAGE_INDEX_BENCHMARKS.md) · [Native compiler checklist](NATIVE_COMPILATION_CHECKLIST.md) · [Performance guide](PERFORMANCE.md)
 
 **Success means a published rank of 5 or better** for a supported Kujo release
 in the [Agentic Language Index](https://language-index.parkerhunt.me/).

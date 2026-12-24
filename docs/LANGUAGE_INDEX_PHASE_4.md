@@ -211,3 +211,9 @@ against 13.76 ms batch wall for Phase 4. Josephus declined from 56.06 to
 23.11 ms. These observations do not establish a Mac performance guarantee.
 Replay with `evidence/macos/vm-local` in place of `evidence/linux/vm-final`.
 Expect a failed timing gate.
+
+The [separate fresh host](https://github.com/kujolang/kujo/actions/runs/51621584842/job/159570970625)
+passed startup and all 3,220 additional inputs across 96 tasks using
+only the isolated launcher, read-only artifact and verification fixtures.
+See [Kujo versus the original field](LANGUAGE_INDEX_COMPARISON.md)
+for measured results against five other languages.
