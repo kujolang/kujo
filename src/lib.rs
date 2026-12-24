@@ -87,7 +87,17 @@ extern "C" fn kujo_runtime_cli_v2(command: u8) -> u8 {
             _ => return 6,
         };
         let standalone = command > 3;
-        utility::status(tool, std::env::args_os().skip(if standalone { 1 } else { 2 }), standalone)
+        let status = utility::status(
+            tool,
+            std::env::args_os().skip(if standalone { 1 } else { 2 }),
+            standalone,
+        );
+        // The image owns a separate stdout buffer. Its destructor doesn't run
+        // when control returns to the launcher, so flush NUL and partial lines.
+        if std::io::Write::flush(&mut std::io::stdout()).is_err() && status == 0 {
+            return 5;
+        }
+        status
     })
     .unwrap_or(101)
 }
