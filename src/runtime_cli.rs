@@ -1,3 +1,6 @@
+#[cfg(feature = "experimental-aot")]
+mod native;
+
 use crate::interpreter::RuntimeCapabilityPolicy;
 use crate::runtime_limits;
 use crate::{
@@ -210,6 +213,17 @@ enum Commands {
     },
     /// Run a Kujo script file
     Run(RunCommandArgs),
+
+    /// Experimental standalone compiler for Linux x86-64
+    #[cfg(feature = "experimental-aot")]
+    Native {
+        file: PathBuf,
+        /// Create a new executable without overwriting any existing path
+        #[arg(short, long)]
+        output: PathBuf,
+        #[arg(long, default_value = "linux-x86_64", value_parser = ["linux-x86_64"])]
+        target: String,
+    },
 
     /// Validate Kujo source (lex/parse/compile) without executing the program
     Check {
@@ -1254,6 +1268,10 @@ fn parse_kujo_program(file: &Path) -> (String, String, Vec<ast::Stmt>) {
 }
 
 fn is_known_cli_subcommand(name: &str) -> bool {
+    #[cfg(feature = "experimental-aot")]
+    if name == "native" {
+        return true;
+    }
     matches!(
         name,
         "run"
@@ -1826,6 +1844,21 @@ async fn async_main(cli: Cli) {
             }
         }
         Commands::Run(_) => unreachable!("run is dispatched before entering an executor"),
+        #[cfg(feature = "experimental-aot")]
+        Commands::Native { file, output, target } => {
+            debug_assert_eq!(target, "linux-x86_64");
+            let code = read_kujo_source_for_parse(&file);
+            let filename = file.to_string_lossy();
+            let tokens = lexer::tokenize_with_file(&code, Some(&filename))
+                .unwrap_or_else(|errors| report_lexer_diagnostics_and_exit(&filename, &errors));
+            let parsed = parser::Parser::new(tokens).parse_with_diagnostics();
+            if !parsed.diagnostics.is_empty() {
+                report_parser_diagnostics_and_exit(&filename, &parsed.diagnostics);
+            }
+            if let Err((message, code)) = native::compile(&parsed, &filename, &output) {
+                report_cli_error_and_exit(message, code);
+            }
+        }
         Commands::Check { file, quiet, verbose, json } => {
             let (_code, filename, stmts) = parse_kujo_program(&file);
             let mut compiler = compiler::Compiler::new();
@@ -3413,6 +3446,10 @@ mod tests {
         assert!(is_known_cli_subcommand("ecosystem"));
         assert!(is_known_cli_subcommand("doctor"));
         assert!(is_known_cli_subcommand("upgrade"));
+        let enabled = cfg!(feature = "experimental-aot");
+        assert_eq!(is_known_cli_subcommand("native"), enabled);
+        assert_eq!(reserved_external_alias_error("native").is_some(), enabled);
+        assert_eq!(crate::reserved_names::reservation_for_namespace("native").is_some(), enabled);
     }
 
     #[test]

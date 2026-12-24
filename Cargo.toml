@@ -62,6 +62,7 @@ path = "src/bin/jq.rs"
 required-features = ["utility-tools"]
 
 [features]
+experimental-aot = ["runtime-network"]
 utility-tools = []
 experimental-llvm = []
 data-runner = []
