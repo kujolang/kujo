@@ -19,3 +19,8 @@ length, SHA-256 and first --version line of each /usr/bin executable on
 the same guest. No user content, environment files or executables belong
 in public/. The K mark is from kujolang.ai. Departure Mono is bundled with
 its SIL Open Font License in public/.
+
+The Cat lab and New run selectors read verification/cat. The suite build
+remains the source for sizes, CLI results and the full upstream comparison.
+Use verification/coverage.json for the two supplemental passes on the
+suite binaries. The replay reports failed and unfinished tests separately.

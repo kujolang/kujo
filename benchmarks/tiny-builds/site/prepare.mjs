@@ -117,3 +117,48 @@ assert.equal(suites.length,2)
 mkdirSync('public/verification',{recursive:true})
 for(const file of ['references.json','previous-hosted.json','previous-local.json','previous-suites.json','local.json','hosted.json','mapped-hosted.json','mapped-local.json','small-hosted.json','small-local.json','suites.json','new.jsonl','regex.jsonl'])
   copyFileSync(dir+file,'public/verification/'+file)
+
+const replay = JSON.parse(readFileSync(dir+'coverage.json','utf8'))
+const skipped = suites.flatMap(s=>Object.entries(s.tests)
+  .filter(([,p])=>p[0]==='SKIP' && p[1]==='SKIP').map(([name])=>s.name+'/'+name))
+assert.deepEqual(replay.tests.map(t=>t.pkg+'/'+t.name).sort(),skipped.sort())
+for(const {pair} of replay.tests){
+  assert.equal(pair.length,2)
+  assert(pair.every(x=>['PASS','FAIL','SKIP','TIMEOUT','DEFERRED'].includes(x)))
+}
+copyFileSync(dir+'coverage.json','public/verification/coverage.json')
+mkdirSync('public/verification/cat',{recursive:true})
+const parity=parse('cat/parity.jsonl')
+for(const host of ['hosted','local']){
+  const checks=parse(host==='hosted'?'cat/hosted-parity.jsonl':'cat/parity.jsonl')
+  assert.equal(checks.length,2)
+  for(const c of checks){
+    assert.equal(c.sha256,parity[0].sha256)
+    assert.equal(c.passed,c.cases)
+    assert(c.identity.every(i=>i.passed))
+  }
+  for(const lab of [true,false]){
+    const file='cat/'+(lab?'':'original-')+host+'.json'
+    const data=JSON.parse(readFileSync(dir+file))
+    assert.equal(data.rows.length,lab?14:10)
+    if(lab)assert.equal(data.hashes[0],current.find(c=>c.tool==='cat').sha256)
+    for(const r of data.rows){
+      const tool=lab?'cat':r.tool
+      const expected=tool==='cat'?parity[0].sha256:current.find(c=>c.tool===tool).sha256
+      assert.equal((lab?data:r).hashes[1],expected)
+      assert.equal(r.samples.length,18)
+      for(const key of ['012','021','102','120','201','210'])
+        assert.equal(r.order.filter(x=>x.join('')===key).length,3)
+      for(let i=0;i<3;i++){
+        const ns=r.samples.map(s=>s[i]).sort((a,b)=>a-b)
+        assert(ns[0]>0)
+        assert.equal(r.median_ns[i],(ns[8]+ns[9])/2)
+      }
+      for(const [j,k] of (lab?[0,2]:[0,1]).entries()){
+        const wins=r.samples.filter(s=>lab?s[1]<s[k]:s[k]<s[2]).length
+        assert.equal(r.paired_wins[j],wins)
+      }
+    }
+    copyFileSync(dir+file,'public/verification/'+file)
+  }
+}
