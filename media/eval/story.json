@@ -1,0 +1,16 @@
+{
+ "kind":"demo","music":"auto","tool":"EVAL","category":"KUJO  /  AGENT TESTING",
+ "hook":["YOUR AGENT SOUNDS SURE.","WHERE ARE THE ","SOURCES?"],
+ "intro":"Catch missing data before you ship.",
+ "detail":"EVAL v2.0.0   /   LOCAL CHECKS FOR CI",
+ "demo":"Test an agent response  /  JSON fixture",
+ "steps":["Require four fields","answer","confidence","sources","metadata","Run the six checks locally"],
+ "proof":[
+ ["ORIGINAL RESPONSE","6/6","pass","All required fields present","AGENT OUTPUT SUITE","exit 0"],
+ ["REMOVE THE SOURCES FIELD","5/6","pass","Confidence still reads “high”","ONE REQUIRED CHECK FAILED","exit 1"],
+ ["EVAL REPORT","sources","missing","Eval names the missing field","json_matches_shape","FAIL"],
+ ["RESTORE THE FIELD","6/6","pass","Same suite. All checks pass.","READY FOR THE NEXT CI STEP","exit 0"]
+ ],
+ "closing":"OPEN SOURCE","action":"Test your agent’s next response.","url":"github.com/kujolang/eval",
+ "sources":["https://github.com/kujolang/eval/blob/80d22bea12a7f437bd42498cb1efced17d877b9f/examples/enterprise_agent_output_gate.json","https://github.com/kujolang/eval/blob/80d22bea12a7f437bd42498cb1efced17d877b9f/examples/fixtures/agent_output_result.json","evidence/baseline.md","evidence/missing.md","evidence/restored.md"]
+}

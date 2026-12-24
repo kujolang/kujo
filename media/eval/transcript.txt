@@ -1,0 +1,11 @@
+Your agent sounds sure. Where’s the evidence?
+
+Eval checks what your agent actually returned.
+
+Here we require four fields, including a list of sources.
+
+Drop that field. Confidence stays high. The check fails.
+
+Eval tells you what’s missing. Restore it and rerun.
+
+Try it on your own agent.
