@@ -1,6 +1,6 @@
-//! Inline reachable, nonrecursive functions into typed register IR. Each
+//! Lower reachable, nonrecursive functions into typed register IR. Each
 //! invocation has its own lexical scope, loop stack and return join.
-use super::ir::{Arg, Bin, Cond, Op, Program};
+use super::ir::{Arg, Bin, Cond, Inst, Op, Program};
 use crate::{
     ast::{Expr, Pattern, Stmt},
     lexer, parser,
@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use Arg::Imm;
 
 type R<T> = Result<T, String>;
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Ty {
     Int,
     Bool,
@@ -56,7 +56,18 @@ impl Frame {
     }
 }
 type Functions<'a> = BTreeMap<&'a str, &'a Stmt>;
+type Signature = (bool, String, Vec<Ty>);
+#[derive(Default)]
+struct Profile {
+    uses: usize,
+    instructions: usize,
+    needs_entry_frame: bool,
+}
 struct Backend<'a> {
+    profiles: BTreeMap<Signature, Profile>,
+    shared: BTreeMap<Signature, (usize, Ty)>,
+    bodies: Vec<Inst>,
+    outline: bool,
     user: Functions<'a>,
     lib: Functions<'a>,
     ir: Program,
@@ -90,6 +101,10 @@ pub(super) fn translate(program: &[Stmt], allow_fs_read: bool) -> R<Program> {
         return Err("invalid native library".into());
     }
     let mut b = Backend {
+        profiles: BTreeMap::new(),
+        shared: BTreeMap::new(),
+        bodies: vec![],
+        outline: false,
         user: functions(program)?,
         lib: functions(&lib.stmts)?,
         ir: Program::default(),
@@ -100,6 +115,20 @@ pub(super) fn translate(program: &[Stmt], allow_fs_read: bool) -> R<Program> {
     let mut f = Frame { entry: true, ..Frame::default() };
     b.block(&mut f, program)?;
     b.ir.effect(Op::Exit, &[Imm(0)]);
+    // Keep normal small programs inlined. For large programs, try a
+    // second lowering that shares repeated scalar-returning helpers.
+    // Retain the original IR if an operation needs compile-time arguments.
+    if b.ir.code.len() > 8000 {
+        let original = std::mem::take(&mut b.ir);
+        b.outline = true;
+        b.budget = 75_000;
+        if b.block(&mut Frame { entry: true, ..Frame::default() }, program).is_ok() {
+            b.ir.effect(Op::Exit, &[Imm(0)]);
+            b.ir.code.append(&mut b.bodies);
+        } else {
+            b.ir = original;
+        }
+    }
     b.ir.simplify();
     b.ir.compact();
     Ok(b.ir)
@@ -129,6 +158,52 @@ impl Backend<'_> {
         out
     }
     fn call(&mut self, lib: bool, name: &str, args: Vec<Value>) -> R<Value> {
+        let sig = (lib, name.to_owned(), args.iter().map(|v| v.0.clone()).collect());
+        if !self.outline {
+            let start = self.ir.code.len();
+            let stack = self.ir.stack;
+            let result = self.inline(lib, name, args)?;
+            let profile = self.profiles.entry(sig).or_default();
+            profile.uses += 1;
+            profile.instructions += self.ir.code.len() - start;
+            profile.needs_entry_frame |= stack != self.ir.stack
+                || !matches!(result.0, Int | Bool | Unit)
+                || self.ir.code[start..].iter().any(|i| i.op == Op::InitialStack);
+            return Ok(result);
+        }
+        let eligible = self
+            .profiles
+            .get(&sig)
+            .is_some_and(|p| !p.needs_entry_frame && p.uses >= 2 && p.instructions >= p.uses * 12);
+        let words: Vec<_> = args.iter().flat_map(|v| v.1.iter().copied()).collect();
+        if !eligible || words.len() > 12 {
+            return self.inline(lib, name, args);
+        }
+        let (label, ty) = if let Some(found) = self.shared.get(&sig) {
+            found.clone()
+        } else {
+            let start = self.ir.code.len();
+            let label = self.ir.label();
+            self.ir.effect(Op::Label(label), &[]);
+            self.ir.effect(Op::Enter, &[]);
+            let mut params = args;
+            for (index, arg) in params.iter_mut().flat_map(|v| &mut v.1).enumerate() {
+                *arg = self.ir.emit(Op::Param(index), &[]);
+            }
+            let value = self.inline(lib, name, params)?;
+            self.ir.effect(Op::Return(words.len()), &value.1);
+            self.bodies.extend(self.ir.code.drain(start..));
+            self.shared.insert(sig, (label, value.0.clone()));
+            (label, value.0)
+        };
+        if ty == Unit {
+            self.ir.effect(Op::Call(label), &words);
+            Ok(Value::unit())
+        } else {
+            Ok(Value(ty, vec![self.ir.emit(Op::Call(label), &words)]))
+        }
+    }
+    fn inline(&mut self, lib: bool, name: &str, args: Vec<Value>) -> R<Value> {
         let functions = if lib { &self.lib } else { &self.user };
         let stmt = *functions.get(name).ok_or_else(|| format!("unknown native function {name}"))?;
         let Stmt::FuncDef {

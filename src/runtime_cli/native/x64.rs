@@ -26,6 +26,7 @@ struct Fix {
     end: usize,
     target: usize,
     short: bool,
+    call: bool,
 }
 #[derive(Default)]
 struct Code {
@@ -36,6 +37,7 @@ struct Code {
     short: Vec<bool>,
     broadcasts: Vec<i64>,
     frame: usize,
+    pushed: usize,
     spill_bytes: usize,
     colors: Vec<usize>,
     overflow: usize,
@@ -101,7 +103,7 @@ impl Code {
         }
     }
     fn spill(&self, n: usize) -> i32 {
-        ((self.colors[n] - POOL.len()) * 8) as i32
+        ((self.colors[n] - POOL.len()) * 8 + self.pushed) as i32
     }
     fn imm(&mut self, r: u8, n: i64) {
         if n == 0 {
@@ -139,7 +141,9 @@ impl Code {
                 self.data.push((self.bytes.len(), offset));
                 self.word(0);
             }
-            Stack(off) => self.memory(0x8d, true, r, SP, (off + self.spill_bytes) as i32),
+            Stack(off) => {
+                self.memory(0x8d, true, r, SP, (off + self.spill_bytes + self.pushed) as i32)
+            }
         }
     }
     fn read(&mut self, a: Arg, tmp: u8) -> u8 {
@@ -166,7 +170,7 @@ impl Code {
         } else {
             self.word(0);
         }
-        self.fixes.push(Fix { end: self.bytes.len(), target, short });
+        self.fixes.push(Fix { end: self.bytes.len(), target, short, call: false });
     }
     fn alu(&mut self, op: u8, d: u8, b: Arg) {
         if let Imm(n) = b {
@@ -303,7 +307,7 @@ impl Code {
         self.load(AX, args[0]);
         self.bytes.extend([0x0f, 0x05]);
     }
-    // The freestanding ABI has no calls. Linux syscalls preserve XMM registers.
+    // Linux syscalls preserve XMM registers.
     fn broadcast(&mut self, value: Arg, vector: u8) {
         if let Imm(n) = value {
             self.imm(CX, n * 0x01010101);
@@ -318,6 +322,52 @@ impl Code {
         let a = &ins.args;
         let dst = ins.dst.and_then(|n| self.reg(Reg(n))).unwrap_or(AX);
         let value = match ins.op {
+            Op::Call(target) => {
+                // Arguments go right to left. Include previously pushed words
+                // when loading spills and stack-relative buffer addresses.
+                for &arg in a.iter().rev() {
+                    let r = self.read(arg, AX);
+                    self.rex(false, 0, r);
+                    self.byte(0x50 + (r & 7));
+                    self.pushed += 8;
+                }
+                self.pushed = 0;
+                self.byte(0xe8);
+                self.word(0);
+                self.fixes.push(Fix { end: self.bytes.len(), target, short: false, call: true });
+                AX
+            }
+            Op::Enter => {
+                for r in POOL {
+                    self.rex(false, 0, r);
+                    self.byte(0x50 + (r & 7));
+                }
+                if self.spill_bytes > 0 {
+                    self.alu(0x29, SP, Imm(self.spill_bytes as i64));
+                }
+                return;
+            }
+            Op::Param(index) => {
+                // Skip the private spill frame, saved registers and return PC.
+                let offset = self.spill_bytes + (POOL.len() + 1 + index) * 8;
+                self.memory(0x8b, true, dst, SP, offset as i32);
+                dst
+            }
+            Op::Return(words) => {
+                if let Some(&result) = a.first() {
+                    self.load(AX, result);
+                }
+                if self.spill_bytes > 0 {
+                    self.alu(0x01, SP, Imm(self.spill_bytes as i64));
+                }
+                for r in POOL.into_iter().rev() {
+                    self.rex(false, 0, r);
+                    self.byte(0x58 + (r & 7));
+                }
+                self.byte(0xc2);
+                self.bytes.extend(((words * 8) as u16).to_le_bytes());
+                return;
+            }
             Op::Label(l) => {
                 self.labels[l] = self.bytes.len();
                 return;
@@ -633,7 +683,7 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
         code.short.resize(code.fixes.len(), false);
         for (i, f) in code.fixes.iter().enumerate() {
             let delta = (code.labels[f.target] as i64) - (f.end as i64);
-            if !f.short && i8::try_from(delta).is_ok() {
+            if !f.call && !f.short && i8::try_from(delta).is_ok() {
                 code.short[i] = true;
                 changed = true;
             }

@@ -145,6 +145,13 @@ The hosted replicas run boundary and grep parity tests on the selected path.
 Unicode data remains embedded in the ELF. The native backend folds literal
 hexadecimal strings with native_hex at compile time. native_u32le checks
 the four-byte read and native_shr takes a constant bit count from 0 to 63.
-The generator stores each category/script transition as a 21-bit scalar
-and 11-bit dictionary index. Fold and accent-base mappings use ranges
-with consecutive destinations. No lookup requires decompression at startup.
+Property transitions are grouped into pages of 64 scalars. Two-byte
+records contain a six-bit offset and ten-bit category/script pair index.
+Case and accent tables use 256-scalar pages and three bytes per mapping.
+The pinned Unicode data preserves planes, checked on every regeneration.
+No external lookup files or startup decompression are needed.
+
+For large programs the compiler profiles the initial inline expansion
+and shares repeated scalar and unit helpers through native calls. Values
+live in the caller are preserved. Helpers that allocate escaping storage
+or need the process entry stack stay inline.

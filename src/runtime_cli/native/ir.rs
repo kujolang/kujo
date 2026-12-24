@@ -65,6 +65,10 @@ pub enum Op {
     Compare(Cond),
     EqualBytes,
     InitialStack,
+    Call(usize),
+    Enter,
+    Param(usize),
+    Return(usize),
     Mask16,
     Mask64,
     Mask32,
@@ -202,10 +206,10 @@ impl Program {
                         used[*r] = true;
                     }
                 }
-                if let Op::Jump(l) | Op::Branch(_, l) = ins.op {
+                if let Op::Jump(l) | Op::Branch(_, l) | Op::Call(l) = ins.op {
                     pending.push(labels[l]);
                 }
-                if !matches!(ins.op, Op::Jump(_) | Op::Exit) {
+                if !matches!(ins.op, Op::Jump(_) | Op::Exit | Op::Return(_)) {
                     pending.push(next[i]);
                 }
             }
@@ -221,7 +225,7 @@ impl Program {
                 }
                 if ins.dst.is_some_and(|d| !used[d]) {
                     match ins.op {
-                        Op::Syscall => ins.dst = None,
+                        Op::Syscall | Op::Call(_) => ins.dst = None,
                         Op::Binary(Bin::Add | Bin::Sub | Bin::Mul) => (),
                         _ => return false,
                     }
@@ -237,7 +241,7 @@ impl Program {
             .code
             .iter()
             .filter_map(|ins| match ins.op {
-                Op::Jump(l) | Op::Branch(_, l) => Some(l),
+                Op::Jump(l) | Op::Branch(_, l) | Op::Call(l) => Some(l),
                 _ => None,
             })
             .collect();
@@ -364,7 +368,7 @@ impl Program {
             if let Op::Jump(l) | Op::Branch(_, l) = ins.op {
                 incoming[labels[l]].push(i);
             }
-            if i > 0 && !matches!(self.code[i - 1].op, Op::Jump(_) | Op::Exit) {
+            if i > 0 && !matches!(self.code[i - 1].op, Op::Jump(_) | Op::Exit | Op::Return(_)) {
                 incoming[i].push(i - 1);
             }
             for a in &ins.args {
@@ -378,7 +382,7 @@ impl Program {
         while let Some(i) = dirty.pop_last() {
             let ins = &self.code[i];
             let mut next = match ins.op {
-                Op::Exit | Op::Jump(_) => BTreeSet::new(),
+                Op::Exit | Op::Return(_) | Op::Jump(_) => BTreeSet::new(),
                 _ => live[i + 1].clone(),
             };
             if let Op::Jump(l) | Op::Branch(_, l) = ins.op {

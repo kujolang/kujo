@@ -252,3 +252,36 @@ print(native_shr(native_u32le(bytes, 0), 24))
         assert_eq!(output.stdout, format!("{}\n128\n", 0x8001ff00u32).as_bytes());
     }
 }
+
+#[test]
+fn outlined_helpers_keep_parameters_and_caller_values_across_nested_calls() {
+    let dir = tempfile::tempdir().unwrap();
+    // Expand beyond the inline threshold, including a nested call with
+    // eight registers, a string, a live caller and a stack-backed buffer.
+    let mut src = String::from(
+        r#"
+func mix(a,b,c,d,e,f,g,h,s) {
+    return a+b+c+d+e+f+g+h+native_byte(s, 1)
+}
+func sum(n, buf) {
+    let v := mix(n,n,n,n,n,n,n,n,"Ax")
+    native_set(buf, 0, n)
+    return v + native_byte(native_view(buf, 1), 0)
+}
+let bytes := native_bytes(8)
+mut result := 0
+"#,
+    );
+    for i in 1..=200 {
+        src.push_str(&format!("result = result + sum({i}, bytes)\n"));
+    }
+    src.push_str("print(result)\n");
+    compile(dir.path(), &src, "nested", 0);
+    assert!(fs::metadata(dir.path().join("nested")).unwrap().len() < 16000);
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        let run = Command::new(dir.path().join("nested")).output().unwrap();
+        assert!(run.status.success());
+        assert_eq!(run.stdout, b"204900\n");
+    }
+}

@@ -49,45 +49,53 @@ for cp in base:
         base[cp] = base[base[cp]]
 
 
-# One little-endian word per property transition. The lower 21 bits
-# hold the start scalar. The upper 11 index a dictionary of six-byte pairs.
-pairs = {}
-records = []
-last = None
-for cp, pair in enumerate(zip(categories, primary)):
-    if pair != last:
-        index = pairs.setdefault(pair, len(pairs))
-        assert index < 2048
-        records.append(cp | (index << 21))
-        last = pair
 
+# First-level directory words hold the page and start index. A final
+# sentinel supplies the end for the last page. Each payload is padded
+# for one checked, unaligned 32-bit read at its last record.
 def literal(data):
     return ", ".join('"' + data[i:i+4096].hex() + '"' for i in range(0, len(data), 4096))
 
 
+def emit_table(out, name, mapping, shift, width):
+    pages = {}
+    data = bytearray()
+    mask = (1 << shift) - 1
+    for i, (point, value) in enumerate(sorted(mapping.items())):
+        pages.setdefault(point >> shift, i)
+        data.extend(((value << shift) | (point & mask)).to_bytes(width, 'little'))
+    pages[65535] = len(mapping)
+    directory = b''.join(((start << 16) | page).to_bytes(4, 'little')
+                         for page, start in pages.items())
+    data.extend(bytes(4-width))
+    out.write(f'func {name}_pages() {{ return native_hex({literal(directory)}) }}\n')
+    out.write(f'func {name}_table() {{ return native_hex({literal(data)}) }}\n')
+
+
+pairs = {}
+records = {}
+last = None
+for cp, pair in enumerate(zip(categories, primary)):
+    if pair != last:
+        records[cp] = pairs.setdefault(pair, len(pairs))
+        last = pair
+
+# Store category and script separately so that the 632 combinations
+# share their component strings.
+cats = sorted(set(a for a, b in pairs))
+tags = sorted(set(b for a, b in pairs))
+keys = bytes(k for a, b in pairs for k in (cats.index(a), tags.index(b)))
 path = Path(__file__).with_name("grep.kujo")
 marker = "// Generated Unicode 14.0.0 range data"
 original = path.read_text().partition(marker)[0].rstrip()
 with path.open("w") as out:
     out.write(original + "\n\n" + marker + " (unicode_table.py, UNICODE-LICENSE.txt).\n")
     out.write('func script_names() { return "' + aliases + '" }\n')
-    out.write('func property_pairs() { return "' + ''.join(a+b for a,b in pairs) + '" }\n')
-    words = b''.join(word.to_bytes(4, "little") for word in records)
-    out.write(f'func unicode_table() {{ return native_hex({literal(words)}) }}\n')
-    out.write(f'func unicode_records() {{ return {len(records)} }}\n')
+    out.write('func category_tags() { return "' + ''.join(cats) + '" }\n')
+    out.write('func script_tags() { return "' + ''.join(tags) + '" }\n')
+    out.write(f'func property_pairs() {{ return native_hex({literal(keys)}) }}\n')
+    emit_table(out, 'unicode', records, 6, 2)
     for name, mapping in [("fold", folds), ("base", base)]:
-        # Coalesce consecutive scalars whose mappings advance in lockstep.
-        runs = []
-        for key, value in sorted(mapping.items()):
-            if runs:
-                start, dest, length = runs[-1]
-                if key == start+length and value == dest+length and length < 2048:
-                    runs[-1] = (start, dest, length+1)
-                    continue
-            runs.append((key, value, 1))
-        data = bytearray()
-        for start, dest, length in runs:
-            data.extend((start | ((length-1) << 21)).to_bytes(4, 'little'))
-            data.extend(dest.to_bytes(4, 'little'))
-        out.write(f'func {name}_records() {{ return {len(runs)} }}\n')
-        out.write(f'func {name}_table() {{ return native_hex({literal(data)}) }}\n')
+        # All mappings in the pinned edition preserve the Unicode plane.
+        assert all(key >> 16 == value >> 16 for key, value in mapping.items())
+        emit_table(out, name, {k: v & 65535 for k, v in mapping.items()}, 8, 3)
