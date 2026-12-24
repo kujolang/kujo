@@ -458,6 +458,7 @@ impl Backend<'_> {
             | ("native_collect", [Input])
             | ("native_reader", [Input])
             | ("native_next", [Reader, Text])
+            | ("native_copy_size", [Input])
             | ("native_transfer", [Input])
             | ("native_map", [Input])
             | ("native_tally", [Text, Int])

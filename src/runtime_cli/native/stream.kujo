@@ -452,15 +452,39 @@ func native_next(reader, delimiter) {
     return ""
 }
 
+// Classify a source once before copying it to stdout. Zero requests
+// streaming (including virtual files reporting zero length). Negative
+// values report open errors, directories or a nonempty self-copy.
+func native_copy_size(input) {
+    let fd := input_fd(input)
+    if fd < 0 { return fd }
+    let src := buffer(144)
+    if syscall(5, fd, src) != 0 { return 0 }
+    let kind := bits_and(load32(src + 24), 61440)
+    if kind == 16384 { return -21 }
+    if kind != 32768 { return 0 }
+    let size := load64(src + 48)
+    if size <= 0 { return 0 }
+    let dst := buffer(144)
+    if syscall(5, 1, dst) == 0 {
+        if load64(src) == load64(dst) {
+            if load64(src + 8) == load64(dst + 8) { return -4096 }
+        }
+    }
+    return size
+}
+
 // Transfer from the current offset. Unsupported descriptors and short
 // transfers resume through the caller's ordinary buffered read/write path.
 func native_transfer(input) {
-    if native_length(input) <= 0 { return false }
+    mut progressed := false
     // Allow the filesystem to clone extents when supported. If the
     // kernel refuses or makes no progress, continue at the current offset.
     while true {
         let copied := syscall(326, input_fd(input), 0, 1, 0, 2147479552, 0)
-        if copied <= 0 { if copied != -4 { break } }
+        if copied > 0 { progressed = true continue }
+        if copied == 0 { if progressed { return true } }
+        if copied != -4 { break }
     }
     while true {
         let n := syscall(40, 1, input_fd(input), 0, 2147479552)

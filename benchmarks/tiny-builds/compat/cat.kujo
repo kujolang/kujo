@@ -110,16 +110,46 @@ while a <= native_argc() {
     a = a + 1
 }
 
+// Find adjacent newlines across AVX2 lanes without visiting every byte.
+func adjacent_lines(chunk, preceding) {
+    mut previous := preceding
+    mut i := 0
+    let n := native_size(chunk)
+    while i + 32 <= n {
+        let mask := native_mask32(chunk, i, 10)
+        if previous { if native_and(mask, 1) != 0 { return true } }
+        if native_and(mask, native_half(mask)) != 0 { return true }
+        previous = mask >= 2147483648
+        i = i + 32
+    }
+    while i < n {
+        let newline := native_byte(chunk, i) == 10
+        if previous { if newline { return true } }
+        previous = newline
+        i = i + 1
+    }
+    return false
+}
+
 mut raw := true
 if number { raw = false }
 if squeeze { raw = false }
 if tabs { raw = false }
 if ends { raw = false }
 if visible { raw = false }
+mut plain_lines := !number
+if ends { plain_lines = false }
+if visible { plain_lines = false }
 mut buf := native_bytes(1)
 if !raw { buf = native_bytes(32768) }
 mut used := 0
-mut line := 0
+// Persist the right-aligned decimal field across chunks and operands.
+let label := native_bytes(21)
+native_copy_into(label, 14, "     0\t")
+mut left := 14
+mut spans := !visible
+if tabs { spans = false }
+if ends { spans = false }
 mut start := true
 mut blank := false
 mut cr := false
@@ -134,9 +164,10 @@ while a < native_argc() + 1 {
         if a < stop { if option(native_arg(a)) { continue } }
     }
     let input := native_open(a)
-    mut error := native_error(input)
-    if error == 0 { if native_same_output(input) { if native_length(input) > 0 { error = -1 } } }
-    if error != 0 {
+    let size := native_copy_size(input)
+    if size < 0 {
+        mut error := 0 - size
+        if size == -4096 { error = -1 }
         status = 1
         native_warn("cat: ")
         let path := native_arg(a)
@@ -150,6 +181,7 @@ while a < native_argc() + 1 {
         native_warn(delimiter)
         mut message := ": No such file or directory\n"
         if error == -1 { message = ": input file is output file\n" }
+        if error == 1 { message = ": Operation not permitted\n" }
         if error == 21 { message = ": Is a directory\n" }
         if error == 13 { message = ": Permission denied\n" }
         if error == 40 { message = ": Too many levels of symbolic links\n" }
@@ -158,12 +190,12 @@ while a < native_argc() + 1 {
         native_close(input)
         continue
     }
-    if raw {
+    if raw { if size > 0 {
         if native_transfer(input) {
             native_close(input)
             continue
         }
-    }
+    } }
     while true {
         let chunk := native_read(input)
         let n := native_size(chunk)
@@ -171,6 +203,40 @@ while a < native_argc() + 1 {
         if raw {
             output(chunk, 1)
             continue
+        }
+        if plain_lines { if tabs { if !squeeze {
+            mut pos := 0
+            while pos < n {
+                mut tab := native_search(chunk, pos, "\t")
+                if tab < 0 { tab = n }
+                if used + tab - pos > 32766 {
+                    if used > 0 { output(native_view(buf, used), 1) used = 0 }
+                    output(native_span(chunk, pos, tab), 1)
+                } else {
+                    native_copy_into(buf, used, native_span(chunk, pos, tab))
+                    used = used + tab - pos
+                }
+                if tab < n {
+                    native_set(buf, used, 94)
+                    native_set(buf, used + 1, 73)
+                    used = used + 2
+                }
+                pos = tab + 1
+            }
+            if used > 0 { output(native_view(buf, used), 1) used = 0 }
+            continue
+        } } }
+        // When there is nothing to transform, forward the full block.
+        if plain_lines {
+            mut unchanged := true
+            if tabs { if native_search(chunk, 0, "\t") >= 0 { unchanged = false } }
+            if squeeze { if adjacent_lines(chunk, start) { unchanged = false } }
+            if unchanged {
+                output(chunk, 1)
+                start = native_byte(chunk, n - 1) == 10
+                blank = false
+                continue
+            }
         }
         mut i := 0
         while i < n {
@@ -197,18 +263,43 @@ while a < native_argc() + 1 {
                     if nonblank { mark = false }
                 } else { blank = false }
                 if mark {
-                    line = line + 1
-                    let label := native_number(line, 6)
-                    mut j := 0
-                    while j < native_size(label) {
-                        native_set(buf, used, native_byte(label, j))
-                        used = used + 1
-                        j = j + 1
+                    let digits := native_view(label, 21)
+                    mut k := 19
+                    while native_byte(digits, k) == 57 {
+                        native_set(label, k, 48)
+                        if k == 0 { native_exit(1) }
+                        k = k - 1
                     }
-                    native_set(buf, used, 9)
-                    used = used + 1
+                    if k < left { left = k }
+                    mut d := native_byte(digits, k)
+                    if d < 48 { d = 48 }
+                    native_set(label, k, d + 1)
+                    native_copy_into(buf, used, native_span(digits, left, 21))
+                    used = used + 21 - left
                 }
             }
+            if spans { if b != 10 {
+                mut stop_at := native_search(chunk, i - 1, "\n")
+                if stop_at < 0 { stop_at = n }
+                let amount := stop_at - (i - 1)
+                if amount <= 32768 - used {
+                    native_copy_into(buf, used, native_span(chunk, i - 1, stop_at))
+                    used = used + amount
+                } else {
+                    if used > 0 { output(native_view(buf, used), 1) used = 0 }
+                    output(native_span(chunk, i - 1, stop_at), 1)
+                }
+                start = false
+                if stop_at < n {
+                    if used == 32768 { output(native_view(buf, used), 1) used = 0 }
+                    native_set(buf, used, 10)
+                    used = used + 1
+                    start = true
+                    stop_at = stop_at + 1
+                }
+                i = stop_at
+                continue
+            } }
             start = b == 10
             mut c := b
             if b == 10 {
