@@ -1970,7 +1970,9 @@ async fn async_main(cli: Cli) {
             if !parsed.diagnostics.is_empty() {
                 report_parser_diagnostics_and_exit(&filename, &parsed.diagnostics);
             }
-            if let Err((message, code)) = native::compile(&parsed, &filename, &output, batch, effects) {
+            if let Err((message, code)) =
+                native::compile(&parsed, &filename, &output, batch, effects)
+            {
                 report_cli_error_and_exit(message, code);
             }
         }
