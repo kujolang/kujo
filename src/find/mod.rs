@@ -1504,7 +1504,9 @@ mod tests {
             assert!(!has_uppercase(source, PatternKind::Regex), "{source}");
         }
         for kind in [PatternKind::Regex, PatternKind::Fixed] {
-            for source in ["abc", "AbC", "ABC", "k", "S", "sks", "ks", "café", ".ABC", "a+b", "abc/"] {
+            for source in
+                ["abc", "AbC", "ABC", "k", "S", "sks", "ks", "café", ".ABC", "a+b", "abc/"]
+            {
                 let expression = if kind == PatternKind::Fixed {
                     regex::escape(source)
                 } else {
