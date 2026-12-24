@@ -3,7 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 name=kujo-radix
 crf=16
-if [[ " $* " == *" --retriever "* ]]; then
+if [[ " $* " == *" --four "* ]]; then
+  name+=-four
+  crf=20
+elif [[ " $* " == *" --retriever "* ]]; then
   name+=-retriever
   crf=20
 elif [[ " $* " == *" --packed "* ]]; then

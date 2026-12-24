@@ -1,5 +1,7 @@
 # One golden retriever, one worker per sort
 
+[Four-language Linux run](four/README.md) adds Rattle and reruns all four implementations in the same guest.
+
 Kujo had the lowest mean in all three run orders. Each row contains 108 measured restores per language after one excluded warm-up per process.
 
 | Order | Kujo VM | Rust | Blood |

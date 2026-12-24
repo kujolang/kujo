@@ -1,0 +1,30 @@
+#[unsafe(no_mangle)]
+pub extern "C" fn restore_pixels(pixels: &mut [usize], scratch: &mut [usize]) -> usize {
+    let mut cols = [0usize; 1000];
+    let mut rows = [0usize; 1000];
+    for &v in pixels.iter() {
+        cols[v % 1000] += 1;
+        rows[(v / 1000) % 1000] += 1;
+    }
+    let mut a = 0usize;
+    let mut b = 0usize;
+    for i in 0..1000 {
+        let c = cols[i];
+        let r = rows[i];
+        cols[i] = a;
+        rows[i] = b;
+        a += c;
+        b += r;
+    }
+    for &v in pixels.iter() {
+        let x = v % 1000;
+        scratch[cols[x]] = v;
+        cols[x] += 1;
+    }
+    for &v in scratch.iter() {
+        let y = (v / 1000) % 1000;
+        pixels[rows[y]] = v;
+        rows[y] += 1;
+    }
+    a
+}
