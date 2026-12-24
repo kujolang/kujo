@@ -40,3 +40,23 @@ On macOS, 80 targeted contract tests passed. A Linux x86-64 emulator
 checked the first measured block of every task against the upstream oracle.
 The 24, 48, 72 and 96 task checkpoints all passed in one executable
 (15,360 answers). These checks carry no timing weight.
+
+[Linux tests](https://github.com/kujolang/kujo/actions/runs/51628445516/job/159581495637)
+passed formatting and 1,750 tests across the library and nine integration
+suites (two ignored, nested subprocess result excluded). This includes VM
+differentials for dispatch, UTF-8, integer limits, signed division, error
+status, partial output before failure and checked indexing. Both VM and
+dual runs passed 150/150 runnable fixtures each, with 11 skips each.
+These were targeted feature builds. General release qualification remains open.
+
+## First panel
+
+[One write per integer](https://github.com/kujolang/kujo/actions/runs/51628445516)
+passed all 96 tasks and the [three paired trials](../benchmarks/language-index/evidence/linux/native-lines/).
+The index scores were 69.57, 69.62 and 69.57 against 43.10, 43.12 and
+43.11 for Phase 4 on a Xeon 6975P-C. This tied the historical fifth-place
+score at the median and missed the 71.57 gate. Native wall time was
+0.399 ms against C at 0.440 ms. No task reached 0.55× C wall, despite
+all 96 reaching the RSS target. The 160 separate writes per batch make
+output a candidate for buffering. Retain this valid panel separately
+and rerun all controls after changing output behavior.
