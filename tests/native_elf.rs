@@ -186,3 +186,36 @@ fn native_vector_boundaries() {
         assert_eq!(output.stdout, b"63\n64\n-1\n-1\n69\n257\n4294967295\n4294967295\n64\n63\n");
     }
 }
+
+#[test]
+fn native_record_buffer_boundaries() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let program = r#"
+        let input := native_open(1)
+        let reader := native_reader(input)
+        while true {
+            let rows := native_next(reader, "\n")
+            if native_size(rows) == 0 { break }
+            native_write(rows, 2)
+        }
+    "#;
+    fs::write(dir.join("records.kujo"), program).unwrap();
+    let status = Command::new(env!("CARGO_BIN_EXE_kujo"))
+        .current_dir(dir)
+        .env("PATH", dir)
+        .args(["native", "--allow-fs-read", "records.kujo", "-o", "records"])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+    {
+        let input =
+            format!("{}\n{}\n{}\nlast", "x".repeat(131070), "y".repeat(131072), "z".repeat(262145));
+        fs::write(dir.join("data"), &input).unwrap();
+        let output =
+            Command::new(dir.join("records")).current_dir(dir).arg("data").output().unwrap();
+        assert!(output.status.success());
+        assert_eq!(output.stdout, input.as_bytes());
+    }
+}

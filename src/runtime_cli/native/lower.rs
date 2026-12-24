@@ -521,7 +521,7 @@ impl Backend<'_> {
                 let Imm(n @ 1..=262144) = words[0] else {
                     return Err("invalid native buffer".into());
                 };
-                if self.ir.stack + n as usize > 262144 {
+                if self.ir.stack + n as usize > 524288 {
                     return Err("native stack buffer limit exceeded".into());
                 }
                 return Ok(Value::int(self.ir.buffer(n as usize)));

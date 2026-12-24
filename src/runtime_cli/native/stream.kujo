@@ -328,12 +328,12 @@ func native_try_write(text) {
     return 0
 }
 
-// A reader owns a reusable private page pair. Only an oversized record
+// A reader owns a reusable 128 KiB buffer pair. Only an oversized record
 // needs heap storage. Its incomplete suffix is always shorter than one read.
 func native_reader(stream) {
     let state := buffer(8)
-    let buf := buffer(8192)
-    let pending := buffer(8192)
+    let buf := buffer(131072)
+    let pending := buffer(131072)
     store64(state, 0)
     return make_reader(input_fd(stream), state, buf, pending)
 }
@@ -346,27 +346,19 @@ func native_next(reader, delimiter) {
     let byte := load8(pointer(delimiter))
     mut n := load64(state)
     mut p := buf
-    mut copied := 0
-    while copied < n {
-        store8(buf + copied, load8(reader_pending(reader) + copied))
-        copied = copied + 1
-    }
+    copy_bytes(buf, reader_pending(reader), n)
     while true {
-        if n >= 8192 {
+        if n >= 131072 {
             if p == buf {
                 p = syscall(12, 0)
                 if syscall(12, p + n) != p + n { native_io_error(2) }
-                mut j := 0
-                while j < n {
-                    store8(p + j, load8(buf + j))
-                    j = j + 1
-                }
+                copy_bytes(p, buf, n)
             }
-            let end := p + n + 8192
+            let end := p + n + 131072
             if end < p { native_io_error(2) }
             if syscall(12, end) != end { native_io_error(2) }
         }
-        mut room := 8192
+        mut room := 131072
         if p == buf { room = room - n }
         let got := read_into(stream, p + n, room)
         if got == 0 {
@@ -383,11 +375,7 @@ func native_next(reader, delimiter) {
             // Copy the unread tail into a separate stack slot before returning
             // the complete prefix. A call site can reuse its output immediately.
             let pending := reader_pending(reader)
-            mut i := 0
-            while i < n - stop {
-                store8(pending + i, load8(p + stop + i))
-                i = i + 1
-            }
+            copy_bytes(pending, p + stop, n - stop)
             store64(state, n - stop)
             return slice(p, stop)
         }
