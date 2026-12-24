@@ -1,8 +1,5 @@
 name: Utility release comparison
 on:
-  push:
-    branches: [perf/stock-utilities]
-    paths: ['src/**']
   workflow_dispatch:
 permissions:
   contents: read
