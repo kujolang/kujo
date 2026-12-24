@@ -41,3 +41,22 @@ on every profile, tests the held-out upstream cases and passes the raw
 two-session panel to upstream volume.summarize. Its units are converted
 from microseconds per input to answers per second. Keep the resulting
 diagnostics separate from the timed index trials.
+
+## Audit archived Linux runs
+
+Point the replay at the directory containing manifest.json, results.json
+and all three trial logs. It accepts the original JSONL or the same rows
+compressed with gzip. Run from the pinned index checkout.
+
+```sh
+base="$KUJO_REPO/benchmarks/language-index"
+PYTHONPATH=. python3 -B "$base/replay.py" "$base/evidence/linux/release"
+```
+
+Replay checks each row against the regenerated schedule and exact output
+digest, including warmups, startup probes and repeats. It recomputes
+the family and global figures with a relative tolerance of 1e-14 for platform
+math library rounding. Ratios are the second arm divided by the first.
+The release and main receipts use identical uncached arms. The candidate
+compares warm hits to disabled. The A/A pair order names remain unchanged
+for parsing. GitHub Actions manual dispatch selects release, main or candidate.

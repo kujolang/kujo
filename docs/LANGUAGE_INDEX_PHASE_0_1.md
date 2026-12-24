@@ -84,3 +84,23 @@ simultaneous publishers, fresh argv and closure state, unchanged runtime
 errors and live file and dependency edits. The verifier unit test exercises
 truncation, trailing bytes, invalid slots, capture indices, constant kinds,
 branch destinations and inconsistent stack depths.
+
+## Linux controls
+
+The [1.11.0 release run](https://github.com/kujolang/kujo/actions/runs/51595109784)
+used the same binary SHA-256 as upstream. Both arms were uncached.
+On the AMD EPYC 7763 runner, Linux x86-64 logical CPU 3, the first arm
+measured 46.257, 46.324 and 45.842 ms batch wall. Wall spread was 1.05%
+and CPU spread 1.10%. The median second/first wall ratio was 1.0003.
+[Replayable rows](../benchmarks/language-index/evidence/linux/release)
+cover 4,608 measured batches and 737,280 checked answers, excluding warmups,
+RSS repeats, startup and volume probes. A one-input sample recorded
+1.390 ms read/parse and 1.988 ms compilation. The median first-arm startup
+was 39.722 ms. This suggests a substantial cost outside the frontend.
+One probe cannot establish the exact fraction of total time attributable
+to the loader.
+
+The three Linux workflows use separate hosted VMs. CPU affinity constrains
+the benchmark processes but cannot prove an exclusive physical core, an idle
+SMT sibling or an absence of host throttling. Use these trials as engineering
+evidence only. Compare paired arms on the same runner.

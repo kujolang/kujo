@@ -1,0 +1,106 @@
+"""Replay three paired trial logs with edition 12's inputs and session reducer."""
+import gzip
+import hashlib
+import json
+import math
+from pathlib import Path
+from statistics import geometric_mean, mean, median
+import sys
+
+from evaluation.matched import analysis, run, startup, volume
+
+root = Path(sys.argv[1])
+manifest = json.loads((root / "manifest.json").read_text())
+if manifest["smoke"] or manifest["suite"] != "47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a":
+    sys.exit("expected full edition 12 trials")
+
+
+def expected_rows():
+    for s, task, block, _, _, output in run.schedule():
+        yield ["batch", s, task, block, "Kujo"], hashlib.sha256(output).hexdigest()
+    for s, block, _ in startup.schedule(["Kujo"]):
+        yield ["startup", s, block], hashlib.sha256(startup.ANSWER).hexdigest()
+        if not manifest["control"] and 0 <= block < 50:
+            yield ["fill", s, block], hashlib.sha256(startup.ANSWER).hexdigest()
+    for s, task, block, _, size in volume.plan(["Kujo"]):
+        if size == 1280:
+            _, output = volume.fixture(s, task, block, size)
+            yield ["volume", s, task, block, size], hashlib.sha256(output).hexdigest()
+
+
+def p95(values):
+    return sorted(values)[math.ceil(len(values)*.95)-1]
+
+
+def replay(pair, expected):
+    path = root / f"trial-{pair}.jsonl"
+    stream = path.open() if path.exists() else gzip.open(str(path)+".gz", "rt")
+    batch = {"off": [], "warm": []}
+    starts = {m: {1: [], 2: []} for m in batch}
+    large = {m: [] for m in batch}
+    fills = []
+    with stream:
+        for spec, digest in expected:
+            modes = ["cold"] if spec[0] == "fill" else list(batch)[::(-1 if pair%2 else 1)]
+            for mode in modes:
+                row = json.loads(next(stream))
+                kind, arm, *values = row
+                keys, metrics = values[:-7], values[-7:]
+                if ([kind, *keys] != spec or mode != arm or metrics[-1] != digest or
+                        not all(type(n) is int and n >= 0 for n in metrics[:-1]) or
+                        min(metrics[:3]) <= 0):
+                    raise ValueError((pair, spec, mode, row))
+                if kind == "batch":
+                    batch[arm].append(values)
+                elif kind == "fill":
+                    fills.append(metrics[0]/1e6)
+                elif kind == "startup" and keys[1] >= 0:
+                    starts[arm][keys[0]].append(metrics[0]/1e6)
+                elif kind == "volume" and keys[2] >= 0:
+                    large[arm].append(1280e9/metrics[0])
+        if stream.readline():
+            raise ValueError("extra trial")
+    result = {}
+    for mode, rows in batch.items():
+        sessions = analysis.session_costs(rows)
+        families = {}
+        for name, members in analysis.FAMILIES.items():
+            tasks = [list(map(median, zip(sessions[1,t,"Kujo"], sessions[2,t,"Kujo"])))
+                     for t in members]
+            families[name] = list(map(geometric_mean, zip(*tasks)))
+        result[mode] = dict(cost=list(map(median, zip(*families.values()))),
+                            families=families, volume=median(large[mode]),
+                            startup=mean(map(median, starts[mode].values())),
+                            startup_p95=p95(starts[mode][1]+starts[mode][2]),
+                            batch_p95=p95([row[4]/1e6 for row in rows if row[2]>=0]))
+    if fills:
+        result["fill_p95"] = p95(fills)
+    return result
+
+
+expected = list(expected_rows())
+pairs = [replay(i, expected) for i in range(3)]
+# libm exp/log can round the same geometric mean one ULP apart across hosts.
+def matches(actual, saved):
+    if isinstance(actual, dict):
+        return actual.keys() == saved.keys() and all(matches(v, saved[k]) for k,v in actual.items())
+    if isinstance(actual, list):
+        return len(actual) == len(saved) and all(matches(a,b) for a,b in zip(actual,saved))
+    return math.isclose(actual, saved, rel_tol=1e-14)
+
+
+if not matches(pairs, json.loads((root/"results.json").read_text())):
+    sys.exit("recomputed figures differ from receipt")
+print("Verified 3 pairs including all warmups, batch, startup and volume answers")
+for i, metric in enumerate(["wall", "cpu", "rss"]):
+    base = [r["off"]["cost"][i] for r in pairs]
+    ratios = [r["warm"]["cost"][i]/r["off"]["cost"][i] for r in pairs]
+    families = {f: median(r["warm"]["families"][f][i]/r["off"]["families"][f][i]
+                          for r in pairs) for f in analysis.FAMILIES}
+    worst = max(families, key=families.get)
+    print(metric, "spread", max(base)/min(base)-1, "median ratio", median(ratios),
+          "worst family", worst, families[worst])
+for key in ("startup", "startup_p95", "batch_p95", "volume"):
+    print(key, median(r["warm"][key]/r["off"][key] for r in pairs))
+if not manifest["control"]:
+    print("first-fill p95 ratio", median(r["fill_p95"]/r["off"]["startup_p95"] for r in pairs))
