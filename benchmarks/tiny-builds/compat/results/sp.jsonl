@@ -1,4 +1,4 @@
-{"suite": "bre", "locale": "C", "cases": 55, "passed": 55, "differences": [], "binary": "254fd7a4ae80c3aa593d861241192fe570736693bf56ff96881fd7def2ad65c9"}
-{"suite": "bre", "locale": "C.utf8", "cases": 55, "passed": 55, "differences": [], "binary": "254fd7a4ae80c3aa593d861241192fe570736693bf56ff96881fd7def2ad65c9"}
-{"suite": "ere", "locale": "C", "cases": 129, "passed": 129, "differences": [], "binary": "254fd7a4ae80c3aa593d861241192fe570736693bf56ff96881fd7def2ad65c9"}
-{"suite": "ere", "locale": "C.utf8", "cases": 129, "passed": 129, "differences": [], "binary": "254fd7a4ae80c3aa593d861241192fe570736693bf56ff96881fd7def2ad65c9"}
+{"suite": "bre", "locale": "C", "cases": 55, "passed": 55, "differences": [], "binary": "49e429d1fbd8d509fa6df22753e902af61f9d2ac7452171bb79e94cc0c442fe5"}
+{"suite": "bre", "locale": "C.utf8", "cases": 55, "passed": 55, "differences": [], "binary": "49e429d1fbd8d509fa6df22753e902af61f9d2ac7452171bb79e94cc0c442fe5"}
+{"suite": "ere", "locale": "C", "cases": 129, "passed": 129, "differences": [], "binary": "49e429d1fbd8d509fa6df22753e902af61f9d2ac7452171bb79e94cc0c442fe5"}
+{"suite": "ere", "locale": "C.utf8", "cases": 129, "passed": 129, "differences": [], "binary": "49e429d1fbd8d509fa6df22753e902af61f9d2ac7452171bb79e94cc0c442fe5"}

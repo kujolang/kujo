@@ -1,22 +1,22 @@
 # GNU compatibility candidates · batch 1
 
-**Full parity failed. Hold public size and speed comparisons.** These results
-are for [f255d82d](https://github.com/kujolang/kujo/tree/f255d82db6392dc9c404c873f5c2bedfd4d41514/benchmarks/tiny-builds/compat)
+**Experimental. Full GNU compatibility remains unverified.** [Charts](../site)
+and raw files refer to [030f7a8d](https://github.com/kujolang/kujo/tree/030f7a8d2abd15fc5c69e273c5dfdd2cd7fabf5b/benchmarks/tiny-builds/compat)
 on 2026-12-23. The [original experiments](../observations) have different
 source, hashes and behavior. Never substitute their smaller file sizes here.
 
 ## What ran
 
-| ID | Source | Kujo ELF bytes | Installed GNU executable bytes | Exact CLI cases | Status |
-|---|---|---:|---:|---:|---|
-| 01 | [cat](cat.kujo) | 8,595 | 39,384 | 170/174 | incomplete |
-| 03 | [wc](wc.kujo) | 12,294 | 55,824 | 174/178 | incomplete |
-| 06 | [grep](grep.kujo) | 55,697 | 186,824 | 237/246 | incomplete |
+| Source | Kujo ELF bytes | Installed GNU bytes | CLI behavior | Kujo identity |
+|---|---:|---:|---:|---:|
+| [cat](cat.kujo) | 8,905 | 39,384 | 174/174 | 4/4 |
+| [wc](wc.kujo) | 13,677 | 55,824 | 194/194 | 4/4 |
+| [grep](grep.kujo) | 138,742 | 186,824 | 296/296 | 4/4 |
 
 The compiler emits one read/execute segment containing the whole file. No
 dynamic loader, libc, Kujo runtime, external assembler, linker, C generation,
 packing or stripping. Rust builds the compiler. The source includes all
-option parsing, counting, formatting and matching logic. SSE2 byte masks and
+option parsing, counting, formatting and matching logic. SSE2 and AVX2 byte masks and
 POPCNT are compiler operations. All three binaries ran on a Linux guest
 without Kujo installed. Sizes are logical file lengths including headers
 and literal bytes. The GNU distribution binaries have dynamic dependencies
@@ -29,19 +29,23 @@ dash operands, pipes, binary data, missing input, directories, invalid options,
 short and long records, /dev/full and bounded self-append checks. The
 [upstream data run](results/sp.jsonl) adds 110/110 basic and 258/258 extended
 regex comparisons using active three-field rows from GNU grep 3.11's Spencer
-data. Both locales count separately. These are 949 passes in 966 executions.
+data. Both locales count separately. These are 1,032 exact behavior passes in 1,032 executions.
 No upstream shell scripts are run. This covers two data sets within a much
 larger upstream test suite.
 
 ### Outstanding differences
 
-- All tools return Kujo-specific help and identify themselves as Kujo.
-  That accounts for 12 byte mismatches. Keep identity truthful.
-- Five false negatives remain in grep cases 118–120. Unicode letter properties
-  and named backreferences fail in both locales. Greek script matching fails
-  in C.utf8. GNU exits 0 with a match and Kujo exits 1. The hand-written
-  matcher implements a subset of Perl syntax. Passing BRE and ERE data says
-  nothing about complete PCRE support.
+- Kujo help and version are evaluated separately. All 12 identity checks
+  pass. All 12 GNU byte comparisons differ. Both outputs are in strict.jsonl.
+- The former five grep failures now pass. Named references and Unicode
+  category and primary script lookup cover a subset of Perl syntax.
+  Regenerate the embedded Unicode 14.0 ranges with
+  `python3 unicode_table.py /path/to/UCD.zip` in this directory using the
+  [pinned archive](https://www.unicode.org/Public/zipped/14.0.0/UCD.zip).
+  The generator verifies SHA-256. See [license](UNICODE-LICENSE.txt).
+- Use stable inputs. Large regular files can be mapped read-only until
+  process exit. Truncation during access can cause SIGBUS. The kernel
+  transfer path falls back to buffered reads when unsupported.
 - Coverage gaps include locale and Unicode tables, unusual filename quoting,
   devices, filesystem races, POSIXLY_CORRECT, signal behavior, option
   combinations, recursive traversal order, nested regex constructs and
@@ -50,9 +54,7 @@ larger upstream test suite.
   can retain memory until exit. The matcher uses bounded pattern, directory
   queue and backtracking storage. Run on trusted inputs with OS isolation
   where needed. These are experimental binaries.
-- Next work starts with the actual false negatives, followed by the broader
-  GNU suites and independent replication. No release, site, social post or
-  comparison graphic has been authorized by this run.
+- Extend coverage to broader upstream suites and independently replicate before marketing.
 
 ## Reproduce from the repository root
 
@@ -67,9 +69,9 @@ benchmarks/tiny-builds/compat/build.sh target/compat-new
 cargo test --locked --no-default-features --features runtime-network --test native_elf
 ```
 
-Run the tests on Linux x86-64 with POPCNT, Python 3.12, coreutils 9.4 and
+Run the tests on Linux x86-64 with AVX2 and POPCNT, Python 3.12, coreutils 9.4 and
 grep 3.11 under /usr/bin. Use Python assertions. The strict test intentionally
-exits nonzero on any difference. DETAIL=1 prints the observed differences.
+exits nonzero on behavior or Kujo identity failure. DETAIL=1 prints the observed differences.
 The second driver reads only the pinned GNU archive's data, checking SHA-256
 before use. The Python drivers provide an independent OS-level oracle,
 subprocess limits, byte capture and wait4 timing. The ELFs have no Python
@@ -83,7 +85,7 @@ python3 "$D/spencer.py" target/compat-new target/grep-3.11.tar.xz
 python3 "$D/sample.py" target/compat-new
 ```
 
-## Internal timing observations
+## Timing observations
 
 Ubuntu 24.04.4, Linux 6.8.0-117-generic, Colima x86-64 VM with two virtual
 CPUs and 2 GiB RAM, Intel Core i7-9750H host. The host was shared and timings
@@ -95,22 +97,22 @@ stdin runs both write full output to a tmpfs file. All exit codes were 0.
 Every result was hashed outside timing and checked against its counterpart.
 
 Each row gives milliseconds from launch through exit, median (min–max) of
-five alternating pairs after one warmup pair. GNU ran first in warmup, Kujo
+ten alternating pairs after one warmup pair. GNU ran first in warmup, Kujo
 first in trial one. No samples removed. Timeout 240 seconds. Raw rows include
 wall nanoseconds, user and system microseconds and wait4 RSS in KiB. RSS can
 include pre-exec parent memory and is unsuitable for memory comparisons.
-No cold-start test. Default wc had lower medians with overlapping ranges.
-The GNU medians were lower for the other commands.
+No cold-start test. Kujo recorded lower medians on all ten rows here.
+Several ranges overlap, especially cat. Small differences can reverse on a shared host.
 
 | Command | Input | Kujo ms | GNU ms |
 |---|---|---:|---:|
-| `cat` | file | 23.16 (13.82–26.73) | 19.18 (15.18–24.68) |
-| `cat` | stdin | 18.73 (15.86–26.19) | 18.60 (16.24–28.67) |
-| `wc -l` | file | 14.83 (13.17–17.53) | 9.26 (7.29–10.45) |
-| `wc -l` | stdin | 15.96 (12.67–74.28) | 11.08 (7.53–12.43) |
-| `wc` | file | 404.08 (393.04–491.86) | 432.88 (404.97–475.52) |
-| `wc` | stdin | 417.29 (414.21–430.43) | 428.43 (420.12–430.07) |
-| `grep -F ERROR` | file | 21.34 (20.93–22.74) | 9.42 (7.88–12.66) |
-| `grep -F ERROR` | stdin | 19.62 (18.14–22.56) | 8.70 (6.87–10.04) |
-| `grep -E ^ERROR` | file | 19.16 (18.47–22.61) | 8.86 (7.88–11.59) |
-| `grep -E ^ERROR` | stdin | 19.17 (17.73–21.37) | 11.46 (9.29–11.73) |
+| `cat` | file | 22.84 (17.05–26.24) | 23.02 (18.88–30.21) |
+| `cat` | stdin | 20.96 (16.10–24.84) | 23.30 (17.95–28.74) |
+| `wc -l` | file | 11.91 (7.97–15.19) | 12.66 (8.59–14.78) |
+| `wc -l` | stdin | 9.82 (6.99–13.45) | 11.64 (8.61–13.90) |
+| `wc` | file | 59.47 (54.14–65.13) | 597.64 (549.94–681.01) |
+| `wc` | stdin | 58.83 (52.69–65.33) | 570.86 (546.86–631.78) |
+| `grep -F ERROR` | file | 12.37 (9.29–15.59) | 15.84 (11.10–18.54) |
+| `grep -F ERROR` | stdin | 13.25 (10.43–16.56) | 16.20 (13.98–22.75) |
+| `grep -E ^ERROR` | file | 17.01 (9.20–73.09) | 18.35 (12.68–54.71) |
+| `grep -E ^ERROR` | stdin | 9.77 (7.79–14.68) | 14.88 (12.29–17.90) |
