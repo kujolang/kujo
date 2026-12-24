@@ -550,3 +550,37 @@ The development branch carries a [scoped Cranelift patch](../vendor/cranelift-ji
 for explicit teardown. Retire every entry before freeing its allocation.
 The Windows test queries page protection after teardown without calling a
 retired address. This changes neither capabilities nor isolation guarantees.
+
+## Standalone executable review
+
+Scope reviewed on 2026-12-24 for the opt-in Linux x86-64 backend. The
+decision covers computation and inherited standard streams only. The VM's
+builtin capability table does not apply to these executables. See the
+[profile matrix](EXPERIMENTAL_AOT.md#phase-4-executable-capabilities).
+
+| Surface | Decision and evidence |
+| --- | --- |
+| Source and publication | The host reads one source and stages beside a new output. [Publication](../src/runtime_cli/native.rs) checks bytes and headers and uses owner-only 0700 on Unix with no replacement. Use a trusted directory. Compiler errors may reveal paths, identifiers or syntax. Capability errors omit literal payloads. |
+| Authority | [Lowering](../src/runtime_cli/native/lower.rs) checks builtins before simplification. Only the bundled library frame resolves memory and syscall intrinsics. User functions have a separate namespace, including when their names match library helpers. Imports and indirect calls cannot acquire that frame. |
+| Emitted calls | The [IR allowlist](../src/runtime_cli/native/ir.rs) requires constant syscall and descriptor pairs and the corresponding grant before optimization and again at encoding. The encoder adds exit. There is no dynamic policy interpreter, loader, open, socket creation or descriptor duplication. Grants authorize operations without adding unused operations. |
+| Memory | Fixed-address RX mapping at 0x400000, RW non-executable stack, 262,144 bytes of buffers and a 524,288-byte frame limit including spills. No position randomization for the image. Computed address ranges depend on reviewed helper logic. Text literals can be recovered from the executable. Input and spill storage lasts until exit without explicit erasure. Avoid embedding secrets. |
+| Liveness and isolation | The runtime owner bounded EINTR retries in [io.kujo](../src/runtime_cli/native/io.kujo). Input capacity is per call. No global output, CPU, memory or wall-clock quota is promised. Only exit closes inherited descriptors. The launcher owns stream selection, signal disposition, resource budgets and OS isolation. |
+
+The scoped engineering decision admits the profiles above for experimental
+testing. The [negative CLI matrix](../tests/native_effects.rs), [IR tests](../src/runtime_cli/native/verify.rs)
+and [Linux syscall trace](../scripts/check_aot_effects.sh) check the boundary.
+From a Linux checkout with GNU coreutils, strace and binutils, run
+
+```sh
+cargo test --locked --features experimental-aot --lib --test native_effects --test native_subset --test experimental_aot
+bash scripts/check_aot_effects.sh
+bash scripts/check_aot_corpus.sh
+```
+
+The runtime and security maintainers own any future expansion. Filesystem
+access needs scoped paths, permission checks and failure parity. HTTP is
+excluded, including loopback. The historical pong benchmark has no native
+permission check or supported protocol contract. Before admitting it, require
+server permission, loopback binding, exact routes, fragmented requests,
+header limits, idle deadlines, disconnects, occupied ports and repeated
+requests. No stable release or independent certification is implied.

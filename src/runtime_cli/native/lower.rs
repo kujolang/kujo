@@ -68,12 +68,10 @@ fn functions(stmts: &[Stmt]) -> R<Functions<'_>> {
     }
     Ok(out)
 }
-pub(super) fn translate(program: &[Stmt], position: &std::cell::Cell<usize>) -> R<Program> {
-    translate_mode(program, position, true)
-}
-pub(super) fn translate_mode(
+pub(super) fn translate(
     program: &[Stmt],
     position: &std::cell::Cell<usize>,
+    policy: super::Policy,
     optimize: bool,
 ) -> R<Program> {
     let source = include_str!("io.kujo");
@@ -92,6 +90,7 @@ pub(super) fn translate_mode(
         position,
         called: Default::default(),
     };
+    b.ir.policy = policy;
     b.ir.unoptimized = !optimize;
     let mut f = Frame { entry: true, ..Frame::default() };
     b.block(&mut f, program)?;
@@ -367,6 +366,12 @@ impl Backend<'_> {
         }
     }
     fn builtin(&mut self, f: &Frame, name: &str, args: &[Expr], v: Vec<Value>) -> R<Value> {
+        // Check at the source call site, even in a branch that folds away.
+        match name {
+            "read_stdin" => self.ir.policy.require(super::Effect::Read)?,
+            "print" => self.ir.policy.require(super::Effect::Write)?,
+            _ => {}
+        }
         let types: Vec<_> = v.iter().map(|a| a.0.clone()).collect();
         let words: Vec<_> = v.iter().flat_map(|a| a.1.iter().copied()).collect();
         match (name, types.as_slice()) {

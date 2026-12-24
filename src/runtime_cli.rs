@@ -223,6 +223,8 @@ enum Commands {
         output: PathBuf,
         #[arg(long, default_value = "linux-x86_64", value_parser = ["linux-x86_64"])]
         target: String,
+        #[command(flatten)]
+        effects: native::EffectArgs,
     },
 
     /// Validate Kujo source (lex/parse/compile) without executing the program
@@ -1845,7 +1847,7 @@ async fn async_main(cli: Cli) {
         }
         Commands::Run(_) => unreachable!("run is dispatched before entering an executor"),
         #[cfg(feature = "experimental-aot")]
-        Commands::Native { file, output, target } => {
+        Commands::Native { file, output, target, effects } => {
             debug_assert_eq!(target, "linux-x86_64");
             if file.is_dir()
                 || matches!(
@@ -1869,7 +1871,7 @@ async fn async_main(cli: Cli) {
             if !parsed.diagnostics.is_empty() {
                 report_parser_diagnostics_and_exit(&filename, &parsed.diagnostics);
             }
-            if let Err((message, code)) = native::compile(&parsed, &filename, &output) {
+            if let Err((message, code)) = native::compile(&parsed, &filename, &output, effects) {
                 report_cli_error_and_exit(message, code);
             }
         }

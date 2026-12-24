@@ -58,7 +58,9 @@ filters on Linux x86-64. The default CLI and VM selection are unchanged.
 The [backend checks](docs/EXPERIMENTAL_AOT.md#phase-2-backend-contract)
 cover IR validation, ELF permissions and repeatable builds. The
 [Phase 3 corpus](docs/EXPERIMENTAL_AOT.md#phase-3-subset-qualification) compares
-the supported subset with the VM. Phase 4 covers capability enforcement.
+the supported subset with the VM. [Phase 4](docs/EXPERIMENTAL_AOT.md#phase-4-executable-capabilities)
+adds restricted stdin and stdout builds. Filesystem and network APIs
+remain unavailable to standalone programs.
 Automatic JIT selection has its own evaluation below.
 
 The [pinned HTTP pong experiment](https://github.com/kujolang/kujo/tree/2c744b8b080007c05d5110090cd67505f7b97e37/benchmarks/http-pong)
@@ -67,7 +69,7 @@ Kujo 1.11.0 does not ship this compiler. Preserve the benchmark branch and
 develop the feature from reviewed changes on new branches based on `main`.
 
 Follow the [phased implementation checklist](docs/NATIVE_COMPILATION_CHECKLIST.md).
-The next milestone is emitter verification. Promote each target only after VM parity, capability enforcement,
+The next milestone is a reproducible experimental preview. Promote each target only after VM parity, capability enforcement,
 reproducible builds, independent application trials and release checks pass.
 No release date, default change or additional platform is committed.
 

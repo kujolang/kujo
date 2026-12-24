@@ -112,14 +112,23 @@ specification conflicts before designating expected behavior.
 
 ## Phase 4 — Enforce capabilities and bound effects
 
+**2026-12-24 scoped decision.** Codex reviewed [the standalone effect
+boundary](NATIVE_API_SECURITY_POSTURE.md#standalone-executable-review) at
+`985abdba`. The [Linux x86-64 qualification job](https://github.com/kujolang/kujo/actions/runs/51615917423/job/159539456562)
+passed 1,942 tests with 9 ignored, including 90 VM/ELF comparisons. The
+syscall trace and separate clean Linux execution passed. The approved
+experimental scope covers pure computation and the two standard streams.
+No independent human review or filesystem or HTTP qualification is claimed.
+See the review for the commands, threat model and remaining owner decisions.
+
 | ID | Work and required evidence | Status |
 | --- | --- | --- |
-| 4.1 | Map each admitted [builtin](STANDARD_LIBRARY.md) to its required effects. Separate build-time access to source and output from permissions granted to the executable. Review the [native trust model](NATIVE_API_SECURITY_POSTURE.md). | Open |
-| 4.2 | Specify how the executable enforces its approved capabilities without the VM. Test trusted and restricted behavior, deny-by-default operation, narrower grants and denial before any host effect. Reject builds requiring a policy the target cannot enforce. | Open |
-| 4.3 | Keep memory and syscall operations private to reviewed library modules. Verify user identifiers, imports, callbacks and shadowing cannot acquire those privileges. Document residual host privileges and external isolation requirements. | Open |
-| 4.4 | Test short reads and writes, EOF, interrupted calls, invalid UTF-8, input limits, descriptor cleanup and resource exhaustion. Admit filesystem operations only after path scope, permission checks and failure behavior match the stated contract. | Open |
-| 4.5 | For HTTP, test explicit network-server permission, loopback binding, route matching, fragmented requests, idle deadlines, header limits, disconnects, port conflicts and repeated requests. Document unsupported protocol features. Keep HTTP experimental if any required check is missing. | Open |
-| 4.6 | Review executable permissions, address layout, stack limits, data lifetime and diagnostics for sensitive output. Assign findings to owners and retest fixes. Never market a native executable as a sandbox. | Open |
+| 4.1 | Map each admitted [builtin](STANDARD_LIBRARY.md) to its required effects. Separate build-time access to source and output from permissions granted to the executable. Review the [native trust model](NATIVE_API_SECURITY_POSTURE.md). | [Verified · profiles](EXPERIMENTAL_AOT.md#phase-4-executable-capabilities) |
+| 4.2 | Specify how the executable enforces its approved capabilities without the VM. Test trusted and restricted behavior, deny-by-default operation, narrower grants and denial before any host effect. Reject builds requiring a policy the target cannot enforce. | [Verified · policy tests](../tests/native_effects.rs) |
+| 4.3 | Keep memory and syscall operations private to reviewed library modules. Verify user identifiers, imports, callbacks and shadowing cannot acquire those privileges. Document residual host privileges and external isolation requirements. | [Verified · IR checks](../src/runtime_cli/native/verify.rs) |
+| 4.4 | Test short reads and writes, EOF, interrupted calls, invalid UTF-8, input limits, descriptor cleanup and resource exhaustion. Admit filesystem operations only after path scope, permission checks and failure behavior match the stated contract. | [Verified · streams](../scripts/check_aot_effects.sh). Filesystem deferred to runtime maintainers pending path policy. |
+| 4.5 | For HTTP, test explicit network-server permission, loopback binding, route matching, fragmented requests, idle deadlines, header limits, disconnects, port conflicts and repeated requests. Document unsupported protocol features. Keep HTTP experimental if any required check is missing. | [Deferred · HTTP disabled](NATIVE_API_SECURITY_POSTURE.md#standalone-executable-review). Runtime and security maintainers own protocol qualification. |
+| 4.6 | Review executable permissions, address layout, stack limits, data lifetime and diagnostics for sensitive output. Assign findings to owners and retest fixes. Never market a native executable as a sandbox. | [Reviewed · standalone scope](NATIVE_API_SECURITY_POSTURE.md#standalone-executable-review) |
 
 **Exit.** Security review signs off on the exact allowed effects and negative
 tests. A pure or stdin-only profile may advance while unqualified host APIs

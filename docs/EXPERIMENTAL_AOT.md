@@ -110,8 +110,7 @@ and 150/150 cases under each of VM and dual mode with zero dual fallbacks.
 The enabled build passed formatting, library, CLI, JSON, diagnostic,
 standalone and VM/interpreter parity tests. Its input fixture compiled
 to an 894-byte read/execute ELF and returned 10 for `abc`. The selected
-build has no effect on default CLI routing. The next milestone is
-Phase 4 capability enforcement. These results cover development builds only.
+build has no effect on default CLI routing. These results cover development builds only.
 
 ## Phase 2 backend contract
 
@@ -211,6 +210,50 @@ cycles and frozen resolution before allowing any module graph.
 | Generators | Excluded pending resumable state and lifetime limits. |
 
 Each expansion requires a value model, a resource policy and VM comparison
-fixtures before its rejection tests can change. The default runtime and
-the [capability work in Phase 4](NATIVE_COMPILATION_CHECKLIST.md#phase-4--enforce-capabilities-and-bound-effects)
-remain separate.
+fixtures before its rejection tests can change. The default runtime has a separate capability model.
+
+## Phase 4 executable capabilities
+
+Use `--untrusted` to start with no stream access. Adding **either** stream
+flag selects a restricted build, even without `--untrusted`. Omitting all
+three flags retains the trusted preview behavior. The generated program
+cannot request extra capabilities at launch.
+
+| Build flags | Permitted stream effects |
+| --- | --- |
+| None | Both streams |
+| `--untrusted` | Neither |
+| `--allow-stdin` | Bounded `read_stdin` on descriptor 0 |
+| `--allow-stdout` | Single-value `print` on descriptor 1 |
+| `--allow-stdin --allow-stdout` | Both streams |
+
+All profiles admit `len(text)`, computation and process exit. The compiler
+still reads the named source and stages a new executable in the destination
+directory. These build operations never grant the generated code filesystem
+access. Unsupported grants such as `--allow-net-server` fail at CLI parsing.
+A denied call fails at compile time with status 4, the source location and
+the required grant. It creates no executable, even in a constant-false branch.
+
+With an enabled CLI and fresh output paths, compare the two builds below.
+
+```sh
+# Expected denial at print, exit 4
+target/debug/kujo native tests/fixtures/native/input.kujo --allow-stdin -o target/denied
+# Allowed bounded filter
+target/debug/kujo native tests/fixtures/native/input.kujo --untrusted --allow-stdin --allow-stdout -o target/allowed
+printf abc | target/allowed
+```
+
+The second program prints 10. It can block on a stream. Each input call
+reads up to its literal byte limit plus one byte for overflow detection.
+The bundled helpers advance on short transfers and retry up to eight
+interrupted calls per helper invocation. EOF completes the read. Invalid
+UTF-8, excess bytes, exhausted retry budget and returned I/O errors exit
+4. Already written bytes remain visible. Linux signals such as SIGPIPE
+can terminate the process before a syscall returns.
+
+**This is not a sandbox.** A descriptor can point at a file, socket or
+terminal supplied by the launcher. Set up the streams, close unrelated
+descriptors and impose external resource limits before execution.
+Read the [effect review](NATIVE_API_SECURITY_POSTURE.md#standalone-executable-review)
+before using the preview.

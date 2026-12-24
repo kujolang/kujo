@@ -1,8 +1,14 @@
 func write_all(text) {
     mut p := pointer(text)
     mut left := byte_count(text)
+    mut retries := 8
     while left > 0 {
         let n := syscall(1, 1, p, left)
+        if n == -4 {
+            if retries == 0 { terminate(4) }
+            retries = retries - 1
+            continue
+        }
         if n <= 0 { terminate(4) }
         p = p + n
         left = left - n
@@ -77,9 +83,15 @@ func validate(buf, size) {
 
 func input_text(limit, capacity) {
     let buf := buffer(capacity)
+    mut retries := 8
     mut n := 0
     while true {
         let r := syscall(0, 0, buf + n, limit + 1 - n)
+        if r == -4 {
+            if retries == 0 { terminate(4) }
+            retries = retries - 1
+            continue
+        }
         if r < 0 { terminate(4) }
         if r == 0 { break }
         n = n + r
