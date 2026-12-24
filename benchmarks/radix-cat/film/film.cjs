@@ -98,26 +98,58 @@ order.forEach((v, i) => {
   columns[count[x]++ * 1000 + x] = source[v];
 });
 const tiles = shuffled(100);
-const lanes = local
-  ? [
-      ["Rust", results.rust.mean],
-      ["Kujo VM", results.kujo.mean],
-    ]
-  : [
-      ["Rattle", 9.87],
-      ["Blood", 10.58],
-      ["Rust", 10.67],
-      ["Kujo VM", results.kujo.mean],
-    ];
-const side = local ? 610 : 406,
-  gap = local ? 70 : 30;
+const packed = process.argv.includes("--packed");
+const data = require("../packed-results.json");
+function mean(key) {
+  const runs = [data.default_first, data.serial_first].flatMap((set) => {
+    const values = set[key].runs;
+    assert.equal(values.length, 108);
+    assert(values.every((t) => Number.isFinite(t) && t > 0));
+    return values;
+  });
+  return runs.reduce((a, b) => a + b, 0) / runs.length;
+}
+if (packed) {
+  assert.equal(data.unit, "ms");
+  assert.equal(
+    require("node:crypto").createHash("sha256").update(source).digest("hex"),
+    data.image_sha256,
+  );
+}
+const lanes =
+  packed && local
+    ? [
+        ["Kujo VM", mean("kujo"), "Up to 6 workers"],
+        ["Kujo VM", mean("serial"), "1 worker"],
+        ["Rust", mean("rust"), "1 thread"],
+      ]
+    : local
+      ? [
+          ["Rust", results.rust.mean],
+          ["Kujo VM", results.kujo.mean],
+        ]
+      : [
+          ["Rattle", 9.87],
+          ["Blood", 10.58],
+          ["Rust", 10.67],
+          ["Kujo VM", packed ? mean("kujo") : results.kujo.mean],
+        ];
+const side = packed && local ? 530 : local ? 610 : 406,
+  gap = packed && local ? 48 : local ? 70 : 30;
 const left = (W - lanes.length * (side + gap) + gap) / 2;
-const top = local ? 211 : 322;
+const top = packed && local ? 268 : local ? 211 : 322;
 const switchMs = local ? Math.ceil(results.rust.mean * 144) / 144 : 10.75;
 const introFrames = 156;
 const switchFrame = introFrames + Math.round(switchMs * 144);
-const endFrame = switchFrame + 186;
-const frames = endFrame + 150;
+const endFrame = packed
+  ? introFrames + Math.ceil(Math.max(...lanes.map((lane) => lane[1])) * 144)
+  : switchFrame + 186;
+const frames = packed ? (local ? endFrame + 204 : 2040) : endFrame + 150;
+const runLabel = packed
+  ? local
+    ? "2 × 108 runs"
+    : "108 runs per set"
+  : "108 runs";
 let portrait, scrambled, middle, restored;
 
 function intro(t) {
@@ -127,7 +159,7 @@ function intro(t) {
   text("Sort", 72, 615, 201);
   box(86, 792, 602, 3);
   text("1,000,000 pixels", 82, 863, 49);
-  text("108 runs", 82, 941, 49);
+  text(runLabel, 82, 941, 49);
   ctx.save();
   ctx.translate(1390 - 45 * t, 540);
   ctx.rotate(-0.22 + 0.065 * t);
@@ -211,14 +243,14 @@ function reveal(from, to, p, vertical) {
   }
 }
 function race(f) {
-  const fast = f >= switchFrame;
+  const fast = !packed && f >= switchFrame;
   const ms = fast
     ? switchMs + (results.kujo.mean - switchMs) * clamp((f - switchFrame) / 186)
     : (f - introFrames) / 144;
   mark(53, 40, 72);
   text("Kujo", 147, 79, 47);
   text("Radix Sort", 900, 77, 66, "center");
-  text("108 runs", 1747, 79, 39, "right");
+  text(runLabel, 1747, 79, 39, "right");
   if (!local) {
     box(left, 159, 3 * side + 2 * gap, 2);
     box(left + 3 * (side + gap), 159, side, 2);
@@ -229,14 +261,22 @@ function race(f) {
       32,
       "center",
     );
-    text("Local mean", left + 3 * (side + gap) + side / 2, 198, 32, "center");
+    text(
+      packed ? "Local × 2 sets" : "Local mean",
+      left + 3 * (side + gap) + side / 2,
+      198,
+      32,
+      "center",
+    );
   }
-  lanes.forEach(([name, time], i) => {
+  lanes.forEach(([name, time, label], i) => {
     const x = left + i * (side + gap),
       mid = x + side / 2;
     const p = clamp(ms / time);
     const finished = f >= endFrame || ms >= time;
-    text(name, mid, top - 51, local ? 47 : 54, "center");
+    const highlight = packed && finished && i === (local ? 0 : 3);
+    text(name, mid, top - (label ? 90 : 51), local ? 47 : 54, "center");
+    if (label) text(label, mid, top - 38, 29, "center");
     ctx.save();
     ctx.translate(x, top);
     if (p < 0.37) reveal(scrambled, middle, p / 0.37, false);
@@ -246,7 +286,10 @@ function race(f) {
       ctx.strokeStyle = black;
       ctx.strokeRect(-6, -6, side + 12, side + 12);
       const phase =
-        (f - (i === lanes.length - 1 ? endFrame : introFrames + time * 144)) /
+        (f -
+          (!packed && i === lanes.length - 1
+            ? endFrame
+            : introFrames + time * 144)) /
         60;
       for (let m = 0; m < 3; m++) {
         const a = clamp((phase - m * 0.24) / 0.68);
@@ -261,16 +304,27 @@ function race(f) {
     const y = top + side + 36;
     box(x, y, side, 3, "#cccccc");
     box(x, y, p * side, 7);
+    if (highlight) box(x, y + 20, side, 86);
     text(
       (finished ? time : ms).toFixed(2) + " ms",
       mid,
       y + 64,
       local ? 55 : 49,
       "center",
+      highlight ? white : black,
     );
   });
-  const note =
-    f >= endFrame
+  const note = packed
+    ? f >= endFrame
+      ? local
+        ? "Kujo  " +
+          (mean("rust") / mean("kujo")).toFixed(2) +
+          "× Rust speed   /   " +
+          (mean("rust") / mean("serial")).toFixed(2) +
+          "× with one worker"
+        : "Kujo VM  /  Up to 6 workers  /  Intel i7-9750H"
+      : "2,400× slow motion   /   Illustrated replay"
+    : f >= endFrame
       ? local
         ? "Local means  /  Intel i7-9750H"
         : "Different setups  /  Quoted times for context"
@@ -281,7 +335,14 @@ function race(f) {
         : "2,400× slow motion   /   Illustrated replay";
   box(0, 974, W, 106);
   text(note, 54, 1026, 33, "left", white);
-  text("1000 × 1000 px", 1746, 1026, 33, "right", white);
+  text(
+    packed ? (local ? "Intel i7-9750H" : "Different hosts") : "1000 × 1000 px",
+    1746,
+    1026,
+    33,
+    "right",
+    white,
+  );
 }
 async function main() {
   const font = Buffer.from(

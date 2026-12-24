@@ -45,3 +45,18 @@ RAYON_NUM_THREADS=1 node verify-packed.cjs "$runner"
 ```
 
 The last two commands run an independent untimed check. A temporary copy returns the intermediate array and checks every final record against the original image and position. Node compares all one million intermediate records with a stable sort of the first permutation. This also exercises returning a packed local to ordinary Kujo code.
+
+## Films
+
+The local cut compares the three configurations on one Mac. The shorter cut places the published figures beside the local VM result. Those figures come from a different setup. Both use the [same artwork and illustrative tile animation](README.md#film) at a constant 2,400× slowdown. Each local finish time comes from all 216 measured samples, excluding warm-ups. The display rounds to hundredths of a millisecond.
+
+From this directory with Node 22+, FFmpeg and libx264 installed, run
+
+```sh
+cd film
+npm ci
+./render.sh --packed --local
+./render.sh --packed
+```
+
+The silent 1800 × 1080, 60 fps outputs are `kujo-radix-packed-local.mp4` (45.95 seconds) and `kujo-radix-packed.mp4` (34 seconds). The encoder refuses to overwrite an existing film.

@@ -49,9 +49,11 @@ With no arguments the reporter verifies the archived summary, sample counts and 
 
 ## Film
 
+For the updated constant-speed cuts, see [the packed VM films](PACKED.md#films). The instructions below reproduce the earlier baseline.
+
 The silent H.264 films use the complete Kujolang.ai SVG and Departure Mono Regular. The renderer checks font registration. It uses the first measured permutation for the scrambled state, samples enlarged pixels from the column pass and resolves the full portrait. Tile movement and the split between passes illustrate the sort. Only the endpoints represent benchmark measurements.
 
-The 34-second comparison shows three published figures alongside the local Kujo mean. The second cut uses only local means. Both start with a rotating tile shuffle. The timer then advances at 2,400× slow motion through the faster results and changes scale for the remaining Kujo time. The footer shows the active scale. No frames or audio from the reference are included.
+The original 34-second comparison shows three published figures alongside the local Kujo mean. The second cut uses only local means. Both start with a rotating tile shuffle. The timer then advances at 2,400× slow motion through the faster results and changes scale for the remaining Kujo time. The footer shows the active scale. No frames or audio from the reference are included.
 
 ```sh
 cd film
