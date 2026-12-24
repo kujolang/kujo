@@ -22,6 +22,22 @@ def opportunities():
             for f, row in scores["families"].items()}
 
 
+def stages(pairs, task_walls):
+    """Attribute the register and storage changes on their own controls."""
+    for mode in ("phase2", "off", "scalar", "warm"):
+        values = [[*r[mode]["cost"], r[mode]["startup"], r[mode]["batch_p95"],
+                   r[mode]["volume"], wall["josephus"][mode]]
+                  for r, wall in zip(pairs, task_walls)]
+        print(mode, "wall CPU RSS startup batch-p95 volume Josephus",
+              [round(median(x), 4) for x in zip(*values)])
+    for before, after in (("off", "scalar"), ("scalar", "warm")):
+        for i, metric in enumerate(("wall", "CPU", "RSS")):
+            changes = [r[after]["cost"][i]/r[before]["cost"][i] for r in pairs]
+            print(before, after, metric, "median ratio", median(changes))
+        print(before, after, "throughput ratio",
+              median(r[after]["volume"]/r[before]["volume"] for r in pairs))
+
+
 def diagnostics(root, manifest, pairs):
     data = json.loads((root / "alloc.json").read_text())
     tasks = data["tasks"]

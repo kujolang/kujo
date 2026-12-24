@@ -89,3 +89,17 @@ File sizes are bytes. Linux smaps counts mapped and resident pages in that
 order at a blocked output boundary. Multiply by `page_bytes` for bytes.
 These snapshots differ from independent peak RSS measurements. Valgrind allocation samples and inclusive
 instruction counts are diagnostic only.
+
+## Phase 4
+
+Use the [Phase 4 workflow](../../.github/workflows/index-vm.yml) and
+[runbook](../../docs/LANGUAGE_INDEX_PHASE_4.md). The paired driver adds
+`--phase3 PATH --scalar PATH` to the Phase 3 arguments. Keep all four
+launchers separate. Compile the two allocation probes in disposable
+copies using `instrument.py` and `count-alloc.rs`. Run `alloc.py` with
+the runners directory and the receipt directory after the timed panel.
+The VM replay expects `alloc.json` and the original three trials. Run from
+the pinned index root so the reducer can also verify the historical
+score file. Rows in `alloc.json` record bytecodes charged, stack call
+dispatches, copied argument slots, printed lines, allocation requests and
+requested bytes per 160-answer batch in that order.

@@ -143,7 +143,8 @@ if "artifact" in manifest:
 
     failures = []
     if "phase4" in manifest:
-        from vm_report import diagnostics
+        from vm_report import diagnostics, stages
+        stages(pairs, task_walls)
         failures.extend(diagnostics(root, manifest, pairs))
         for key, limit, label in ((0, .70, "wall"), (1, .70, "CPU"), ("volume", .5, "inverse throughput")):
             gains = [r["off"]["volume"]/r["warm"]["volume"] if key == "volume"
@@ -185,6 +186,7 @@ if "artifact" in manifest:
                       for r in pairs]
             if median(values) > 1.05:
                 failures.append(f"{family} {name} regression")
-    print("Phase 4 numeric gates:" if "phase4" in manifest else "Phase 3 numeric gates:" if "light" in manifest else "Phase 2 numeric gates:", ", ".join(failures) if failures else "pass")
+    phase = 4 if "phase4" in manifest else 3 if "light" in manifest else 2
+    print(f"Phase {phase} numeric gates:", ", ".join(failures) if failures else "pass")
     if "--require-gates" in sys.argv[2:] and failures:
         sys.exit(1)

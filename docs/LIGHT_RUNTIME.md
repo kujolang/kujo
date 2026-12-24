@@ -82,3 +82,14 @@ Set `KUJO_EAGER_RUNTIME=1` to force companion execution and restore per-module
 builtin registration. Unset the variable to enable lazy behavior. Run the
 companion directly to exclude the cost of the forwarding process. See
 [Phase 3 evidence](LANGUAGE_INDEX_PHASE_3.md) for the measured configurations.
+
+## Register execution
+
+Eligible one-argument integer and byte-slice functions can use a
+process-local register plan. The limit is 512 instructions, 32 locals
+and 16 stack operands for lowering. The cache holds the last function
+identity and argument kind. Rebinding a function invalidates the entry.
+Private integer vectors may reuse capacity between calls. The bytecode
+file and logical instruction and array limits remain unchanged.
+Unsupported shapes continue through the stack VM. See the
+[Phase 4 comparison](LANGUAGE_INDEX_PHASE_4.md) for the controls.

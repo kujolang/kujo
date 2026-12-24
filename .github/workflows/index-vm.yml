@@ -1,7 +1,5 @@
 name: index-vm
 on:
-  push:
-    branches: [perf/index-vm-execution]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +12,6 @@ env:
   CARGO_INCREMENTAL: "0"
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -73,7 +70,6 @@ jobs:
           target/debug/kujo test --runtime vm
           target/debug/kujo test --runtime dual
   jit:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

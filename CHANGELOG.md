@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reduce checked loop dispatch and reuse private integer vector storage in
+  the opt-in batch launcher. See the [Phase 4 evidence](docs/LANGUAGE_INDEX_PHASE_4.md).
+
 - Add the opt-in [kujo-light batch launcher](docs/LIGHT_RUNTIME.md) and
   share immutable builtin metadata across module imports.
 
