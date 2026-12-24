@@ -1,6 +1,11 @@
 name: index-cache
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [candidate, main, release]
+        default: candidate
   push:
     branches: [perf/index-bytecode-cache]
     paths:
@@ -15,6 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
+      TRIAL: ${{ inputs.mode || 'main' }}
       CARGO_PROFILE_RELEASE_LTO: "false"
       CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
@@ -28,17 +34,37 @@ jobs:
           ref: b17ba1b1cd7c8157bf80695a66cea4156b93a5c3
           path: index
           persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        if: env.TRIAL == 'main'
+        with:
+          ref: aa321eda5fd49ba48d353c68827afd0d673ad3d3
+          path: control
+          persist-credentials: false
       - name: Build the VM profile
         run: |
-          cargo build --release --locked --no-default-features --features runtime-network --bin kujo
-          echo "PROGRAM=$PWD/target/release/kujo" >> "$GITHUB_ENV"
-          sh benchmarks/language-index/controls.sh "$PWD/target/release/kujo"
+          if test "$TRIAL" = release; then
+            archive=kujo-v1.11.0-linux-x64.tar.gz
+            curl -fsSLO "https://github.com/kujolang/kujo/releases/download/v1.11.0/$archive"
+            echo "f9d517b45cfcfb97248002f9564f69300898079f5d79149c9dd31d06827dd3d4  $archive" | sha256sum -c -
+            mkdir control
+            tar xzf "$archive" -C control
+            program=$(find "$PWD/control" -type f -name kujo -print -quit)
+          else
+            root=$PWD
+            if test "$TRIAL" = main; then root=$PWD/control; fi
+            (cd "$root" && cargo build --release --locked --no-default-features --features runtime-network --bin kujo)
+            program=$root/target/release/kujo
+          fi
+          echo "PROGRAM=$program" >> "$GITHUB_ENV"
+          sh benchmarks/language-index/controls.sh "$program"
       - name: Pin and measure
         working-directory: index
         run: |
           cpu=$(python3 -c 'import os; print(max(os.sched_getaffinity(0)))')
           (lscpu; uname -a; rustc -Vv; gcc --version; free -m; cat /proc/pressure/*) | tee ../host.txt
-          PYTHONPATH=. python3 -B ../benchmarks/language-index/paired.py "$PROGRAM" ../receipt --cpu "$cpu"
+          mode=()
+          if test "$TRIAL" != candidate; then mode+=(--control); fi
+          PYTHONPATH=. python3 -B ../benchmarks/language-index/paired.py "$PROGRAM" ../receipt --cpu "$cpu" "${mode[@]}"
           cat /proc/pressure/* >> ../host.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
