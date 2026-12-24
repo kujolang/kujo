@@ -1,0 +1,20 @@
+// A local test fixture. No model or payments API.
+mut cases := []
+mut baseline := {}
+mut candidate := {}
+mut i := 1
+while i <= 100 {
+    let id := "order_" + to_string(i)
+    let cents := i * 100
+    baseline[id] := cents
+    candidate[id] := cents
+    if i == 49 { candidate[id] = cents * 100 }
+    cases = push(cases, {
+        "name": id, "check": "json_value_equals",
+        "params": {"path":"examples/fixtures/refunds.json","json_path":id,"expected":cents}
+    })
+    i += 1
+}
+write_file("refund-suite.json", to_json({"name":"refunds","policy_profile":"release-gate","stop_on_failure":false,"tests":cases}), true)
+write_file("approved.json", to_json(baseline), true)
+write_file("candidate.json", to_json(candidate), true)

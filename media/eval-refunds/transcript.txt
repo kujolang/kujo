@@ -1,0 +1,11 @@
+Ninety-nine percent passed. Would you ship it?
+
+That one miss turned a forty-nine dollar refund into forty-nine hundred.
+
+That’s why we built Eval in Kujo.
+
+Test what your agent would actually do before it touches production.
+
+Eval pinpoints the order. Our build stops. Fix it. Run it again.
+
+Build AI with Kujo. Ship it with Eval.

@@ -1,0 +1,10 @@
+{
+ "kind":"demo","music":"auto","tool":"EVAL","category":"KUJO  /  AI RELEASE GATES",
+ "hook":["99% PASSED.","WOULD YOU ","SHIP IT?"],
+ "intro":"Test the actions your AI takes.",
+ "detail":"100 REFUNDS    /    ONE LOCAL RUN",
+ "closing":"BUILD AI WITH KUJO",
+ "action":"Ship it with Eval.",
+ "url":"github.com/kujolang/eval",
+ "sources":["https://github.com/kujolang/eval/tree/80d22bea12a7f437bd42498cb1efced17d877b9f","evidence/refund.kujo","evidence/original.md","evidence/regression.md","evidence/compare.json","evidence/restored.md"]
+}

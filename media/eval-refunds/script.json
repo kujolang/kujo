@@ -1,0 +1,45 @@
+{
+  "model_id": "eleven_v4",
+  "voice_id": "nPczCjzI2devNBz1zQrb",
+  "settings": {
+    "stability": 0.5
+  },
+  "bed_db": -1,
+  "duck_db": 11,
+  "attack_ms": 140,
+  "release_ms": 380,
+  "cues": [
+    {
+      "start": 0.1,
+      "end": 3.45,
+      "text": "Ninety-nine percent passed. Would you ship it?"
+    },
+    {
+      "start": 3.55,
+      "end": 8.35,
+      "text": "That one miss turned a forty-nine dollar refund into forty-nine hundred."
+    },
+    {
+      "start": 8.5,
+      "end": 11.65,
+      "text": "That’s why we built Eval in Kujo.",
+      "spoken": "That’s why we built Eval in Koo-joe."
+    },
+    {
+      "start": 11.75,
+      "end": 16.4,
+      "text": "Test what your agent would actually do before it touches production."
+    },
+    {
+      "start": 16.55,
+      "end": 21.55,
+      "text": "Eval pinpoints the order. Our build stops. Fix it. Run it again."
+    },
+    {
+      "start": 21.65,
+      "end": 25.4,
+      "text": "Build AI with Kujo. Ship it with Eval.",
+      "spoken": "Build A I with Koo-joe. Ship it with Eval."
+    }
+  ]
+}

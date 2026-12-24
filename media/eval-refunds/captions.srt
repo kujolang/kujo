@@ -1,0 +1,32 @@
+1
+00:00:00,100 --> 00:00:03,033
+Ninety-nine percent passed.
+Would you ship it?
+
+2
+00:00:03,550 --> 00:00:08,301
+That one miss turned a $49 refund
+into $4,900.
+
+3
+00:00:08,500 --> 00:00:10,967
+That’s why we built Eval in Kujo.
+
+4
+00:00:11,750 --> 00:00:15,810
+Test what your agent would actually do
+before it touches production.
+
+5
+00:00:16,550 --> 00:00:19,490
+Eval pinpoints the order.
+Our build stops.
+
+6
+00:00:19,550 --> 00:00:21,515
+Fix it. Run it again.
+
+7
+00:00:21,650 --> 00:00:25,020
+Build AI with Kujo.
+Ship it with Eval.
