@@ -1,5 +1,7 @@
 # Callback and startup performance against v1.11.0
 
+See the [follow-up comparison](ZERO_UNSAFE_LAUNCH.md) for integer keys, checked arithmetic and startup.
+
 This follow-up compares `dcff3cf2` on `refactor/zero-unsafe-rust` with
 v1.11.0 (`82c79a67`). The branch still reports 1.10.0. The
 [previous comparison](ZERO_UNSAFE_PORT.md) identified slower nested
