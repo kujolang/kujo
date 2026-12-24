@@ -285,6 +285,14 @@ fn parallel_usage_preserves_postorder_and_link_ownership() {
         std::fs::create_dir(root.join(name)).unwrap();
         std::fs::write(root.join(name).join("data"), name).unwrap();
     }
+    // Include enough siblings for the wide traversal, with files between
+    // directories and a shared inode spanning several worker stripes.
+    for i in 0..64 {
+        let sub = root.join(format!("m{i:02}"));
+        std::fs::create_dir(&sub).unwrap();
+        std::fs::hard_link(root.join("z/data"), sub.join("alias")).unwrap();
+        std::fs::write(root.join(format!("m{i:02}-leaf")), b"1").unwrap();
+    }
     std::fs::hard_link(root.join("z/data"), root.join("a/alias")).unwrap();
     let path = root.to_str().unwrap();
     for flags in ["-ab", "-ak", "-sb", "-sk", "-al0", "-k", "-b", "-bl", "-lk0"] {

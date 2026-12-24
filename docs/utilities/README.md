@@ -86,8 +86,8 @@ help use the full VM. No utility executes an external reference program.
 
 - On Linux, one no-follow du root with the default options or combinations
   of `-a -s -k -m -b -0 -l -P` uses directory-relative metadata reads. When
-  a directory has at least four subdirectories, one extra worker can read
-  alternate siblings ahead. The caller accounts for hard links and writes
+  a directory has at least four subdirectories, readers can prefetch siblings
+  in bounded queues. Wide listings use up to eight lanes including the caller. The caller accounts for hard links and writes
   buffered output in sorted postorder. When individual files are hidden,
   readers subtotal leaves that need no link tracking before allocating
   names or sorting. The size limit and depth limit still
