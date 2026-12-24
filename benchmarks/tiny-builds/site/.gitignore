@@ -1,3 +1,4 @@
 .wrangler/
 public/*.jsonl
 public/references.json
+public/verification/
