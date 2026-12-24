@@ -39,7 +39,8 @@ permissions, format, full key, digest, collection limits, operands and
 control flow. Invalid entries fall back before any script instruction runs.
 Runtime errors never retry user effects.
 
-Restricted execution, debug AST/VM output, interpreter, JIT, automatic
+Builds with debug assertions (which emit optimizer notes), restricted execution,
+debug AST/VM output, interpreter, JIT, automatic
 tiering and unsupported platforms bypass this path. The initial encoding
 covers synchronous functions, captures, primitive literals, arithmetic,
 branches, local mutations, arrays and imports. Unsupported opcodes, async

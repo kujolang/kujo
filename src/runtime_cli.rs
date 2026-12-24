@@ -1505,7 +1505,10 @@ fn run_script(args: RunCommandArgs) {
     let code = read_kujo_source_for_parse(&file);
     let filename = file.to_string_lossy().into_owned();
     #[cfg(unix)]
-    let cache = if !interpreter
+    // Debug builds emit optimizer diagnostics while compiling. A hit would
+    // suppress those diagnostics, so always compile in that profile.
+    let cache = if !cfg!(debug_assertions)
+        && !interpreter
         && !jit
         && !auto_jit
         && (!cfg!(feature = "native-default") || vm_only)
