@@ -1,0 +1,29 @@
+[
+  {
+    "off": {
+      "cost": [
+        39.857,
+        31.856,
+        7790.0
+      ],
+      "startup": 29.2665,
+      "startup_p95": 30.503,
+      "batch_p95": 110.886,
+      "volume": null,
+      "families": {}
+    },
+    "warm": {
+      "cost": [
+        33.533,
+        24.9855,
+        5468.0
+      ],
+      "startup": 23.9405,
+      "startup_p95": 25.339,
+      "batch_p95": 105.459,
+      "volume": null,
+      "families": {}
+    },
+    "fill_p95": 34.576
+  }
+]

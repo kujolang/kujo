@@ -1,0 +1,64 @@
+# Phase 0 and 1 evidence · 2026-12-24
+
+[Roadmap](LANGUAGE_INDEX_ROADMAP.md) · [Cache contract](BYTECODE_CACHE.md) ·
+[Harness and controls](../benchmarks/language-index/README.md)
+
+## Scope
+
+Kujo 1.11.0. Main control aa321eda5fd49ba48d353c68827afd0d673ad3d3,
+candidate source b09eb89d, edition 12 generator b17ba1b1cd7c8157bf80695a66cea4156b93a5c3.
+The documentation merge did not change the control's runtime. Build both
+from the respective checkouts using the same VM profile.
+
+```sh
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2 \
+CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+cargo build --locked --release --no-default-features --features runtime-network --bin kujo
+```
+
+This profile isolates the VM and keeps the normal CLI. It excludes optional
+features including JIT. The public release is a separate control. No score
+or rank is inferred from these runs. Only compare cache off and on within
+one candidate trial.
+
+## macOS x86-64 development evidence
+
+Rust 1.96.0, macOS 26.6.2, unpinned, one shuffled 160-input block of each
+program, ten startup probes per mode. See [raw rows, summary and binary
+hashes](../benchmarks/language-index/evidence/macos). The separate baseline
+run overlapped a build and is retained only as a control check. Smoke trials
+are insufficient to promote the cache.
+
+| Fresh process | Batch wall ms | Batch CPU ms | Peak KiB | Startup ms | Startup p95 ms |
+|---|---:|---:|---:|---:|---:|
+| Main control, first arm | 52.920 | 43.652 | 7,880 | 38.022 | 42.076 |
+| Main control, second arm | 53.007 | 43.290 | 7,914 | 37.888 | 41.062 |
+| Candidate disabled | 39.857 | 31.856 | 7,790 | 29.267 | 30.503 |
+| Candidate warm | 33.533 | 24.986 | 5,468 | 23.941 | 25.339 |
+
+Warm batch wall fell 15.9%, CPU 21.6% and peak RSS 29.8%. Startup fell
+18.2%, below the proposed 30% improvement. First-fill startup p95 was
+34.576 ms, 113.4% of disabled versus a 110% ceiling. Each mode returned
+15,360 correct batch answers. Never use these smoke results for Linux
+qualification.
+
+### Diagnostic samples
+
+On the same candidate, the one-input probe returned 28 in each mode.
+In src/runtime_cli.rs the source reader precedes lookup. A hit bypasses
+parse_source and Compiler::compile, then constructs VM::new_for_script
+and executes normally. The 26,989-byte source produced a 33,912-byte
+entry including the header. Equal compiler chunks round-tripped with
+fresh process identities. No module bytecode, import results or
+resolution decisions are stored. This narrows the original dependency
+key design to the inputs the entry compiler actually consumes.
+
+Separate `/usr/bin/time -l` launches reported 2,551 vs 1,873 page reclaims,
+zero major faults in both, and 72,805,175 vs 47,699,064 retired instructions
+(disabled vs confirmed hit). A changed invocation path correctly missed
+and produced 83,083,443 retired instructions. Separate
+`/usr/bin/leaks --quiet --atExit --` probes saw 887 live malloc nodes
+(83 KB) at exit and zero reported leaks in each mode. This is a snapshot,
+not total allocations. `otool -L` showed Security, SystemConfiguration,
+CoreFoundation, libiconv and libSystem. These samples describe separate
+processes. Wall time includes loader and CLI work outside VM counters.

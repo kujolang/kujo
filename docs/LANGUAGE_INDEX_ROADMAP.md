@@ -65,6 +65,8 @@ documenting the original result and rationale.
 
 ## 0. Establish the control
 
+[Phase 0 and 1 measurements and open gates](LANGUAGE_INDEX_PHASE_0_1.md)
+
 - [x] Verify the archived score and cutoff with the upstream scorer.
 - [x] Verify one measured block per program with Kujo 1.11.0 on macOS.
   All 15,360 answers matched. Suite SHA-256
@@ -74,7 +76,7 @@ documenting the original result and rationale.
 - [ ] Record startup (one checked input), batch (160), and the upstream
   --volume panel (160 and 1,280 inputs, one program per family). Report
   verified answers per second including startup.
-- [ ] Trace src/runtime_cli.rs from source read through parse, compile,
+- [x] Trace src/runtime_cli.rs from source read through parse, compile,
   VM creation and execution. Correlate runtime counters with external time,
   page faults, loaded libraries and allocation samples in separate runs.
   Treat inclusive spans as overlapping. Do not sum them as a timing model.
@@ -88,19 +90,20 @@ VM currently parses and compiles all 96 functions. The 26.77 ms published
 one-input probe includes work beyond compilation. Measure the removable
 cost directly.
 
-- [ ] Define a versioned, deterministic representation in src/bytecode.rs
-  and src/compiler.rs. Encode instructions, constants, spans, functions,
+- [x] Define a versioned, deterministic representation for compiler chunks in
+  [the private codec](../src/runtime_cli/cache/codec.rs). Encode instructions, constants, spans, functions,
   binding kinds and captures. Rebuild process-local identities and tables.
-  Never persist runtime values, secrets, capability grants or JIT pointers.
-- [ ] Key entries on source content, source identity, dependency resolution,
-  transitive content, lockfile, compiler/runtime ABI, target and flags.
-  Keep dynamic imports on the existing checked path. Bypass caching where
-  dependency validity cannot be established.
-- [ ] Integrate lookup before parsing in src/runtime_cli.rs. Recheck source
+  Exclude runtime values, secret wrappers, grants and JIT pointers. Source
+  literals require [private storage](BYTECODE_CACHE.md).
+- [x] Key the entry on source content and identity, compiler lockfile, ABI,
+  target and flags. Since no dependencies are compiled into this entry,
+  resolve imports and transitive content live on every run. Require a full
+  dependency and project lockfile key before caching any resolved graph.
+- [x] Integrate lookup before parsing in src/runtime_cli.rs. Recheck source
   limits, read rights and import policy on every launch. Start opt-in with
   private per-user storage, bounded size, eviction, atomic replacement and
   concurrent writer tests. Disable implicit disk access in restricted mode.
-- [ ] Verify lengths, operand types, branch targets, stack depth, slots,
+- [x] Verify lengths, operand types, branch targets, stack depth, slots,
   captures and resource bounds before use. A checksum alone cannot establish
   trust. Reject untrusted storage. Invalid entries must fall back to source
   once, before any user effects, with unchanged stdout and diagnostics.
@@ -109,7 +112,7 @@ cost directly.
   pass prove 100% warm hits, zero parse/compile calls on hits and zero stale
   executions. Require first-fill p95 wall ≤110% of disabled and warm RSS
   no higher than disabled. Apply the phase table to warm hits.
-- [ ] Ship a disable switch and cache purge procedure before considering
+- [x] Ship a disable switch and cache purge procedure before considering
   defaults. Preserve no-write behavior when disabled.
 
 ## 2. Explicit precompiled bytecode

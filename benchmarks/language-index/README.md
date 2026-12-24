@@ -28,3 +28,16 @@ The script compares bytes, stderr and status in a disposable directory.
 For a separate diagnostic on macOS use `/usr/bin/time -l "$KUJO_BIN" run
 "$LAB/suite.kujo" 0 123` and `otool -L "$KUJO_BIN"`. Never enable diagnostic
 instrumentation in timed trials.
+
+For the complete two-size throughput comparison and a separate profile of
+every task, run in the pinned index checkout with a new output directory.
+
+```sh
+PYTHONPATH=. python3 -B "$KUJO_REPO/benchmarks/language-index/diagnostics.py" "$KUJO_BIN" "$LAB/profile" off warm
+```
+
+Use only `off` for a pre-cache binary. This checks the compilation counter
+on every profile, tests the held-out upstream cases and passes the raw
+two-session panel to upstream volume.summarize. Its units are converted
+from microseconds per input to answers per second. Keep the resulting
+diagnostics separate from the timed index trials.
