@@ -268,7 +268,8 @@ while pass < 2 {
             }
             mut mapped := ""
             if bytes == 0 {
-                if error == 0 { mapped = native_map(input) }
+                // For newline counting, reuse a cache-sized read buffer.
+                if error == 0 { if native_and(flags, 22) != 0 { mapped = native_map(input) } }
             }
             let scan := bytes == 0
             while error == 0 {

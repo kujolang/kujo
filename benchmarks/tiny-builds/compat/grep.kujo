@@ -1186,14 +1186,20 @@ while true {
         continue
     }
     mut mapped := ""
+    mut regular := false
     if !quiet {
         if listing == 0 {
-            if max == 9223372036854775807 { mapped = native_map(input) }
+            if max == 9223372036854775807 {
+                regular = native_length(input) >= 131072
+                // A fixed literal can scan a stream one complete record
+                // block at a time without mapping the entire input.
+                if native_size(required) == 0 { mapped = native_map(input) }
+            }
         }
     }
     // The normalized patterns now live in patterns. Reuse the scratch
     // buffer for undecorated rows from regular files only.
-    mut batch := native_size(mapped) > 0
+    mut batch := regular
     if names == 1 { batch = false }
     if numbered { batch = false }
     if offset { batch = false }
