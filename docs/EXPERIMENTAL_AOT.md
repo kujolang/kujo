@@ -102,3 +102,13 @@ compiler. The new feature intentionally rejects the network example.
 
 Run the [Phase 1 gates](../.github/workflows/experimental-aot.yml)
 on the development branch to compare default and enabled builds.
+
+[Phase 1 run 51507025833](https://github.com/kujolang/kujo/actions/runs/51507025833)
+tested ef4a781f on Ubuntu 24.04 x86-64. The default build passed Cargo
+check, the full default Cargo test suite with pinned ecosystem fixtures,
+and 150/150 cases under each of VM and dual mode with zero dual fallbacks.
+The enabled build passed formatting, library, CLI, JSON, diagnostic,
+standalone and VM/interpreter parity tests. Its input fixture compiled
+to an 894-byte read/execute ELF and returned 10 for `abc`. The selected
+build has no effect on default CLI routing. The next milestone is
+Phase 2 emitter verification. These results cover development builds only.
