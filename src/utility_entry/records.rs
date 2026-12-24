@@ -286,6 +286,14 @@ impl<'a> Fields<'a> {
                 let mut count = 0i64;
                 for line in rows {
                     count += 1;
+                    // Avoid repeated growth for high-cardinality groups. Wait
+                    // for a sample so repeated keys still use a small table.
+                    if count == 4097 && totals.len() >= 3072 {
+                        let remaining = memchr::memchr_iter(b'\n', data.as_bytes())
+                            .count()
+                            .saturating_sub(4096);
+                        totals.reserve(remaining.min(budget / 64));
+                    }
                     let name = field(line, sep, *key);
                     let n = integer(field(line, sep, *value))?;
                     let total = totals.entry(name).or_insert_with(|| {

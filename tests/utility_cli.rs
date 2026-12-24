@@ -294,3 +294,20 @@ fn parallel_usage_preserves_postorder_and_link_ownership() {
         assert_eq!(a.stdout, b.stdout, "{flags}");
     }
 }
+
+#[test]
+fn many_groups_keep_early_and_late_contributions() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("many.csv");
+    let mut input = String::new();
+    for key in 0..5000 {
+        input.push_str(&format!("{key},2\n"));
+    }
+    input.push_str("17,8");
+    std::fs::write(&path, input).unwrap();
+    check(
+        &["awk", "-F,", r#"{s[$1]+=$2} END{print s["17"]}"#, path.to_str().unwrap()],
+        b"",
+        b"10\n",
+    );
+}
