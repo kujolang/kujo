@@ -1209,13 +1209,44 @@ while true {
             data = native_collect(input)
         } else { data = native_next(reader, sep) } }
         if native_size(data) == 0 { break }
-        if !text { if sep != nul { if native_search(data, 0, nul) >= 0 { binary = true } } }
+        // Split staging into a 16 KiB write buffer and a bounded index
+        // of candidate positions. Detect binary input in the same pass.
+        mut indexed := false
+        mut found := 0
+        mut cursor := 0
+        if !text {
+            if sep != nul {
+                if native_size(required) > 0 {
+                    if native_find(required, 0, nul) < 0 {
+                        indexed = true
+                        mut scan := 0
+                        while true {
+                            let at := native_search_until(data, scan, required, 0)
+                            if at < 0 { break }
+                            if native_byte(data, at) == 0 { binary = true indexed = false break }
+                            if found == 2048 { indexed = false break }
+                            native_put_word(staging, 2048 + found, at)
+                            found = found + 1
+                            scan = at + 1
+                        }
+                    }
+                }
+                if !indexed { if native_search(data, 0, nul) >= 0 { binary = true } }
+            }
+        }
         if binary { if ignore_binary { break } }
         mut printed := 0
         mut pos := 0
         while pos < native_size(data) {
             if native_size(required) > 0 {
-                let hit := native_search(data, pos, required)
+                mut hit := -1
+                if indexed {
+                    while cursor < found {
+                        let candidate := native_get_word(staging, 2048 + cursor)
+                        cursor = cursor + 1
+                        if candidate >= pos { hit = candidate break }
+                    }
+                } else { hit = native_search(data, pos, required) }
                 if hit < 0 { break }
                 mut start_of_line := hit
                 while start_of_line > pos {
@@ -1363,11 +1394,11 @@ while true {
                 mut result := line
                 if only { result = native_span(line, best, finish) }
                 if batch {
-                    if buffered + n + 1 > 32768 {
+                    if buffered + n + 1 > 16384 {
                         if buffered > 0 { output(native_view(staging, buffered), 2) }
                         buffered = 0
                     }
-                    if n < 32768 {
+                    if n < 16384 {
                         mut k := 0
                         while k < n {
                             native_set(staging, buffered, native_byte(line, k))

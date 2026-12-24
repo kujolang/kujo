@@ -68,6 +68,7 @@ pub enum Op {
     Mask16,
     Mask64,
     Skip32,
+    SkipEither32,
     Greater16,
     Popcount,
     FirstBit,

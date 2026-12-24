@@ -12,6 +12,13 @@ BIN = Path(sys.argv[1]).resolve()
 TOOLS = sys.argv[2:] or ["cat", "wc", "grep"]
 
 
+HELP = {
+    "cat": b"Usage: cat [-AbeEnstTuv] [FILE]...\nConcatenate files to standard output. Use - for standard input.\n",
+    "wc": b"Usage: wc [-clmwL] [FILE]...\nCount lines, words, characters, bytes and maximum display width.\n",
+    "grep": b"Usage: grep [-EFGPivnwcxbHhlLaoqszr] PATTERNS [FILE]...\nSelect matching records. The native regex engine implements a subset of GNU syntax.\n",
+}
+
+
 def cases(tool):
     data = b"one\n\n\ntwo\r\n\tthree\r\x00\x7f\x80\xff\nnext"
     text = "café\t世界\nnaïve\u00a0test\n🐕\n".encode()
@@ -184,6 +191,11 @@ def all_cases(tool):
             for pattern in ("eta", "alpha", "absent", "z"):
                 yield ["-aF", pattern, path], b"", "pipe"
     if tool == "grep":
+        for pattern in ("alpha", "^alpha", "absent", "x", "alphabet"):
+            yield ["-E", pattern, "sparse"], b"", "pipe"
+        yield ["-F", "alpha", "bulk"], b"", "pipe"
+        yield ["--line-buffered", "-F", "alpha", "sparse"], b"", "pipe"
+        yield ["-F", "alpha", "binary"], b"", "pipe"
         for pat, text in [(r"\p{L}+", "123 abc"), (r"\p{Greek}+", "Ω alpha"),
                           (r"\p{Lu}+", "x ABC"), (r"\p{Nd}+", "abc42"),
                           (r"\P{L}+", "123abcd"), (r"\p{Cyrillic}+", "Latin"),
@@ -204,6 +216,8 @@ def main():
         Path("patterns").write_bytes(b"Beta\nfoo\n")
         Path("bulk").write_bytes((b"alpha " + b"z" * 57 + b"\n") * 4096)
         Path("uneven").write_bytes(b"alpha\n" + bytes(range(256)) * 731 + b"eta")
+        Path("sparse").write_bytes((b"x" * 62 + b"\nalpha alpha\n") * 1800 + b"alpha" + b"x" * 19000)
+        Path("binary").write_bytes(b"x" * 65535 + b"\0alpha\n" + b"x" * 65536)
         Path("dir").mkdir()
         Path("dir/log").write_bytes(b"alpha\n")
         for tool in TOOLS:
@@ -219,7 +233,7 @@ def main():
                         if args == ["--version"]:
                             ok = ok and actual[1] == label + b" (Kujo Tiny Builds) experimental\n"
                         else:
-                            ok = ok and actual[1].startswith(b"Usage: " + label + b" ") and len(actual[1].splitlines()) >= 2
+                            ok = ok and actual[1] == HELP[tool]
                         identity.append(dict(case=total, arg=args[0], passed=ok, gnu=expected[1].decode(),
                                              kujo=actual[1].decode(), same=expected == actual))
                         failed += int(not ok)

@@ -365,7 +365,7 @@ impl Code {
                 self.memory(0x8d, true, dst, SP, self.frame as i32);
                 dst
             }
-            Op::Skip32 => {
+            Op::Skip32 | Op::SkipEither32 => {
                 // Skip complete 32-byte blocks that lack the requested byte.
                 // DI = base, DX = available bytes, CX = byte, AX = offset.
                 self.load(DI, a[0]);
@@ -373,13 +373,25 @@ impl Code {
                 self.load(CX, a[2]);
                 self.bytes.extend([0x66, 0x0f, 0x6e, 0xc1]); // movd xmm0,ecx
                 self.bytes.extend([0xc4, 0xe2, 0x7d, 0x78, 0xc0]); // vpbroadcastb
+                if a.len() == 4 {
+                    self.load(CX, a[3]);
+                    self.bytes.extend([0x66, 0x0f, 0x6e, 0xc9]); // movd xmm1,ecx
+                    self.bytes.extend([0xc4, 0xe2, 0x7d, 0x78, 0xc9]); // vpbroadcastb
+                }
                 self.bytes.extend([0x31, 0xc0]); // xor eax,eax
                 let top = self.bytes.len();
                 self.bytes.extend([0x48, 0x83, 0xea, 32]); // sub rdx,32
                 self.bytes.extend([0x72, 0]); // jb done
                 let tail = self.bytes.len();
-                self.bytes.extend([0xc5, 0xfd, 0x74, 0x0c, 0x07]); // vpcmpeqb ymm1,ymm0,[rdi+rax]
-                self.bytes.extend([0xc5, 0xfd, 0xd7, 0xc9]); // vpmovmskb ecx,ymm1
+                if a.len() == 4 {
+                    self.bytes.extend([0xc5, 0x7d, 0x74, 0x04, 0x07]); // vpcmpeqb ymm8,ymm0,[rdi+rax]
+                    self.bytes.extend([0xc5, 0x75, 0x74, 0x0c, 0x07]); // vpcmpeqb ymm9,ymm1,[rdi+rax]
+                    self.bytes.extend([0xc4, 0x41, 0x3d, 0xeb, 0xc1]); // vpor ymm8,ymm8,ymm9
+                    self.bytes.extend([0xc4, 0xc1, 0x7d, 0xd7, 0xc8]); // vpmovmskb ecx,ymm8
+                } else {
+                    self.bytes.extend([0xc5, 0xfd, 0x74, 0x0c, 0x07]); // vpcmpeqb ymm1,ymm0,[rdi+rax]
+                    self.bytes.extend([0xc5, 0xfd, 0xd7, 0xc9]); // vpmovmskb ecx,ymm1
+                }
                 self.bytes.extend([0x85, 0xc9, 0x75, 0]); // test ecx,ecx / jnz done
                 let hit = self.bytes.len();
                 self.bytes.extend([0x48, 0x83, 0xc0, 32]); // add rax,32

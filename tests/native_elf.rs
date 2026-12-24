@@ -169,12 +169,14 @@ fn native_vector_boundaries() {
         print(native_search(s, 64, "xy"))
         print(native_search(s, 0, "z"))
         print(native_tally(s, 46))
+        print(native_search_until(s, 0, "xyz", 121))
+        print(native_search_until(s, 0, "xy", 0))
     "#;
     compile(temp.path(), source, "scan", 0);
     #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
     if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("popcnt") {
         let output = Command::new(temp.path().join("scan")).output().unwrap();
         assert!(output.status.success());
-        assert_eq!(output.stdout, b"63\n64\n-1\n-1\n69\n");
+        assert_eq!(output.stdout, b"63\n64\n-1\n-1\n69\n64\n63\n");
     }
 }

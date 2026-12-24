@@ -409,7 +409,7 @@ func native_map(input) {
     let n := native_length(input)
     if n < 131072 { return "" }
     if syscall(8, fd, 0, 1) != 0 { return "" }
-    let addr := syscall(9, 0, n, 1, 2, fd, 0)
+    let addr := syscall(9, 0, n, 1, 32770, fd, 0)
     if addr < 0 { return "" }
     if syscall(8, fd, n, 0) != n { syscall(11, addr, n) return "" }
     return slice(addr, n)
@@ -456,6 +456,30 @@ func native_search(text, start, needle) {
             i = i + first_bit(mask)
         }
         if slice(p + i, n) == needle { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+// Find the first needle or delimiter, whichever starts earlier.
+func native_search_until(text, start, needle, delimiter) {
+    if start < 0 { terminate(4) }
+    let n := byte_count(text)
+    let m := byte_count(needle)
+    if start > n { return -1 }
+    if m == 0 { return start }
+    let first := load8(pointer(needle))
+    let p := pointer(text)
+    mut i := start
+    while i < n {
+        i = i + skip_either32(p + i, n - i, first, delimiter)
+        if i >= n { break }
+        if i + 64 <= n {
+            let mask := bits_or(mask64(p + i, first), mask64(p + i, delimiter))
+            if mask != 0 { i = i + first_bit(mask) }
+        }
+        if load8(p + i) == delimiter { return i }
+        if m <= n - i { if slice(p + i, m) == needle { return i } }
         i = i + 1
     }
     return -1

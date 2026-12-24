@@ -453,6 +453,7 @@ impl Backend<'_> {
             | ("native_transfer", [Input])
             | ("native_map", [Input])
             | ("native_tally", [Text, Int])
+            | ("native_search_until", [Text, Int, Text, Int])
             | ("native_search", [Text, Int, Text])
             | ("native_entries", [Input])
             | ("native_same_output", [Input])
@@ -542,6 +543,7 @@ impl Backend<'_> {
             ("byte_capacity", [Bytes]) => return Ok(Value::int(words[1])),
             ("initial_stack", []) => Op::InitialStack,
             ("mask64", [Int, Int]) => Op::Mask64,
+            ("skip_either32", [Int, Int, Int, Int]) => Op::SkipEither32,
             ("skip32", [Int, Int, Int]) => Op::Skip32,
             ("mask16", [Int, Int]) => Op::Mask16,
             ("greater16", [Int, Int]) => Op::Greater16,
