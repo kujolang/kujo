@@ -6,13 +6,6 @@ on:
         type: choice
         options: [candidate, main, release]
         default: candidate
-  push:
-    branches: [perf/index-bytecode-cache]
-    paths:
-      - .github/workflows/index-cache.yml
-      - src/runtime_cli.rs
-      - src/runtime_cli/cache/**
-      - benchmarks/language-index/paired.py
 permissions:
   contents: read
 jobs:
@@ -20,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      TRIAL: ${{ inputs.mode || 'main' }}
+      TRIAL: ${{ inputs.mode }}
       CARGO_PROFILE_RELEASE_LTO: "false"
       CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
