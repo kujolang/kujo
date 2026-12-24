@@ -58,6 +58,84 @@ func choice(stack, top, j, i, floor, stride, mem, active, history) {
 }
 
 // Greedy byte atoms with explicit backtracking frames. No host regex library.
+// General category or primary script for a decoded scalar. The range table
+// is ordered by inclusive start, with one record covering each change.
+func property(point, name) {
+    mut low := 0
+    mut high := unicode_records()
+    while high - low > 1 {
+        let mid := native_half(low + high)
+        mut n := 0
+        let table := unicode_record(mid)
+        mut j := 0
+        while j < 6 {
+            n = n * 16 + native_and(native_byte(table, j), 15)
+            j = j + 1
+        }
+        if n <= point { low = mid } else { high = mid }
+    }
+    let table := unicode_record(low)
+    let at := 6
+    if native_size(name) == 1 { return native_span(table, at, at + 1) == name }
+    if native_size(name) == 2 { return native_span(table, at, at + 2) == name }
+    let script := native_span(table, at + 2, at + 6)
+    if script == name { return true }
+    let names := script_names()
+    let pos := native_find(names, 0, name)
+    if pos < 1 { return false }
+    let end := pos + native_size(name)
+    if end + 5 > native_size(names) { return false }
+    if native_byte(names, pos - 1) != 124 { return false }
+    if native_byte(names, end) != 58 { return false }
+    return native_span(names, end + 1, end + 5) == script
+}
+
+func codepoint(line, at, utf) {
+    let lead := native_byte(line, at)
+    if !utf { return lead }
+    if lead < 128 { return lead }
+    mut value := native_and(lead, 31)
+    mut count := 1
+    if lead >= 224 { value = native_and(lead, 15) count = 2 }
+    if lead >= 240 { value = native_and(lead, 7) count = 3 }
+    mut i := 1
+    while i <= count {
+        if at + i >= native_size(line) { return -1 }
+        let c := native_byte(line, at + i)
+        if native_and(c, 192) != 128 { return -1 }
+        value = value * 64 + native_and(c, 63)
+        i = i + 1
+    }
+    return value
+}
+
+func named_id(pat, name) {
+    mut k := 0
+    mut id := 0
+    mut bracket := false
+    while k < native_size(pat) {
+        let b := native_byte(pat, k)
+        if b == 92 { k = k + 2 continue }
+        if b == 91 { bracket = true }
+        if b == 93 { bracket = false }
+        if !bracket {
+            if b == 40 {
+                id = id + 1
+                if k + 3 < native_size(pat) {
+                    if native_span(pat, k + 1, k + 3) == "?<" {
+                        let end := native_find(pat, k + 3, ">")
+                        if end < 0 { invalid() }
+                        if native_span(pat, k + 3, end) == name { return id }
+                    }
+                }
+            }
+        }
+        k = k + 1
+    }
+    invalid()
+    return 0
+}
+
 func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) {
     let limit := native_size(line)
     let size := native_size(pat)
@@ -222,7 +300,13 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
                     }
                     if perl {
                         if j + 2 <= size {
-                            if native_span(pat, j, j + 2) == "?:" { j = j + 2 }
+                            let prefix := native_span(pat, j, j + 2)
+                            if prefix == "?:" { j = j + 2 }
+                            if prefix == "?<" {
+                                let end := native_find(pat, j + 2, ">")
+                                if end < 0 { invalid() }
+                                j = end + 1
+                            }
                         }
                     }
                     continue
@@ -304,11 +388,33 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
             if atom == 92 {
                 if j == size { invalid() }
                 atom = native_byte(pat, j)
-                if atom >= 49 {
-                    if atom <= 57 {
+                mut reference := 0
+                if atom >= 49 { if atom <= 57 { reference = atom - 48 } }
+                if perl {
+                    if atom == 107 {
+                        if j + 2 >= size { invalid() }
+                        if native_byte(pat, j + 1) != 60 { invalid() }
+                        let end := native_find(pat, j + 2, ">")
+                        if end < 0 { invalid() }
+                        reference = named_id(pat, native_span(pat, j + 2, end))
+                        j = end
+                    }
+                    mut prop := atom == 112
+                    if atom == 80 { prop = true negate = true }
+                    if prop {
+                        if j + 2 >= size { invalid() }
+                        if native_byte(pat, j + 1) != 123 { invalid() }
+                        let end := native_find(pat, j + 2, "}")
+                        if end < 0 { invalid() }
+                        token = native_span(pat, j + 2, end)
+                        kind = 18
+                        j = end
+                    }
+                }
+                if reference > 0 {
                         mut node := history
                         while node != 0 {
-                            if native_get_word(stack, node + 1) == atom - 48 { break }
+                            if native_get_word(stack, node + 1) == reference { break }
                             node = native_get_word(stack, node)
                         }
                         if node == 0 { fail = true } else {
@@ -317,7 +423,6 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
                             kind = 11
                             if stride == 0 { j = j + 1 continue }
                         }
-                    }
                 }
                 if perl {
                     if atom == 75 {
@@ -386,8 +491,14 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
                 minimum = minimum * stride
             }
             let base := i
+            mut scalar := kind == 18
+            if kind == 1 { scalar = true }
+            if !utf { scalar = false }
+            mut units := 0
+            mut floor := base
             while i < limit {
-                if i - base >= maximum { break }
+                if scalar { if units >= maximum { break } }
+                else { if i - base >= maximum { break } }
                 let c := fold(native_byte(line, i), insensitive)
                 mut ok := c == fold(atom, insensitive)
                 if kind == 1 { ok = true }
@@ -443,17 +554,23 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
                     if kind == 16 { ok = c < 32 if c == 127 { ok = true } }
                     if kind == 17 { ok = c == 9 if c == 32 { ok = true } }
                 }
+                if kind == 18 { ok = property(codepoint(line, i, utf), token) }
                 if kind > 2 { if negate { ok = !ok } }
                 if !ok { break }
                 i = i + 1
-                if utf {
-                    if kind == 1 {
+                if scalar {
                         while i < limit {
                             if native_and(native_byte(line, i), 192) != 128 { break }
                             i = i + 1
                         }
-                    }
+                    units = units + 1
+                    if units == minimum { floor = i }
                 }
+            }
+            if scalar {
+                if units < minimum { fail = true }
+                minimum = floor - base
+                stride = -1
             }
             if i - base < minimum { fail = true }
             if !fail {
@@ -468,7 +585,15 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
             active = native_get_word(stack, top - 2)
             mem = native_get_word(stack, top - 3)
             j = native_get_word(stack, top - 7)
-            i = native_get_word(stack, top - 6) - native_get_word(stack, top - 4)
+            let step := native_get_word(stack, top - 4)
+            i = native_get_word(stack, top - 6)
+            if step == -1 {
+                i = i - 1
+                while i > 0 {
+                    if native_and(native_byte(line, i), 192) != 128 { break }
+                    i = i - 1
+                }
+            } else { i = i - step }
             if i <= native_get_word(stack, top - 5) { top = top - 7 }
             else { native_put_word(stack, top - 6, i) }
         }
@@ -592,6 +717,19 @@ func normalize(source, basic, dest) {
         mut quote := c == 92
         if quote {
             c = native_byte(source, i)
+            mut property_escape := c == 112
+            if c == 80 { property_escape = true }
+            if property_escape {
+                if i + 1 < n {
+                    if native_byte(source, i + 1) == 123 {
+                        let end := native_find(source, i + 2, "}")
+                        if end < 0 { invalid() }
+                        used = append_part(dest, used, source, i - 1, end + 1)
+                        i = end + 1
+                        continue
+                    }
+                }
+            }
             if c == 10 { regex_error("grep: Trailing backslash\n") }
             i = i + 1
         }
@@ -757,6 +895,7 @@ mut quiet := false
 mut exclude := ""
 mut include := ""
 mut name_end := "\n"
+mut line_buffered := false
 mut color := false
 mut count := false
 mut only := false
@@ -793,7 +932,7 @@ while a <= native_argc() {
                 if s == "--binary-files=without-match" { ignore_binary = true text = false continue }
                 if s == "--binary-files=text" { ignore_binary = false text = true continue }
                 if s == "--binary-files=binary" { ignore_binary = false text = false continue }
-                if s == "--line-buffered" { continue }
+                if s == "--line-buffered" { line_buffered = true continue }
                 if s == "--color=never" { continue }
                 if s == "--color=always" { color = true continue }
                 if s == "--color=auto" { continue }
@@ -914,9 +1053,10 @@ while a <= native_argc() {
 }
 if !supplied { usage() }
 if max == 0 { native_exit(1) }
+let staging := native_bytes(32768)
 mut pats := native_view(patterns, length)
 if !fixed {
-    let normalized := normalize(pats, !extended, native_bytes(32768))
+    let normalized := normalize(pats, !extended, staging)
     pats = branches(normalized, patterns)
     length = native_size(pats)
     extended = true
@@ -1037,6 +1177,24 @@ while true {
         native_close(input)
         continue
     }
+    mut mapped := ""
+    if !quiet {
+        if listing == 0 {
+            if max == 9223372036854775807 { mapped = native_map(input) }
+        }
+    }
+    // The normalized patterns now live in patterns. Reuse the scratch
+    // buffer for undecorated rows from regular files only.
+    mut batch := native_size(mapped) > 0
+    if names == 1 { batch = false }
+    if numbered { batch = false }
+    if offset { batch = false }
+    if color { batch = false }
+    if only { batch = false }
+    if before > 0 { batch = false }
+    if after > 0 { batch = false }
+    if line_buffered { batch = false }
+    mut buffered := 0
     let reader := native_reader(input)
     mut binary := false
     mut matches := 0
@@ -1044,18 +1202,20 @@ while true {
     mut until := 0
     mut consumed := 0
     while true {
-        mut data := ""
-        if before > 0 {
+        mut data := mapped
+        if native_size(mapped) > 0 {
+            if consumed > 0 { break }
+        } else { if before > 0 {
             data = native_collect(input)
-        } else { data = native_next(reader, sep) }
+        } else { data = native_next(reader, sep) } }
         if native_size(data) == 0 { break }
-        if !text { if sep != nul { if native_find(data, 0, nul) >= 0 { binary = true } } }
+        if !text { if sep != nul { if native_search(data, 0, nul) >= 0 { binary = true } } }
         if binary { if ignore_binary { break } }
         mut printed := 0
         mut pos := 0
         while pos < native_size(data) {
             if native_size(required) > 0 {
-                let hit := native_find(data, pos, required)
+                let hit := native_search(data, pos, required)
                 if hit < 0 { break }
                 mut start_of_line := hit
                 while start_of_line > pos {
@@ -1202,6 +1362,24 @@ while true {
                 }
                 mut result := line
                 if only { result = native_span(line, best, finish) }
+                if batch {
+                    if buffered + n + 1 > 32768 {
+                        if buffered > 0 { output(native_view(staging, buffered), 2) }
+                        buffered = 0
+                    }
+                    if n < 32768 {
+                        mut k := 0
+                        while k < n {
+                            native_set(staging, buffered, native_byte(line, k))
+                            buffered = buffered + 1
+                            k = k + 1
+                        }
+                        native_set(staging, buffered, native_byte(sep, 0))
+                        buffered = buffered + 1
+                        printed = pos
+                        break
+                    }
+                }
                 mut highlight := color
                 if best < 0 { highlight = false }
                 if best == finish { highlight = false }
@@ -1225,6 +1403,7 @@ while true {
         if listing != 0 { if matches > 0 { break } }
         if before > 0 { break }
     }
+    if buffered > 0 { output(native_view(staging, buffered), 2) }
     native_close(input)
     if listing != 0 {
         if (listing == 1) == (matches > 0) {
@@ -1248,3 +1427,17 @@ while true {
     }
 }
 native_exit(status)
+
+// Generated Unicode 14.0.0 range data (unicode_table.py, UNICODE-LICENSE.txt).
+func unicode_record(index) {
+    if index < 600 { return native_span("000000CcZyyy000020ZsZyyy000021PoZyyy000024ScZyyy000025PoZyyy000028PsZyyy000029PeZyyy00002:PoZyyy00002;SmZyyy00002<PoZyyy00002=PdZyyy00002>PoZyyy000030NdZyyy00003:PoZyyy00003<SmZyyy00003?PoZyyy000041LuLatn00005;PsZyyy00005<PoZyyy00005=PeZyyy00005>SkZyyy00005?PcZyyy000060SkZyyy000061LlLatn00007;PsZyyy00007<SmZyyy00007=PeZyyy00007>SmZyyy00007?CcZyyy0000:0ZsZyyy0000:1PoZyyy0000:2ScZyyy0000:6SoZyyy0000:7PoZyyy0000:8SkZyyy0000:9SoZyyy0000::LoLatn0000:;PiZyyy0000:<SmZyyy0000:=CfZyyy0000:>SoZyyy0000:?SkZyyy0000;0SoZyyy0000;1SmZyyy0000;2NoZyyy0000;4SkZyyy0000;5LlZyyy0000;6PoZyyy0000;8SkZyyy0000;9NoZyyy0000;:LoLatn0000;;PfZyyy0000;<NoZyyy0000;?PoZyyy0000<0LuLatn0000=7SmZyyy0000=8LuLatn0000=?LlLatn0000?7SmZyyy0000?8LlLatn000100LuLatn000101LlLatn000102LuLatn000103LlLatn000104LuLatn000105LlLatn000106LuLatn000107LlLatn000108LuLatn000109LlLatn00010:LuLatn00010;LlLatn00010<LuLatn00010=LlLatn00010>LuLatn00010?LlLatn000110LuLatn000111LlLatn000112LuLatn000113LlLatn000114LuLatn000115LlLatn000116LuLatn000117LlLatn000118LuLatn000119LlLatn00011:LuLatn00011;LlLatn00011<LuLatn00011=LlLatn00011>LuLatn00011?LlLatn000120LuLatn000121LlLatn000122LuLatn000123LlLatn000124LuLatn000125LlLatn000126LuLatn000127LlLatn000128LuLatn000129LlLatn00012:LuLatn00012;LlLatn00012<LuLatn00012=LlLatn00012>LuLatn00012?LlLatn000130LuLatn000131LlLatn000132LuLatn000133LlLatn000134LuLatn000135LlLatn000136LuLatn000137LlLatn000139LuLatn00013:LlLatn00013;LuLatn00013<LlLatn00013=LuLatn00013>LlLatn00013?LuLatn000140LlLatn000141LuLatn000142LlLatn000143LuLatn000144LlLatn000145LuLatn000146LlLatn000147LuLatn000148LlLatn00014:LuLatn00014;LlLatn00014<LuLatn00014=LlLatn00014>LuLatn00014?LlLatn000150LuLatn000151LlLatn000152LuLatn000153LlLatn000154LuLatn000155LlLatn000156LuLatn000157LlLatn000158LuLatn000159LlLatn00015:LuLatn00015;LlLatn00015<LuLatn00015=LlLatn00015>LuLatn00015?LlLatn000160LuLatn000161LlLatn000162LuLatn000163LlLatn000164LuLatn000165LlLatn000166LuLatn000167LlLatn000168LuLatn000169LlLatn00016:LuLatn00016;LlLatn00016<LuLatn00016=LlLatn00016>LuLatn00016?LlLatn000170LuLatn000171LlLatn000172LuLatn000173LlLatn000174LuLatn000175LlLatn000176LuLatn000177LlLatn000178LuLatn00017:LlLatn00017;LuLatn00017<LlLatn00017=LuLatn00017>LlLatn000181LuLatn000183LlLatn000184LuLatn000185LlLatn000186LuLatn000188LlLatn000189LuLatn00018<LlLatn00018>LuLatn000192LlLatn000193LuLatn000195LlLatn000196LuLatn000199LlLatn00019<LuLatn00019>LlLatn00019?LuLatn0001:1LlLatn0001:2LuLatn0001:3LlLatn0001:4LuLatn0001:5LlLatn0001:6LuLatn0001:8LlLatn0001:9LuLatn0001::LlLatn0001:<LuLatn0001:=LlLatn0001:>LuLatn0001;0LlLatn0001;1LuLatn0001;4LlLatn0001;5LuLatn0001;6LlLatn0001;7LuLatn0001;9LlLatn0001;;LoLatn0001;<LuLatn0001;=LlLatn0001<0LoLatn0001<4LuLatn0001<5LtLatn0001<6LlLatn0001<7LuLatn0001<8LtLatn0001<9LlLatn0001<:LuLatn0001<;LtLatn0001<<LlLatn0001<=LuLatn0001<>LlLatn0001<?LuLatn0001=0LlLatn0001=1LuLatn0001=2LlLatn0001=3LuLatn0001=4LlLatn0001=5LuLatn0001=6LlLatn0001=7LuLatn0001=8LlLatn0001=9LuLatn0001=:LlLatn0001=;LuLatn0001=<LlLatn0001=>LuLatn0001=?LlLatn0001>0LuLatn0001>1LlLatn0001>2LuLatn0001>3LlLatn0001>4LuLatn0001>5LlLatn0001>6LuLatn0001>7LlLatn0001>8LuLatn0001>9LlLatn0001>:LuLatn0001>;LlLatn0001><LuLatn0001>=LlLatn0001>>LuLatn0001>?LlLatn0001?1LuLatn0001?2LtLatn0001?3LlLatn0001?4LuLatn0001?5LlLatn0001?6LuLatn0001?9LlLatn0001?:LuLatn0001?;LlLatn0001?<LuLatn0001?=LlLatn0001?>LuLatn0001??LlLatn000200LuLatn000201LlLatn000202LuLatn000203LlLatn000204LuLatn000205LlLatn000206LuLatn000207LlLatn000208LuLatn000209LlLatn00020:LuLatn00020;LlLatn00020<LuLatn00020=LlLatn00020>LuLatn00020?LlLatn000210LuLatn000211LlLatn000212LuLatn000213LlLatn000214LuLatn000215LlLatn000216LuLatn000217LlLatn000218LuLatn000219LlLatn00021:LuLatn00021;LlLatn00021<LuLatn00021=LlLatn00021>LuLatn00021?LlLatn000220LuLatn000221LlLatn000222LuLatn000223LlLatn000224LuLatn000225LlLatn000226LuLatn000227LlLatn000228LuLatn000229LlLatn00022:LuLatn00022;LlLatn00022<LuLatn00022=LlLatn00022>LuLatn00022?LlLatn000230LuLatn000231LlLatn000232LuLatn000233LlLatn00023:LuLatn00023<LlLatn00023=LuLatn00023?LlLatn000241LuLatn000242LlLatn000243LuLatn000247LlLatn000248LuLatn000249LlLatn00024:LuLatn00024;LlLatn00024<LuLatn00024=LlLatn00024>LuLatn00024?LlLatn000294LoLatn000295LlLatn0002;0LmLatn0002;9LmZyyy0002<2SkZyyy0002<6LmZyyy0002=2SkZyyy0002>0LmLatn0002>5SkZyyy0002>:SkBopo0002><LmZyyy0002>=SkZyyy0002>>LmZyyy0002>?SkZyyy000300MnZinh000370LuGrek000371LlGrek000372LuGrek000373LlGrek000374LmZyyy000375SkGrek000376LuGrek000377LlGrek000378CnZzzz00037:LmGrek00037;LlGrek00037>PoZyyy00037?LuGrek000380CnZzzz000384SkGrek000385SkZyyy000386LuGrek000387PoZyyy000388LuGrek00038;CnZzzz00038<LuGrek00038=CnZzzz00038>LuGrek000390LlGrek000391LuGrek0003:2CnZzzz0003:3LuGrek0003:<LlGrek0003<?LuGrek0003=0LlGrek0003=2LuGrek0003=5LlGrek0003=8LuGrek0003=9LlGrek0003=:LuGrek0003=;LlGrek0003=<LuGrek0003==LlGrek0003=>LuGrek0003=?LlGrek0003>0LuGrek0003>1LlGrek0003>2LuCopt0003>3LlCopt0003>4LuCopt0003>5LlCopt0003>6LuCopt0003>7LlCopt0003>8LuCopt0003>9LlCopt0003>:LuCopt0003>;LlCopt0003><LuCopt0003>=LlCopt0003>>LuCopt0003>?LlCopt0003?0LlGrek0003?4LuGrek0003?5LlGrek0003?6SmGrek0003?7LuGrek0003?8LlGrek0003?9LuGrek0003?;LlGrek0003?=LuGrek000400LuCyrl000430LlCyrl000460LuCyrl000461LlCyrl000462LuCyrl000463LlCyrl000464LuCyrl000465LlCyrl000466LuCyrl000467LlCyrl000468LuCyrl000469LlCyrl00046:LuCyrl00046;LlCyrl00046<LuCyrl00046=LlCyrl00046>LuCyrl00046?LlCyrl000470LuCyrl000471LlCyrl000472LuCyrl000473LlCyrl000474LuCyrl000475LlCyrl000476LuCyrl000477LlCyrl000478LuCyrl000479LlCyrl00047:LuCyrl00047;LlCyrl00047<LuCyrl00047=LlCyrl00047>LuCyrl00047?LlCyrl000480LuCyrl000481LlCyrl000482SoCyrl000483MnCyrl000485MnZinh000487MnCyrl000488MeCyrl00048:LuCyrl00048;LlCyrl00048<LuCyrl00048=LlCyrl00048>LuCyrl00048?LlCyrl000490LuCyrl000491LlCyrl000492LuCyrl000493LlCyrl000494LuCyrl000495LlCyrl000496LuCyrl000497LlCyrl000498LuCyrl000499LlCyrl00049:LuCyrl00049;LlCyrl00049<LuCyrl00049=LlCyrl00049>LuCyrl00049?LlCyrl0004:0LuCyrl0004:1LlCyrl0004:2LuCyrl0004:3LlCyrl0004:4LuCyrl0004:5LlCyrl0004:6LuCyrl0004:7LlCyrl0004:8LuCyrl0004:9LlCyrl0004::LuCyrl0004:;LlCyrl0004:<LuCyrl0004:=LlCyrl0004:>LuCyrl0004:?LlCyrl0004;0LuCyrl0004;1LlCyrl0004;2LuCyrl0004;3LlCyrl0004;4LuCyrl0004;5LlCyrl0004;6LuCyrl0004;7LlCyrl0004;8LuCyrl0004;9LlCyrl0004;:LuCyrl0004;;LlCyrl0004;<LuCyrl0004;=LlCyrl0004;>LuCyrl0004;?LlCyrl0004<0LuCyrl0004<2LlCyrl0004<3LuCyrl0004<4LlCyrl0004<5LuCyrl0004<6LlCyrl0004<7LuCyrl0004<8LlCyrl0004<9LuCyrl0004<:LlCyrl0004<;LuCyrl0004<<LlCyrl0004<=LuCyrl0004<>LlCyrl0004=0LuCyrl0004=1LlCyrl0004=2LuCyrl0004=3LlCyrl0004=4LuCyrl0004=5LlCyrl0004=6LuCyrl0004=7LlCyrl0004=8LuCyrl0004=9LlCyrl0004=:LuCyrl0004=;LlCyrl0004=<LuCyrl0004==LlCyrl0004=>LuCyrl0004=?LlCyrl0004>0LuCyrl0004>1LlCyrl0004>2LuCyrl0004>3LlCyrl0004>4LuCyrl0004>5LlCyrl0004>6LuCyrl0004>7LlCyrl0004>8LuCyrl0004>9LlCyrl0004>:LuCyrl0004>;LlCyrl0004><LuCyrl0004>=LlCyrl0004>>LuCyrl0004>?LlCyrl0004?0LuCyrl0004?1LlCyrl0004?2LuCyrl0004?3LlCyrl0004?4LuCyrl0004?5LlCyrl0004?6LuCyrl0004?7LlCyrl0004?8LuCyrl0004?9LlCyrl0004?:LuCyrl0004?;LlCyrl0004?<LuCyrl0004?=LlCyrl0004?>LuCyrl0004??LlCyrl000500LuCyrl000501LlCyrl000502LuCyrl000503LlCyrl000504LuCyrl000505LlCyrl000506LuCyrl000507LlCyrl000508LuCyrl000509LlCyrl00050:LuCyrl00050;LlCyrl00050<LuCyrl00050=LlCyrl00050>LuCyrl", (index - 0) * 12, (index - 0 + 1) * 12) }
+    if index < 1200 { return native_span("00050?LlCyrl000510LuCyrl000511LlCyrl000512LuCyrl000513LlCyrl000514LuCyrl000515LlCyrl000516LuCyrl000517LlCyrl000518LuCyrl000519LlCyrl00051:LuCyrl00051;LlCyrl00051<LuCyrl00051=LlCyrl00051>LuCyrl00051?LlCyrl000520LuCyrl000521LlCyrl000522LuCyrl000523LlCyrl000524LuCyrl000525LlCyrl000526LuCyrl000527LlCyrl000528LuCyrl000529LlCyrl00052:LuCyrl00052;LlCyrl00052<LuCyrl00052=LlCyrl00052>LuCyrl00052?LlCyrl000530CnZzzz000531LuArmn000557CnZzzz000559LmArmn00055:PoArmn000560LlArmn000589PoArmn00058:PdArmn00058;CnZzzz00058=SoArmn00058?ScArmn000590CnZzzz000591MnHebr0005;>PdHebr0005;?MnHebr0005<0PoHebr0005<1MnHebr0005<3PoHebr0005<4MnHebr0005<6PoHebr0005<7MnHebr0005<8CnZzzz0005=0LoHebr0005>;CnZzzz0005>?LoHebr0005?3PoHebr0005?5CnZzzz000600CfArab000605CfZyyy000606SmArab000609PoArab00060;ScArab00060<PoZyyy00060=PoArab00060>SoArab000610MnArab00061;PoZyyy00061<CfArab00061=PoArab00061?PoZyyy000620LoArab000640LmZyyy000641LoArab00064;MnZinh000656MnArab000660NdArab00066:PoArab00066>LoArab000670MnZinh000671LoArab0006=4PoArab0006=5LoArab0006=6MnArab0006==CfZyyy0006=>SoArab0006=?MnArab0006>5LmArab0006>7MnArab0006>9SoArab0006>:MnArab0006>>LoArab0006?0NdArab0006?:LoArab0006?=SoArab0006??LoArab000700PoSyrc00070>CnZzzz00070?CfSyrc000710LoSyrc000711MnSyrc000712LoSyrc000730MnSyrc00074;CnZzzz00074=LoSyrc000750LoArab000780LoThaa0007:6MnThaa0007;1LoThaa0007;2CnZzzz0007<0NdNkoo0007<:LoNkoo0007>;MnNkoo0007?4LmNkoo0007?6SoNkoo0007?7PoNkoo0007?:LmNkoo0007?;CnZzzz0007?=MnNkoo0007?>ScNkoo000800LoSamr000816MnSamr00081:LmSamr00081;MnSamr000824LmSamr000825MnSamr000828LmSamr000829MnSamr00082>CnZzzz000830PoSamr00083?CnZzzz000840LoMand000859MnMand00085<CnZzzz00085>PoMand00085?CnZzzz000860LoSyrc00086;CnZzzz000870LoArab000888SkArab000889LoArab00088?CnZzzz000890CfArab000892CnZzzz000898MnArab0008:0LoArab0008<9LmArab0008<:MnArab0008>2CfZyyy0008>3MnArab000900MnDeva000903McDeva000904LoDeva00093:MnDeva00093;McDeva00093<MnDeva00093=LoDeva00093>McDeva000941MnDeva000949McDeva00094=MnDeva00094>McDeva000950LoDeva000951MnZinh000955MnDeva000958LoDeva000962MnDeva000964PoZyyy000966NdDeva000970PoDeva000971LmDeva000972LoDeva000980LoBeng000981MnBeng000982McBeng000984CnZzzz000985LoBeng00098=CnZzzz00098?LoBeng000991CnZzzz000993LoBeng0009:9CnZzzz0009::LoBeng0009;1CnZzzz0009;2LoBeng0009;3CnZzzz0009;6LoBeng0009;:CnZzzz0009;<MnBeng0009;=LoBeng0009;>McBeng0009<1MnBeng0009<5CnZzzz0009<7McBeng0009<9CnZzzz0009<;McBeng0009<=MnBeng0009<>LoBeng0009<?CnZzzz0009=7McBeng0009=8CnZzzz0009=<LoBeng0009=>CnZzzz0009=?LoBeng0009>2MnBeng0009>4CnZzzz0009>6NdBeng0009?0LoBeng0009?2ScBeng0009?4NoBeng0009?:SoBeng0009?;ScBeng0009?<LoBeng0009?=PoBeng0009?>MnBeng0009??CnZzzz000:01MnGuru000:03McGuru000:04CnZzzz000:05LoGuru000:0;CnZzzz000:0?LoGuru000:11CnZzzz000:13LoGuru000:29CnZzzz000:2:LoGuru000:31CnZzzz000:32LoGuru000:34CnZzzz000:35LoGuru000:37CnZzzz000:38LoGuru000:3:CnZzzz000:3<MnGuru000:3=CnZzzz000:3>McGuru000:41MnGuru000:43CnZzzz000:47MnGuru000:49CnZzzz000:4;MnGuru000:4>CnZzzz000:51MnGuru000:52CnZzzz000:59LoGuru000:5=CnZzzz000:5>LoGuru000:5?CnZzzz000:66NdGuru000:70MnGuru000:72LoGuru000:75MnGuru000:76PoGuru000:77CnZzzz000:81MnGujr000:83McGujr000:84CnZzzz000:85LoGujr000:8>CnZzzz000:8?LoGujr000:92CnZzzz000:93LoGujr000::9CnZzzz000:::LoGujr000:;1CnZzzz000:;2LoGujr000:;4CnZzzz000:;5LoGujr000:;:CnZzzz000:;<MnGujr000:;=LoGujr000:;>McGujr000:<1MnGujr000:<6CnZzzz000:<7MnGujr000:<9McGujr000:<:CnZzzz000:<;McGujr000:<=MnGujr000:<>CnZzzz000:=0LoGujr000:=1CnZzzz000:>0LoGujr000:>2MnGujr000:>4CnZzzz000:>6NdGujr000:?0PoGujr000:?1ScGujr000:?2CnZzzz000:?9LoGujr000:?:MnGujr000;00CnZzzz000;01MnOrya000;02McOrya000;04CnZzzz000;05LoOrya000;0=CnZzzz000;0?LoOrya000;11CnZzzz000;13LoOrya000;29CnZzzz000;2:LoOrya000;31CnZzzz000;32LoOrya000;34CnZzzz000;35LoOrya000;3:CnZzzz000;3<MnOrya000;3=LoOrya000;3>McOrya000;3?MnOrya000;40McOrya000;41MnOrya000;45CnZzzz000;47McOrya000;49CnZzzz000;4;McOrya000;4=MnOrya000;4>CnZzzz000;55MnOrya000;57McOrya000;58CnZzzz000;5<LoOrya000;5>CnZzzz000;5?LoOrya000;62MnOrya000;64CnZzzz000;66NdOrya000;70SoOrya000;71LoOrya000;72NoOrya000;78CnZzzz000;82MnTaml000;83LoTaml000;84CnZzzz000;85LoTaml000;8;CnZzzz000;8>LoTaml000;91CnZzzz000;92LoTaml000;96CnZzzz000;99LoTaml000;9;CnZzzz000;9<LoTaml000;9=CnZzzz000;9>LoTaml000;:0CnZzzz000;:3LoTaml000;:5CnZzzz000;:8LoTaml000;:;CnZzzz000;:>LoTaml000;;:CnZzzz000;;>McTaml000;<0MnTaml000;<1McTaml000;<3CnZzzz000;<6McTaml000;<9CnZzzz000;<:McTaml000;<=MnTaml000;<>CnZzzz000;=0LoTaml000;=1CnZzzz000;=7McTaml000;=8CnZzzz000;>6NdTaml000;?0NoTaml000;?3SoTaml000;?9ScTaml000;?:SoTaml000;?;CnZzzz000<00MnTelu000<01McTelu000<04MnTelu000<05LoTelu000<0=CnZzzz000<0>LoTelu000<11CnZzzz000<12LoTelu000<29CnZzzz000<2:LoTelu000<3:CnZzzz000<3<MnTelu000<3=LoTelu000<3>MnTelu000<41McTelu000<45CnZzzz000<46MnTelu000<49CnZzzz000<4:MnTelu000<4>CnZzzz000<55MnTelu000<57CnZzzz000<58LoTelu000<5;CnZzzz000<5=LoTelu000<5>CnZzzz000<60LoTelu000<62MnTelu000<64CnZzzz000<66NdTelu000<70CnZzzz000<77PoTelu000<78NoTelu000<7?SoTelu000<80LoKnda000<81MnKnda000<82McKnda000<84PoKnda000<85LoKnda000<8=CnZzzz000<8>LoKnda000<91CnZzzz000<92LoKnda000<:9CnZzzz000<::LoKnda000<;4CnZzzz000<;5LoKnda000<;:CnZzzz000<;<MnKnda000<;=LoKnda000<;>McKnda000<;?MnKnda000<<0McKnda000<<5CnZzzz000<<6MnKnda000<<7McKnda000<<9CnZzzz000<<:McKnda000<<<MnKnda000<<>CnZzzz000<=5McKnda000<=7CnZzzz000<==LoKnda000<=?CnZzzz000<>0LoKnda000<>2MnKnda000<>4CnZzzz000<>6NdKnda000<?0CnZzzz000<?1LoKnda000<?3CnZzzz000=00MnMlym000=02McMlym000=04LoMlym000=0=CnZzzz000=0>LoMlym000=11CnZzzz000=12LoMlym000=3;MnMlym000=3=LoMlym000=3>McMlym000=41MnMlym000=45CnZzzz000=46McMlym000=49CnZzzz000=4:McMlym000=4=MnMlym000=4>LoMlym000=4?SoMlym000=50CnZzzz000=54LoMlym000=57McMlym000=58NoMlym000=5?LoMlym000=62MnMlym000=64CnZzzz000=66NdMlym000=70NoMlym000=79SoMlym000=7:LoMlym000=80CnZzzz000=81MnSinh000=82McSinh000=84CnZzzz000=85LoSinh000=97CnZzzz000=9:LoSinh000=;2CnZzzz000=;3LoSinh000=;<CnZzzz000=;=LoSinh000=;>CnZzzz000=<0LoSinh000=<7CnZzzz000=<:MnSinh000=<;CnZzzz000=<?McSinh000==2MnSinh000==5CnZzzz000==6MnSinh000==7CnZzzz000==8McSinh000=>0CnZzzz000=>6NdSinh000=?0CnZzzz000=?2McSinh000=?4PoSinh000=?5CnZzzz000>01LoThai000>31MnThai000>32LoThai000>34MnThai000>3;CnZzzz000>3?ScZyyy000>40LoThai000>46LmThai000>47MnThai000>4?PoThai000>50NdThai000>5:PoThai000>5<CnZzzz000>81LoLaoo000>83CnZzzz000>84LoLaoo000>85CnZzzz000>86LoLaoo000>8;CnZzzz000>8<LoLaoo000>:4CnZzzz000>:5LoLaoo000>:6CnZzzz000>:7LoLaoo000>;1MnLaoo000>;2LoLaoo000>;4MnLaoo000>;=LoLaoo000>;>CnZzzz000><0LoLaoo000><5CnZzzz000><6LmLaoo000><7CnZzzz000><8MnLaoo000><>CnZzzz000>=0NdLaoo000>=:CnZzzz000>=<LoLaoo000>>0CnZzzz000?00LoTibt000?01SoTibt000?04PoTibt000?13SoTibt000?14PoTibt000?15SoTibt000?18MnTibt000?1:SoTibt000?20NdTibt000?2:NoTibt000?34SoTibt000?35MnTibt000?36SoTibt000?37MnTibt000?38SoTibt000?39MnTibt000?3:PsTibt000?3;PeTibt000?3<PsTibt000?3=PeTibt000?3>McTibt000?40LoTibt000?48CnZzzz000?49LoTibt000?6=CnZzzz000?71MnTibt000?7?McTibt000?80MnTibt000?85PoTibt000?86MnTibt000?88LoTibt000?8=MnTibt000?98CnZzzz000?99MnTibt000?;=CnZzzz000?;>SoTibt000?<6MnTibt000?<7SoTibt000?<=CnZzzz000?<>SoTibt000?=0PoTibt000?=5SoZyyy000?=9PoTibt000?=;CnZzzz001000LoMymr00102;McMymr00102=MnMymr001031McMymr001032MnMymr001038McMymr001039MnMymr00103;McMymr00103=MnMymr00103?LoMymr001040NdMymr00104:PoMymr001050LoMymr001056McMymr001058MnMymr", (index - 600) * 12, (index - 600 + 1) * 12) }
+    if index < 1800 { return native_span("00105:LoMymr00105>MnMymr001061LoMymr001062McMymr001065LoMymr001067McMymr00106>LoMymr001071MnMymr001075LoMymr001082MnMymr001083McMymr001085MnMymr001087McMymr00108=MnMymr00108>LoMymr00108?McMymr001090NdMymr00109:McMymr00109=MnMymr00109>SoMymr0010:0LuGeor0010<6CnZzzz0010<7LuGeor0010<8CnZzzz0010<=LuGeor0010<>CnZzzz0010=0LlGeor0010?;PoZyyy0010?<LmGeor0010?=LlGeor001100LoHang001200LoEthi001249CnZzzz00124:LoEthi00124>CnZzzz001250LoEthi001257CnZzzz001258LoEthi001259CnZzzz00125:LoEthi00125>CnZzzz001260LoEthi001289CnZzzz00128:LoEthi00128>CnZzzz001290LoEthi0012;1CnZzzz0012;2LoEthi0012;6CnZzzz0012;8LoEthi0012;?CnZzzz0012<0LoEthi0012<1CnZzzz0012<2LoEthi0012<6CnZzzz0012<8LoEthi0012=7CnZzzz0012=8LoEthi001311CnZzzz001312LoEthi001316CnZzzz001318LoEthi00135;CnZzzz00135=MnEthi001360PoEthi001369NoEthi00137=CnZzzz001380LoEthi001390SoEthi00139:CnZzzz0013:0LuCher0013?6CnZzzz0013?8LlCher0013?>CnZzzz001400PdCans001401LoCans00166=SoCans00166>PoCans00166?LoCans001680ZsOgam001681LoOgam00169;PsOgam00169<PeOgam00169=CnZzzz0016:0LoRunr0016>;PoZyyy0016>>NlRunr0016?1LoRunr0016?9CnZzzz001700LoTglg001712MnTglg001715McTglg001716CnZzzz00171?LoTglg001720LoHano001732MnHano001734McHano001735PoZyyy001737CnZzzz001740LoBuhd001752MnBuhd001754CnZzzz001760LoTagb00176=CnZzzz00176>LoTagb001771CnZzzz001772MnTagb001774CnZzzz001780LoKhmr0017;4MnKhmr0017;6McKhmr0017;7MnKhmr0017;>McKhmr0017<6MnKhmr0017<7McKhmr0017<9MnKhmr0017=4PoKhmr0017=7LmKhmr0017=8PoKhmr0017=;ScKhmr0017=<LoKhmr0017==MnKhmr0017=>CnZzzz0017>0NdKhmr0017>:CnZzzz0017?0NoKhmr0017?:CnZzzz001800PoMong001802PoZyyy001804PoMong001805PoZyyy001806PdMong001807PoMong00180;MnMong00180>CfMong00180?MnMong001810NdMong00181:CnZzzz001820LoMong001843LmMong001844LoMong001879CnZzzz001880LoMong001885MnMong001887LoMong0018:9MnMong0018::LoMong0018:;CnZzzz0018;0LoCans0018?6CnZzzz001900LoLimb00191?CnZzzz001920MnLimb001923McLimb001927MnLimb001929McLimb00192<CnZzzz001930McLimb001932MnLimb001933McLimb001939MnLimb00193<CnZzzz001940SoLimb001941CnZzzz001944PoLimb001946NdLimb001950LoTale00196>CnZzzz001970LoTale001975CnZzzz001980LoTalu0019:<CnZzzz0019;0LoTalu0019<:CnZzzz0019=0NdTalu0019=:NoTalu0019=;CnZzzz0019=>SoTalu0019>0SoKhmr001:00LoBugi001:17MnBugi001:19McBugi001:1;MnBugi001:1<CnZzzz001:1>PoBugi001:20LoLana001:55McLana001:56MnLana001:57McLana001:58MnLana001:5?CnZzzz001:60MnLana001:61McLana001:62MnLana001:63McLana001:65MnLana001:6=McLana001:73MnLana001:7=CnZzzz001:7?MnLana001:80NdLana001:8:CnZzzz001:90NdLana001:9:CnZzzz001::0PoLana001::7LmLana001::8PoLana001::>CnZzzz001:;0MnZinh001:;>MeZinh001:;?MnZinh001:<?CnZzzz001;00MnBali001;04McBali001;05LoBali001;34MnBali001;35McBali001;36MnBali001;3;McBali001;3<MnBali001;3=McBali001;42MnBali001;43McBali001;45LoBali001;4=CnZzzz001;50NdBali001;5:PoBali001;61SoBali001;6;MnBali001;74SoBali001;7=PoBali001;7?CnZzzz001;80MnSund001;82McSund001;83LoSund001;:1McSund001;:2MnSund001;:6McSund001;:8MnSund001;::McSund001;:;MnSund001;:>LoSund001;;0NdSund001;;:LoSund001;<0LoBatk001;>6MnBatk001;>7McBatk001;>8MnBatk001;>:McBatk001;>=MnBatk001;>>McBatk001;>?MnBatk001;?2McBatk001;?4CnZzzz001;?<PoBatk001<00LoLepc001<24McLepc001<2<MnLepc001<34McLepc001<36MnLepc001<38CnZzzz001<3;PoLepc001<40NdLepc001<4:CnZzzz001<4=LoLepc001<50NdOlck001<5:LoOlck001<78LmOlck001<7>PoOlck001<80LlCyrl001<89CnZzzz001<90LuGeor001<;;CnZzzz001<;=LuGeor001<<0PoSund001<<8CnZzzz001<=0MnZinh001<=3PoZyyy001<=4MnZinh001<>1McZyyy001<>2MnZinh001<>9LoZyyy001<>=MnZinh001<>>LoZyyy001<?4MnZinh001<?5LoZyyy001<?7McZyyy001<?8MnZinh001<?:LoZyyy001<?;CnZzzz001=00LlLatn001=26LlGrek001=2;LlCyrl001=2<LmLatn001=5=LmGrek001=62LmLatn001=66LmGrek001=6;LlLatn001=78LmCyrl001=79LlLatn001=9;LmLatn001=;?LmGrek001=<0MnZinh001>00LuLatn001>01LlLatn001>02LuLatn001>03LlLatn001>04LuLatn001>05LlLatn001>06LuLatn001>07LlLatn001>08LuLatn001>09LlLatn001>0:LuLatn001>0;LlLatn001>0<LuLatn001>0=LlLatn001>0>LuLatn001>0?LlLatn001>10LuLatn001>11LlLatn001>12LuLatn001>13LlLatn001>14LuLatn001>15LlLatn001>16LuLatn001>17LlLatn001>18LuLatn001>19LlLatn001>1:LuLatn001>1;LlLatn001>1<LuLatn001>1=LlLatn001>1>LuLatn001>1?LlLatn001>20LuLatn001>21LlLatn001>22LuLatn001>23LlLatn001>24LuLatn001>25LlLatn001>26LuLatn001>27LlLatn001>28LuLatn001>29LlLatn001>2:LuLatn001>2;LlLatn001>2<LuLatn001>2=LlLatn001>2>LuLatn001>2?LlLatn001>30LuLatn001>31LlLatn001>32LuLatn001>33LlLatn001>34LuLatn001>35LlLatn001>36LuLatn001>37LlLatn001>38LuLatn001>39LlLatn001>3:LuLatn001>3;LlLatn001>3<LuLatn001>3=LlLatn001>3>LuLatn001>3?LlLatn001>40LuLatn001>41LlLatn001>42LuLatn001>43LlLatn001>44LuLatn001>45LlLatn001>46LuLatn001>47LlLatn001>48LuLatn001>49LlLatn001>4:LuLatn001>4;LlLatn001>4<LuLatn001>4=LlLatn001>4>LuLatn001>4?LlLatn001>50LuLatn001>51LlLatn001>52LuLatn001>53LlLatn001>54LuLatn001>55LlLatn001>56LuLatn001>57LlLatn001>58LuLatn001>59LlLatn001>5:LuLatn001>5;LlLatn001>5<LuLatn001>5=LlLatn001>5>LuLatn001>5?LlLatn001>60LuLatn001>61LlLatn001>62LuLatn001>63LlLatn001>64LuLatn001>65LlLatn001>66LuLatn001>67LlLatn001>68LuLatn001>69LlLatn001>6:LuLatn001>6;LlLatn001>6<LuLatn001>6=LlLatn001>6>LuLatn001>6?LlLatn001>70LuLatn001>71LlLatn001>72LuLatn001>73LlLatn001>74LuLatn001>75LlLatn001>76LuLatn001>77LlLatn001>78LuLatn001>79LlLatn001>7:LuLatn001>7;LlLatn001>7<LuLatn001>7=LlLatn001>7>LuLatn001>7?LlLatn001>80LuLatn001>81LlLatn001>82LuLatn001>83LlLatn001>84LuLatn001>85LlLatn001>86LuLatn001>87LlLatn001>88LuLatn001>89LlLatn001>8:LuLatn001>8;LlLatn001>8<LuLatn001>8=LlLatn001>8>LuLatn001>8?LlLatn001>90LuLatn001>91LlLatn001>92LuLatn001>93LlLatn001>94LuLatn001>95LlLatn001>9>LuLatn001>9?LlLatn001>:0LuLatn001>:1LlLatn001>:2LuLatn001>:3LlLatn001>:4LuLatn001>:5LlLatn001>:6LuLatn001>:7LlLatn001>:8LuLatn001>:9LlLatn001>::LuLatn001>:;LlLatn001>:<LuLatn001>:=LlLatn001>:>LuLatn001>:?LlLatn001>;0LuLatn001>;1LlLatn001>;2LuLatn001>;3LlLatn001>;4LuLatn001>;5LlLatn001>;6LuLatn001>;7LlLatn001>;8LuLatn001>;9LlLatn001>;:LuLatn001>;;LlLatn001>;<LuLatn001>;=LlLatn001>;>LuLatn001>;?LlLatn001><0LuLatn001><1LlLatn001><2LuLatn001><3LlLatn001><4LuLatn001><5LlLatn001><6LuLatn001><7LlLatn001><8LuLatn001><9LlLatn001><:LuLatn001><;LlLatn001><<LuLatn001><=LlLatn001><>LuLatn001><?LlLatn001>=0LuLatn001>=1LlLatn001>=2LuLatn001>=3LlLatn001>=4LuLatn001>=5LlLatn001>=6LuLatn001>=7LlLatn001>=8LuLatn001>=9LlLatn001>=:LuLatn001>=;LlLatn001>=<LuLatn001>==LlLatn001>=>LuLatn001>=?LlLatn001>>0LuLatn001>>1LlLatn001>>2LuLatn001>>3LlLatn001>>4LuLatn001>>5LlLatn001>>6LuLatn001>>7LlLatn001>>8LuLatn001>>9LlLatn001>>:LuLatn001>>;LlLatn001>><LuLatn001>>=LlLatn001>>>LuLatn001>>?LlLatn001>?0LuLatn001>?1LlLatn001>?2LuLatn001>?3LlLatn001>?4LuLatn001>?5LlLatn001>?6LuLatn001>?7LlLatn001>?8LuLatn001>?9LlLatn001>?:LuLatn001>?;LlLatn001>?<LuLatn001>?=LlLatn001>?>LuLatn001>??LlLatn001?00LlGrek001?08LuGrek001?10LlGrek001?16CnZzzz001?18LuGrek001?1>CnZzzz001?20LlGrek001?28LuGrek001?30LlGrek001?38LuGrek001?40LlGrek001?46CnZzzz001?48LuGrek001?4>CnZzzz001?50LlGrek001?58CnZzzz001?59LuGrek001?5:CnZzzz001?5;LuGrek001?5<CnZzzz001?5=LuGrek001?5>CnZzzz001?5?LuGrek001?60LlGrek001?68LuGrek001?70LlGrek001?7>CnZzzz001?80LlGrek001?88LtGrek001?90LlGrek001?98LtGrek001?:0LlGrek001?:8LtGrek001?;0LlGrek001?;5CnZzzz001?;6LlGrek001?;8LuGrek001?;<LtGrek001?;=SkGrek001?;>LlGrek001?;?SkGrek001?<2LlGrek001?<5CnZzzz001?<6LlGrek001?<8LuGrek001?<<LtGrek001?<=SkGrek001?=0LlGrek001?=4CnZzzz", (index - 1200) * 12, (index - 1200 + 1) * 12) }
+    if index < 2400 { return native_span("001?=6LlGrek001?=8LuGrek001?=<CnZzzz001?==SkGrek001?>0LlGrek001?>8LuGrek001?>=SkGrek001??0CnZzzz001??2LlGrek001??5CnZzzz001??6LlGrek001??8LuGrek001??<LtGrek001??=SkGrek001???CnZzzz002000ZsZyyy00200;CfZyyy00200<CfZinh00200>CfZyyy002010PdZyyy002016PoZyyy002018PiZyyy002019PfZyyy00201:PsZyyy00201;PiZyyy00201=PfZyyy00201>PsZyyy00201?PiZyyy002020PoZyyy002028ZlZyyy002029ZpZyyy00202:CfZyyy00202?ZsZyyy002030PoZyyy002039PiZyyy00203:PfZyyy00203;PoZyyy00203?PcZyyy002041PoZyyy002044SmZyyy002045PsZyyy002046PeZyyy002047PoZyyy002052SmZyyy002053PoZyyy002054PcZyyy002055PoZyyy00205?ZsZyyy002060CfZyyy002065CnZzzz002066CfZyyy002070NoZyyy002071LmLatn002072CnZzzz002074NoZyyy00207:SmZyyy00207=PsZyyy00207>PeZyyy00207?LmLatn002080NoZyyy00208:SmZyyy00208=PsZyyy00208>PeZyyy00208?CnZzzz002090LmLatn00209=CnZzzz0020:0ScZyyy0020<1CnZzzz0020=0MnZinh0020==MeZinh0020>1MnZinh0020>2MeZinh0020>5MnZinh0020?1CnZzzz002100SoZyyy002102LuZyyy002103SoZyyy002107LuZyyy002108SoZyyy00210:LlZyyy00210;LuZyyy00210>LlZyyy002110LuZyyy002113LlZyyy002114SoZyyy002115LuZyyy002116SoZyyy002118SmZyyy002119LuZyyy00211>SoZyyy002124LuZyyy002125SoZyyy002126LuGrek002127SoZyyy002128LuZyyy002129SoZyyy00212:LuLatn00212<LuZyyy00212>SoZyyy00212?LlZyyy002130LuZyyy002132LuLatn002133LuZyyy002134LlZyyy002135LoZyyy002139LlZyyy00213:SoZyyy00213<LlZyyy00213>LuZyyy002140SmZyyy002145LuZyyy002146LlZyyy00214:SoZyyy00214;SmZyyy00214<SoZyyy00214>LlLatn00214?SoZyyy002150NoZyyy002160NlLatn002183LuLatn002184LlLatn002185NlLatn002189NoZyyy00218:SoZyyy00218<CnZzzz002190SmZyyy002195SoZyyy00219:SmZyyy00219<SoZyyy0021:0SmZyyy0021:1SoZyyy0021:3SmZyyy0021:4SoZyyy0021:6SmZyyy0021:7SoZyyy0021:>SmZyyy0021:?SoZyyy0021<>SmZyyy0021=0SoZyyy0021=2SmZyyy0021=3SoZyyy0021=4SmZyyy0021=5SoZyyy0021?4SmZyyy002300SoZyyy002308PsZyyy002309PeZyyy00230:PsZyyy00230;PeZyyy00230<SoZyyy002320SmZyyy002322SoZyyy002329PsZyyy00232:PeZyyy00232;SoZyyy00237<SmZyyy00237=SoZyyy00239;SmZyyy0023;4SoZyyy0023=<SmZyyy0023>2SoZyyy002427CnZzzz002440SoZyyy00244;CnZzzz002460NoZyyy00249<SoZyyy0024>:NoZyyy002500SoZyyy0025;7SmZyyy0025;8SoZyyy0025<1SmZyyy0025<2SoZyyy0025?8SmZyyy002600SoZyyy00266?SmZyyy002670SoZyyy002768PsZyyy002769PeZyyy00276:PsZyyy00276;PeZyyy00276<PsZyyy00276=PeZyyy00276>PsZyyy00276?PeZyyy002770PsZyyy002771PeZyyy002772PsZyyy002773PeZyyy002774PsZyyy002775PeZyyy002776NoZyyy002794SoZyyy0027<0SmZyyy0027<5PsZyyy0027<6PeZyyy0027<7SmZyyy0027>6PsZyyy0027>7PeZyyy0027>8PsZyyy0027>9PeZyyy0027>:PsZyyy0027>;PeZyyy0027><PsZyyy0027>=PeZyyy0027>>PsZyyy0027>?PeZyyy0027?0SmZyyy002800SoBrai002900SmZyyy002983PsZyyy002984PeZyyy002985PsZyyy002986PeZyyy002987PsZyyy002988PeZyyy002989PsZyyy00298:PeZyyy00298;PsZyyy00298<PeZyyy00298=PsZyyy00298>PeZyyy00298?PsZyyy002990PeZyyy002991PsZyyy002992PeZyyy002993PsZyyy002994PeZyyy002995PsZyyy002996PeZyyy002997PsZyyy002998PeZyyy002999SmZyyy0029=8PsZyyy0029=9PeZyyy0029=:PsZyyy0029=;PeZyyy0029=<SmZyyy0029?<PsZyyy0029?=PeZyyy0029?>SmZyyy002;00SoZyyy002;30SmZyyy002;45SoZyyy002;47SmZyyy002;4=SoZyyy002;74CnZzzz002;76SoZyyy002;96CnZzzz002;97SoZyyy002<00LuGlag002<30LlGlag002<60LuLatn002<61LlLatn002<62LuLatn002<65LlLatn002<67LuLatn002<68LlLatn002<69LuLatn002<6:LlLatn002<6;LuLatn002<6<LlLatn002<6=LuLatn002<71LlLatn002<72LuLatn002<73LlLatn002<75LuLatn002<76LlLatn002<7<LmLatn002<7>LuLatn002<80LuCopt002<81LlCopt002<82LuCopt002<83LlCopt002<84LuCopt002<85LlCopt002<86LuCopt002<87LlCopt002<88LuCopt002<89LlCopt002<8:LuCopt002<8;LlCopt002<8<LuCopt002<8=LlCopt002<8>LuCopt002<8?LlCopt002<90LuCopt002<91LlCopt002<92LuCopt002<93LlCopt002<94LuCopt002<95LlCopt002<96LuCopt002<97LlCopt002<98LuCopt002<99LlCopt002<9:LuCopt002<9;LlCopt002<9<LuCopt002<9=LlCopt002<9>LuCopt002<9?LlCopt002<:0LuCopt002<:1LlCopt002<:2LuCopt002<:3LlCopt002<:4LuCopt002<:5LlCopt002<:6LuCopt002<:7LlCopt002<:8LuCopt002<:9LlCopt002<::LuCopt002<:;LlCopt002<:<LuCopt002<:=LlCopt002<:>LuCopt002<:?LlCopt002<;0LuCopt002<;1LlCopt002<;2LuCopt002<;3LlCopt002<;4LuCopt002<;5LlCopt002<;6LuCopt002<;7LlCopt002<;8LuCopt002<;9LlCopt002<;:LuCopt002<;;LlCopt002<;<LuCopt002<;=LlCopt002<;>LuCopt002<;?LlCopt002<<0LuCopt002<<1LlCopt002<<2LuCopt002<<3LlCopt002<<4LuCopt002<<5LlCopt002<<6LuCopt002<<7LlCopt002<<8LuCopt002<<9LlCopt002<<:LuCopt002<<;LlCopt002<<<LuCopt002<<=LlCopt002<<>LuCopt002<<?LlCopt002<=0LuCopt002<=1LlCopt002<=2LuCopt002<=3LlCopt002<=4LuCopt002<=5LlCopt002<=6LuCopt002<=7LlCopt002<=8LuCopt002<=9LlCopt002<=:LuCopt002<=;LlCopt002<=<LuCopt002<==LlCopt002<=>LuCopt002<=?LlCopt002<>0LuCopt002<>1LlCopt002<>2LuCopt002<>3LlCopt002<>5SoCopt002<>;LuCopt002<><LlCopt002<>=LuCopt002<>>LlCopt002<>?MnCopt002<?2LuCopt002<?3LlCopt002<?4CnZzzz002<?9PoCopt002<?=NoCopt002<?>PoCopt002=00LlGeor002=26CnZzzz002=27LlGeor002=28CnZzzz002=2=LlGeor002=2>CnZzzz002=30LoTfng002=68CnZzzz002=6?LmTfng002=70PoTfng002=71CnZzzz002=7?MnTfng002=80LoEthi002=97CnZzzz002=:0LoEthi002=:7CnZzzz002=:8LoEthi002=:?CnZzzz002=;0LoEthi002=;7CnZzzz002=;8LoEthi002=;?CnZzzz002=<0LoEthi002=<7CnZzzz002=<8LoEthi002=<?CnZzzz002==0LoEthi002==7CnZzzz002==8LoEthi002==?CnZzzz002=>0MnCyrl002>00PoZyyy002>02PiZyyy002>03PfZyyy002>04PiZyyy002>05PfZyyy002>06PoZyyy002>09PiZyyy002>0:PfZyyy002>0;PoZyyy002>0<PiZyyy002>0=PfZyyy002>0>PoZyyy002>17PdZyyy002>18PoZyyy002>1:PdZyyy002>1;PoZyyy002>1<PiZyyy002>1=PfZyyy002>1>PoZyyy002>20PiZyyy002>21PfZyyy002>22PsZyyy002>23PeZyyy002>24PsZyyy002>25PeZyyy002>26PsZyyy002>27PeZyyy002>28PsZyyy002>29PeZyyy002>2:PoZyyy002>2?LmZyyy002>30PoZyyy002>3:PdZyyy002>3<PoZyyy002>40PdZyyy002>41PoZyyy002>42PsZyyy002>43PoZyyy002>50SoZyyy002>52PoZyyy002>55PsZyyy002>56PeZyyy002>57PsZyyy002>58PeZyyy002>59PsZyyy002>5:PeZyyy002>5;PsZyyy002>5<PeZyyy002>5=PdZyyy002>5>CnZzzz002>80SoHani002>9:CnZzzz002>9;SoHani002>?4CnZzzz002?00SoHani002?=6CnZzzz002??0SoZyyy002??<CnZzzz003000ZsZyyy003001PoZyyy003004SoZyyy003005LmHani003006LoZyyy003007NlHani003008PsZyyy003009PeZyyy00300:PsZyyy00300;PeZyyy00300<PsZyyy00300=PeZyyy00300>PsZyyy00300?PeZyyy003010PsZyyy003011PeZyyy003012SoZyyy003014PsZyyy003015PeZyyy003016PsZyyy003017PeZyyy003018PsZyyy003019PeZyyy00301:PsZyyy00301;PeZyyy00301<PdZyyy00301=PsZyyy00301>PeZyyy003020SoZyyy003021NlHani00302:MnZinh00302>McHang003030PdZyyy003031LmZyyy003036SoZyyy003038NlHani00303;LmHani00303<LoZyyy00303=PoZyyy00303>SoZyyy003040CnZzzz003041LoHira003097CnZzzz003099MnZinh00309;SkZyyy00309=LmHira00309?LoHira0030:0PdZyyy0030:1LoKana0030?;PoZyyy0030?<LmZyyy0030?=LmKana0030??LoKana003100CnZzzz003105LoBopo003130CnZzzz003131LoHang00318?CnZzzz003190SoZyyy003192NoZyyy003196SoZyyy0031:0LoBopo0031<0SoZyyy0031>4CnZzzz0031?0LoKana003200SoHang00321?CnZzzz003220NoZyyy00322:SoZyyy003248NoZyyy003250SoZyyy003251NoZyyy003260SoHang00327?SoZyyy003280NoZyyy00328:SoZyyy0032;1NoZyyy0032<0SoZyyy0032=0SoKana0032??SoZyyy003300SoKana003358SoZyyy003400LoHani004=<0SoZyyy004>00LoHani00:000LoYiii00:015LmYiii00:016LoYiii00:48=CnZzzz00:490SoYiii00:4<7CnZzzz00:4=0LoLisu00:4?8LmLisu00:4?>PoLisu00:500LoVaii00:60<LmVaii00:60=PoVaii00:610LoVaii00:620NdVaii00:62:LoVaii00:62<CnZzzz00:640LuCyrl00:641LlCyrl00:642LuCyrl00:643LlCyrl00:644LuCyrl00:645LlCyrl00:646LuCyrl00:647LlCyrl00:648LuCyrl00:649LlCyrl00:64:LuCyrl00:64;LlCyrl00:64<LuCyrl00:64=LlCyrl00:64>LuCyrl00:64?LlCyrl00:650LuCyrl00:651LlCyrl00:652LuCyrl00:653LlCyrl00:654LuCyrl00:655LlCyrl00:656LuCyrl00:657LlCyrl00:658LuCyrl00:659LlCyrl00:65:LuCyrl00:65;LlCyrl00:65<LuCyrl", (index - 1800) * 12, (index - 1800 + 1) * 12) }
+    if index < 3000 { return native_span("00:65=LlCyrl00:65>LuCyrl00:65?LlCyrl00:660LuCyrl00:661LlCyrl00:662LuCyrl00:663LlCyrl00:664LuCyrl00:665LlCyrl00:666LuCyrl00:667LlCyrl00:668LuCyrl00:669LlCyrl00:66:LuCyrl00:66;LlCyrl00:66<LuCyrl00:66=LlCyrl00:66>LoCyrl00:66?MnCyrl00:670MeCyrl00:673PoCyrl00:674MnCyrl00:67>PoCyrl00:67?LmCyrl00:680LuCyrl00:681LlCyrl00:682LuCyrl00:683LlCyrl00:684LuCyrl00:685LlCyrl00:686LuCyrl00:687LlCyrl00:688LuCyrl00:689LlCyrl00:68:LuCyrl00:68;LlCyrl00:68<LuCyrl00:68=LlCyrl00:68>LuCyrl00:68?LlCyrl00:690LuCyrl00:691LlCyrl00:692LuCyrl00:693LlCyrl00:694LuCyrl00:695LlCyrl00:696LuCyrl00:697LlCyrl00:698LuCyrl00:699LlCyrl00:69:LuCyrl00:69;LlCyrl00:69<LmCyrl00:69>MnCyrl00:6:0LoBamu00:6>6NlBamu00:6?0MnBamu00:6?2PoBamu00:6?8CnZzzz00:700SkZyyy00:717LmZyyy00:720SkZyyy00:722LuLatn00:723LlLatn00:724LuLatn00:725LlLatn00:726LuLatn00:727LlLatn00:728LuLatn00:729LlLatn00:72:LuLatn00:72;LlLatn00:72<LuLatn00:72=LlLatn00:72>LuLatn00:72?LlLatn00:732LuLatn00:733LlLatn00:734LuLatn00:735LlLatn00:736LuLatn00:737LlLatn00:738LuLatn00:739LlLatn00:73:LuLatn00:73;LlLatn00:73<LuLatn00:73=LlLatn00:73>LuLatn00:73?LlLatn00:740LuLatn00:741LlLatn00:742LuLatn00:743LlLatn00:744LuLatn00:745LlLatn00:746LuLatn00:747LlLatn00:748LuLatn00:749LlLatn00:74:LuLatn00:74;LlLatn00:74<LuLatn00:74=LlLatn00:74>LuLatn00:74?LlLatn00:750LuLatn00:751LlLatn00:752LuLatn00:753LlLatn00:754LuLatn00:755LlLatn00:756LuLatn00:757LlLatn00:758LuLatn00:759LlLatn00:75:LuLatn00:75;LlLatn00:75<LuLatn00:75=LlLatn00:75>LuLatn00:75?LlLatn00:760LuLatn00:761LlLatn00:762LuLatn00:763LlLatn00:764LuLatn00:765LlLatn00:766LuLatn00:767LlLatn00:768LuLatn00:769LlLatn00:76:LuLatn00:76;LlLatn00:76<LuLatn00:76=LlLatn00:76>LuLatn00:76?LlLatn00:770LmLatn00:771LlLatn00:779LuLatn00:77:LlLatn00:77;LuLatn00:77<LlLatn00:77=LuLatn00:77?LlLatn00:780LuLatn00:781LlLatn00:782LuLatn00:783LlLatn00:784LuLatn00:785LlLatn00:786LuLatn00:787LlLatn00:788LmZyyy00:789SkZyyy00:78;LuLatn00:78<LlLatn00:78=LuLatn00:78>LlLatn00:78?LoLatn00:790LuLatn00:791LlLatn00:792LuLatn00:793LlLatn00:796LuLatn00:797LlLatn00:798LuLatn00:799LlLatn00:79:LuLatn00:79;LlLatn00:79<LuLatn00:79=LlLatn00:79>LuLatn00:79?LlLatn00:7:0LuLatn00:7:1LlLatn00:7:2LuLatn00:7:3LlLatn00:7:4LuLatn00:7:5LlLatn00:7:6LuLatn00:7:7LlLatn00:7:8LuLatn00:7:9LlLatn00:7::LuLatn00:7:?LlLatn00:7;0LuLatn00:7;5LlLatn00:7;6LuLatn00:7;7LlLatn00:7;8LuLatn00:7;9LlLatn00:7;:LuLatn00:7;;LlLatn00:7;<LuLatn00:7;=LlLatn00:7;>LuLatn00:7;?LlLatn00:7<0LuLatn00:7<1LlLatn00:7<2LuLatn00:7<3LlLatn00:7<4LuLatn00:7<8LlLatn00:7<9LuLatn00:7<:LlLatn00:7<;CnZzzz00:7=0LuLatn00:7=1LlLatn00:7=2CnZzzz00:7=3LlLatn00:7=4CnZzzz00:7=5LlLatn00:7=6LuLatn00:7=7LlLatn00:7=8LuLatn00:7=9LlLatn00:7=:CnZzzz00:7?2LmLatn00:7?5LuLatn00:7?6LlLatn00:7?7LoLatn00:7?8LmLatn00:7?:LlLatn00:7?;LoLatn00:800LoSylo00:802MnSylo00:803LoSylo00:806MnSylo00:807LoSylo00:80;MnSylo00:80<LoSylo00:823McSylo00:825MnSylo00:827McSylo00:828SoSylo00:82<MnSylo00:82=CnZzzz00:830NoZyyy00:836SoZyyy00:838ScZyyy00:839SoZyyy00:83:CnZzzz00:840LoPhag00:874PoPhag00:878CnZzzz00:880McSaur00:882LoSaur00:8;4McSaur00:8<4MnSaur00:8<6CnZzzz00:8<>PoSaur00:8=0NdSaur00:8=:CnZzzz00:8>0MnDeva00:8?2LoDeva00:8?8PoDeva00:8?;LoDeva00:8?<PoDeva00:8?=LoDeva00:8??MnDeva00:900NdKali00:90:LoKali00:926MnKali00:92>PoZyyy00:92?PoKali00:930LoRjng00:947MnRjng00:952McRjng00:954CnZzzz00:95?PoRjng00:960LoHang00:97=CnZzzz00:980MnJava00:983McJava00:984LoJava00:9;3MnJava00:9;4McJava00:9;6MnJava00:9;:McJava00:9;<MnJava00:9;>McJava00:9<1PoJava00:9<>CnZzzz00:9<?LmZyyy00:9=0NdJava00:9=:CnZzzz00:9=>PoJava00:9>0LoMymr00:9>5MnMymr00:9>6LmMymr00:9>7LoMymr00:9?0NdMymr00:9?:LoMymr00:9??CnZzzz00::00LoCham00::29MnCham00::2?McCham00::31MnCham00::33McCham00::35MnCham00::37CnZzzz00::40LoCham00::43MnCham00::44LoCham00::4<MnCham00::4=McCham00::4>CnZzzz00::50NdCham00::5:CnZzzz00::5<PoCham00::60LoMymr00::70LmMymr00::71LoMymr00::77SoMymr00::7:LoMymr00::7;McMymr00::7<MnMymr00::7=McMymr00::7>LoMymr00::80LoTavt00::;0MnTavt00::;1LoTavt00::;2MnTavt00::;5LoTavt00::;7MnTavt00::;9LoTavt00::;>MnTavt00::<0LoTavt00::<1MnTavt00::<2LoTavt00::<3CnZzzz00::=;LoTavt00::==LmTavt00::=>PoTavt00::>0LoMtei00::>;McMtei00::><MnMtei00::>>McMtei00::?0PoMtei00::?2LoMtei00::?3LmMtei00::?5McMtei00::?6MnMtei00::?7CnZzzz00:;01LoEthi00:;07CnZzzz00:;09LoEthi00:;0?CnZzzz00:;11LoEthi00:;17CnZzzz00:;20LoEthi00:;27CnZzzz00:;28LoEthi00:;2?CnZzzz00:;30LlLatn00:;5;SkZyyy00:;5<LmLatn00:;60LlLatn00:;65LlGrek00:;66LlLatn00:;69LmLatn00:;6:SkZyyy00:;6<CnZzzz00:;70LlCher00:;<0LoMtei00:;>3McMtei00:;>5MnMtei00:;>6McMtei00:;>8MnMtei00:;>9McMtei00:;>;PoMtei00:;><McMtei00:;>=MnMtei00:;>>CnZzzz00:;?0NdMtei00:;?:CnZzzz00:<00LoHang00=7:4CnZzzz00=7;0LoHang00=7<7CnZzzz00=7<;LoHang00=7?<CnZzzz00=800CsZzzz00>000CoZzzz00?900LoHani00?:6>CnZzzz00?:70LoHani00?:=:CnZzzz00?;00LlLatn00?;07CnZzzz00?;13LlArmn00?;18CnZzzz00?;1=LoHebr00?;1>MnHebr00?;1?LoHebr00?;29SmHebr00?;2:LoHebr00?;37CnZzzz00?;38LoHebr00?;3=CnZzzz00?;3>LoHebr00?;3?CnZzzz00?;40LoHebr00?;42CnZzzz00?;43LoHebr00?;45CnZzzz00?;46LoHebr00?;50LoArab00?;;2SkArab00?;<3CnZzzz00?;=3LoArab00?=3>PeZyyy00?=3?PsZyyy00?=40SoArab00?=50LoArab00?=90CnZzzz00?=92LoArab00?=<8CnZzzz00?=<?SoArab00?==0CnZzzz00?=?0LoArab00?=?<ScArab00?=?=SoArab00?>00MnZinh00?>10PoZyyy00?>17PsZyyy00?>18PeZyyy00?>19PoZyyy00?>1:CnZzzz00?>20MnZinh00?>2>MnCyrl00?>30PoZyyy00?>31PdZyyy00?>33PcZyyy00?>35PsZyyy00?>36PeZyyy00?>37PsZyyy00?>38PeZyyy00?>39PsZyyy00?>3:PeZyyy00?>3;PsZyyy00?>3<PeZyyy00?>3=PsZyyy00?>3>PeZyyy00?>3?PsZyyy00?>40PeZyyy00?>41PsZyyy00?>42PeZyyy00?>43PsZyyy00?>44PeZyyy00?>45PoZyyy00?>47PsZyyy00?>48PeZyyy00?>49PoZyyy00?>4=PcZyyy00?>50PoZyyy00?>53CnZzzz00?>54PoZyyy00?>58PdZyyy00?>59PsZyyy00?>5:PeZyyy00?>5;PsZyyy00?>5<PeZyyy00?>5=PsZyyy00?>5>PeZyyy00?>5?PoZyyy00?>62SmZyyy00?>63PdZyyy00?>64SmZyyy00?>67CnZzzz00?>68PoZyyy00?>69ScZyyy00?>6:PoZyyy00?>6<CnZzzz00?>70LoArab00?>75CnZzzz00?>76LoArab00?>?=CnZzzz00?>??CfZyyy00??00CnZzzz00??01PoZyyy00??04ScZyyy00??05PoZyyy00??08PsZyyy00??09PeZyyy00??0:PoZyyy00??0;SmZyyy00??0<PoZyyy00??0=PdZyyy00??0>PoZyyy00??10NdZyyy00??1:PoZyyy00??1<SmZyyy00??1?PoZyyy00??21LuLatn00??3;PsZyyy00??3<PoZyyy00??3=PeZyyy00??3>SkZyyy00??3?PcZyyy00??40SkZyyy00??41LlLatn00??5;PsZyyy00??5<SmZyyy00??5=PeZyyy00??5>SmZyyy00??5?PsZyyy00??60PeZyyy00??61PoZyyy00??62PsZyyy00??63PeZyyy00??64PoZyyy00??66LoKana00??70LmZyyy00??71LoKana00??9>LmZyyy00??:0LoHang00??;?CnZzzz00??<2LoHang00??<8CnZzzz00??<:LoHang00??=0CnZzzz00??=2LoHang00??=8CnZzzz00??=:LoHang00??==CnZzzz00??>0ScZyyy00??>2SmZyyy00??>3SkZyyy00??>4SoZyyy00??>5ScZyyy00??>7CnZzzz00??>8SoZyyy00??>9SmZyyy00??>=SoZyyy00??>?CnZzzz00???9CfZyyy00???<SoZyyy00???>CnZzzz010000LoLinb01000<CnZzzz01000=LoLinb010027CnZzzz010028LoLinb01003;CnZzzz01003<LoLinb01003>CnZzzz01003?LoLinb01004>CnZzzz010050LoLinb01005>CnZzzz010080LoLinb0100?;CnZzzz010100PoZyyy010103CnZzzz010107NoZyyy010134CnZzzz010137SoZyyy010140NlGrek010175NoGrek010179SoGrek01018:NoGrek01018<SoGrek01018?CnZzzz010190SoZyyy01019=CnZzzz0101:0SoGrek0101:1CnZzzz0101=0SoZyyy0101?=MnZinh0101?>CnZzzz010280LoLyci01029=CnZzzz0102:0LoCari0102=1CnZzzz0102>0MnZinh0102>1NoZyyy0102?<CnZzzz010300LoItal010320NoItal010324CnZzzz01032=LoItal010330LoGoth010341NlGoth010342LoGoth01034:NlGoth01034;CnZzzz010350LoPerm010376MnPerm01037;CnZzzz010380LoUgar01039>CnZzzz01039?PoUgar0103:0LoXpeo0103<4CnZzzz0103<8LoXpeo0103=0PoXpeo0103=1NlXpeo", (index - 2400) * 12, (index - 2400 + 1) * 12) }
+    if index < 3600 { return native_span("0103=6CnZzzz010400LuDsrt010428LlDsrt010450LoShaw010480LoOsma01049>CnZzzz0104:0NdOsma0104::CnZzzz0104;0LuOsge0104=4CnZzzz0104=8LlOsge0104?<CnZzzz010500LoElba010528CnZzzz010530LoAghb010564CnZzzz01056?PoAghb010570LuVith01057;CnZzzz01057<LuVith01058;CnZzzz01058<LuVith010593CnZzzz010594LuVith010596CnZzzz010597LlVith0105:2CnZzzz0105:3LlVith0105;2CnZzzz0105;3LlVith0105;:CnZzzz0105;;LlVith0105;=CnZzzz010600LoLina010737CnZzzz010740LoLina010756CnZzzz010760LoLina010768CnZzzz010780LmLatn010786CnZzzz010787LmLatn0107;1CnZzzz0107;2LmLatn0107;;CnZzzz010800LoCprt010806CnZzzz010808LoCprt010809CnZzzz01080:LoCprt010836CnZzzz010837LoCprt010839CnZzzz01083<LoCprt01083=CnZzzz01083?LoCprt010840LoArmi010856CnZzzz010857PoArmi010858NoArmi010860LoPalm010877SoPalm010879NoPalm010880LoNbat01089?CnZzzz0108:7NoNbat0108;0CnZzzz0108>0LoHatr0108?3CnZzzz0108?4LoHatr0108?6CnZzzz0108?;NoHatr010900LoPhnx010916NoPhnx01091<CnZzzz01091?PoPhnx010920LoLydi01093:CnZzzz01093?PoLydi010940CnZzzz010980LoMero0109:0LoMerc0109;8CnZzzz0109;<NoMerc0109;>LoMerc0109<0NoMerc0109=0CnZzzz0109=2NoMerc010:00LoKhar010:01MnKhar010:04CnZzzz010:05MnKhar010:07CnZzzz010:0<MnKhar010:10LoKhar010:14CnZzzz010:15LoKhar010:18CnZzzz010:19LoKhar010:36CnZzzz010:38MnKhar010:3;CnZzzz010:3?MnKhar010:40NoKhar010:49CnZzzz010:50PoKhar010:59CnZzzz010:60LoSarb010:7=NoSarb010:7?PoSarb010:80LoNarb010:9=NoNarb010::0CnZzzz010:<0LoMani010:<8SoMani010:<9LoMani010:>5MnMani010:>7CnZzzz010:>;NoMani010:?0PoMani010:?7CnZzzz010;00LoAvst010;36CnZzzz010;39PoAvst010;40LoPrti010;56CnZzzz010;58NoPrti010;60LoPhli010;73CnZzzz010;78NoPhli010;80LoPhlp010;92CnZzzz010;99PoPhlp010;9=CnZzzz010;:9NoPhlp010;;0CnZzzz010<00LoOrkh010<49CnZzzz010<80LuHung010<;3CnZzzz010<<0LlHung010<?3CnZzzz010<?:NoHung010=00LoRohg010=24MnRohg010=28CnZzzz010=30NdRohg010=3:CnZzzz010>60NoArab010>7?CnZzzz010>80LoYezi010>::CnZzzz010>:;MnYezi010>:=PdYezi010>:>CnZzzz010>;0LoYezi010>;2CnZzzz010?00LoSogo010?1=NoSogo010?27LoSogo010?28CnZzzz010?30LoSogd010?46MnSogd010?51NoSogd010?55PoSogd010?5:CnZzzz010?70LoOugr010?82MnOugr010?86PoOugr010?8:CnZzzz010?;0LoChrs010?<5NoChrs010?<<CnZzzz010?>0LoElym010??7CnZzzz011000McBrah011001MnBrah011002McBrah011003LoBrah011038MnBrah011047PoBrah01104>CnZzzz011052NoBrah011066NdBrah011070MnBrah011071LoBrah011073MnBrah011075LoBrah011076CnZzzz01107?MnBrah011080MnKthi011082McKthi011083LoKthi0110;0McKthi0110;3MnKthi0110;7McKthi0110;9MnKthi0110;;PoKthi0110;=CfKthi0110;>PoKthi0110<2MnKthi0110<3CnZzzz0110<=CfKthi0110<>CnZzzz0110=0LoSora0110>9CnZzzz0110?0NdSora0110?:CnZzzz011100MnCakm011103LoCakm011127MnCakm01112<McCakm01112=MnCakm011135CnZzzz011136NdCakm011140PoCakm011144LoCakm011145McCakm011147LoCakm011148CnZzzz011150LoMahj011173MnMahj011174PoMahj011176LoMahj011177CnZzzz011180MnShrd011182McShrd011183LoShrd0111;3McShrd0111;6MnShrd0111;?McShrd0111<1LoShrd0111<5PoShrd0111<9MnShrd0111<=PoShrd0111<>McShrd0111<?MnShrd0111=0NdShrd0111=:LoShrd0111=;PoShrd0111=<LoShrd0111==PoShrd0111>0CnZzzz0111>1NoSinh0111?5CnZzzz011200LoKhoj011212CnZzzz011213LoKhoj01122<McKhoj01122?MnKhoj011232McKhoj011234MnKhoj011235McKhoj011236MnKhoj011238PoKhoj01123>MnKhoj01123?CnZzzz011280LoMult011287CnZzzz011288LoMult011289CnZzzz01128:LoMult01128>CnZzzz01128?LoMult01129>CnZzzz01129?LoMult0112:9PoMult0112::CnZzzz0112;0LoSind0112=?MnSind0112>0McSind0112>3MnSind0112>;CnZzzz0112?0NdSind0112?:CnZzzz011300MnGran011302McGran011304CnZzzz011305LoGran01130=CnZzzz01130?LoGran011311CnZzzz011313LoGran011329CnZzzz01132:LoGran011331CnZzzz011332LoGran011334CnZzzz011335LoGran01133:CnZzzz01133;MnZinh01133<MnGran01133=LoGran01133>McGran011340MnGran011341McGran011345CnZzzz011347McGran011349CnZzzz01134;McGran01134>CnZzzz011350LoGran011351CnZzzz011357McGran011358CnZzzz01135=LoGran011362McGran011364CnZzzz011366MnGran01136=CnZzzz011370MnGran011375CnZzzz011400LoNewa011435McNewa011438MnNewa011440McNewa011442MnNewa011445McNewa011446MnNewa011447LoNewa01144;PoNewa011450NdNewa01145:PoNewa01145<CnZzzz01145=PoNewa01145>MnNewa01145?LoNewa011462CnZzzz011480LoTirh0114;0McTirh0114;3MnTirh0114;9McTirh0114;:MnTirh0114;;McTirh0114;?MnTirh0114<1McTirh0114<2MnTirh0114<4LoTirh0114<6PoTirh0114<7LoTirh0114<8CnZzzz0114=0NdTirh0114=:CnZzzz011580LoSidd0115:?McSidd0115;2MnSidd0115;6CnZzzz0115;8McSidd0115;<MnSidd0115;>McSidd0115;?MnSidd0115<1PoSidd0115=8LoSidd0115=<MnSidd0115=>CnZzzz011600LoModi011630McModi011633MnModi01163;McModi01163=MnModi01163>McModi01163?MnModi011641PoModi011644LoModi011645CnZzzz011650NdModi01165:CnZzzz011660PoMong01166=CnZzzz011680LoTakr0116:;MnTakr0116:<McTakr0116:=MnTakr0116:>McTakr0116;0MnTakr0116;6McTakr0116;7MnTakr0116;8LoTakr0116;9PoTakr0116;:CnZzzz0116<0NdTakr0116<:CnZzzz011700LoAhom01171;CnZzzz01171=MnAhom011720McAhom011722MnAhom011726McAhom011727MnAhom01172<CnZzzz011730NdAhom01173:NoAhom01173<PoAhom01173?SoAhom011740LoAhom011747CnZzzz011800LoDogr01182<McDogr01182?MnDogr011838McDogr011839MnDogr01183;PoDogr01183<CnZzzz0118:0LuWara0118<0LlWara0118>0NdWara0118>:NoWara0118?3CnZzzz0118??LoWara011900LoDiak011907CnZzzz011909LoDiak01190:CnZzzz01190<LoDiak011914CnZzzz011915LoDiak011917CnZzzz011918LoDiak011930McDiak011936CnZzzz011937McDiak011939CnZzzz01193;MnDiak01193=McDiak01193>MnDiak01193?LoDiak011940McDiak011941LoDiak011942McDiak011943MnDiak011944PoDiak011947CnZzzz011950NdDiak01195:CnZzzz0119:0LoNand0119:8CnZzzz0119::LoNand0119=1McNand0119=4MnNand0119=8CnZzzz0119=:MnNand0119=<McNand0119>0MnNand0119>1LoNand0119>2PoNand0119>3LoNand0119>4McNand0119>5CnZzzz011:00LoZanb011:01MnZanb011:0;LoZanb011:33MnZanb011:39McZanb011:3:LoZanb011:3;MnZanb011:3?PoZanb011:47MnZanb011:48CnZzzz011:50LoSoyo011:51MnSoyo011:57McSoyo011:59MnSoyo011:5<LoSoyo011:8:MnSoyo011:97McSoyo011:98MnSoyo011:9:PoSoyo011:9=LoSoyo011:9>PoSoyo011::3CnZzzz011:;0LoCans011:<0LoPauc011:?9CnZzzz011<00LoBhks011<09CnZzzz011<0:LoBhks011<2?McBhks011<30MnBhks011<37CnZzzz011<38MnBhks011<3>McBhks011<3?MnBhks011<40LoBhks011<41PoBhks011<46CnZzzz011<50NdBhks011<5:NoBhks011<6=CnZzzz011<70PoMarc011<72LoMarc011<90CnZzzz011<92MnMarc011<:8CnZzzz011<:9McMarc011<::MnMarc011<;1McMarc011<;2MnMarc011<;4McMarc011<;5MnMarc011<;7CnZzzz011=00LoGonm011=07CnZzzz011=08LoGonm011=0:CnZzzz011=0;LoGonm011=31MnGonm011=37CnZzzz011=3:MnGonm011=3;CnZzzz011=3<MnGonm011=3>CnZzzz011=3?MnGonm011=46LoGonm011=47MnGonm011=48CnZzzz011=50NdGonm011=5:CnZzzz011=60LoGong011=66CnZzzz011=67LoGong011=69CnZzzz011=6:LoGong011=8:McGong011=8?CnZzzz011=90MnGong011=92CnZzzz011=93McGong011=95MnGong011=96McGong011=97MnGong011=98LoGong011=99CnZzzz011=:0NdGong011=::CnZzzz011>>0LoMaka011>?3MnMaka011>?5McMaka011>?7PoMaka011>?9CnZzzz011?;0LoLisu011?;1CnZzzz011?<0NoTaml011?=5SoTaml011?==ScTaml011?>1SoTaml011??2CnZzzz011???PoTaml012000LoXsux01239:CnZzzz012400NlXsux01246?CnZzzz012470PoXsux012475CnZzzz012480LoXsux012544CnZzzz012?90LoCpmn012??1PoCpmn012??3CnZzzz013000LoEgyp01342?CnZzzz013430CfEgyp013439CnZzzz014400LoHluw014647CnZzzz016800LoBamu016:39CnZzzz016:40LoMroo016:5?CnZzzz016:60NdMroo016:6:CnZzzz016:6>PoMroo016:70LoTnsa016:;?CnZzzz016:<0NdTnsa016:<:CnZzzz016:=0LoBass016:>>CnZzzz016:?0MnBass016:?5PoBass016:?6CnZzzz016;00LoHmng016;30MnHmng016;37PoHmng016;3<SoHmng016;40LmHmng016;44PoHmng016;45SoHmng016;46CnZzzz016;50NdHmng016;5:CnZzzz016;5;NoHmng016;62CnZzzz016;63LoHmng016;78CnZzzz016;7=LoHmng016;90CnZzzz016>40LuMedf016>60LlMedf016>80NoMedf016>97PoMedf", (index - 3000) * 12, (index - 3000 + 1) * 12) }
+    if index < 4200 { return native_span("016>9;CnZzzz016?00LoPlrd016?4;CnZzzz016?4?MnPlrd016?50LoPlrd016?51McPlrd016?88CnZzzz016?8?MnPlrd016?93LmPlrd016?:0CnZzzz016?>0LmTang016?>1LmNshu016?>2PoHani016?>3LmHani016?>4MnKits016?>5CnZzzz016??0McHani016??2CnZzzz017000LoTang0187?8CnZzzz018800LoTang018;00LoKits018<=6CnZzzz018=00LoTang018=09CnZzzz01:??0LmKana01:??4CnZzzz01:??5LmKana01:??<CnZzzz01:??=LmKana01:???CnZzzz01;000LoKana01;001LoHira01;120LoKana01;123CnZzzz01;150LoHira01;153CnZzzz01;164LoKana01;168CnZzzz01;170LoNshu01;2?<CnZzzz01;<00LoDupl01;<6;CnZzzz01;<70LoDupl01;<7=CnZzzz01;<80LoDupl01;<89CnZzzz01;<90LoDupl01;<9:CnZzzz01;<9<SoDupl01;<9=MnDupl01;<9?PoDupl01;<:0CfZyyy01;<:4CnZzzz01<?00MnZinh01<?2>CnZzzz01<?30MnZinh01<?47CnZzzz01<?50SoZyyy01<?<4CnZzzz01=000SoZyyy01=0?6CnZzzz01=100SoZyyy01=127CnZzzz01=129SoZyyy01=165McZyyy01=167MnZinh01=16:SoZyyy01=16=McZyyy01=173CfZyyy01=17;MnZinh01=183SoZyyy01=185MnZinh01=18<SoZyyy01=1::MnZinh01=1:>SoZyyy01=1>;CnZzzz01=200SoGrek01=242MnGrek01=245SoGrek01=246CnZzzz01=2>0NoZyyy01=2?4CnZzzz01=300SoZyyy01=357CnZzzz01=360NoZyyy01=379CnZzzz01=400LuZyyy01=41:LlZyyy01=434LuZyyy01=44>LlZyyy01=455CnZzzz01=456LlZyyy01=468LuZyyy01=482LlZyyy01=49<LuZyyy01=49=CnZzzz01=49>LuZyyy01=4:0CnZzzz01=4:2LuZyyy01=4:3CnZzzz01=4:5LuZyyy01=4:7CnZzzz01=4:9LuZyyy01=4:=CnZzzz01=4:>LuZyyy01=4;6LlZyyy01=4;:CnZzzz01=4;;LlZyyy01=4;<CnZzzz01=4;=LlZyyy01=4<4CnZzzz01=4<5LlZyyy01=4=0LuZyyy01=4>:LlZyyy01=504LuZyyy01=506CnZzzz01=507LuZyyy01=50;CnZzzz01=50=LuZyyy01=515CnZzzz01=516LuZyyy01=51=CnZzzz01=51>LlZyyy01=538LuZyyy01=53:CnZzzz01=53;LuZyyy01=53?CnZzzz01=540LuZyyy01=545CnZzzz01=546LuZyyy01=547CnZzzz01=54:LuZyyy01=551CnZzzz01=552LlZyyy01=56<LuZyyy01=586LlZyyy01=5:0LuZyyy01=5;:LlZyyy01=5=4LuZyyy01=5>>LlZyyy01=608LuZyyy01=622LlZyyy01=63<LuZyyy01=656LlZyyy01=670LuZyyy01=68:LlZyyy01=6:6CnZzzz01=6:8LuZyyy01=6<1SmZyyy01=6<2LlZyyy01=6=;SmZyyy01=6=<LlZyyy01=6>2LuZyyy01=6?;SmZyyy01=6?<LlZyyy01=715SmZyyy01=716LlZyyy01=71<LuZyyy01=735SmZyyy01=736LlZyyy01=74?SmZyyy01=750LlZyyy01=756LuZyyy01=76?SmZyyy01=770LlZyyy01=789SmZyyy01=78:LlZyyy01=790LuZyyy01=7:9SmZyyy01=7::LlZyyy01=7<3SmZyyy01=7<4LlZyyy01=7<:LuZyyy01=7<;LlZyyy01=7<<CnZzzz01=7<>NdZyyy01=800SoSgnw01=:00MnSgnw01=:37SoSgnw01=:3;MnSgnw01=:6=SoSgnw01=:75MnSgnw01=:76SoSgnw01=:84MnSgnw01=:85SoSgnw01=:87PoSgnw01=:8<CnZzzz01=:9;MnSgnw01=::0CnZzzz01=::1MnSgnw01=:;0CnZzzz01=?00LlLatn01=?0:LoLatn01=?0;LlLatn01=?1?CnZzzz01>000MnGlag01>007CnZzzz01>008MnGlag01>019CnZzzz01>01;MnGlag01>022CnZzzz01>023MnGlag01>025CnZzzz01>026MnGlag01>02;CnZzzz01>100LoHmnp01>12=CnZzzz01>130MnHmnp01>137LmHmnp01>13>CnZzzz01>140NdHmnp01>14:CnZzzz01>14>LoHmnp01>14?SoHmnp01>150CnZzzz01>290LoToto01>2:>MnToto01>2:?CnZzzz01>2<0LoWcho01>2><MnWcho01>2?0NdWcho01>2?:CnZzzz01>2??ScWcho01>300CnZzzz01>7>0LoEthi01>7>7CnZzzz01>7>8LoEthi01>7><CnZzzz01>7>=LoEthi01>7>?CnZzzz01>7?0LoEthi01>7??CnZzzz01>800LoMend01>8<5CnZzzz01>8<7NoMend01>8=0MnMend01>8=7CnZzzz01>900LuAdlm01>922LlAdlm01>944MnAdlm01>94;LmAdlm01>94<CnZzzz01>950NdAdlm01>95:CnZzzz01>95>PoAdlm01>960CnZzzz01><71NoZyyy01><:<SoZyyy01><:=NoZyyy01><;0ScZyyy01><;1NoZyyy01><;5CnZzzz01>=01NoZyyy01>=2>SoZyyy01>=2?NoZyyy01>=3>CnZzzz01>>00LoArab01>>04CnZzzz01>>05LoArab01>>20CnZzzz01>>21LoArab01>>23CnZzzz01>>24LoArab01>>25CnZzzz01>>27LoArab01>>28CnZzzz01>>29LoArab01>>33CnZzzz01>>34LoArab01>>38CnZzzz01>>39LoArab01>>3:CnZzzz01>>3;LoArab01>>3<CnZzzz01>>42LoArab01>>43CnZzzz01>>47LoArab01>>48CnZzzz01>>49LoArab01>>4:CnZzzz01>>4;LoArab01>>4<CnZzzz01>>4=LoArab01>>50CnZzzz01>>51LoArab01>>53CnZzzz01>>54LoArab01>>55CnZzzz01>>57LoArab01>>58CnZzzz01>>59LoArab01>>5:CnZzzz01>>5;LoArab01>>5<CnZzzz01>>5=LoArab01>>5>CnZzzz01>>5?LoArab01>>60CnZzzz01>>61LoArab01>>63CnZzzz01>>64LoArab01>>65CnZzzz01>>67LoArab01>>6;CnZzzz01>>6<LoArab01>>73CnZzzz01>>74LoArab01>>78CnZzzz01>>79LoArab01>>7=CnZzzz01>>7>LoArab01>>7?CnZzzz01>>80LoArab01>>8:CnZzzz01>>8;LoArab01>>9<CnZzzz01>>:1LoArab01>>:4CnZzzz01>>:5LoArab01>>::CnZzzz01>>:;LoArab01>>;<CnZzzz01>>?0SmArab01>>?2CnZzzz01?000SoZyyy01?02<CnZzzz01?030SoZyyy01?094CnZzzz01?0:0SoZyyy01?0:?CnZzzz01?0;1SoZyyy01?0<0CnZzzz01?0<1SoZyyy01?0=0CnZzzz01?0=1SoZyyy01?0?6CnZzzz01?100NoZyyy01?10=SoZyyy01?1:>CnZzzz01?1>6SoZyyy01?200SoHira01?201SoZyyy01?203CnZzzz01?210SoZyyy01?23<CnZzzz01?240SoZyyy01?249CnZzzz01?250SoZyyy01?252CnZzzz01?260SoZyyy01?266CnZzzz01?300SoZyyy01?3?;SkZyyy01?400SoZyyy01?6=8CnZzzz01?6==SoZyyy01?6>=CnZzzz01?6?0SoZyyy01?6?=CnZzzz01?700SoZyyy01?774CnZzzz01?780SoZyyy01?7=9CnZzzz01?7>0SoZyyy01?7><CnZzzz01?7?0SoZyyy01?7?1CnZzzz01?800SoZyyy01?80<CnZzzz01?810SoZyyy01?848CnZzzz01?850SoZyyy01?85:CnZzzz01?860SoZyyy01?888CnZzzz01?890SoZyyy01?8:>CnZzzz01?8;0SoZyyy01?8;2CnZzzz01?900SoZyyy01?:54CnZzzz01?:60SoZyyy01?:6>CnZzzz01?:70SoZyyy01?:75CnZzzz01?:78SoZyyy01?:7=CnZzzz01?:80SoZyyy01?:87CnZzzz01?:90SoZyyy01?::=CnZzzz01?:;0SoZyyy01?:;;CnZzzz01?:<0SoZyyy01?:<6CnZzzz01?:=0SoZyyy01?:=:CnZzzz01?:>0SoZyyy01?:>8CnZzzz01?:?0SoZyyy01?:?7CnZzzz01?;00SoZyyy01?;93CnZzzz01?;94SoZyyy01?;<;CnZzzz01?;?0NdZyyy01?;?:CnZzzz020000LoHani02:6>0CnZzzz02:700LoHani02;739CnZzzz02;740LoHani02;81>CnZzzz02;820LoHani02<>:2CnZzzz02<>;0LoHani02>;>1CnZzzz02?800LoHani02?:1>CnZzzz030000LoHani03134;CnZzzz0>0001CfZyyy0>0002CnZzzz0>0020CfZyyy0>0080CnZzzz0>0100MnZinh0>01?0CnZzzz0?0000CoZzzz0????>CnZzzz100000CoZzzz10???>CnZzzz", (index - 3600) * 12, (index - 3600 + 1) * 12) }
+    return ""
+}
+func script_names() { return "|Adlam:Adlm|Ahom:Ahom|Anatolian_Hieroglyphs:Hluw|Arabic:Arab|Armenian:Armn|Avestan:Avst|Balinese:Bali|Bamum:Bamu|Bassa_Vah:Bass|Batak:Batk|Bengali:Beng|Bhaiksuki:Bhks|Bopomofo:Bopo|Brahmi:Brah|Braille:Brai|Buginese:Bugi|Buhid:Buhd|Canadian_Aboriginal:Cans|Carian:Cari|Caucasian_Albanian:Aghb|Chakma:Cakm|Cham:Cham|Cherokee:Cher|Chorasmian:Chrs|Common:Zyyy|Coptic:Copt|Cuneiform:Xsux|Cypriot:Cprt|Cypro_Minoan:Cpmn|Cyrillic:Cyrl|Deseret:Dsrt|Devanagari:Deva|Dives_Akuru:Diak|Dogra:Dogr|Duployan:Dupl|Egyptian_Hieroglyphs:Egyp|Elbasan:Elba|Elymaic:Elym|Ethiopic:Ethi|Georgian:Geor|Glagolitic:Glag|Gothic:Goth|Grantha:Gran|Greek:Grek|Gujarati:Gujr|Gunjala_Gondi:Gong|Gurmukhi:Guru|Han:Hani|Hangul:Hang|Hanifi_Rohingya:Rohg|Hanunoo:Hano|Hatran:Hatr|Hebrew:Hebr|Hiragana:Hira|Imperial_Aramaic:Armi|Inherited:Zinh|Inscriptional_Pahlavi:Phli|Inscriptional_Parthian:Prti|Javanese:Java|Kaithi:Kthi|Kannada:Knda|Katakana:Kana|Katakana_Or_Hiragana:Hrkt|Kayah_Li:Kali|Kharoshthi:Khar|Khitan_Small_Script:Kits|Khmer:Khmr|Khojki:Khoj|Khudawadi:Sind|Lao:Laoo|Latin:Latn|Lepcha:Lepc|Limbu:Limb|Linear_A:Lina|Linear_B:Linb|Lisu:Lisu|Lycian:Lyci|Lydian:Lydi|Mahajani:Mahj|Makasar:Maka|Malayalam:Mlym|Mandaic:Mand|Manichaean:Mani|Marchen:Marc|Masaram_Gondi:Gonm|Medefaidrin:Medf|Meetei_Mayek:Mtei|Mende_Kikakui:Mend|Meroitic_Cursive:Merc|Meroitic_Hieroglyphs:Mero|Miao:Plrd|Modi:Modi|Mongolian:Mong|Mro:Mroo|Multani:Mult|Myanmar:Mymr|Nabataean:Nbat|Nandinagari:Nand|New_Tai_Lue:Talu|Newa:Newa|Nko:Nkoo|Nushu:Nshu|Nyiakeng_Puachue_Hmong:Hmnp|Ogham:Ogam|Ol_Chiki:Olck|Old_Hungarian:Hung|Old_Italic:Ital|Old_North_Arabian:Narb|Old_Permic:Perm|Old_Persian:Xpeo|Old_Sogdian:Sogo|Old_South_Arabian:Sarb|Old_Turkic:Orkh|Old_Uyghur:Ougr|Oriya:Orya|Osage:Osge|Osmanya:Osma|Pahawh_Hmong:Hmng|Palmyrene:Palm|Pau_Cin_Hau:Pauc|Phags_Pa:Phag|Phoenician:Phnx|Psalter_Pahlavi:Phlp|Rejang:Rjng|Runic:Runr|Samaritan:Samr|Saurashtra:Saur|Sharada:Shrd|Shavian:Shaw|Siddham:Sidd|SignWriting:Sgnw|Sinhala:Sinh|Sogdian:Sogd|Sora_Sompeng:Sora|Soyombo:Soyo|Sundanese:Sund|Syloti_Nagri:Sylo|Syriac:Syrc|Tagalog:Tglg|Tagbanwa:Tagb|Tai_Le:Tale|Tai_Tham:Lana|Tai_Viet:Tavt|Takri:Takr|Tamil:Taml|Tangsa:Tnsa|Tangut:Tang|Telugu:Telu|Thaana:Thaa|Thai:Thai|Tibetan:Tibt|Tifinagh:Tfng|Tirhuta:Tirh|Toto:Toto|Ugaritic:Ugar|Unknown:Zzzz|Vai:Vaii|Vithkuqi:Vith|Wancho:Wcho|Warang_Citi:Wara|Yezidi:Yezi|Yi:Yiii|Zanabazar_Square:Zanb" }
+func unicode_records() { return 4032 }

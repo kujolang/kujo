@@ -156,6 +156,12 @@ while a < native_argc() + 1 {
         native_close(input)
         continue
     }
+    if raw {
+        if native_transfer(input) {
+            native_close(input)
+            continue
+        }
+    }
     while true {
         let chunk := native_read(input)
         let n := native_size(chunk)

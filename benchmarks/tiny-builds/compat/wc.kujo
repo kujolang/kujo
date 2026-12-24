@@ -266,19 +266,46 @@ while pass < 2 {
                     if file_size > 0 { bytes = file_size }
                 }
             }
+            mut mapped := ""
+            if bytes == 0 {
+                if error == 0 { mapped = native_map(input) }
+            }
             let scan := bytes == 0
             while error == 0 {
                 if !scan { break }
-                let block := native_read(input)
+                mut block := mapped
+                if native_size(mapped) == 0 {
+                    block = native_read(input)
+                } else { if bytes > 0 { break } }
                 let n := native_size(block)
                 if n == 0 { break }
                 bytes = bytes + n
                 if flags == 8 { continue }
                 mut i := 0
                 if native_and(flags, 22) == 0 {
-                    while i + 16 <= n {
-                        lines = lines + native_popcount(native_mask(block, i, 10))
-                        i = i + 16
+                    lines = lines + native_tally(block, 10)
+                    continue
+                }
+                // In the C locale, two 16-bit masks distinguish word-start
+                // bytes from separators. Other bytes preserve the previous state.
+                if !utf {
+                    if native_and(flags, 16) == 0 {
+                        chars = chars + n
+                        mut prev := 1
+                        if word { prev = 0 }
+                        while i + 16 <= n {
+                            let controls := native_gt(block, i, 8) - native_gt(block, i, 13)
+                            let spaces := native_or(controls, native_mask(block, i, 32))
+                            let printable := native_gt(block, i, 32) - native_mask(block, i, 127)
+                            let starts := 65535 - printable + spaces + prev
+                            words = words + native_popcount(native_and(starts, printable))
+                            lines = lines + native_popcount(native_mask(block, i, 10))
+                            prev = 0
+                            if starts >= 65536 { prev = 1 }
+                            i = i + 16
+                        }
+                        word = prev == 0
+                        chars = chars - (n - i)
                     }
                 }
                 while i < n {

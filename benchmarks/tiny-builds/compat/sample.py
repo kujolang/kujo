@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
             samples = [[], []]
             expected = None
             with path.open("rb") as src, tempfile.TemporaryFile(dir=".") as out:
-                for trial in range(6):
+                for trial in range(11):
                     for index in ([1, 0] if trial % 2 == 0 else [0, 1]):
                         src.seek(0)
                         out.seek(0)

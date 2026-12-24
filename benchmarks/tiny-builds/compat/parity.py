@@ -1,4 +1,4 @@
-"""Compare identical argv, stdout, stderr and status. Any mismatch fails the run."""
+"""Compare identical argv, stdout, stderr and status. GNU identity text is recorded separately from Kujo branding checks."""
 import json
 import os
 import hashlib
@@ -175,6 +175,22 @@ def all_cases(tool):
         yield ["-q", "alpha"], b"alpha\n", "open-stdin"
     if tool != "wc":
         yield args + ["self"], b"alpha\n", "same-file"
+    for path in ("bulk", "uneven"):
+        yield args + [path], b"", "pipe"
+        if tool == "wc":
+            for flags in ("-l", "-w", "-cm", "-lc"):
+                yield [flags, path], b"", "pipe"
+        if tool == "grep":
+            for pattern in ("eta", "alpha", "absent", "z"):
+                yield ["-aF", pattern, path], b"", "pipe"
+    if tool == "grep":
+        for pat, text in [(r"\p{L}+", "123 abc"), (r"\p{Greek}+", "Ω alpha"),
+                          (r"\p{Lu}+", "x ABC"), (r"\p{Nd}+", "abc42"),
+                          (r"\P{L}+", "123abcd"), (r"\p{Cyrillic}+", "Latin"),
+                          (r"(?<tag>[a-z]+):\k<tag>", "qq:qq"),
+                          (r"(?<name>[a-z]+)=\k<name>", "cat=dog"),
+                          (r"(?<x>[a-z]+)-(?<y>[a-z]+)-\k<y>", "abc-def-def")]:
+            yield ["-P", pat], (text + "\n").encode(), "pipe"
 
 
 def main():
@@ -186,23 +202,40 @@ def main():
         Path("-a").write_bytes(b"alpha\n")
         Path("names").write_bytes(b"a\0b\0")
         Path("patterns").write_bytes(b"Beta\nfoo\n")
+        Path("bulk").write_bytes((b"alpha " + b"z" * 57 + b"\n") * 4096)
+        Path("uneven").write_bytes(b"alpha\n" + bytes(range(256)) * 731 + b"eta")
         Path("dir").mkdir()
         Path("dir/log").write_bytes(b"alpha\n")
         for tool in TOOLS:
             for locale in ("C", "C.utf8"):
                 failures = []
+                identity = []
                 for total, (args, data, sink) in enumerate(all_cases(tool), 1):
                     expected = invoke("/usr/bin/" + tool, tool, args, data, locale, sink)
                     actual = invoke(BIN / tool, tool, args, data, locale, sink)
+                    if args in (["--version"], ["--help"]):
+                        label = tool.encode()
+                        ok = actual[0] == 0 and not actual[2]
+                        if args == ["--version"]:
+                            ok = ok and actual[1] == label + b" (Kujo Tiny Builds) experimental\n"
+                        else:
+                            ok = ok and actual[1].startswith(b"Usage: " + label + b" ") and len(actual[1].splitlines()) >= 2
+                        identity.append(dict(case=total, arg=args[0], passed=ok, gnu=expected[1].decode(),
+                                             kujo=actual[1].decode(), same=expected == actual))
+                        failed += int(not ok)
+                        continue
                     if actual != expected:
                         fields = [key for key, x, y in zip(["status", "stdout", "stderr"], expected, actual) if x != y]
                         failures.append([total, args, fields, sink])
                         if os.getenv("DETAIL"):
                             print(tool, locale, args, str(expected)[:130], str(actual)[:130], file=sys.stderr)
+                if len(identity) != 2:
+                    raise RuntimeError("Missing banner comparison")
+                total -= len(identity)
                 artifact = (BIN / tool).read_bytes()
                 print(json.dumps(dict(tool=tool, locale=locale, cases=total, passed=total-len(failures),
                                       sha256=hashlib.sha256(artifact).hexdigest(), bytes=len(artifact),
-                                      failures=failures)), flush=True)
+                                      failures=failures, identity=identity)), flush=True)
                 failed += len(failures)
     return int(failed > 0)
 
