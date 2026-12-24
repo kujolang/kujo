@@ -56,8 +56,9 @@ to compile a [documented subset](docs/EXPERIMENTAL_AOT.md) using
 `kujo native`. Initial uses are computation and bounded stdin/stdout
 filters on Linux x86-64. The default CLI and VM selection are unchanged.
 The [backend checks](docs/EXPERIMENTAL_AOT.md#phase-2-backend-contract)
-cover IR validation, ELF permissions and repeatable builds. Phase 3
-will compare the supported subset against VM behavior.
+cover IR validation, ELF permissions and repeatable builds. The
+[Phase 3 corpus](docs/EXPERIMENTAL_AOT.md#phase-3-subset-qualification) compares
+the supported subset with the VM. Phase 4 covers capability enforcement.
 Automatic JIT selection has its own evaluation below.
 
 The [pinned HTTP pong experiment](https://github.com/kujolang/kujo/tree/2c744b8b080007c05d5110090cd67505f7b97e37/benchmarks/http-pong)

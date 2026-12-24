@@ -449,6 +449,8 @@ Use `kujo native FILE -o OUTPUT [--target linux-x86_64]`. Success creates a
 new Linux ELF and exits 0 silently. Errors use stderr. Invalid targets and
 usage exit 2, lexical or syntax failures 3, unsupported programs and expansion
 limits 4, file and publication errors 5, internal encoding failures 6.
+Directories, kujo.toml, kujo.lock, imports and exports are unsupported
+inputs (4). A standalone source does not consult adjacent package metadata.
 There is no JSON mode or interpreter fallback. See the
 [preview scope](NATIVE_COMPILATION_CHECKLIST.md).
 

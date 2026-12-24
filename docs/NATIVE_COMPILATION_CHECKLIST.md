@@ -95,14 +95,16 @@ target bytes for the locked corpus. No external code generator is invoked.
 
 ## Phase 3 — Qualify the language subset
 
+See the [qualification corpus and admission decisions](EXPERIMENTAL_AOT.md#phase-3-subset-qualification).
+
 | ID | Work and required evidence | Status |
 | --- | --- | --- |
-| 3.1 | Build a differential runner using the [language specification](LANGUAGE_SPEC.md) and VM as references. Feed identical inputs to VM and executable. Compare raw output, error category, exit status and observable effects. Triage known [interpreter divergences](VM_INTERPRETER_PARITY_MATRIX.md) separately. | Open |
-| 3.2 | Cover integer boundaries, checked arithmetic, booleans, truth conditions, evaluation order, UTF-8, embedded NULs, empty values, scalar versus byte lengths and invalid input. Include runtime-dependent cases that cannot be constant-folded. | Open |
-| 3.3 | Cover lexical shadowing, immutability, reassignment, nested loops, early returns, call arity, type joins and independent function specializations. Include negative tests for captures, inconsistent returns and unsupported dynamic values. | Open |
-| 3.4 | Decide support for modules, package inputs and locked imports. For admitted forms, verify deterministic resolution, cycle diagnostics and frozen builds without network access. Reject all other import forms explicitly. | Open |
-| 3.5 | Track arrays, dictionaries, allocation, strings, closures, recursion, floats, exceptions, async and generators individually. Require a value model, resource policy and parity fixtures before admitting each family. | Open |
-| 3.6 | Add seeded generated programs and reduce mismatches to committed fixtures. Run existing language examples that fall inside the matrix. Report unsupported cases and skips separately from passes. | Open |
+| 3.1 | Build a differential runner using the [language specification](LANGUAGE_SPEC.md) and VM as references. Feed identical inputs to VM and executable. Compare raw output, error category, exit status and observable effects. Triage known [interpreter divergences](VM_INTERPRETER_PARITY_MATRIX.md) separately. | Implemented |
+| 3.2 | Cover integer boundaries, checked arithmetic, booleans, truth conditions, evaluation order, UTF-8, embedded NULs, empty values, scalar versus byte lengths and invalid input. Include runtime-dependent cases that cannot be constant-folded. | Implemented |
+| 3.3 | Cover lexical shadowing, immutability, reassignment, nested loops, early returns, call arity, type joins and independent function specializations. Include negative tests for captures, inconsistent returns and unsupported dynamic values. | Implemented |
+| 3.4 | Decide support for modules, package inputs and locked imports. For admitted forms, verify deterministic resolution, cycle diagnostics and frozen builds without network access. Reject all other import forms explicitly. | Implemented |
+| 3.5 | Track arrays, dictionaries, allocation, strings, closures, recursion, floats, exceptions, async and generators individually. Require a value model, resource policy and parity fixtures before admitting each family. | Implemented |
+| 3.6 | Add seeded generated programs and reduce mismatches to committed fixtures. Run existing language examples that fall inside the matrix. Report unsupported cases and skips separately from passes. | Implemented |
 
 **Exit.** Every supported matrix row passes the corpus with zero unexplained
 mismatches. Every excluded family has a reliable rejection test. Resolve

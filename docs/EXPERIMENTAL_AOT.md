@@ -111,7 +111,7 @@ The enabled build passed formatting, library, CLI, JSON, diagnostic,
 standalone and VM/interpreter parity tests. Its input fixture compiled
 to an 894-byte read/execute ELF and returned 10 for `abc`. The selected
 build has no effect on default CLI routing. The next milestone is
-Phase 3 subset qualification. These results cover development builds only.
+Phase 4 capability enforcement. These results cover development builds only.
 
 ## Phase 2 backend contract
 
@@ -151,3 +151,66 @@ environment against [locked input and output hashes](../tests/fixtures/native/SH
 GNU readelf checks the mappings and dependencies. The workflow transfers
 only the three executables to a fresh Ubuntu runner for output checks.
 These tools are test dependencies only.
+
+## Phase 3 subset qualification
+
+On Linux x86-64 with GNU coreutils and binutils installed, run
+
+```sh
+cargo test --locked --features experimental-aot --test native_subset --test experimental_aot -- --show-output
+```
+
+The [differential tests](../tests/native_subset.rs) run the same source
+through `kujo run --vm` and `kujo native` from one build. Each execution
+gets identical stdin bytes in a separate directory and an eight-second
+deadline. The tests compare stdout byte for byte, exit status, input
+position and directory contents, and check independent expected output.
+Success requires empty stderr. On failure the common category is runtime
+error (exit 4). The VM must identify the expected cause in KUJOVM001.
+The ELF stays silent on stderr and cannot distinguish causes through its
+exit code. A signal, timeout or compiler rejection fails an execution case.
+The [interpreter parity suite](VM_INTERPRETER_PARITY_MATRIX.md) runs
+separately. Its exceptions never excuse a difference from the VM.
+
+| Execution group | Cases | Evidence |
+| --- | ---: | --- |
+| Text and input | 19 | NUL, combining marks, four-byte scalars, empty text, CRLF, invalid UTF-8, EOF and byte limits through 65,536 |
+| Checked words and order | 8 | Signed endpoints, four runtime overflow operations, trap before stdin, argument effects and booleans |
+| Scopes and calls | 6 | Shadowing, mutable snapshots, type-stable joins, nested loops, early returns and independent call types |
+| Existing examples and fixtures | 9 | Five examples, two filter inputs, register pressure and immediate boundaries |
+| Generated programs | 48 | Seed `0x4b554a4f`, six arithmetic or branch steps per case, runtime input and independent integer model |
+
+The 90 executions are distinct from [compile-time exclusions](../tests/experimental_aot.rs).
+Of 20 selected short examples, five execute and 15 must be rejected.
+None may be skipped in the Linux qualification job. Rejections include
+implicit initial assignments, multi-argument printing and unsupported
+builtins. Use explicit bindings for the preview. For a mismatch, keep the
+source and input, remove unrelated statements while reproducing the same
+difference, then commit the reduced pair as a regression before fixing it.
+Keep the original seed and the [language rules](LANGUAGE_SPEC.md) intact.
+
+### Admission decisions
+
+Only a standalone source is admitted. Directories, `kujo.toml`, `kujo.lock`,
+module exports and every import form, including dotted or locked package
+imports, are rejected. No module search, dependency resolution or package
+network access occurs. An adjacent manifest or lock is ignored. Revisit
+cycles and frozen resolution before allowing any module graph.
+
+| Family | Decision and required evidence before expansion |
+| --- | --- |
+| Strings | Borrowed UTF-8 only. Scalar length, equality, printing and bounded input are tested. Concatenation needs ownership and size limits. |
+| Arrays | Excluded pending storage layout, alias rules and element limits. |
+| Dictionaries | Excluded pending key semantics, ordering and memory bounds. |
+| Allocation | User allocation is excluded. Only the private, bounded stack buffers are available. |
+| Closures | Excluded pending captured-environment layout and lifetime bounds. |
+| Recursion | Excluded pending a calling convention and stack checks. |
+| Floats | Excluded pending representation, comparison and formatting rules. |
+| Exceptions | Excluded pending error values and bounded unwinding. |
+| Async | Excluded pending task ownership, scheduling and cancellation limits. |
+| Generators | Excluded pending resumable state and lifetime limits. |
+
+Each expansion requires a value model, a resource policy and VM comparison
+fixtures before its rejection tests can change. The default runtime and
+the [capability work in Phase 4](NATIVE_COMPILATION_CHECKLIST.md#phase-4--enforce-capabilities-and-bound-effects)
+remain separate.

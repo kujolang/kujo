@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Compare the experimental standalone subset against the VM and reject
+  package inputs, imports and exports explicitly before publication.
+
 - Verify native register and branch state, bound compilation work and emit
   an explicit non-executable stack header in experimental standalone builds.
 
