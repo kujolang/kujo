@@ -1,0 +1,334 @@
+[
+  {
+    "id": "01",
+    "slug": "what-is-kujo",
+    "stage": 1,
+    "title": "What Kujo is",
+    "flags": [],
+    "stdout": "accepted total: 10"
+  },
+  {
+    "id": "02",
+    "slug": "setup-and-cli",
+    "stage": 1,
+    "title": "Installation, CLI, and your first program",
+    "flags": [],
+    "stdout": "Kujo Kujo!"
+  },
+  {
+    "id": "03",
+    "slug": "bindings-and-mutability",
+    "stage": 1,
+    "title": "Bindings, values, and mutability",
+    "flags": [],
+    "stdout": "{\"count\":2,\"limit\":3}"
+  },
+  {
+    "id": "04",
+    "slug": "values-and-truthiness",
+    "stage": 1,
+    "title": "Values, operators, and truthiness",
+    "flags": [],
+    "stdout": "2"
+  },
+  {
+    "id": "05",
+    "slug": "control-flow",
+    "stage": 1,
+    "title": "Control flow and block scopes",
+    "flags": [],
+    "stdout": "[2,4]"
+  },
+  {
+    "id": "06",
+    "slug": "functions",
+    "stage": 1,
+    "title": "Functions, callbacks, and return values",
+    "flags": [],
+    "stdout": "12"
+  },
+  {
+    "id": "07",
+    "slug": "collections-and-pipelines",
+    "stage": 1,
+    "title": "Collections, pipes, and null handling",
+    "flags": [],
+    "stdout": "8\n[0,1,2,3]"
+  },
+  {
+    "id": "08",
+    "slug": "scope-and-capture",
+    "stage": 2,
+    "title": "Scope, shadowing, and capture",
+    "flags": [],
+    "stdout": "inner\nouter"
+  },
+  {
+    "id": "09",
+    "slug": "structs-and-enums",
+    "stage": 2,
+    "title": "Structs and enums",
+    "flags": [],
+    "stdout": "{\"name\":\"report\",\"units\":3}"
+  },
+  {
+    "id": "10",
+    "slug": "match-result-option",
+    "stage": 2,
+    "title": "Match, Result, and Option",
+    "flags": [],
+    "stdout": "3\nreport"
+  },
+  {
+    "id": "11",
+    "slug": "exceptions",
+    "stage": 2,
+    "title": "Exceptions and recoverable errors",
+    "flags": [],
+    "stdout": "rejected denominator"
+  },
+  {
+    "id": "12",
+    "slug": "optional-typing",
+    "stage": 2,
+    "title": "Optional typing without imaginary guarantees",
+    "flags": [],
+    "stdout": "8"
+  },
+  {
+    "id": "13",
+    "slug": "async-and-await",
+    "stage": 2,
+    "title": "Async functions and await",
+    "flags": [],
+    "stdout": "10"
+  },
+  {
+    "id": "14",
+    "slug": "bounded-concurrency",
+    "stage": 2,
+    "title": "Spawn and bounded concurrent work",
+    "flags": [],
+    "stdout": "[6,2,4]"
+  },
+  {
+    "id": "15",
+    "slug": "modules",
+    "stage": 3,
+    "title": "Modules and explicit exports",
+    "flags": [],
+    "stdout": "5"
+  },
+  {
+    "id": "16",
+    "slug": "projects-and-lockfiles",
+    "stage": 3,
+    "title": "Projects, packages, and lockfiles",
+    "flags": [],
+    "stdout": "{\"name\":\"course-report\",\"runtime\":\"1.3.1\"}"
+  },
+  {
+    "id": "17",
+    "slug": "standard-library",
+    "stage": 3,
+    "title": "Finding the standard library contract",
+    "flags": [],
+    "stdout": "{\"count\":2}"
+  },
+  {
+    "id": "18",
+    "slug": "testing",
+    "stage": 3,
+    "title": "Testing, fixtures, and runtime evidence",
+    "flags": [],
+    "stdout": "2 assertions passed"
+  },
+  {
+    "id": "19",
+    "slug": "machine-contracts",
+    "stage": 3,
+    "title": "Diagnostics and machine-readable interfaces",
+    "flags": [],
+    "stdout": "{\"count\":2,\"ok\":true,\"schema\":\"course.report/v1\"}"
+  },
+  {
+    "id": "20",
+    "slug": "documentation",
+    "stage": 3,
+    "title": "Documentation as a build artifact",
+    "flags": [],
+    "stdout": "6"
+  },
+  {
+    "id": "21",
+    "slug": "editor-and-lsp",
+    "stage": 3,
+    "title": "Editor integration and the LSP boundary",
+    "flags": [],
+    "stdout": "Report: jobs"
+  },
+  {
+    "id": "22",
+    "slug": "filesystem",
+    "stage": 4,
+    "title": "Filesystem automation with bounded paths",
+    "flags": [
+      "--allow-fs-read"
+    ],
+    "stdout": "Kujo fixture"
+  },
+  {
+    "id": "23",
+    "slug": "processes",
+    "stage": 4,
+    "title": "Processes without unnecessary shells",
+    "flags": [
+      "--allow-process-exec"
+    ],
+    "stdout": "{\"exitcode\":0,\"ok\":true,\"stdout\":\"course-process\"}"
+  },
+  {
+    "id": "24",
+    "slug": "http-and-networking",
+    "stage": 4,
+    "title": "HTTP and network boundaries",
+    "flags": [],
+    "stdout": "response policy verified"
+  },
+  {
+    "id": "25",
+    "slug": "data-and-persistence",
+    "stage": 4,
+    "title": "Structured data and local persistence",
+    "flags": [],
+    "stdout": "{\"completed\":[\"report\"],\"schema\":\"course.state/v1\"}"
+  },
+  {
+    "id": "26",
+    "slug": "capability-security",
+    "stage": 4,
+    "title": "Trusted execution and minimum authority",
+    "flags": [
+      "--allow-fs-read"
+    ],
+    "stdout": "Kujo fixture"
+  },
+  {
+    "id": "27",
+    "slug": "secret-boundaries",
+    "stage": 4,
+    "title": "Secrets, redaction, and endpoint policy",
+    "flags": [],
+    "stdout": "{\"key\":\"***\"}"
+  },
+  {
+    "id": "28",
+    "slug": "ai-effects-and-messages",
+    "stage": 5,
+    "title": "AI effects and portable messages",
+    "flags": [],
+    "stdout": "[{\"content\":\"Return a bounded report.\",\"role\":\"system\"},{\"content\":[{\"text\":\"Inspect the fixture.\",\"type\":\"text\"},{\"image_url\":{\"detail\":\"low\",\"url\":\"https://example.test/image.png\"},\"type\":\"image_url\"}],\"role\":\"user\"}]"
+  },
+  {
+    "id": "29",
+    "slug": "request-identity",
+    "stage": 5,
+    "title": "Deterministic request identity",
+    "flags": [],
+    "stdout": "acbd53505c25a09b7e1a11bcc272eaf8640c463f8ac6c5fbd13d53c7729a84cc"
+  },
+  {
+    "id": "30",
+    "slug": "record-and-replay",
+    "stage": 5,
+    "title": "Record, replay, and offline evidence",
+    "flags": [
+      "--allow-ai"
+    ],
+    "stdout": "hello from cassette"
+  },
+  {
+    "id": "31",
+    "slug": "streaming",
+    "stage": 5,
+    "title": "Streaming and cancellation",
+    "flags": [
+      "--allow-ai"
+    ],
+    "stdout": "chunk one\nstream callback completed"
+  },
+  {
+    "id": "32",
+    "slug": "structured-outputs",
+    "stage": 5,
+    "title": "Structured outputs and schema validation",
+    "flags": [],
+    "stdout": "{\"errors\":[{\"keyword\":\"minimum\",\"message\":\"number is less than 0\",\"path\":\"/count\"}],\"valid\":false}"
+  },
+  {
+    "id": "33",
+    "slug": "context-and-vectors",
+    "stage": 5,
+    "title": "Context budgets, embeddings, and vectors",
+    "flags": [],
+    "stdout": "[{\"index\":1,\"score\":1.0}]"
+  },
+  {
+    "id": "34",
+    "slug": "tool-loops",
+    "stage": 5,
+    "title": "Bounded AI tool loops",
+    "flags": [
+      "--allow-ai"
+    ],
+    "stdout": "{\"count\":2,\"status\":\"complete\"}"
+  },
+  {
+    "id": "35",
+    "slug": "mechanism-and-policy",
+    "stage": 6,
+    "title": "Mechanism versus policy",
+    "flags": [],
+    "stdout": "retry policy verified"
+  },
+  {
+    "id": "36",
+    "slug": "loop-engineering",
+    "stage": 6,
+    "title": "Loop Engineering, specs, and stop conditions",
+    "flags": [],
+    "stdout": "{\"attempts\":1,\"verdict\":\"PASS\"}"
+  },
+  {
+    "id": "37",
+    "slug": "evaluation",
+    "stage": 6,
+    "title": "Evaluation independent of generation",
+    "flags": [],
+    "stdout": "correct accepted; plausible wrong rejected"
+  },
+  {
+    "id": "38",
+    "slug": "evidence-and-handoffs",
+    "stage": 6,
+    "title": "Evidence, run records, and work boundaries",
+    "flags": [],
+    "stdout": "{\"attempts\":1,\"evaluated\":true,\"runtime\":\"1.3.1\",\"schema\":\"course.run/v1\",\"verdict\":\"PASS\"}"
+  },
+  {
+    "id": "39",
+    "slug": "isolation-and-observability",
+    "stage": 6,
+    "title": "Isolation, observability, and watchdogs",
+    "flags": [],
+    "stdout": "watchdog policy verified"
+  },
+  {
+    "id": "40",
+    "slug": "mcp-interoperability",
+    "stage": 6,
+    "title": "MCP and external tool interoperability",
+    "flags": [],
+    "stdout": "{\"description\":\"Count the fixed local job fixture\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{},\"type\":\"object\"},\"name\":\"count_jobs\"}"
+  }
+]

@@ -1,0 +1,31 @@
+Build a tool that does your busywork. Then teach it when to stop.
+
+Forty Kujo lessons. Six projects. Here’s what you’ll build.
+
+Start small. Add up just the positive numbers. Run it from your terminal. Set a limit for your counter.
+
+Which values count as true? Filter out the junk. Turn that rule into a function, then pipe your data through it. There’s your first report.
+
+Now give each job a name and a workload. What happens when a value goes missing?
+
+Catch the error. Spell out the types. Then put two workers on the job and get your results back in the original order.
+
+Got a function worth keeping? Import it in another project. Check the manifest and read the data back.
+
+Test the empty list, too. Give other tools a clean JSON result. Document the function so the next developer can use it right in their editor.
+
+Automate the boring stuff. Read a file, run a command, and catch a bad server response.
+
+Save your progress. Grant just the access you need. Keep your keys out of the logs.
+
+Now test an AI feature without paying for the same request twice. Record the response and replay it offline.
+
+Stop a stream. Reject a negative count. Fit the context to your budget, and give the model just two steps to finish the job.
+
+When should an agent retry? When should it quit? Write those rules yourself. Then check its answer against the data.
+
+Keep a record. Flag a job that writes too much output. Define exactly what your MCP tool accepts.
+
+Put it together in one local AI runner. We ran all forty examples.
+
+All forty passed. Pick a lesson and start building.

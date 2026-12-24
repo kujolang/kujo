@@ -1,0 +1,94 @@
+{
+  "model_id": "eleven_v4",
+  "voice_id": "nPczCjzI2devNBz1zQrb",
+  "settings": {
+    "stability": 0.5
+  },
+  "bed_db": -4,
+  "duck_db": 13,
+  "attack_ms": 240,
+  "release_ms": 700,
+  "cues": [
+    {
+      "start": 0.12,
+      "end": 4.88,
+      "text": "Build a tool that does your busywork. Then teach it when to stop."
+    },
+    {
+      "start": 5.12,
+      "end": 9.88,
+      "text": "Forty Kujo lessons. Six projects. Here’s what you’ll build.",
+      "spoken": "Forty Koo-joe lessons. Six projects. Here’s what you’ll build."
+    },
+    {
+      "start": 10.12,
+      "end": 17.38,
+      "text": "Start small. Add up just the positive numbers. Run it from your terminal. Set a limit for your counter."
+    },
+    {
+      "start": 17.62,
+      "end": 27.38,
+      "text": "Which values count as true? Filter out the junk. Turn that rule into a function, then pipe your data through it. There’s your first report."
+    },
+    {
+      "start": 27.62,
+      "end": 34.88,
+      "text": "Now give each job a name and a workload. What happens when a value goes missing?"
+    },
+    {
+      "start": 35.12,
+      "end": 44.88,
+      "text": "Catch the error. Spell out the types. Then put two workers on the job and get your results back in the original order."
+    },
+    {
+      "start": 45.12,
+      "end": 52.38,
+      "text": "Got a function worth keeping? Import it in another project. Check the manifest and read the data back."
+    },
+    {
+      "start": 52.62,
+      "end": 62.38,
+      "text": "Test the empty list, too. Give other tools a clean JSON result. Document the function so the next developer can use it right in their editor."
+    },
+    {
+      "start": 62.62,
+      "end": 69.88,
+      "text": "Automate the boring stuff. Read a file, run a command, and catch a bad server response."
+    },
+    {
+      "start": 70.12,
+      "end": 77.38,
+      "text": "Save your progress. Grant just the access you need. Keep your keys out of the logs."
+    },
+    {
+      "start": 77.62,
+      "end": 84.88,
+      "text": "Now test an AI feature without paying for the same request twice. Record the response and replay it offline."
+    },
+    {
+      "start": 85.12,
+      "end": 94.88,
+      "text": "Stop a stream. Reject a negative count. Fit the context to your budget, and give the model just two steps to finish the job."
+    },
+    {
+      "start": 95.12,
+      "end": 102.38,
+      "text": "When should an agent retry? When should it quit? Write those rules yourself. Then check its answer against the data."
+    },
+    {
+      "start": 102.62,
+      "end": 109.88,
+      "text": "Keep a record. Flag a job that writes too much output. Define exactly what your MCP tool accepts."
+    },
+    {
+      "start": 110.12,
+      "end": 114.88,
+      "text": "Put it together in one local AI runner. We ran all forty examples."
+    },
+    {
+      "start": 115.12,
+      "end": 119.88,
+      "text": "All forty passed. Pick a lesson and start building."
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+Sum positive numbers|Totals|accepted_total([3, -2, 7])|accepted total: 10
+Run your first script|Command line|kujo run --untrusted examples/02.kujo|Kujo Kujo!
+Set a limit on a counter|Bindings|const limit := 3|{"count":2,"limit":3}
+Predict which values pass|Truthiness|if value { hits += 1 }|2
+Filter a list|Loops|select([-1, 2, 0, 4])|[2,4]
+Pass a function as input|Callbacks|apply(6, func(x) { return x * 2 })|12
+Pipe data into a function|Pipelines|print(4 ¦> double)|8
+See which value gets captured|Scope|let captured := func() { return label }|inner
+Model a job with a struct|Records|Job { name: "report", units: 3 }|{"name":"report","units":3}
+Handle a missing value|Option|match Some("report") {|report
+Catch division by zero|Exceptions|try { divide(3, 0) } except err {|rejected denominator
+Declare a return type|Types|func double(value: int) -> int|8
+Wait for a result|Async|let answer := await pending|10
+Run two workers at a time|Concurrency|parallel_map([3, 1, 2], worker, 2)|[6,2,4]
+Reuse a function|Modules|from examples.modules.report import total|5
+Check a project manifest|Packages|"name": "course-report"|course-report
+Read a JSON list|Standard library|len(data["items"])|{"count":2}
+Test the empty list|Tests|assert_equal(total([]), 0)|2 assertions passed
+Return a machine-readable report|CLI tools|print(to_json(result))|"ok":true
+Document a public function|API docs|/// Return twice the supplied numeric quantity.|6
+Find a function in your editor|Editor tools|title("jobs")|Report: jobs
+Read inside a fixed folder|Files|read_file_beneath("fixtures", "input.txt", 1024)|Kujo fixture
+Set a timeout on a command|Processes|"timeout_ms": 2000|course-process
+Catch a bad HTTP response|HTTP|response["status"] == 200|response policy verified
+Save and restore state|Persistence|let restored := parse_json(encoded)|"completed":["report"]
+Grant only file access|Permissions|--allow-fs-read|Kujo fixture
+Hide keys in logs|Secrets|let output := to_json({"key": key})|{"key":"***"}
+Give the model a role|AI messages|ai_message("system", "Return a bounded report.")|"role":"system"
+Identify repeat requests|Request identity|assert_equal(first, second)|acbd53505c25a09b
+Replay a response offline|Replay|"mode": "strict"|hello from cassette
+Stop a stream early|Streaming|print(delta) return false|chunk one
+Reject a negative count|Schemas|json_schema_validate({"count": -1}, schema)|number is less than 0
+Fit a context budget|Retrieval|ai_fit_context(messages, 128)|"score":1.0
+Limit the tool loop|AI tools|"max_steps": 2|"status":"complete"
+Decide when to retry|Policy|may_retry(2, 2, true)|retry policy verified
+Set a stopping rule|Specifications|"max_attempts": 2|"attempts":1
+Catch a plausible wrong answer|Evaluation|proposed["count"] == len(records)|plausible wrong rejected
+Keep a record of the run|Evidence|"evaluated": passed|"verdict":"PASS"
+Flag excess output|Watchdogs|event["output_bytes"] <= 1024|watchdog policy verified
+Define a tool’s inputs|MCP|"additionalProperties": false|"name":"count_jobs"
