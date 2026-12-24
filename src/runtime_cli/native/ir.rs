@@ -69,6 +69,7 @@ pub enum Op {
     Mask64,
     Mask32,
     Greater32,
+    CpuIdB,
     Tally128,
     Skip32,
     SkipEither32,

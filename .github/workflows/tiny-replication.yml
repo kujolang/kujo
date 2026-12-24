@@ -14,6 +14,10 @@ jobs:
   replicate:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2, 3]
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -29,7 +33,7 @@ jobs:
           persist-credentials: false
       - name: Build archived tools and candidate from source
         run: |
-          lscpu
+          lscpu | tee cpu.txt
           grep -qw avx2 /proc/cpuinfo
           export CARGO_TARGET_DIR="$PWD/target"
           (
@@ -53,6 +57,16 @@ jobs:
               print(row['tool'], row['mode'], row['median_ns'])
           print('::notice title=replica::' + json.dumps(data, separators=(',', ':')))
           PY
+      - name: Compare forced input strategies with the same scanner
+        run: |
+          set -eu
+          dir=benchmarks/tiny-builds/compat
+          for mode in true false; do
+            mkdir -p target/$mode
+            sed "s/if native_prefer_mapping()/if $mode/" "$dir/grep.kujo" >target/$mode/grep.kujo
+            target/debug/kujo native --allow-fs-read target/$mode/grep.kujo -o target/$mode/grep
+          done
+          python3 "$dir/replicate.py" target/false target/true --strategies > strategies.json
       - name: Retrieve pinned pre-optimization cat
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,8 +82,10 @@ jobs:
           python3 benchmarks/tiny-builds/compat/cat_trials.py "$RUNNER_TEMP" target/new > cat-trials.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: linux-replication
+          name: linux-replication-${{ matrix.repeat }}
           path: |
+            cpu.txt
+            strategies.json
             cat-parity.jsonl
             cat-trials.json
             replica.json

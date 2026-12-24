@@ -445,6 +445,12 @@ impl Code {
                 self.bytes.extend([0xc5, 0xf8, 0x77]);
                 AX
             }
+            Op::CpuIdB => {
+                self.load(AX, a[0]);
+                // RBX may hold a live value. ECX selects subleaf zero.
+                self.bytes.extend([0x53, 0x31, 0xc9, 0x0f, 0xa2, 0x89, 0xd8, 0x5b]);
+                AX
+            }
             Op::Tally128 => {
                 // Count a byte in complete 128-byte groups, keeping the
                 // invariant broadcast live and reducing four masks per trip.

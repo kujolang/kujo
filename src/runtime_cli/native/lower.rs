@@ -461,6 +461,7 @@ impl Backend<'_> {
             | ("native_next_block", [Reader, Text, Bool])
             | ("native_copy_size", [Input])
             | ("native_transfer", [Input])
+            | ("native_prefer_mapping", [])
             | ("native_map", [Input])
             | ("native_tally", [Text, Int])
             | ("native_search_until", [Text, Int, Text, Int])
@@ -558,6 +559,7 @@ impl Backend<'_> {
             ("initial_stack", []) => Op::InitialStack,
             ("mask32", [Int, Int]) => Op::Mask32,
             ("greater32", [Int, Int]) => Op::Greater32,
+            ("cpuid_b", [Int]) => Op::CpuIdB,
             ("tally128", [Int, Int, Int]) => Op::Tally128,
             ("mask64", [Int, Int]) => Op::Mask64,
             ("skip_either32", [Int, Int, Int, Int]) => Op::SkipEither32,

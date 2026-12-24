@@ -12,7 +12,8 @@ import tempfile
 import time
 
 root = Path(__file__).resolve().parent
-baseline, candidate = [Path(arg).resolve() for arg in sys.argv[1:]]
+strategies = sys.argv[3:] == ["--strategies"]
+baseline, candidate = [Path(arg).resolve() for arg in sys.argv[1:3]]
 original = [json.loads(line) for line in (root / "results/sample.jsonl").read_text().splitlines()]
 rng = random.Random(90411)
 cpu = max(os.sched_getaffinity(0))
@@ -66,9 +67,11 @@ with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
     for r in original[1:]:
         cmd, *args = r["commands"][1]
         tool = Path(cmd).name
+        if strategies and tool != "grep":
+            continue
         bins = [baseline / tool, candidate / tool, Path("/usr/bin") / tool]
         hashes = list(map(digest, bins))
-        if hashes[0] != r["binaries"][0]:
+        if not strategies and hashes[0] != r["binaries"][0]:
             raise ValueError("original binary hash mismatch")
         order = list(itertools.permutations(range(3))) * 3
         rng.shuffle(order)
@@ -97,4 +100,4 @@ with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
         row["median_ns"] = list(map(statistics.median, zip(*row["samples"])))
         row["paired_wins"] = [sum(x[k] < x[2] for x in row["samples"]) for k in (0, 1)]
     print(json.dumps(dict(cpu=cpu, kernel=os.uname().release, sha256=digest(corpus),
-                          columns=["original", "candidate", "GNU"], schedule=schedule, rows=rows)))
+                          columns=["buffered", "mapped", "GNU"] if strategies else ["original", "candidate", "GNU"], schedule=schedule, rows=rows)))

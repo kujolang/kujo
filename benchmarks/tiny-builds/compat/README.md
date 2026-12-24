@@ -128,3 +128,10 @@ boundaries and dot stepping, with incomplete locale-specific classes and
 collation. Large pattern sets index provable full-record matches, retaining
 ordinary regex evaluation on a miss. The native liveness work cap increased
 from 8M to 12M set elements to accommodate the inlined checks.
+
+For repeated verification the workflow runs three independent hosted jobs.
+Each also compiles the same grep scanner with its input hint forced both ways
+for an isolated comparison via replicate.py --strategies. These secondary
+measurements never replace the standard ten rows. CPUID leaf zero and leaf
+seven select bounded regular-file mappings on wide-vector Intel servers.
+The fallback remains AVX2 buffered input. No AVX-512 instruction is required.

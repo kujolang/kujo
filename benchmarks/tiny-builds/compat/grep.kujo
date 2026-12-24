@@ -1728,7 +1728,13 @@ while true {
     if !quiet {
         if listing == 0 {
             if max == 9223372036854775807 {
-                regular = native_length(input) >= 131072
+                let bytes := native_length(input)
+                regular = bytes >= 131072
+                // Bound eager population and keep pipes, huge sparse files,
+                // context and binary rejection on the streaming reader.
+                if regular { if bytes <= 268435456 { if direct { if !ignore_binary {
+                    if native_prefer_mapping() { mapped = native_map(input) }
+                } } } }
                 // A fixed literal can scan a stream one complete record
                 // block at a time without mapping the entire input.
                 if text { if native_size(required) == 0 { mapped = native_map(input) } }
@@ -1760,7 +1766,29 @@ while true {
     while true {
         mut data := mapped
         if native_size(mapped) > 0 {
-            if consumed > 0 { break }
+            if consumed >= native_size(mapped) { break }
+            if direct {
+                // Preserve the streaming reader's binary detection window.
+                mut end := consumed + 131072
+                if end > native_size(mapped) { end = native_size(mapped) }
+                mut stop := end
+                mut lower := consumed
+                while stop < native_size(mapped) {
+                    while stop > lower {
+                        if native_byte(mapped, stop - 1) == native_byte(sep, 0) { break }
+                        stop = stop - 1
+                    }
+                    if stop > lower { break }
+                    lower = end
+                    end = end + 131072
+                    if end > native_size(mapped) { end = native_size(mapped) }
+                    stop = end
+                }
+                data = native_span(mapped, consumed, stop)
+                if !text { if sep != nul {
+                    if native_find(native_span(mapped, stop, end), 0, nul) >= 0 { binary = true }
+                } }
+            }
         } else { if before > 0 {
             data = native_collect(input)
         } else { data = native_next_block(reader, sep, ignore_binary) } }

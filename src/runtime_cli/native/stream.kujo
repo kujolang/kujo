@@ -509,6 +509,13 @@ func native_transfer(input) {
 
 // Read-only, process-lifetime view. Only use on stable regular files.
 // The kernel offset must reflect consumption, including repeated '-' operands.
+// On wide-vector Intel servers, a regular-file mapping can avoid
+// an extra kernel copy. CPUID is a hint only. No AVX-512 is emitted.
+func native_prefer_mapping() {
+    if cpuid_b(0) != 1970169159 { return false }
+    return bits_and(cpuid_b(7), 65536) != 0
+}
+
 func native_map(input) {
     let fd := input_fd(input)
     let n := native_length(input)
