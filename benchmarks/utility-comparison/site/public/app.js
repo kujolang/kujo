@@ -3,7 +3,9 @@
 const tools = {
   du:  {original:'GNU du', cases:['summary','directories']},
   awk: {original:'GNU awk', cases:['filter','group']},
-  jq:  {original:'jq', cases:['extract','construct']}
+  jq:  {original:'jq', cases:['extract','construct']},
+  find:{original:'GNU find', cases:['all','alias']},
+  grep:{original:'GNU grep', cases:['dense','sparse']}
 };
 const byId = id => document.getElementById(id);
 const parse = csv => csv.trim().split('\n').slice(1).map(line => {
@@ -12,21 +14,18 @@ const parse = csv => csv.trim().split('\n').slice(1).map(line => {
   const nums = values.map(Number);
   return {name, tool, n, sink, median:nums.slice(0,3), p95:nums.slice(3,6), rss:nums.slice(6)};
 });
-const batches = {latest:measurements,baseline};
 let rows;
 function selectBatch() {
-  const id = byId('snapshot').value;
-  const csv = batches[id];
+  const index = +byId('snapshot').value;
+  const {cpu,csv} = snapshots[index];
   rows = parse(csv);
   const link = byId('csv');
   if (link.href) URL.revokeObjectURL(link.href);
   link.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
-  const number = id === 'latest' ? '02' : '01';
-  link.download = 'kujo-utilities-'+number+'.csv';
-  byId('batch').textContent = 'Batch '+number;
-  const wins = rows.filter(r => r.median[2] < Math.min(r.median[0],r.median[1])).length;
-  byId('headline').textContent = 'Kujo’s optimized Linux build had the fastest median in '+wins+' of 36 cases against Blood and the originals. '+
-    (id === 'latest' ? 'See how the seven large-input cases changed below.' : 'Blood led four large jq cases and three large du cases.');
+  link.download = 'kujo-utilities-run-'+(index+1)+'.csv';
+  byId('batch').textContent = 'Run '+(index+1);
+  const wins = rows.filter(r=>r.median[2]<Math.min(r.median[0],r.median[1])).length;
+  byId('headline').textContent = 'The Kujo release candidate beat both Blood and the original tools in '+wins+' of 60 cases on '+cpu+'.';
   render();
 }
 
@@ -46,7 +45,7 @@ function format(value) {
 }
 
 function chart(tool, title, stamp, values) {
-  const labels = [tools[tool].original, 'b'+tool, 'kujo '+tool];
+  const labels = [tools[tool].original, tool === 'find' ? 'bfd' : 'b'+tool, 'kujo '+tool];
   const classes = ['original','blood','kujo'];
   const bars = [2,1,0].map(i => {
     const width = 100 * values[i] / Math.max(...values);
@@ -90,7 +89,7 @@ function render() {
       ? '↓ Lower is better · Peak resident memory, one sample per input with output discarded.'
       : '↓ Lower is faster · '+(key === 'median' ? 'Median' : '95th percentile')+' of 24 launches. Each chart has its own scale.';
     byId('charts').innerHTML = cases.map(r => {
-      const unit = r.tool === 'du' ? 'file' : 'row';
+      const unit = ['du','find'].includes(r.tool) ? 'file' : 'row';
       const count = Number(r.n).toLocaleString('en-US')+' '+unit+(r.n === '1' ? '' : 's');
       const output = r.sink === 'file' ? 'file' : '/dev/null';
       return chart(r.tool, r.tool+' / '+r.name, count+' → '+output, r[key]);
@@ -115,17 +114,10 @@ byId('reset').onclick = () => {
 };
 selectBatch();
 
-// Compare each pair within its own run. Never combine timings across batches.
-const latest = parse(measurements);
-const previousLosses = parse(baseline).filter(r => r.median[1] < r.median[2]);
-function speedCell(row) {
-  const [,blood,kujo] = row.median;
-  const label = 'Kujo '+(kujo/1000).toFixed(3)+' ms · Blood '+(blood/1000).toFixed(3)+' ms';
-  return `<td class="${kujo < blood ? 'ahead' : 'behind'}">${(blood/kujo).toFixed(2)}×<small>${label}</small></td>`;
-}
-byId('comparison').innerHTML = previousLosses.map(old => {
-  const current = latest.find(r => r.name === old.name && r.n === old.n && r.sink === old.sink);
-  const output = old.sink === 'null' ? '/dev/null' : 'file';
-  return `<tr><th scope="row">${old.tool} / ${old.name}<small>→ ${output}</small></th>
-    ${speedCell(old)}${speedCell(current)}</tr>`;
+byId('comparison').innerHTML = snapshots.map(({cpu,csv,job},i)=>{
+  const cases = parse(csv);
+  const count = cases.filter(r=>r.median[2]<Math.min(r.median[0],r.median[1])).length;
+  const speed = relative(cases,2);
+  return '<tr><th scope="row"><a href="https://github.com/kujolang/kujo/actions/runs/51633715053/job/'+job+'">Run '+(i+1)+' ↗</a><small>'+cpu+' · '+count+'/60 wins</small></th>'+
+    '<td>'+speed.toFixed(2)+'×</td><td>'+(speed/relative(cases,1)).toFixed(2)+'×</td></tr>';
 }).join('');
