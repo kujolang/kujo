@@ -1,4 +1,5 @@
 """Verify every native receipt and recompute upstream scores and paired gates."""
+import csv
 import gzip
 import hashlib
 import json
@@ -137,6 +138,17 @@ if len(meta["builds"]) != 11 or any(len(b) != 3 or min(b) <= 0 for b in meta["bu
 print("Build median and maximum ns/us/KiB", middle(meta["builds"]), list(map(max, zip(*meta["builds"]))))
 print("wall cpu rss index time memory source startup p50/p95 batch p50/p95 throughput")
 pairs = [summarize(i) for i in range(3)]
+if len(sys.argv) == 3:
+    with Path(sys.argv[2]).open("x", newline="") as target:
+        writer = csv.writer(target, lineterminator="\n")
+        writer.writerow(["task", *[f"{name}_{metric}" for name in names
+                                   for metric in ("wall_ms", "cpu_ms", "rss_kib")],
+                         "wall_ratio", "cpu_ratio", "rss_ratio"])
+        for task in analysis.TASKS:
+            costs = [tasks[task] for _, tasks, *_ in pairs]
+            medians = [median(row[name][i] for row in costs) for name in names for i in range(3)]
+            ratios = [median(row["native"][i]/row[before][i] for row in costs) for i in range(3)]
+            writer.writerow([task, *rounded(medians), *rounded(ratios)])
 for name in names:
     values = middle([m[name] for m, *_ in pairs])
     wins = [[sum(t["native"][i] < t[name][i] for t in tasks.values()) for i in range(3)]

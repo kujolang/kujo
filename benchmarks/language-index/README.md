@@ -155,3 +155,39 @@ implementation. The historical sensitivity calculation keeps each
 native-to-C ratio fixed per task, applies it to historical C, and omits
 one family at a time with the upstream scorer. It checks that the full
 reconstruction preserves the independently computed local native score.
+
+## Native edit-distance follow-up
+
+Use the pinned edition 12 checkout. To verify every row, recompute the
+paired results and export per-task medians, start in the Kujo checkout
+with a new output path for the optional CSV.
+
+```sh
+panel="$PWD/benchmarks/language-index"
+cd "$LAB/index"
+PYTHONPATH=. python3 -B "$panel/native_report.py" "$panel/evidence/linux/edit-final" "$LAB/tasks.csv"
+```
+
+The final three columns give the median of each task's three paired
+candidate-to-baseline ratios. Costs are medians of the per-trial results.
+The launcher checks the baseline binary digest against native-final before
+use. A baseline directory with a suite executable selects Phase 5. Use
+the isolated-native artifact from run 51629974070 while retained. For
+Phase 4 measurements select the phase4 artifact instead.
+
+To regenerate a Phase 5 control after expiry, build Kujo at 984cbcd5 in
+a separate checkout using the same locked feature flags as the candidate.
+Use the pinned upstream emitter and a new directory for the ELF. Run from
+the index checkout with absolute paths to both compilers.
+
+```sh
+mkdir "$LAB/reference"
+PYTHONPATH=. python3 -B -c 'from evaluation.matched.catalogue.kujo import files; print(files()["suite.kujo"], end="")' > "$LAB/suite.kujo"
+"$PHASE5_BIN" native --batch "$LAB/suite.kujo" -o "$LAB/reference/suite"
+PYTHONPATH=. python3 -B "$panel/native_field.py" "$NEW_BIN" "$LAB/reference" "$LAB/measurements"
+PYTHONPATH=. python3 -B "$panel/native_report.py" "$LAB/measurements"
+```
+
+The Linux workflow records the compiler flags and runner details. Timing
+runs require GCC/G++, Rust, Go, Python and the upstream Linux measurement
+tools. Replay uses only the checkout and archived receipts.

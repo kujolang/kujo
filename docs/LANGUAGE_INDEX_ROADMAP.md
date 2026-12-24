@@ -248,6 +248,19 @@ alone establishes no index coverage. Keep normal source execution VM-first.
   Qualify each advertised target under phases 6–7 before stable claims.
   Rebuild after compiler fixes and retain the previous known-good release.
 
+### Edit-distance follow-up
+
+- [x] Profile the original loop and verify checked indexing, pure conditional
+  assignments and register spills against the unchanged edition 12 driver.
+  The [first paired run](LANGUAGE_INDEX_EDIT.md#compiler-changes) cut
+  edit wall time by more than half at the median. It remained the largest
+  wall and CPU outlier against C, so the first change alone was insufficient.
+- [x] Verify all 3,220 held-out answers in the optimized cross-build.
+  Compare another 60 edit inputs against the VM and both native executables.
+- [ ] Verify the final compiler on Linux against all 96 tasks, the Phase 5
+  binary and all five control languages. Check family regressions and tails.
+- [ ] Confirm edit distance is no longer the worst time outlier against C.
+
 ## Promotion and submission checklist
 
 - [ ] For each phase attach a receipt with mode, commit pair, toolchain,
