@@ -157,7 +157,9 @@ The separate utility_cli suite checks raw paths, sparse files, imports,
 cancellation, restricted mode, input limits and events. An earlier Intel
 macOS build passed 94 comparisons against GNU du 9.4, One True Awk 20200816
 and Apple jq 1.7.1 under LC_ALL=C, before the native record plans and
-directory batching changes. Windows and Blood comparisons remain unverified.
+directory batching changes. Windows remains unverified. A separate
+[three-way benchmark](../../benchmarks/utility-comparison/README.md) covers
+six commands shared with Blood on Linux x64.
 
 ## Frozen performance protocol
 

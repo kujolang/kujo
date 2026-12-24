@@ -90,3 +90,6 @@ Warm timings cover the static plans described in the
 [quick start](README.md#static-plans). General scripts, large files over the
 plan budget, event output and stdin can require VM startup. No speed claim
 covers those paths, failure handling, Blood or other platforms.
+
+See the separate [Kujo, Blood and original tools comparison](../../benchmarks/utility-comparison/README.md)
+for the 36-case Linux x64 snapshot and interactive charts.
