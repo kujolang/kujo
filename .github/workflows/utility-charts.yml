@@ -1,8 +1,5 @@
 name: Utility chart verification
 on:
-  push:
-    branches: [perf/stock-utilities]
-    paths: ['benchmarks/utility-comparison/site/**', 'benchmarks/utility-comparison/restricted-linux-x64/**', '.github/workflows/utility-charts.yml']
   workflow_dispatch:
 permissions:
   contents: read
