@@ -2018,6 +2018,25 @@ impl Environment {
             target.extend(writes.iter().filter(|(index, _)| *index > 0 && *index < count).cloned());
         }
     }
+    /// Imported interpreters share only immutable native identities. Globals,
+    /// closures, permission policies and mutable overrides stay per module.
+    pub(super) fn for_import() -> Self {
+        static NATIVES: std::sync::OnceLock<Arc<HashMap<String, ModuleDefault>>> =
+            std::sync::OnceLock::new();
+        let defaults = NATIVES.get_or_init(|| {
+            let names = super::Interpreter::BUILTIN_NAMES;
+            let mut map = HashMap::with_capacity(names.len());
+            for &name in names {
+                let target = super::Interpreter::preloaded_name(name);
+                map.insert(name.into(), ModuleDefault::Native(target.into()));
+            }
+            Arc::new(map)
+        });
+        let mut env = Self::new();
+        env.module_defaults = Some(Arc::clone(defaults));
+        env
+    }
+
     /// Share canonical builtins and uncaptured module functions. Explicit
     /// assignments shadow defaults in the ordinary per-snapshot global map.
     pub(crate) fn share_module_defaults(&mut self) {
@@ -4879,5 +4898,34 @@ mod compact_name_pool_tests {
             assert_eq!(projected_capture_map_capacity(width), map.capacity());
         }
         assert_eq!(projected_capture_map_capacity(usize::MAX), usize::MAX);
+    }
+}
+
+#[cfg(test)]
+mod import_startup {
+    use super::*;
+    #[test]
+    fn concurrent_imports_share_only_the_catalog() {
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                std::thread::spawn(move || {
+                    let mut env = Environment::for_import();
+                    env.assign_checked("abs".into(), Value::Int(i)).unwrap();
+                    assert!(matches!(env.get("abs"),Some(Value::Int(n)) if n==i));
+                    env.module_defaults.unwrap()
+                })
+            })
+            .collect();
+        let env = Environment::for_import();
+        for h in handles {
+            assert!(Arc::ptr_eq(&h.join().unwrap(), env.module_defaults.as_ref().unwrap()));
+        }
+        let eager = super::super::Interpreter::new();
+        for name in super::super::Interpreter::get_builtin_names() {
+            assert!(
+                matches!((env.get(name),eager.env.get(name)),(Some(Value::NativeFunction(a)),Some(Value::NativeFunction(b))) if a==b),
+                "{name}"
+            );
+        }
     }
 }

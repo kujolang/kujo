@@ -555,7 +555,7 @@ impl ModuleLoader {
                     active_loader.add_search_path(parent);
                 }
             }
-            let mut interpreter = Interpreter::with_module_loader(policy, active_loader);
+            let mut interpreter = Interpreter::for_import(policy, active_loader);
             interpreter.source_file = Some(module_path.to_string_lossy().to_string());
             interpreter.eval_owned_module(program);
 
