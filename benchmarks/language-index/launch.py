@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import statistics
 import subprocess
 
@@ -14,6 +15,7 @@ from evaluation.matched import run, startup
 def inputs():
     yield "empty", "", b""
     yield "one", "print(42)", b"42\n"
+    yield "pages", "mut i := 0\nwhile i < 4096 { print(42)\ni += 1 }", b"42\n"*4096
     yield "json", r'print(parse_json("{\"x\":42}")["x"])', b"42\n"
     for i in range(24):
         (out / f"m{i}.kujo").write_text(f"export func f{i}() {{ return {i} }}")
@@ -26,21 +28,20 @@ def measured(command, answer):
 
 
 def page_map(command, answer):
-    # Sample the live child separately. Do not include the observer in timings.
-    samples = []
-    for _ in range(10):
-        with subprocess.Popen(command, cwd=out, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
-            while p.poll() is None:
-                try:
-                    fields = (Path("/proc") / str(p.pid) / "statm").read_text().split()
-                    if int(fields[0]) > 0:
-                        samples.append([int(fields[0]), int(fields[1])])
-                except (OSError, IndexError):
-                    break
-            stdout, stderr = p.communicate()
-            if stdout != answer or stderr or p.returncode:
-                raise ValueError(command)
-    return max(samples, key=lambda row: row[1])
+    # Hold the child at an output pipe so lazy mappings have actually faulted in.
+    # A fast process polled via statm often shows only its pre-loader pages.
+    with subprocess.Popen(command, cwd=out, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          pipesize=4096) as p:
+        if not select.select([p.stdout], [], [], 15)[0]:
+            p.kill()
+            raise ValueError("no first output")
+        maps = (Path("/proc") / str(p.pid) / "smaps").read_text()
+        stdout, stderr = p.communicate(timeout=20)
+        if stdout != answer or stderr or p.returncode:
+            raise ValueError(command)
+    size = os.sysconf("SC_PAGE_SIZE")
+    return [sum(int(x) for x in re.findall("^" + key + r":\s+(\d+) kB", maps, re.M))*1024//size
+            for key in ("Size", "Rss")]
 
 
 def loader(command, answer):
@@ -76,9 +77,17 @@ for label, code, answer in inputs():
         "artifact": [bin_dir / "kujo-bytecode", artifact],
         "light": [bin_dir / "kujo-light", "run-bytecode", artifact],
     }
-    if label in ("empty", "one"):
+    if label in ("empty", "one", "pages"):
         commands["run"] = [bin_dir / "kujo-run", source]
         commands["data"] = [bin_dir / "kujo-data", "run", source]
+    if label == "pages":
+        for name, command in commands.items():
+            if name == "source-eager":
+                os.environ["KUJO_EAGER_RUNTIME"] = "1"
+            else:
+                os.environ.pop("KUJO_EAGER_RUNTIME", None)
+            profile["layout"][name]["pages"] = page_map(command, answer)
+        continue
     rows = profile["samples"][label] = {name: [] for name in commands}
     for block in range(-2, 120):
         for name in list(commands)[::(-1 if block % 2 else 1)]:
@@ -90,12 +99,15 @@ for label, code, answer in inputs():
             if block >= 0:
                 rows[name].append(row)
     for name, command in commands.items():
+        if name in ("source-eager", "artifact"):
+            os.environ["KUJO_EAGER_RUNTIME"] = "1"
+        else:
+            os.environ.pop("KUJO_EAGER_RUNTIME", None)
         wall = sorted(row[0]/1e6 for row in rows[name])
         print(label, name, statistics.median(wall), wall[113], flush=True)
         if label == "one":
             binary = command[0]
             profile["files"][binary.name] = [binary.stat().st_size,
                                              hashlib.sha256(binary.read_bytes()).hexdigest()]
-            profile["layout"][name] = {"pages": page_map(command, answer),
-                                       "cycles": loader(command, answer)}
+            profile["layout"][name] = {"cycles": loader(command, answer)}
     (out / "launch.json").write_text(json.dumps(profile))
