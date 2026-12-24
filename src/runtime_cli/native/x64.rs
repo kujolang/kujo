@@ -220,6 +220,15 @@ impl Code {
     }
     fn binary(&mut self, bin: Bin, d: u8, a: Arg, b: Arg) -> u8 {
         use Bin::*;
+        if matches!(bin, Min | Max) {
+            self.load(AX, a);
+            let r = self.read(b, CX);
+            self.rr(0x39, AX, r);
+            self.rex(true, AX, r);
+            self.bytes.extend([0x0f, if bin == Min { 0x4f } else { 0x4c }]); // cmovg/l
+            self.modrm(3, AX, r);
+            return AX;
+        }
         if matches!(bin, SignedDiv | SignedRem) {
             self.load(AX, a);
             self.load(CX, b);
@@ -444,6 +453,35 @@ impl Code {
                     return;
                 }
                 AX
+            }
+            Op::IndexedLoad(_) | Op::IndexedStore => {
+                // All slice and vector lengths are nonnegative. An unsigned
+                // compare rejects negative indices as well as the upper bound.
+                let index = self.read(a[1], AX);
+                self.alu(0x39, index, a[2]);
+                self.jump(Some(3), self.overflow);
+                let base = self.read(a[0], CX);
+                let byte = ins.op == Op::IndexedLoad(1);
+                let store = ins.op == Op::IndexedStore;
+                let r = if store { self.read(a[3], DX) } else { dst };
+                // SIB addressing, scale 1 for bytes or 8 for signed words.
+                // RBP and R13 as base require an explicit zero displacement.
+                let disp = u8::from(base & 7 == 5);
+                self.byte(0x48 | ((r >> 3) << 2) | ((index >> 3) << 1) | (base >> 3));
+                if byte {
+                    self.bytes.extend([0x0f, 0xb6]);
+                } else {
+                    self.byte(if store { 0x89 } else { 0x8b });
+                }
+                self.modrm(disp, r, SP);
+                self.byte(if byte { 0 } else { 0xc0 } | ((index & 7) << 3) | (base & 7));
+                if disp != 0 {
+                    self.byte(0);
+                }
+                if store {
+                    return;
+                }
+                dst
             }
             Op::Load(width) => {
                 let p = self.read(a[0], AX);

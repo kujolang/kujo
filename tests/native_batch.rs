@@ -123,6 +123,29 @@ fn native_and_vm_agree_on_runtime_inputs() {
     );
     check("mut a := []\nmut i := 0\nwhile i < 12 { a = push(a,i*i)\ni += 1 }\na[2] = a[3]+5\nprint(a[parse_int(args()[0])])",
           &[&["2"],&["11"],&["12"]]);
+    check(
+        r#"
+        let args_in := args()
+        mut a := parse_int(args_in[0])
+        let b := parse_int(args_in[1])
+        mut values := []
+        values = push(values, b)
+        if values[0] + 1 < a { a = values[0] + 1 }
+        print(a)
+        if a < b { a = b }
+        if b != a { a += 1 }
+        print(a)
+    "#,
+        &[&["6", "2"], &["-8", "-4"], &["9223372036854775807", "1"], &["0", "9223372036854775807"]],
+    );
+    check(
+        "mut x := 9223372036854775807\nif args()[0] == \"yes\" { x += 1 }\nprint(x)",
+        &[&["yes"], &["no"]],
+    );
+    check(
+        "func noisy() { print(7)\nreturn 1 }\nmut n := 2\nif noisy() < n { n = noisy() }\nprint(n)",
+        &[&["0"]],
+    );
     check("print(41)\nprint(parse_int(args()[0])+1)", &[&["0"], &["9223372036854775807"]]);
 }
 
@@ -134,6 +157,8 @@ fn bounded_failures_return_runtime_status() {
         ("print(parse_int(args()[0]))", "-"),
         ("print(args()[1])", "x"),
         ("mut a := []\nmut i := 0\nwhile i < 1025 { a = push(a,i)\ni += 1 }", "x"),
+        ("mut a := []\na = push(a, 7)\na[parse_int(args()[0])] = 9", "-1"),
+        ("let unused := utf8_encode(args()[0])[3]", "abc"),
         ("print(utf8_encode(args()[0])[1])", "a"),
     ] {
         let dir = tempfile::tempdir().unwrap();

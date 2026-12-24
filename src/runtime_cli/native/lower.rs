@@ -283,6 +283,12 @@ impl Backend<'_> {
                     returns = true;
                 }
                 Stmt::If { condition, then_branch, else_branch } => {
+                    if self.batch
+                        && else_branch.is_none()
+                        && self.conditional_update(f, condition, then_branch)?
+                    {
+                        continue;
+                    }
                     let no = self.ir.label();
                     self.branch(f, condition, no)?;
                     let yes_returns = self.block(f, then_branch)?;

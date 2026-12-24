@@ -24,6 +24,8 @@ pub enum Bin {
     Shr,
     Div,
     Rem,
+    Min,
+    Max,
     SignedDiv,
     SignedRem,
 }
@@ -69,6 +71,8 @@ pub enum Op {
     EqualBytes,
     ArgCount,
     Argument,
+    IndexedLoad(u8),
+    IndexedStore,
     Load(u8),
     Store(u8),
     Syscall,
@@ -215,6 +219,7 @@ impl Program {
                     match ins.op {
                         Op::Syscall => ins.dst = None,
                         Op::Argument
+                        | Op::IndexedLoad(_)
                         | Op::Binary(
                             Bin::Add | Bin::Sub | Bin::Mul | Bin::SignedDiv | Bin::SignedRem,
                         ) => (),
@@ -297,6 +302,8 @@ impl Program {
                             Bin::Shl => Some(a << b),
                             Bin::Div => Some(((*a as u64) / (*b as u64)) as i64),
                             Bin::Rem => Some(((*a as u64) % (*b as u64)) as i64),
+                            Bin::Min => Some(*a.min(b)),
+                            Bin::Max => Some(*a.max(b)),
                             Bin::SignedDiv => a.checked_div(*b),
                             Bin::SignedRem => a.checked_rem(*b),
                         };
@@ -352,6 +359,22 @@ impl Program {
                 labels[l] = i;
             }
         }
+        // Backedges delimit loops in this structured IR. Prefer keeping
+        // repeatedly accessed inner-loop operands over outer driver state.
+        let mut depth = vec![0i32; self.code.len() + 1];
+        if self.buffered {
+            for (i, ins) in self.code.iter().enumerate() {
+                if let Op::Jump(l) = ins.op {
+                    if labels[l] < i {
+                        depth[labels[l]] += 1;
+                        depth[i + 1] -= 1;
+                    }
+                }
+            }
+            for i in 1..depth.len() {
+                depth[i] += depth[i - 1];
+            }
+        }
         let mut live = vec![BTreeSet::<usize>::new(); self.code.len() + 1];
         let mut edges = vec![BTreeSet::new(); self.regs];
         let mut weights = vec![0usize; self.regs];
@@ -389,7 +412,7 @@ impl Program {
                 for a in &ins.args {
                     if let Arg::Reg(r) = a {
                         next.insert(*r);
-                        weights[*r] += 1;
+                        weights[*r] += 1 << (3 * depth[i].min(4));
                     }
                 }
                 if next != live[i] {
