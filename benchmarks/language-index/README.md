@@ -21,3 +21,10 @@ The --volume panel uses the larger size for throughput. Report medians in
 wall ms, CPU ms and peak KiB. Smoke mode reports simple task medians.
 Treat hosted runner results as development evidence until exclusive CPU
 reservation, throttle telemetry and repeatability are independently verified.
+
+Run `sh benchmarks/language-index/controls.sh "$KUJO_BIN"` from the Kujo
+checkout for empty, hello, 24 imports, JSON and denied filesystem effects.
+The script compares bytes, stderr and status in a disposable directory.
+For a separate diagnostic on macOS use `/usr/bin/time -l "$KUJO_BIN" run
+"$LAB/suite.kujo" 0 123` and `otool -L "$KUJO_BIN"`. Never enable diagnostic
+instrumentation in timed trials.

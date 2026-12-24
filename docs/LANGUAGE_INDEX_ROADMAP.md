@@ -78,8 +78,8 @@ documenting the original result and rationale.
   VM creation and execution. Correlate runtime counters with external time,
   page faults, loaded libraries and allocation samples in separate runs.
   Treat inclusive spans as overlapping. Do not sum them as a timing model.
-- [ ] Add empty script, hello, import-heavy, JSON and denied-effect controls.
-  Freeze input files, expected bytes and exit statuses before each trial.
+- [x] Add empty script, hello, import-heavy, JSON and denied-effect controls.
+  [Frozen controls](../benchmarks/language-index/controls.sh) passed on macOS Kujo 1.11.0, including exact denied-effect stderr and exit 4.
 
 ## 1. Persistent bytecode cache
 
