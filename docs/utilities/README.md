@@ -86,17 +86,20 @@ help use the full VM. No utility executes an external reference program.
 
 - On Linux, one no-follow du root with the default options or combinations
   of `-a -s -k -m -b -0 -l -P` uses directory-relative metadata reads. When
-  a directory has at least four subdirectories, one extra worker can read
-  alternate siblings ahead. The caller accounts for hard links and writes
-  buffered output in sorted postorder. When individual files are hidden,
+  a directory has at least four subdirectories, readers can prefetch siblings
+  in bounded queues. Wide listings use up to eight lanes including the caller.
+  The caller accounts for hard links and writes buffered output in sorted postorder. When individual files are hidden,
   readers subtotal leaves that need no link tracking before allocating
-  names or sorting. The size limit and depth limit still
+  names or sorting. The first shared inode is tracked inline, and a hash
+  set handles additional shared inodes. The size limit and depth limit still
   apply. Other modes use the Kujo walker.
 - An awk single-field print with an optional integer comparison and optional
   remainder, or a grouped integer sum with a single END lookup by literal key
   or NR minus a constant, can borrow fields from a UTF-8 file. A single
-  ASCII separator or default whitespace is supported. Group tables reserve
-  additional space after a sample shows many distinct keys.
+  ASCII separator or default whitespace is supported. When the input
+  bounds both memory use and the sum of absolute values, only the selected
+  group needs an accumulator. Otherwise the full table checks each sum
+  and reserves extra space after a sample shows many distinct keys.
 - Compact jq projections can select named object paths or build an object
   from those paths. The launcher validates the JSON stream and serializes
   scalar values with sorted destination keys. For compact objects, a

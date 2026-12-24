@@ -1,14 +1,17 @@
 # Kujo, Blood and the original utilities
 
 Open [the explorer](site/public/index.html) in a browser from a local checkout.
-The static page includes all 36 cases. Switch between the two batches and use **CSV** for the selected summary.
+The explorer includes 60 cases on each of three GitHub Actions runners.
+Select a runner and use **CSV** for its full summary. See the
+[Linux x64 package comparison](restricted-linux-x64/README.md) for the
+candidate, host checks and raw measurements.
 For a single offline HTML file, run the following from the repository root with Node.
 
 ```sh
 node benchmarks/utility-comparison/site/export.mjs /tmp/kujo-utilities.html
 ```
 
-## Scope
+## Earlier three-tool comparisons
 
 Both batches use optimized Kujo Linux x64 subcommands, at `01566fd0`
 for Batch 01 and `304463bb` for Batch 02, with the same `5fc56cda` harness. It is separate from the
@@ -36,7 +39,7 @@ creates 1, 1,000 and 100,000 files or records. Each directory has up to
 unique zero-based indices paired with 2. JSON lines contain the same
 zero-based index in id and payload.value.
 
-## Reproduce on Linux x64
+## Reproduce the earlier Rig comparison on Linux x64
 
 Use a fresh checkout, GNU time at /usr/bin/time, GNU awk and the other
 references above. The Rig run used rustc 1.100.1, glibc, system OpenSSL,
@@ -75,17 +78,15 @@ for other workloads, systems, standalone launchers or conventional builds.
 
 ## Verify the snapshot
 
-The CSV in `site/public/data.js` is the Batch 02 summary with a JS wrapper
-for file:// use. Batch 01 is preserved in `site/public/baseline.js`.
-With the matching Batch 02 raw runs.csv and the exported HTML,
-the optional Linux smoke check recomputes timings and checks both pages.
-Use Node 22 with libnss3 installed. Set scratch to a disposable directory.
+In `site/`, run `node sync.cjs` to verify all raw samples and rebuild
+the three runner datasets in `public/data.js`. The chart workflow renders
+the PNGs and tests the interactive and offline pages in Chromium.
 
 ```sh
-npm install --prefix "$scratch" --no-audit --no-fund --ignore-scripts \
-  playwright-core@1.53.2 @sparticuz/chromium@137.0.1
-NODE_PATH="$scratch/node_modules" node benchmarks/utility-comparison/site/verify.cjs \
-  runs.csv /tmp/kujo-utilities.html
+node sync.cjs
+node share.cjs
+node export.mjs /tmp/kujo-utilities.html
+node verify.cjs /tmp/kujo-utilities.html
 ```
 
 ## Batch 02 · Rig · 24 December 2026 UTC
@@ -150,9 +151,9 @@ f7d9a65dd5a57935859fd32846f9cbacb085bda43a62ce93ce659011cd9dff53  summary.csv
 ## Share charts
 
 [Open the Worker](https://kujo-utility-benchmarks.devio-digital.workers.dev/)
-or [download the twelve PNGs](https://kujo-utility-benchmarks.devio-digital.workers.dev/share/kujo-utilities.zip).
-The gallery covers all 36 cases in nine tool and input-size charts, plus
-the overall results, the seven changed outcomes and a landscape link preview.
+or [download the 18 PNGs](https://kujo-utility-benchmarks.devio-digital.workers.dev/share/kujo-utilities.zip).
+The gallery covers all 60 cases on the first runner in 15 tool and input-size
+charts, plus an overview, a three-run comparison and a landscape link preview.
 All times come from the committed snapshots. Chart generation runs no benchmarks.
 
 From `site/`, use Node, playwright-core 1.65.1 on the Node module path,
@@ -161,3 +162,33 @@ a Chromium executable and zip. Set `CHROME_BIN` to the browser path.
 the local K mark and bundled Departure Mono. Regenerate the offline export
 after rebuilding the cards. The Worker serves only `site/public/`.
 Run `wrangler deploy` from `site/` to publish an approved refresh.
+
+## Standard release comparison
+
+The utility release comparison workflow uses the same Linux x64 build script
+as the [release workflow](../../docs/RELEASE_BINARIES.md) on Ubuntu 22.04
+with stable Rust. It packages just `kujo`, extracts it
+and checks byte equality. The archive contains no companion binaries. The candidate is a development build until its commit is released.
+Use the commit and executable SHA-256 to identify it, since the version
+string alone can match an earlier release.
+
+See the [restricted-host package results](restricted-linux-x64/README.md) and the
+[earlier package results](packaged-linux-x64/README.md).
+
+For an existing extracted archive, use the same Linux references and Rust
+command as above, skipping the launcher build. Set `bin` to the extraction
+directory, pass `--search` after `target/blood` to blood.sh, and run the
+normal 36 cases. To measure search separately with the same executable run
+
+```sh
+target/compare --search "$bin/kujo" /usr/bin/find /usr/bin/grep \
+  target/blood/bfd target/blood/bgrep >search-runs.csv 2>search.csv
+```
+
+The additional 24 cases use GNU find and grep, bfd 0.1.5 and bgrep 0.1.9.
+Find lists regular files under tree or selects just the files named alias.
+Kujo and bfd use `-t f` with `.` or `alias`. GNU find uses `-type f` and
+optionally `-name alias`. The harness sorts paths for the output check.
+Grep searches data.jsonl with `-F id` (all rows) or `-F :0,` (one row).
+Programs may short-circuit when writing to /dev/null. Use the file sink
+for comparisons that require writing the full result. The current charts cover all 60 cases.

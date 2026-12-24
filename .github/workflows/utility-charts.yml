@@ -1,0 +1,29 @@
+name: Utility chart verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Check raw timings, render images and test both page formats
+        working-directory: benchmarks/utility-comparison/site
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/browser" playwright-core@1.65.1
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          export CHROME_BIN=$(command -v google-chrome)
+          node sync.cjs
+          node share.cjs
+          node export.mjs "$RUNNER_TEMP/standalone.html"
+          node verify.cjs "$RUNNER_TEMP/standalone.html"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: utility-share-assets
+          path: |
+            benchmarks/utility-comparison/site/public/share/
+            benchmarks/utility-comparison/site/public/data.js
+          retention-days: 1

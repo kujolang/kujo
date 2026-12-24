@@ -1,0 +1,150 @@
+name: Utility release comparison
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the standard Linux x64 release and unpack it
+        run: |
+          rustc -Vv
+          bash scripts/build_linux_release.sh
+          file target/release/kujo
+          readelf -d target/release/kujo | head -45
+          mkdir -p bench/bin bench/results
+          tar -czf bench/kujo-linux-x64.tar.gz -C target/release kujo
+          tar -xzf bench/kujo-linux-x64.tar.gz -C bench/bin
+          cmp target/release/kujo bench/bin/kujo
+          (cd bench && sha256sum bin/kujo | tee kujo.sha256)
+          stat -c %s bench/bin/kujo
+          bench/bin/kujo --version
+          bench/bin/kujo run examples/hello.kujo
+          bash -c 'exec -a unrelated bench/bin/kujo run examples/hello.kujo'
+          bench/bin/kujo test --help >/dev/null
+          bench/bin/kujo lsp --help >/dev/null
+          bench/bin/kujo grep -q -F Kujo README.md
+          bench/bin/kujo du --kujo-events -b README.md >bench/events
+          grep -q README.md bench/events
+          bench/bin/kujo find --sort -e kujo . examples >bench/sorted
+          grep -Fq 'examples/hello.kujo' bench/sorted
+          for tool in du awk jq find grep; do bench/bin/kujo "$tool" --help >/dev/null; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kujo-linux-x64-candidate
+          path: |
+            bench/kujo-linux-x64.tar.gz
+            bench/kujo.sha256
+          retention-days: 1
+  restricted:
+    needs: package
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: kujo-linux-x64-candidate
+          path: bench
+      - run: |
+          mkdir bench/bin
+          tar -xzf bench/kujo-linux-x64.tar.gz -C bench/bin
+          (cd bench && sha256sum -c kujo.sha256)
+          bash scripts/check_linux_runtime.sh bench/bin/kujo
+  package-tests:
+    needs: package
+    runs-on: ubuntu-22.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: kujo-linux-x64-candidate
+          path: bench
+      - name: Run CLI contracts against the extracted Linux package
+        run: |
+          cargo test --locked --no-run --message-format=json --test utility_cli --test find_contracts --test search_cli_contracts >tests.jsonl
+          mkdir -p bench/bin
+          tar -xzf bench/kujo-linux-x64.tar.gz -C bench/bin
+          (cd bench && sha256sum -c kujo.sha256)
+          # Cargo embeds this path in each integration test via CARGO_BIN_EXE_kujo.
+          install -m755 bench/bin/kujo target/debug/kujo
+          cmp bench/bin/kujo target/debug/kujo
+          jq -r 'select(.profile.test and .executable != null and .target.kind == ["test"]) | .executable' tests.jsonl >suites
+          test "$(wc -l <suites)" -eq 3
+          while read -r suite; do "$suite" --test-threads=2 </dev/null; done <suites
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2, 3]
+    needs: package
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: kujo-linux-x64-candidate
+          path: bench
+      - name: Verify extracted executable
+        run: |
+          cd bench
+          mkdir -p bin results
+          tar -xzf kujo-linux-x64.tar.gz -C bin
+          sha256sum -c kujo.sha256
+      - name: Prepare benchmarks and reference executables
+        run: |
+          dir=benchmarks/utility-comparison
+          rustc --edition=2021 -O "$dir/compare.rs" -o bench/compare
+          "$dir/blood.sh" bench/blood --search
+          docker run --rm -v "$PWD/bench:/out" debian:trixie-slim cp /usr/bin/du /out/du
+          docker build -t comparison - <<'IMAGE'
+          FROM ubuntu:26.04
+          RUN apt-get update && apt-get install -y --no-install-recommends gawk jq time findutils grep util-linux
+          IMAGE
+      - name: Compare the extracted executable in isolation
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD/bench:/bench" -w /bench comparison bash -euc '
+            bin/kujo --help >/dev/null
+            ./du --version | head -1
+            gawk --version | head -1
+            jq --version
+            find --version | head -1
+            grep --version | head -1
+            lscpu | head -25
+            sha256sum bin/kujo du /usr/bin/{gawk,jq,find,grep} blood/{bdu,bawk,bjq,bfd,bgrep}
+            ./compare bin/kujo ./du /usr/bin/gawk /usr/bin/jq blood/{bdu,bawk,bjq} >results/runs.csv 2>results/summary.csv
+            ./compare --search bin/kujo /usr/bin/find /usr/bin/grep blood/{bfd,bgrep} >results/search-runs.csv 2>results/search.csv
+            sha256sum results/*.csv
+          '
+      - name: Report results
+        if: always()
+        run: |
+          wc -l bench/results/*.csv
+          cat bench/results/summary.csv bench/results/search.csv
+          test "$(wc -l <bench/results/summary.csv)" -eq 37
+          test "$(wc -l <bench/results/search.csv)" -eq 25
+          test "$(wc -l <bench/results/runs.csv)" -eq 865
+          test "$(wc -l <bench/results/search-runs.csv)" -eq 577
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: utility-release-timings-${{ matrix.repeat }}
+          path: bench/results/*.csv
+          retention-days: 1

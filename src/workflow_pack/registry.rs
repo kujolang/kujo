@@ -339,7 +339,7 @@ impl WorkflowRegistry {
         let entry_path = cmd.pack_dir.join(&cmd.entry);
 
         let result = if entry_path.extension().map(|e| e == "kujo").unwrap_or(false) {
-            let kujo_binary = std::env::current_exe()
+            let kujo_binary = crate::installed_exe()
                 .map(|p| p.to_string_lossy().to_string())
                 .unwrap_or_else(|_| "kujo".to_string());
 

@@ -285,7 +285,17 @@ fn parallel_usage_preserves_postorder_and_link_ownership() {
         std::fs::create_dir(root.join(name)).unwrap();
         std::fs::write(root.join(name).join("data"), name).unwrap();
     }
+    // Include enough siblings for the wide traversal, with files between
+    // directories and a shared inode spanning several worker stripes.
+    for i in 0..64 {
+        let sub = root.join(format!("m{i:02}"));
+        std::fs::create_dir(&sub).unwrap();
+        std::fs::hard_link(root.join("z/data"), sub.join("alias")).unwrap();
+        std::fs::write(root.join(format!("m{i:02}-leaf")), b"1").unwrap();
+    }
     std::fs::hard_link(root.join("z/data"), root.join("a/alias")).unwrap();
+    std::fs::hard_link(root.join("d/data"), root.join("b/alias")).unwrap();
+    std::fs::hard_link(root.join("e/data"), root.join("c/alias")).unwrap();
     let path = root.to_str().unwrap();
     for flags in ["-ab", "-ak", "-sb", "-sk", "-al0", "-k", "-b", "-bl", "-lk0"] {
         let a = run(&["du", flags, path], b"");
@@ -310,6 +320,7 @@ fn many_groups_keep_early_and_late_contributions() {
         b"",
         b"10\n",
     );
+    check(&["awk", "-F,", "{s[$1]+=$2} END{print s[NR-2]}", path.to_str().unwrap()], b"", b"2\n");
 }
 
 #[test]

@@ -5,6 +5,8 @@ mod command;
 mod context;
 mod generate;
 mod input;
+#[cfg(target_os = "linux")]
+mod literal_file;
 mod presentation;
 mod probe;
 #[cfg(target_os = "linux")]
@@ -15,6 +17,8 @@ pub mod walk;
 pub use command::cli;
 pub use context::Context;
 pub use input::reader as decode_input;
+#[cfg(target_os = "linux")]
+pub use literal_file::try_literal_file;
 pub use scan::{
     content as record_content, scan, MatchCase, Matcher, PatternOptions, Record, RegexEngine,
     ScanOptions, ScanStats,

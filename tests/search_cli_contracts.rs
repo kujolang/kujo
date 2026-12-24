@@ -531,3 +531,52 @@ fn rooted_rules_keep_precedence_in_a_single_subtree() {
     let expected = [target.join("keep.tmp"), target.join("keep.txt")];
     assert_eq!(records, expected.each_ref().map(|path| path.as_os_str().as_encoded_bytes()));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn discarded_literal_output_preserves_status_and_other_input_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("input"), "hit\n").unwrap();
+    let discard = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .current_dir(dir.path())
+            .env_remove("RIPGREP_CONFIG_PATH")
+            .args(["grep", "-F"])
+            .args(args)
+            .stdout(Stdio::null())
+            .output()
+            .unwrap()
+    };
+    assert_eq!(discard(&["hit", "input"]).status.code(), Some(0));
+    assert_eq!(discard(&["miss", "input"]).status.code(), Some(1));
+    let error = discard(&["hit", "input", "absent"]);
+    assert_eq!(error.status.code(), Some(2));
+    assert!(!error.stderr.is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn literal_regular_output_matches_streaming_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("out");
+    for data in [
+        b"hit hit\r\nmiss\nhit\n".as_slice(),
+        b"miss\n",
+        b"hit",
+        b"\xef\xbb\xbfhit\n",
+        b"hit\0miss\n",
+    ] {
+        std::fs::write(dir.path().join("input"), data).unwrap();
+        let expected = search(dir.path(), &["-F", "hit", "input"], None);
+        let result = Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .current_dir(dir.path())
+            .env_remove("RIPGREP_CONFIG_PATH")
+            .args(["grep", "-F", "hit", "input"])
+            .stdout(std::fs::File::create(&path).unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(result.status, expected.status);
+        assert_eq!(result.stderr, expected.stderr);
+        assert_eq!(std::fs::read(&path).unwrap(), expected.stdout);
+    }
+}

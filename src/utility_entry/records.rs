@@ -281,6 +281,38 @@ impl<'a> Fields<'a> {
                 }
             }
             Self::Sum { key, value, lookup } => {
+                // Only one group is observable. Bound every possible group
+                // sum and the cost of treating all keys as distinct. If either
+                // bound is inconclusive, retain the exact table checks below.
+                let count = memchr::memchr_iter(b'\n', bytes).count()
+                    + usize::from(!bytes.is_empty() && !bytes.ends_with(b"\n"));
+                if count * 64 + data.len() <= LIMIT {
+                    let mut buf = itoa::Buffer::new();
+                    let wanted = match lookup {
+                        Key::Text(s) => *s,
+                        Key::Record(delta) => buf.format(count as i64 - delta),
+                    };
+                    let mut magnitude = 0i64;
+                    let mut sum = None;
+                    for line in rows.clone() {
+                        let n = integer(field(line, sep, *value))?;
+                        let Some(next) = magnitude.checked_add(n.checked_abs()?) else {
+                            magnitude = -1;
+                            break;
+                        };
+                        magnitude = next;
+                        if field(line, sep, *key) == wanted {
+                            *sum.get_or_insert(0i64) += n;
+                        }
+                    }
+                    if magnitude >= 0 {
+                        if let Some(total) = sum {
+                            out.extend_from_slice(itoa::Buffer::new().format(total).as_bytes());
+                        }
+                        out.push(b'\n');
+                        return Some(());
+                    }
+                }
                 let mut totals: HashMap<&str, i64> = HashMap::new();
                 let mut budget = LIMIT;
                 let mut count = 0i64;

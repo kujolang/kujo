@@ -444,7 +444,7 @@ fn check_binary(path: &Path, version: &Version, timeout: Duration) -> Result<()>
 }
 
 pub fn run(exact: Option<String>, check: bool, allow_downgrade: bool) -> Result<Outcome> {
-    let destination = std::env::current_exe()
+    let destination = crate::installed_exe()
         .and_then(fs::canonicalize)
         .map_err(|e| format!("cannot resolve running executable: {e}"))?;
     execute(

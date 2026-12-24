@@ -11,5 +11,5 @@ const html = read('index.html').toString()
   .replace('chip.svg', embed('chip.svg','image/svg+xml'))
   .replace('DepartureMono-Regular.woff2', embed('DepartureMono-Regular.woff2','font/woff2'))
   .replace(/<script src=.*\n/g,'')
-  .replace('</body>', () => '<script>'+read('baseline.js')+'\n'+read('data.js')+'\n'+read('app.js')+'</script>\n</body>');
+  .replace('</body>', () => '<script>'+read('data.js')+'\n'+read('app.js')+'</script>\n</body>');
 writeFileSync(process.argv[2], html+'\n<!--\n'+read('DepartureMono-LICENSE.txt')+'\n-->\n', {flag:'wx'});

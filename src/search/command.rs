@@ -61,7 +61,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
         regular
     });
     let mut out = BufWriter::with_capacity(capacity, SearchStdout { stdout, regular });
-    let result = run(config, name, terminal, &mut out);
+    let result = run(for_sink(config, out.get_ref()), name, terminal, &mut out);
     if let Some(status) = input::termination_status() {
         return ExitCode::from(status);
     }
@@ -2969,6 +2969,33 @@ fn pcre_version(out: &mut impl Write) -> io::Result<u8> {
 #[cfg(not(feature = "search-pcre2"))]
 fn pcre_version(_: &mut impl Write) -> io::Result<u8> {
     Err(diagnostic("PCRE2 is unavailable in this build (enable search-pcre2)"))
+}
+
+// Like grep, stop at the first match when only the exit code is observable.
+// Keep processing streams, transformations and multiple inputs in full.
+fn for_sink(config: Config, out: &SearchStdout) -> Config {
+    #[cfg(target_os = "linux")]
+    {
+        if !out.regular
+            && config.action == Action::Search
+            && config.fixed
+            && config.output == Output::Normal
+            && !config.stats
+            && !config.search_zip
+            && !config.multiline
+            && !config.passthru
+            && config.encoding.is_none()
+            && config.preprocessor.is_none()
+            && config.max_bytes.is_none()
+            && super::literal_file::discard(&out.stdout)
+            && matches!(config.roots.as_slice(), [p] if p.as_os_str() != "-" && p.is_file())
+        {
+            return Config { quiet: true, ..config };
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = out;
+    config
 }
 
 #[cfg(test)]

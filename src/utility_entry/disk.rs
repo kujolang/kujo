@@ -19,7 +19,8 @@ struct Walk {
     links: bool,
     zero: bool,
     unit: u64,
-    seen: HashSet<(u64, u64)>,
+    first_link: Option<(u64, u64)>,
+    other_links: Option<HashSet<(u64, u64)>>,
     failed: bool,
 }
 struct Entry {
@@ -97,8 +98,24 @@ impl Walk {
         out.write_all(path.as_os_str().as_bytes())?;
         out.write_all(if self.zero { b"\0" } else { b"\n" })
     }
+    // Small walks often have no hard links or just one shared inode.
+    // Initialize the randomized set only for a second distinct inode.
+    fn duplicate(&mut self, m: &Stat) -> bool {
+        if self.links || m.st_nlink <= 1 {
+            return false;
+        }
+        let id = (m.st_dev, m.st_ino);
+        match self.first_link {
+            None => {
+                self.first_link = Some(id);
+                false
+            }
+            Some(first) if first == id => true,
+            Some(_) => !self.other_links.get_or_insert_with(HashSet::new).insert(id),
+        }
+    }
     fn leaf(&mut self, m: &Stat) -> u64 {
-        if !self.links && m.st_nlink > 1 && !self.seen.insert((m.st_dev, m.st_ino)) {
+        if self.duplicate(m) {
             return 0;
         }
         self.size(m)
@@ -148,8 +165,7 @@ impl Walk {
                 }
                 Ok(n)
             } else {
-                if !this.links && meta.st_nlink > 1 && !this.seen.insert((meta.st_dev, meta.st_ino))
-                {
+                if this.duplicate(meta) {
                     return Ok(0);
                 }
                 let n = this.size(meta);
@@ -176,29 +192,41 @@ impl Walk {
             return Ok(sum);
         }
         std::thread::scope(|scope| -> io::Result<()> {
-            let (tx, rx) = std::sync::mpsc::sync_channel(1);
-            let worker = if fanout {
-                let root = path.clone();
-                let items = &rows;
-                std::thread::Builder::new()
-                    .spawn_scoped(scope, move || {
-                        for e in items
-                            .iter()
-                            .filter(|e| e.meta.as_ref().is_ok_and(directory))
-                            .skip(1)
-                            .step_by(2)
-                        {
-                            if tx.send(list(&root.join(OsStr::from_bytes(&e.name)), fold)).is_err()
-                            {
-                                break;
-                            }
-                        }
-                    })
-                    .is_ok()
+            // Stripe independent directory reads across bounded queues. The
+            // caller reads lane zero and consumes every result in byte order,
+            // so only the caller assigns link ownership or emits diagnostics.
+            let width = if rows.len() >= 8 {
+                std::thread::available_parallelism()
+                    .map_or(2, usize::from)
+                    .min((rows.len() / 2).min(8))
             } else {
-                false
+                2
             };
-            let mut alternate = false;
+            let mut lanes = Vec::with_capacity(width);
+            lanes.push(None);
+            for index in 1..width {
+                let (tx, rx) = std::sync::mpsc::sync_channel(2);
+                let mut child = path.clone();
+                let items = &rows;
+                let worker = std::thread::Builder::new().spawn_scoped(scope, move || {
+                    for e in items
+                        .iter()
+                        .filter(|e| e.meta.as_ref().is_ok_and(directory))
+                        .skip(index)
+                        .step_by(width)
+                    {
+                        child.push(OsStr::from_bytes(&e.name));
+                        let result = list(&child, fold);
+                        child.pop();
+                        if tx.send(result).is_err() {
+                            break;
+                        }
+                    }
+                });
+                // Failed spawns leave the corresponding stripe on the caller.
+                lanes.push(worker.ok().map(|_| rx));
+            }
+            let mut lane = 0;
             for entry in &rows {
                 if !self.all && depth <= 256 {
                     if let Ok(m) = &entry.meta {
@@ -210,11 +238,11 @@ impl Walk {
                 }
                 path.push(OsStr::from_bytes(&entry.name));
                 let mut listing = None;
-                if worker && entry.meta.as_ref().is_ok_and(directory) {
-                    if alternate {
-                        listing = rx.recv().ok()
+                if entry.meta.as_ref().is_ok_and(directory) {
+                    if let Some(rx) = &lanes[lane] {
+                        listing = rx.recv().ok();
                     }
-                    alternate = !alternate;
+                    lane = (lane + 1) % width;
                 }
                 sum += consume(self, path, entry, listing, out)?;
                 path.pop();
