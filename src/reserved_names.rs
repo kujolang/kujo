@@ -68,6 +68,12 @@ pub fn config() -> &'static ReservedNamesConfig {
     RESERVED_NAMES.get_or_init(|| {
         let parsed: ReservedNamesConfig = toml::from_str(RESERVED_NAMES_TOML)
             .expect("config/reserved_names.toml must be valid TOML");
+        #[cfg(feature = "experimental-aot")]
+        let parsed = {
+            let mut names = parsed;
+            names.core_commands.push("native".to_owned());
+            names
+        };
         validate_reserved_names(&parsed).expect("config/reserved_names.toml failed validation");
         parsed
     })

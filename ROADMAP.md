@@ -51,11 +51,14 @@ selection remains a trial while any mandatory gate is open.
 
 ## Standalone native compilation
 
-**Planned, with an experimental prototype.** Give developers an opt-in way
-to turn a supported Kujo program into a standalone executable. Start with
-small command-line tools and local automation on Linux x86-64. Keep the
-bytecode VM as the default for `kujo run`. Automatic JIT selection has its
-own evaluation below.
+**Opt-in development feature.** Build with `--features experimental-aot`
+to compile a [documented subset](docs/EXPERIMENTAL_AOT.md) using
+`kujo native`. Initial uses are computation and bounded stdin/stdout
+filters on Linux x86-64. The default CLI and VM selection are unchanged.
+The [backend checks](docs/EXPERIMENTAL_AOT.md#phase-2-backend-contract)
+cover IR validation, ELF permissions and repeatable builds. Phase 3
+will compare the supported subset against VM behavior.
+Automatic JIT selection has its own evaluation below.
 
 The [pinned HTTP pong experiment](https://github.com/kujolang/kujo/tree/2c744b8b080007c05d5110090cd67505f7b97e37/benchmarks/http-pong)
 demonstrates direct machine-code and ELF generation for a restricted subset.
@@ -63,8 +66,7 @@ Kujo 1.11.0 does not ship this compiler. Preserve the benchmark branch and
 develop the feature from reviewed changes on new branches based on `main`.
 
 Follow the [phased implementation checklist](docs/NATIVE_COMPILATION_CHECKLIST.md).
-First reproduce the prototype and define the supported language and effect
-boundaries. Promote each target only after VM parity, capability enforcement,
+The next milestone is emitter verification. Promote each target only after VM parity, capability enforcement,
 reproducible builds, independent application trials and release checks pass.
 No release date, default change or additional platform is committed.
 

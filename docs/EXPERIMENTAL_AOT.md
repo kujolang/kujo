@@ -1,0 +1,153 @@
+# Standalone Linux executables (experimental)
+
+This development feature compiles a small subset of Kujo to Linux x86-64
+executables. The default build omits the compiler and its subcommand. The
+feature does not select a different runtime for scripts, install a compiler
+on the target machine or enable automatic JIT selection.
+
+## Try a bounded stdin filter
+
+Run from a source checkout on Linux x86-64. Cargo builds the compiler. The
+second command creates a new file using only the installed compiler.
+
+```sh
+cargo build --locked --features experimental-aot --bin kujo
+target/debug/kujo native tests/fixtures/native/input.kujo --target linux-x86_64 -o target/filter
+printf 'abc' | target/filter
+```
+
+Expect 10. The [example](../tests/fixtures/native/input.kujo) adds squares
+from 1 through the number of Unicode scalars in the input, skipping 2.
+It handles the word `skip` separately. Output paths must be new on every
+compilation. The only target, also the default, is `linux-x86_64`. Only an
+opt-in build reserves the `native` workflow pack name. Arguments after a
+script still belong to the script.
+
+## Phase 0 scope and audit
+
+The compiler maintainers own this development target. No stable platform
+is designated. The test environment is Ubuntu 24.04 on x86-64, with the
+Linux syscall ABI, ordinary process stack and fixed-address ELF support.
+There is no AVX or POPCNT requirement. Other operating systems and
+architectures have no execution guarantee.
+
+| Family | Accepted example | Rejected example |
+| --- | --- | --- |
+| Single-value output | `print(42)` | `print([42])` |
+| Signed 64-bit integers | `print(7 * 6 - 1)` | `print(7 / 2)` |
+| Booleans and comparisons | `print(!(2 < 1))` | `print(1 + true)` |
+| UTF-8 text | `print(len("café"))` | `print("a" + "b")` |
+| Bindings | `mut x := 1` followed by `x = 2` | assignment to a let or const binding |
+| Control flow | if/else, while, break and continue in the fixture tests | non-boolean conditions |
+| Functions | named, inferred, nonrecursive calls with consistent results | recursion, captures, unused functions, async |
+| Input | top-level `read_stdin(256)` | dynamic limits, limits outside 1–65,536, calls inside functions |
+| Effects | stdin and stdout | files, sockets, HTTP, processes, imports and user syscalls |
+
+The source cap is 1,048,576 bytes. The native lowering budget is 50,000
+statement and expression visits including inlined helpers. The maximum
+call chain is 32, including library calls. Stack buffers total at most
+262,144 bytes before spill slots. Liveness analysis has a budget of
+4,000,000 work units. Failed arithmetic, invalid UTF-8 and excess stdin
+bytes terminate the generated program with code 4. Do not rely on full VM
+diagnostic or capability behavior. The kernel executes these files
+directly. Treat them as native code from a trusted source.
+
+The [pinned prototype](https://github.com/kujolang/kujo/tree/2c744b8b080007c05d5110090cd67505f7b97e37/src/runtime_cli/native)
+used a separate lexical stack and skipped unreachable function bodies.
+It also allowed a private HTTP module with up to eight loopback routes,
+8 KiB headers and no VM capability enforcement. Its parser omitted source
+spans and it published without a staged readback. None of its HTTP or
+later Tiny Builds file operations are part of this development feature.
+The [baseline workflow](../.github/workflows/aot-baseline.yml) builds
+that exact revision separately and checks its 783-byte server twice,
+the ELF headers, input behavior and both HTTP fixtures.
+
+## Phase 1 implementation
+
+1. The CLI reuses source limits, lexer, parser and statement locations.
+   The typed [lowerer](../src/runtime_cli/native/lower.rs) resolves the
+   supported subset and inlines calls. The ordinary compiler also checks
+   lexical rules. Its bytecode is discarded without execution. A native
+   rejection reports the outer statement or inlining call site.
+2. The [register IR](../src/runtime_cli/native/ir.rs) checks syscall
+   numbers and descriptors before encoding. Only the bundled
+   [Kujo I/O source](../src/runtime_cli/native/io.kujo) can access memory
+   operations, direct calls to the kernel and termination. Inference,
+   shadowing, integer checks and text handling remain separate native
+   implementations to compare against the VM in Phase 3.
+3. The [x86-64 encoder](../src/runtime_cli/native/x64.rs) resolves branches
+   and data addresses. The [ELF writer](../src/runtime_cli/native/elf.rs)
+   emits one read/execute segment. No C, LLVM, assembler, external linker,
+   VM payload, program-specific template or runtime library is used to
+   translate the script or run the result.
+4. The compiler stages beside the destination, checks all bytes and the
+   ELF layout, sets owner-only executable permissions on Unix, syncs and
+   publishes without replacement. A failed write cannot expose a partial
+   executable at the requested path. See the [CLI contract](CLI_MACHINE_READABLE_CONTRACTS.md)
+   and [integration tests](../tests/experimental_aot.rs).
+
+The [implementation checklist](NATIVE_COMPILATION_CHECKLIST.md) tracks
+further emitter, parity, effect and release work. A successful example
+does not certify other Kujo programs or provide process isolation.
+
+## Evidence
+
+[Phase 0 run 51504972448](https://github.com/kujolang/kujo/actions/runs/51504972448)
+checked out 2c744b8b on a clean Ubuntu 24.04 x86-64 runner with Linux
+7.0.0-1018-aws and rustc 1.100.1. Both empty-path builds matched
+`6580c2877db01005444987bd50d659ba9e7a4cd4895dcf6ce7565f2800ccdc48`.
+Readelf reported ELF64 with a single 783-byte read/execute segment.
+Both scripts and both archived tests passed. This measures the historical
+compiler. The new feature intentionally rejects the network example.
+
+Run the [Phase 1 gates](../.github/workflows/experimental-aot.yml)
+on the development branch to compare default and enabled builds.
+
+[Phase 1 run 51507025833](https://github.com/kujolang/kujo/actions/runs/51507025833)
+tested ef4a781f on Ubuntu 24.04 x86-64. The default build passed Cargo
+check, the full default Cargo test suite with pinned ecosystem fixtures,
+and 150/150 cases under each of VM and dual mode with zero dual fallbacks.
+The enabled build passed formatting, library, CLI, JSON, diagnostic,
+standalone and VM/interpreter parity tests. Its input fixture compiled
+to an 894-byte read/execute ELF and returned 10 for `abc`. The selected
+build has no effect on default CLI routing. The next milestone is
+Phase 3 subset qualification. These results cover development builds only.
+
+## Phase 2 backend contract
+
+The declared verification host and target are Linux x86-64. Each value
+uses 64-bit words. Integers are signed and booleans use 0 and 1. Text
+borrows a byte address and a byte length. Literals live in the image.
+Each inlined buffer has its own slot in the process entry frame, valid
+until exit. No heap allocation or ownership transfer occurs. The compiler
+checks signed arithmetic for overflow and preserves traps even for unused
+results. Internal address calculations use wrapping word arithmetic.
+
+The [verifier](../src/runtime_cli/native/verify.rs) checks instruction
+shapes and branch targets before optimization and again before encoding.
+At each reachable join only registers initialized on every incoming path
+survive. Word and pointer kinds must agree. Joining read-only and writable
+addresses loses write permission. Loops are rechecked when a back edge
+weakens the state. Computed address ranges remain the responsibility of
+the private I/O helpers. Linux reads and writes use RAX for number and
+result, RDI, RSI and RDX for arguments. RCX and R11 are clobbered.
+The allocator keeps live values out of these registers and spills to
+eight-byte slots after the buffers.
+
+[Inclusive ceilings](../src/runtime_cli/native/limits.rs) also cap registers,
+labels and instructions at 200,000 each, the frame at 524,288 bytes,
+verification and liveness at 4,000,000 units each, machine code at
+1,048,576 bytes and branch relaxation at 64 passes. Exceeding a ceiling
+fails compilation. The executable has one RX load segment at 0x400000,
+entry at 0x4000b0 and an explicit RW, non-executable GNU stack header.
+This adds 56 bytes relative to the previous header layout.
+
+The enabled tests compare optimized and unoptimized output and exit
+status, including overflow, bad input and a file limit forcing a partial
+write. GNU objdump decodes instruction probes. After building the debug
+CLI with the feature, run `bash scripts/check_aot_corpus.sh` to compare
+separate builds with different paths, clocks, locales, file order and
+environment against [locked input and output hashes](../tests/fixtures/native/SHA256SUMS).
+GNU readelf checks the mappings and dependencies. The workflow transfers
+only the three executables to a fresh Ubuntu runner for output checks.
+These tools are test dependencies only.

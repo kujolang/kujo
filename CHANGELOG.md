@@ -6,6 +6,14 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Verify native register and branch state, bound compilation work and emit
+  an explicit non-executable stack header in experimental standalone builds.
+
+- Add the opt-in `experimental-aot` Cargo feature for the Linux x86-64
+  standalone compiler preview. Default builds retain existing CLI behavior.
+- Support apparent file sizes with `du -b` on Windows. Multiple files require explicit link counting (`-l`).
+- Add experimental Kujo-written `du`, `awk` and `jq` utilities, embedded modules, opt-in launchers and versioned event streams. Document the [compatibility and performance limits](docs/utilities/README.md).
+
 ## [1.11.0] - 2026-12-21
 
 - Improve ARM64 array traversal and checked arithmetic workers in the optional native runtime. Simple VM scripts and checks on Linux and macOS can run on a protected stack without starting a worker thread. The VM remains the default. See [performance qualification](docs/audits/native-runtime-phase-18/README.md).

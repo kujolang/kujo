@@ -1,0 +1,65 @@
+# Use the unrounded paired ratios from the three frozen input sizes.
+# Accept one combined CSV or separate CSVs in any order. Empty inputs
+# have a separate purpose and never contribute to the aggregate.
+func load_pairs(paths) {
+    mut groups := {}
+    for path in paths {
+        for line in split(trim(read_file(path)),"\n") {
+            let row := split(line,",")
+            if row[0] == "tool" { continue }
+            if len(row) != 10 { throw("bad measurement row") }
+            if row[2] == "0" { continue }
+            let key := join(slice(row,0,5),",")
+            mut group := []
+            if has_key(groups,key) { group = groups[key] }
+            if parse_int(row[5]) != len(group) { throw("bad pair index for " + key) }
+            let reference := parse_int(row[6])
+            let candidate := parse_int(row[7])
+            if reference <= 0 || candidate <= 0 { throw("invalid duration for " + key) }
+            groups[key] = push(group,to_float(reference)/candidate)
+        }
+    }
+    if len(groups) != 72 { throw("expected 72 nonempty workload groups") }
+    return groups
+}
+
+func qualify(groups,tool,cases) {
+    mut product := 1.0
+    mut lower := 1.0
+    mut upper := 1.0
+    mut worst := 0.0
+    mut slowest := ""
+    mut wins := 0
+    for workload in cases {
+        for size in ["1","1000","100000"] {
+            for entry in ["kujo",tool] {
+                for sink in ["null","file"] {
+                    let key := join([tool,workload,size,entry,sink],",")
+                    if has_key(groups,key) == 0 || len(groups[key]) != 20 { throw("missing pairs for " + key) }
+                    let ratios := sort(groups[key])
+                    let speed := (ratios[9]+ratios[10])/2.0
+                    if speed > 1.0 { wins += 1 }
+                    if slowest == "" || speed < worst { worst = speed; slowest = key }
+                    product *= speed
+                    # Simultaneous distribution-free intervals for the 24
+                    # medians. Under independent pairs within each group the
+                    # two-tail miss probability per group is <= 422 / 2^20.
+                    lower *= ratios[2]
+                    upper *= ratios[17]
+                }
+            }
+        }
+    }
+    let speed := pow(product,1.0/24)
+    let low := pow(lower,1.0/24)
+    let high := pow(upper,1.0/24)
+    let passed := speed >= 1.2 && low > 1.0 && worst >= 1.0/1.1
+    print(to_json({"tool":tool,"geomean":speed,"lower":low,"upper":high,"wins":wins,"cases":24,"worst":worst,"slowest":slowest,"passed":passed}))
+    return passed
+}
+
+let measurements := load_pairs(args())
+let disk := qualify(measurements,"du",["summary","full"])
+let fields := qualify(measurements,"awk",["group","filter"])
+let json := qualify(measurements,"jq",["construct","extract"])
+if !disk || !fields || !json { throw("utility performance gate missed") }

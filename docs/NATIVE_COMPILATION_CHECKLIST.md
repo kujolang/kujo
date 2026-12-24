@@ -1,6 +1,6 @@
 # Standalone native compilation checklist
 
-[Roadmap](../ROADMAP.md#standalone-native-compilation) · Proposed work · 2026-12-22
+[Roadmap](../ROADMAP.md#standalone-native-compilation) · Development work · 2026-12-23
 
 **First decision.** Can a developer compile a useful Kujo command-line tool
 and run it on a clean Linux x86-64 machine without installing Kujo? The
@@ -10,7 +10,7 @@ rely on every advertised operation and get a clear diagnostic for the rest.
 Keep `kujo run` VM-first. This effort generates an executable ahead of time
 (AOT). It does not change the [JIT rollout](../ROADMAP.md#native-execution-evaluation),
 the research LLVM compiler, the five targets for the Kujo CLI or the
-[existing v1 scope](V1_SCOPE.md). No new CLI command ships with this plan.
+[existing v1 scope](V1_SCOPE.md). The [experimental build](EXPERIMENTAL_AOT.md) adds a feature-gated command.
 
 ## Starting evidence
 
@@ -53,10 +53,10 @@ test for an advertised feature.
 
 | ID | Work and required evidence | Status |
 | --- | --- | --- |
-| 0.1 | Rebuild the pinned compiler on a clean host. Compile pong twice with an empty executable search path. Compare the full SHA-256 with the pinned README, inspect ELF headers and run both verification scripts on Linux. Record any drift before proceeding. | Open |
-| 0.2 | Audit the [prototype source](https://github.com/kujolang/kujo/tree/2c744b8b080007c05d5110090cd67505f7b97e37/src/runtime_cli/native) against the current parser, compiler, CLI and VM. Inventory supported constructs, hard limits, private operations, omitted checks and duplicated semantics. | Open |
-| 0.3 | Define the first use cases and exclusions. Start with pure computation and bounded stdin/stdout filters. Decide separately whether local file tools and loopback HTTP can qualify. Record OS, CPU baseline, kernel assumptions and supported build hosts. | Open |
-| 0.4 | Approve the direct-emission contract. The installed compiler must generate the target file in process without C, LLVM, an assembler, an external linker, program templates or a VM payload. Document how building the compiler itself differs from compiling user programs. | Open |
+| 0.1 | Rebuild the pinned compiler on a clean host. Compile pong twice with an empty executable search path. Compare the full SHA-256 with the pinned README, inspect ELF headers and run both verification scripts on Linux. Record any drift before proceeding. | Verified · [baseline](https://github.com/kujolang/kujo/actions/runs/51504972448) |
+| 0.2 | Audit the [prototype source](https://github.com/kujolang/kujo/tree/2c744b8b080007c05d5110090cd67505f7b97e37/src/runtime_cli/native) against the current parser, compiler, CLI and VM. Inventory supported constructs, hard limits, private operations, omitted checks and duplicated semantics. | Verified · [audit and scope](EXPERIMENTAL_AOT.md#phase-0-scope-and-audit) |
+| 0.3 | Define the first use cases and exclusions. Start with pure computation and bounded stdin/stdout filters. Decide separately whether local file tools and loopback HTTP can qualify. Record OS, CPU baseline, kernel assumptions and supported build hosts. | Verified · [audit and scope](EXPERIMENTAL_AOT.md#phase-0-scope-and-audit) |
+| 0.4 | Approve the direct-emission contract. The installed compiler must generate the target file in process without C, LLVM, an assembler, an external linker, program templates or a VM payload. Document how building the compiler itself differs from compiling user programs. | Verified · [audit and scope](EXPERIMENTAL_AOT.md#phase-0-scope-and-audit) |
 
 **Exit.** Publish a reviewed support matrix with a positive fixture and an
 explicit rejection case for each feature family. Assign an owner for every
@@ -66,11 +66,11 @@ proposed stable target. Stop expansion if the maintenance cost is unjustified.
 
 | ID | Work and required evidence | Status |
 | --- | --- | --- |
-| 1.1 | Decide the public spelling, target selection, output path, overwrite policy and experimental switch. Check compatibility with script arguments and workflow packs. Treat prototype `kujo native` as provisional. | Open |
-| 1.2 | Reuse source limits, lexing, parsing, spans and lexical resolution from the [frontend](ARCHITECTURE.md). Keep target checks independent of VM execution. Test that compiling a script never executes its effects. | Open |
-| 1.3 | Separate type and effect analysis, register IR, target code generation and executable layout. Add a build gate, a default build without the feature and a CI build with it. Verify unchanged VM, interpreter and JIT defaults. | Open |
-| 1.4 | Specify diagnostics for unsupported constructs, invalid targets, resource exhaustion, output conflicts and internal failures. Preserve source locations, stdout/stderr rules and [exit codes](CLI_MACHINE_READABLE_CONTRACTS.md). Update contracts, changelog and golden tests together for any JSON changes. | Open |
-| 1.5 | Stage output beside its destination, validate before publishing and test interrupted writes, existing files, links and permission failures. A failed build must leave existing files intact and no partial executable. | Open |
+| 1.1 | Decide the public spelling, target selection, output path, overwrite policy and experimental switch. Check compatibility with script arguments and workflow packs. Treat prototype `kujo native` as provisional. | Verified · [Linux gates](https://github.com/kujolang/kujo/actions/runs/51507025833) |
+| 1.2 | Reuse source limits, lexing, parsing, spans and lexical resolution from the [frontend](ARCHITECTURE.md). Keep target checks independent of VM execution. Test that compiling a script never executes its effects. | Verified · [Linux gates](https://github.com/kujolang/kujo/actions/runs/51507025833) |
+| 1.3 | Separate type and effect analysis, register IR, target code generation and executable layout. Add a build gate, a default build without the feature and a CI build with it. Verify unchanged VM, interpreter and JIT defaults. | Verified · [Linux gates](https://github.com/kujolang/kujo/actions/runs/51507025833) |
+| 1.4 | Specify diagnostics for unsupported constructs, invalid targets, resource exhaustion, output conflicts and internal failures. Preserve source locations, stdout/stderr rules and [exit codes](CLI_MACHINE_READABLE_CONTRACTS.md). Update contracts, changelog and golden tests together for any JSON changes. | Verified · [Linux gates](https://github.com/kujolang/kujo/actions/runs/51507025833) |
+| 1.5 | Stage output beside its destination, validate before publishing and test interrupted writes, existing files, links and permission failures. A failed build must leave existing files intact and no partial executable. | Verified · [Linux gates](https://github.com/kujolang/kujo/actions/runs/51507025833) |
 
 **Exit.** A fresh development build compiles a minimal program, rejects an
 unsupported program with a source diagnostic and passes existing CLI contracts.
@@ -78,14 +78,16 @@ No silent VM fallback or execution of input code is permitted.
 
 ## Phase 2 — Establish backend correctness
 
+See the [backend contract and reproducibility tests](EXPERIMENTAL_AOT.md#phase-2-backend-contract).
+
 | ID | Work and required evidence | Status |
 | --- | --- | --- |
-| 2.1 | Specify word widths, value layouts, ownership, lifetimes, branch joins, syscall clobbers and overflow semantics. Verify definitions, operand types, block targets and initialization before encoding. Reject invalid IR in tests. | Open |
-| 2.2 | Bound call expansion, temporary storage, stack frames, dataflow work, code size and fixup passes. Test just below, at and beyond each limit. Reject unsupported recursion with a diagnostic until a tested calling convention exists. | Open |
-| 2.3 | Port and test constant folding, copy propagation, dead-code elimination, loop liveness, register allocation and spills. Compare optimized and unoptimized results, including effects, traps and partial writes. | Open |
-| 2.4 | Exercise x86-64 immediates, extended registers, memory widths, stack offsets, short and long branches, data references and syscall arguments. Check instruction bytes against independent decoding in tests only. | Open |
-| 2.5 | Validate ELF identity, entry point, segment bounds, alignment, stack policy and permissions. Inspect for writable executable mappings, dynamic loaders and unintended libraries. Run on clean Linux machines without Kujo installed. | Open |
-| 2.6 | Compile the same sources in separate directories and processes with different locale, time, environment and file ordering. Require byte-identical output for identical compiler versions, inputs, flags and targets. Record input and output hashes. | Open |
+| 2.1 | Specify word widths, value layouts, ownership, lifetimes, branch joins, syscall clobbers and overflow semantics. Verify definitions, operand types, block targets and initialization before encoding. Reject invalid IR in tests. | Implemented |
+| 2.2 | Bound call expansion, temporary storage, stack frames, dataflow work, code size and fixup passes. Test just below, at and beyond each limit. Reject unsupported recursion with a diagnostic until a tested calling convention exists. | Implemented |
+| 2.3 | Port and test constant folding, copy propagation, dead-code elimination, loop liveness, register allocation and spills. Compare optimized and unoptimized results, including effects, traps and partial writes. | Implemented |
+| 2.4 | Exercise x86-64 immediates, extended registers, memory widths, stack offsets, short and long branches, data references and syscall arguments. Check instruction bytes against independent decoding in tests only. | Implemented |
+| 2.5 | Validate ELF identity, entry point, segment bounds, alignment, stack policy and permissions. Inspect for writable executable mappings, dynamic loaders and unintended libraries. Run on clean Linux machines without Kujo installed. | Implemented |
+| 2.6 | Compile the same sources in separate directories and processes with different locale, time, environment and file ordering. Require byte-identical output for identical compiler versions, inputs, flags and targets. Record input and output hashes. | Implemented |
 
 **Exit.** CI validates the emitter with independent tools instead of relying on the compiler's
 size counters. Every declared build host produces the same

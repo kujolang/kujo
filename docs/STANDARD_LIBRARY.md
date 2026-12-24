@@ -318,6 +318,9 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `io_read_at` | `io_read_at(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_read_at(...)` |
 | `io_write_at` | `io_write_at(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-write` | `result := io_write_at(...)` |
 | `io_seek_read` | `io_seek_read(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_seek_read(...)` |
+| `io_entry` | `io_entry(path, follow, children)` | handler-defined | dict | Path, metadata or directory budget error. | `filesystem-read` | `io_entry(".", false, true)` |
+| `io_emit` | `io_emit(data)` | handler-defined | null | Invalid string or bytes, write failure or over 8 MiB. | `none` | `io_emit("ok")` |
+| `io_record_fold` | `io_record_fold(path, separator, initial, callback)` | handler-defined | dynamic (Value) | Invalid record, over 8 MiB, callback or I/O error. File operands require filesystem-read. | `none` | `io_record_fold(null, "json", 0, count_record)` |
 | `io_file_metadata` | `io_file_metadata(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_file_metadata(...)` |
 | `io_set_permissions` | `io_set_permissions(path, mode)` | exact 2 | dictionary | Fails closed off Unix; rejects special bits; returns the requested and handle-verified actual POSIX mode. | `filesystem-write` | `receipt := io_set_permissions("private.pem", 384)` |
 | `io_write_private_file` | `io_write_private_file(path, content, mode)` | exact 3 | dictionary | Creates a same-directory temporary file with the restrictive mode at creation, verifies the same handle, syncs, and atomically publishes without overwrite. | `filesystem-write` | `receipt := io_write_private_file("private.pem", pem, 384)` |
@@ -928,3 +931,25 @@ exclude cloning an individual compound element when returning it. See
 PostgreSQL db_query and db_execute also accept an explicit params array followed by "diagnostics" for [structured statement outcomes](POSTGRES_TLS_POOL.md#structured-statement-outcomes). Check ok before consuming value.
 
 The [embedded std.find module](find/README.md#standard-library) exports these discovery operations as `open`, `next`, `close`, `visit` and `collect`.
+
+### Experimental record plans
+
+With null initial state, `io_record_fold` also accepts a declarative operator
+in place of the callback. All operators share the file permission check,
+record limits and cancellation behavior. The result has count, emitted and
+last (null on empty input). These operators avoid a VM callback per record
+for static paths or field positions. Language parsing stays in Kujo.
+
+- `["count"]` counts text records and preserves the last.
+- `["emit_json", ["get", path]]` emits a compact JSON line per value. Path
+  is an array of string keys or integer indices. `["build", pairs]` instead
+  builds an object from [name, path] pairs. Last is the final projection.
+- `["sum_fields", delimiter, key, value, convert]` returns totals keyed
+  by a field, charging 64 bytes plus key size per group against 8 MiB.
+  Short decimal integers add directly. Other text uses convert(text).
+- `["emit_field", delimiter, column, divisor, comparison, target, output, fallback]`
+  selects a field for output with a newline. Fields are one-based, with
+  zero selecting the whole record. A space splits on whitespace. A nonzero
+  divisor takes the integer remainder before comparison. Use all, ==, !=,
+  >, >=, < or <=. For other than short integer input, the supplied
+  fallback(text, divisor, comparison, target) decides inclusion.

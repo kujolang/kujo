@@ -1,0 +1,37 @@
+# Summarize alternating paired measurements. A row covers one workload and sink.
+func median(values) {
+    let ordered := sort(values)
+    let mid := len(ordered)/2
+    return (ordered[mid-1]+ordered[mid])/2.0
+}
+func pct95(values) { return sort(values)[18] }
+func ms(ns) { return format_fixed(ns/1000000.0,3) }
+func ratio(speed) { return format_fixed(speed,3) }
+func summarize(file) {
+    mut cases := {}
+    for line in split(trim(read_file(file)),"\n") {
+        let row := split(line,",")
+        if row[0] == "tool" { continue }
+        let key := join(slice(row,0,5),",")
+        if has_key(cases,key) == 0 { cases[key] = {"a":[],"b":[],"ratios":[],"rss":[row[8],row[9]]} }
+        let a := parse_int(row[6])
+        let b := parse_int(row[7])
+        mut c := cases[key]
+        c["a"] = push(c["a"],a)
+        c["b"] = push(c["b"],b)
+        c["ratios"] = push(c["ratios"],to_float(a)/b)
+        cases[key] = c
+    }
+    print("tool,case,n,entry,sink,reference_ms,kujo_ms,kujo_p95_ms,paired_speedup,ci_low,ci_high,records_per_second,reference_rss,kujo_rss")
+    for key in sort(keys(cases)) {
+        let c := cases[key]
+        if len(c["a"]) != 20 { throw("expected 20 pairs for "+key) }
+        let r := sort(c["ratios"])
+        # Distribution-free interval on the median of 20 independent pairs.
+        # Order statistics 6 and 15 give 95.86% coverage.
+        let t := median(c["b"])
+        let rate := to_int(parse_int(split(key,",")[2])*1000000000.0/t)
+        print(join([key,ms(median(c["a"])),ms(t),ms(pct95(c["b"])),ratio(median(r)),ratio(r[5]),ratio(r[14]),to_string(rate),join(c["rss"],",")],","))
+    }
+}
+summarize(args()[0])

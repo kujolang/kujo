@@ -441,3 +441,43 @@ create a new exit code or success payload.
 ## Phase VII engineering trial
 
 Plain run and check file arguments can bypass command-tree construction. Options that select structured output still use their existing parsers. Exit codes, diagnostic destinations and JSON schemas are unchanged.
+
+### Experimental standalone compilation
+
+Only builds with Cargo feature `experimental-aot` reserve `native`.
+Use `kujo native FILE -o OUTPUT [--target linux-x86_64]`. Success creates a
+new Linux ELF and exits 0 silently. Errors use stderr. Invalid targets and
+usage exit 2, lexical or syntax failures 3, unsupported programs and expansion
+limits 4, file and publication errors 5, internal encoding failures 6.
+There is no JSON mode or interpreter fallback. See the
+[preview scope](NATIVE_COMPILATION_CHECKLIST.md).
+
+## Experimental utility events v1
+
+For each of `kujo du`, `kujo awk` and `kujo jq`, put Kujo-specific options
+before ordinary arguments. `--kujo-capabilities` prints a JSON object with
+version 1, tool name, experimental and events booleans, max_record_bytes
+and supported permissions. `--kujo-untrusted` denies filesystem reads.
+`--kujo-allow-fs-read` restricts capabilities to reads. Standalone launchers
+do not reserve these options.
+
+`--kujo-events` emits UTF-8 JSON Lines. Each object includes version 1 and kind.
+Data events have kind `data` and carry du bytes and path (or path_base64
+for non-UTF-8 Unix paths), awk record number and exact output text, or jq
+value. A `diagnostic` has code and message. Codes are entry, du, awk and jq.
+A `complete` event ends the stream with status, count of data events (null
+when unavailable after an error) and truncated. Reject missing completion,
+truncated output and unexpected statuses even if some data was emitted.
+An I/O failure can prevent delivery of the final event. Stream order follows
+operand and program order. Directory siblings are sorted by native path.
+
+Without filesystem identity, du accepts apparent sizes for a single
+non-directory operand or independent leaves with explicit link counting
+(`-l`). Allocation, traversal and deduplication report an entry error.
+
+Ordinary mode has no envelope. du returns 1 on errors, awk returns 2 on
+errors or the program's explicit exit status, jq uses 2 for usage, 3 for
+filter compilation, 4 for no output with -e and 5 for invalid JSON or evaluation errors where
+classified. jq -e returns 1 for final false/null and 4 for no output.
+Unexpected VM failures can return 4. Experimental status mappings are
+covered by tests/utility_cli.rs.
