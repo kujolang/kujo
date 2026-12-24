@@ -14886,13 +14886,13 @@ mod tests {
             compiler.compile_loop_with_int_dicts(&chunk, start, end, HashSet::new()).unwrap();
         let reused =
             compiler.compile_loop_with_int_dicts(&chunk, start, end, HashSet::new()).unwrap();
-        assert_eq!(first as usize, reused as usize);
+        assert_eq!(first.address(), reused.address());
         assert_eq!(compiler.stats().compiled_functions, 1);
         chunk.name = Some("renamed".into());
         compiler.should_execute_chunk_loop(chunk.code_identity(), start, end);
         let changed =
             compiler.compile_loop_with_int_dicts(&chunk, start, end, HashSet::new()).unwrap();
-        assert_ne!(first as usize, changed as usize);
+        assert_ne!(first.address(), changed.address());
         assert_eq!(compiler.stats().total_functions, 2);
         assert_eq!(compiler.stats().compiled_functions, 2);
     }
