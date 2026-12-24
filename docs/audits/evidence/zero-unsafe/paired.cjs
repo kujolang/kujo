@@ -19,14 +19,14 @@ const hashes = builds.map(build => Object.fromEntries(Object.entries(build).map(
     [name, crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')])));
 const report = { hashes, pairs, os: [os.platform(), os.arch(), os.release()], cpu: os.cpus()[0].model,
     load: [os.loadavg()], workloads: {}, failures: [] };
-const cases = [['cli', 'startup'], ['vm', 'startup'], ['jit', 'startup']];
+const cases = [['cli', 'version'], ['cli', 'calls_sustained'], ['cli', 'startup'], ['vm', 'startup'], ['jit', 'startup']];
 for (const input of ['scalar', 'owned', 'callback', 'integer_keys', 'checked']) {
     for (const mode of ['vm', 'jit']) cases.push([mode, input]);
 }
 cases.push(['codec', 'roundtrip']);
 function measure(build, mode, input) {
     const program = mode === 'codec' ? 'codec' : mode === 'cli' ? 'kujo' : 'kujo-run';
-    const args = mode === 'codec' ? [] : [...(mode === 'cli' ? ['run'] : mode === 'jit' ? ['--jit'] : []),
+    const args = input === 'version' ? ['--version'] : mode === 'codec' ? [] : [...(mode === 'cli' ? ['run'] : mode === 'jit' ? ['--jit'] : []),
         path.join(__dirname, input + '.kujo')];
     const begin = process.hrtime.bigint();
     const r = spawnSync(build[program], args, { encoding: 'utf8', env, timeout: 60000 });
@@ -45,6 +45,14 @@ function measure(build, mode, input) {
             data[format + '_bytes'] = Number(bytes);
         }
         return data;
+    }
+    if (input === 'version') {
+        if (!/1\.(10|11)\.0/.test(text)) throw Error(text.slice(0, 350));
+        return { wall_ns };
+    }
+    if (input === 'calls_sustained') {
+        if (text !== '200000') throw Error(text.slice(0, 350));
+        return { wall_ns };
     }
     if (!/^[1-9]\d*$/.test(text) || (input === 'startup' && text !== '42')) throw Error(text.slice(0, 350));
     return input === 'startup' ? { wall_ns } : { wall_ns, kernel_ns: Number(text) };
