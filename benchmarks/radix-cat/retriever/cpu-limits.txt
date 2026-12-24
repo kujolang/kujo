@@ -1,0 +1,40 @@
+Thu Dec 24 11:18:07 EST 2026
+CPU_Speed_Limit = 51
+Thu Dec 24 11:18:11 EST 2026
+CPU_Speed_Limit = 48
+Thu Dec 24 11:18:15 EST 2026
+CPU_Speed_Limit = 51
+Thu Dec 24 11:18:19 EST 2026
+CPU_Speed_Limit = 51
+Thu Dec 24 11:18:23 EST 2026
+CPU_Speed_Limit = 51
+Thu Dec 24 11:18:28 EST 2026
+CPU_Speed_Limit = 51
+Thu Dec 24 11:18:32 EST 2026
+CPU_Speed_Limit = 51
+Thu Dec 24 11:18:36 EST 2026
+CPU_Speed_Limit = 51
+Thu Dec 24 11:18:40 EST 2026
+CPU_Speed_Limit = 51
+Thu Dec 24 11:18:44 EST 2026
+CPU_Speed_Limit = 53
+Thu Dec 24 11:18:48 EST 2026
+CPU_Speed_Limit = 53
+Thu Dec 24 11:18:52 EST 2026
+CPU_Speed_Limit = 51
+Thu Dec 24 11:18:56 EST 2026
+CPU_Speed_Limit = 51
+Thu Dec 24 11:19:00 EST 2026
+CPU_Speed_Limit = 53
+Thu Dec 24 11:19:05 EST 2026
+CPU_Speed_Limit = 53
+Thu Dec 24 11:19:09 EST 2026
+CPU_Speed_Limit = 51
+Thu Dec 24 11:19:13 EST 2026
+CPU_Speed_Limit = 51
+Thu Dec 24 11:19:17 EST 2026
+CPU_Speed_Limit = 53
+Thu Dec 24 11:19:21 EST 2026
+CPU_Speed_Limit = 55
+Thu Dec 24 11:19:25 EST 2026
+CPU_Speed_Limit = 53
