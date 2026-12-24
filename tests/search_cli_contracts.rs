@@ -531,3 +531,25 @@ fn rooted_rules_keep_precedence_in_a_single_subtree() {
     let expected = [target.join("keep.tmp"), target.join("keep.txt")];
     assert_eq!(records, expected.each_ref().map(|path| path.as_os_str().as_encoded_bytes()));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn discarded_literal_output_preserves_status_and_other_input_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("input"), "hit\n").unwrap();
+    let discard = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .current_dir(dir.path())
+            .env_remove("RIPGREP_CONFIG_PATH")
+            .args(["grep", "-F"])
+            .args(args)
+            .stdout(Stdio::null())
+            .output()
+            .unwrap()
+    };
+    assert_eq!(discard(&["hit", "input"]).status.code(), Some(0));
+    assert_eq!(discard(&["miss", "input"]).status.code(), Some(1));
+    let error = discard(&["hit", "input", "absent"]);
+    assert_eq!(error.status.code(), Some(2));
+    assert!(!error.stderr.is_empty());
+}
