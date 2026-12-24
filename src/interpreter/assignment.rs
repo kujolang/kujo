@@ -87,6 +87,20 @@ fn with_dictionary_key<T>(
     }
 }
 
+// A small fixed record can retain its shape on writes to existing keys.
+// Custom Rust hosts can construct malformed or duplicate layouts. Preserve
+// their original map conversion, as well as the fallback for new keys.
+fn fixed_write_slot(keys: &[Arc<str>], values: &[Value], access: &Access) -> Option<usize> {
+    if keys.len() != values.len() || keys.len() > 16 {
+        return None;
+    }
+    let slot = fixed_collection_index(keys, access)?;
+    if keys.iter().enumerate().any(|(i, key)| keys[..i].contains(key)) {
+        return None;
+    }
+    Some(slot)
+}
+
 /// Work on an owned snapshot: callers publish the root only after success.
 /// Copy-on-write containers retain alias isolation, including on failed writes.
 pub(crate) fn update(mut root: Value, path: &[Access], value: Value) -> Result<Value, String> {
@@ -131,7 +145,10 @@ pub(crate) fn validate(root: &Value, path: &[Access], value: &Value) -> Result<(
                 )
             }
         }),
-        (Value::FixedDict { .. }, _) => {
+        (Value::FixedDict { keys, values }, _) => {
+            if let Some(slot) = fixed_write_slot(keys, values, access) {
+                return validate(&values[slot], rest, value);
+            }
             let entries = Value::map_entries(root).expect("fixed dictionary");
             validate(
                 &Value::Dict(Arc::new(entries.into_iter().map(|(k, v)| (k.into(), v)).collect())),
@@ -163,7 +180,10 @@ fn write(root: &mut Value, path: &[Access], value: Value) -> Result<(), String> 
     };
 
     // Specialized maps are a VM storage detail, not a different language value.
-    if matches!(root, Value::FixedDict { .. }) {
+    if let Value::FixedDict { keys, values } = root {
+        if let Some(slot) = fixed_write_slot(keys, values, access) {
+            return write(&mut Arc::make_mut(values)[slot], rest, value);
+        }
         let entries = Value::map_entries(root).expect("fixed dictionary");
         *root = Value::Dict(Arc::new(entries.into_iter().map(|(k, v)| (k.into(), v)).collect()));
     } else if let Some(map) = root.integer_dictionary_as_dict() {
@@ -543,6 +563,36 @@ pub(crate) fn update_checked(
 mod state_depth_tests {
     use super::*;
     #[test]
+    fn fixed_paths_detach_only_on_success_and_keep_their_keys() {
+        let keys = Arc::new(vec!["row".into()]);
+        let mut root = Value::FixedDict {
+            keys: keys.clone(),
+            values: Arc::new(vec![Value::array(vec![Value::Int(42)])]),
+        };
+        let original = root.clone();
+        let mut cache = DepthCache::default();
+        let mut path = [Access::Index(Value::str("row".into())), Access::Index(Value::Int(1))];
+        assert!(update_checked(&mut root, &path, Value::Int(1), &mut cache).is_err());
+        assert!(Value::equals(&root, &original));
+        path[1] = Access::Index(Value::Int(-1));
+        update_checked(&mut root, &path, Value::Int(9), &mut cache).unwrap();
+        assert!(
+            matches!(&root, Value::FixedDict { keys: actual, .. } if Arc::ptr_eq(actual, &keys))
+        );
+        let read = |v: &Value| collection_child(v, &path[0]).unwrap().clone();
+        assert!(Value::equals(&read(&original), &Value::array(vec![Value::Int(42)])));
+        assert!(Value::equals(&read(&root), &Value::array(vec![Value::Int(9)])));
+        update_checked(
+            &mut root,
+            &[Access::Index(Value::str("new".into()))],
+            Value::Null,
+            &mut cache,
+        )
+        .unwrap();
+        assert!(matches!(root, Value::Dict(_)));
+    }
+
+    #[test]
     fn cached_unique_assignment_preserves_arc_allocations() {
         let mut root = Value::array(vec![Value::array(vec![Value::Int(0); 100])]);
         let path = [Access::Index(Value::Int(0)), Access::Index(Value::Int(-1))];
@@ -859,12 +909,8 @@ fn collection_index(access: &Access) -> Option<i64> {
     }
 }
 fn fixed_collection_index(keys: &[Arc<str>], access: &Access) -> Option<usize> {
-    let key = match access {
-        Access::Index(Value::Str(s)) => s.as_ref().clone(),
-        Access::Index(Value::Int(i)) => i.to_string(),
-        _ => return None,
-    };
-    keys.iter().position(|k| k.as_ref() == key)
+    let Access::Index(index) = access else { return None };
+    with_dictionary_key(index, |key| Ok(keys.iter().position(|k| k.as_ref() == key))).ok().flatten()
 }
 fn collection_child<'a>(root: &'a Value, access: &Access) -> Option<&'a Value> {
     match root {
