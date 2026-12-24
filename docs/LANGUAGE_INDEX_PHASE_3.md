@@ -295,3 +295,26 @@ time rose 34.33%, 34.36% and 34.80% against Phase 2. Replay now reports
 individual task wall regressions over 5% alongside the family gate. The
 earlier static panel also showed slower Josephus and Pairs. Only Josephus
 crossed that threshold here. Preserve this case for VM profiling.
+
+## Independent Xeon repeat
+
+[Three more pairs](https://github.com/kujolang/kujo/actions/runs/51614546429/job/159534861543)
+at `3ebb2156` on Intel Xeon 6975P-C CPU 3 passed the same thresholds.
+The [clean host](https://github.com/kujolang/kujo/actions/runs/51614546429/job/159540452989)
+again passed startup and 3,220 inputs on 96/96 tasks. Replay
+[light-repeat](../benchmarks/language-index/evidence/linux/light-repeat/)
+with the qualification command above, replacing `light-final`.
+
+| Metric | Phase 2 | Light | Paired ratios | Median change |
+|---|---:|---:|---|---:|
+| Startup ms | 1.610 | 0.761 | 0.467, 0.474, 0.472 | −52.76% |
+| Peak KiB | 12,661 | 2,074 | 0.1638, 0.1637, 0.1638 | −83.62% |
+| Batch p95 ms | 38.041 | 22.146 | 0.582, 0.582, 0.588 | −41.78% |
+
+Wall fell from 5.114 to 1.706 ms, CPU from 4.571 to 1.635 ms.
+Volume rose from 45,418 to 182,565 answers/s. Wall and CPU spreads
+were 3.61% and 4.06%. The smallest family gains were Modular arithmetic
+wall 47.79% and CPU 44.75%, and Recurrences RSS 83.46%. Against Phase 1
+warm source the artifact improved startup 59.35% and batch p95 37.18%.
+Josephus remained the only individual task above the wall warning limit
+with ratios of 1.413, 1.427 and 1.446.

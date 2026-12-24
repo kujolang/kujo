@@ -178,7 +178,7 @@ Startup fell from 2.922 to 1.260 ms, peak RSS from 12,514 to 2,074 KiB
 and batch p95 from 59.863 to 32.295 ms. The balanced first-use repeat at
 `3ebb2156` passed JSON and import gates. Ordinary source import p95 fell
 52.94%. All 96 tasks passed on an isolated host. Retain this launcher for
-Phase 4. Profile the individual Josephus slowdown despite passing family
+Phase 4. Profile the individual Josephus slowdown (34–45% across six pairs) despite passing family
 medians. See [paired evidence](LANGUAGE_INDEX_PHASE_3.md#phase-3-qualification).
 
 ## 4. VM execution and allocation
