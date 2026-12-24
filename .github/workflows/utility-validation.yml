@@ -1,5 +1,8 @@
 name: Utility validation
 on:
+  push:
+    branches: [perf/stock-utilities]
+    paths: ['src/**', 'Cargo.*', 'tests/utility_cli.rs']
   workflow_dispatch:
 permissions:
   contents: read

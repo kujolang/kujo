@@ -294,6 +294,8 @@ fn parallel_usage_preserves_postorder_and_link_ownership() {
         std::fs::write(root.join(format!("m{i:02}-leaf")), b"1").unwrap();
     }
     std::fs::hard_link(root.join("z/data"), root.join("a/alias")).unwrap();
+    std::fs::hard_link(root.join("d/data"), root.join("b/alias")).unwrap();
+    std::fs::hard_link(root.join("e/data"), root.join("c/alias")).unwrap();
     let path = root.to_str().unwrap();
     for flags in ["-ab", "-ak", "-sb", "-sk", "-al0", "-k", "-b", "-bl", "-lk0"] {
         let a = run(&["du", flags, path], b"");

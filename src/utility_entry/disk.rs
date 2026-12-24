@@ -19,7 +19,8 @@ struct Walk {
     links: bool,
     zero: bool,
     unit: u64,
-    seen: HashSet<(u64, u64)>,
+    first_link: Option<(u64, u64)>,
+    other_links: Option<HashSet<(u64, u64)>>,
     failed: bool,
 }
 struct Entry {
@@ -97,8 +98,24 @@ impl Walk {
         out.write_all(path.as_os_str().as_bytes())?;
         out.write_all(if self.zero { b"\0" } else { b"\n" })
     }
+    // Small walks often have no hard links or just one shared inode.
+    // Initialize the randomized set only for a second distinct inode.
+    fn duplicate(&mut self, m: &Stat) -> bool {
+        if self.links || m.st_nlink <= 1 {
+            return false;
+        }
+        let id = (m.st_dev, m.st_ino);
+        match self.first_link {
+            None => {
+                self.first_link = Some(id);
+                false
+            }
+            Some(first) if first == id => true,
+            Some(_) => !self.other_links.get_or_insert_with(HashSet::new).insert(id),
+        }
+    }
     fn leaf(&mut self, m: &Stat) -> u64 {
-        if !self.links && m.st_nlink > 1 && !self.seen.insert((m.st_dev, m.st_ino)) {
+        if self.duplicate(m) {
             return 0;
         }
         self.size(m)
@@ -148,8 +165,7 @@ impl Walk {
                 }
                 Ok(n)
             } else {
-                if !this.links && meta.st_nlink > 1 && !this.seen.insert((meta.st_dev, meta.st_ino))
-                {
+                if this.duplicate(meta) {
                     return Ok(0);
                 }
                 let n = this.size(meta);
