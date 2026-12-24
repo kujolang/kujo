@@ -1,5 +1,8 @@
 name: Utility release comparison
 on:
+  push:
+    branches: [perf/stock-utilities]
+    paths: ['src/**', 'Cargo.*', 'build.rs', '.github/workflows/utility-release-comparison.yml']
   workflow_dispatch:
 permissions:
   contents: read
