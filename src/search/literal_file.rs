@@ -10,7 +10,8 @@ use std::{
 
 pub(super) fn discard(out: &io::Stdout) -> bool {
     fstat(out).is_ok_and(|s| {
-        FileType::from_raw_mode(s.st_mode) == FileType::CharacterDevice && s.st_rdev == makedev(1, 3)
+        FileType::from_raw_mode(s.st_mode) == FileType::CharacterDevice
+            && s.st_rdev == makedev(1, 3)
     }) && fcntl_getfl(out).is_ok_and(|f| f.intersects(OFlags::WRONLY | OFlags::RDWR))
 }
 
