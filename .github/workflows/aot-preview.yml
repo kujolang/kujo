@@ -1,0 +1,83 @@
+name: Experimental standalone preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/aot-reproducible-preview]
+    paths:
+      - .github/workflows/aot-preview.yml
+      - scripts/package_aot_preview.sh
+      - benchmarks/aot-preview/**
+      - src/**
+      - Cargo.toml
+      - Cargo.lock
+  pull_request:
+    paths:
+      - .github/workflows/aot-preview.yml
+      - scripts/package_aot_preview.sh
+      - benchmarks/aot-preview/**
+permissions:
+  contents: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: 1.96.0
+      - name: Build, measure and seal the kit
+        run: |
+          if ! test -x /usr/bin/time; then
+            sudo apt-get update && sudo apt-get install -y time
+          fi
+          bash scripts/package_aot_preview.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: experimental-aot-${{ github.sha }}
+          path: target/aot-preview/
+          if-no-files-found: error
+          retention-days: 30
+  rebuild:
+    needs: stage
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: experimental-aot-${{ github.sha }}
+      - name: Verify archives and rebuild without a checkout
+        run: |
+          sha256sum -c SHA256SUMS
+          grep -Fx "source=$GITHUB_SHA" provenance.txt
+          tar -xzf kujo-preview-source.tar.gz
+          tar -xzf kujo-preview-linux-x86_64.tar.gz
+          cmp provenance.txt preview-kit/provenance.txt
+          (cd kujo-source && grep '  Cargo.lock$' ../provenance.txt | sha256sum -c -)
+          for f in kujo-source/benchmarks/aot-preview/*; do cmp "$f" "preview-kit/${f##*/}"; done
+          bash preview-kit/verify.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rebuilt-programs
+          path: preview-kit/programs/
+          retention-days: 1
+  clean-target:
+    needs: rebuild
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: rebuilt-programs
+      - name: Test without the Kujo compiler or VM
+        run: |
+          if command -v kujo || test -e ./kujo; then exit 1; fi
+          for name in filter spills quote; do
+            chmod 700 "$name"
+            env -i "./$name" <"$name.in" >actual
+            cmp "$name.expected" actual
+          done
