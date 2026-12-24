@@ -71,3 +71,12 @@ in dual mode.
 target/debug/kujo test --runtime vm
 target/debug/kujo test --runtime dual
 ```
+
+## Search benchmark dependency
+
+PR run 51500373171 stopped before timing on Linux x64 because the pinned
+bgrep 0.1.7 URL returned HTTP 404. For new runs the search jobs and joint
+script pin bgrep 0.1.9 from the [vendor manifest](https://anoma.ly/release/bgrep/cli/stable.json).
+The downloaded Linux x64 archive matched the manifest SHA-256 and contained
+the expected bgrep executable. Historical search and utility results retain
+their original versions.
