@@ -73,7 +73,7 @@ documenting the original result and rationale.
   `47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a`.
 - [ ] Reserve Linux x86-64, pin the release and main builds separately and
   collect three control pairs. Require baseline spread ≤5% before tuning.
-- [ ] Record startup (one checked input), batch (160), and the upstream
+- [x] Record startup (one checked input), batch (160), and the upstream
   --volume panel (160 and 1,280 inputs, one program per family). Report
   verified answers per second including startup.
 - [x] Trace src/runtime_cli.rs from source read through parse, compile,
@@ -107,10 +107,11 @@ cost directly.
   captures and resource bounds before use. A checksum alone cannot establish
   trust. Reject untrusted storage. Invalid entries must fall back to source
   once, before any user effects, with unchanged stdout and diagnostics.
-- [ ] Measure disabled, first fill, warm hit, changed dependency, corrupt
+- [x] Measure disabled, first fill, warm hit, changed dependency, corrupt
   entry and read-only cache across fresh processes. In a separate diagnostic
   pass prove 100% warm hits, zero parse/compile calls on hits and zero stale
-  executions. Require first-fill p95 wall ≤110% of disabled and warm RSS
+  executions. All 96 profiled warm launches skipped compilation and passed.
+- [ ] Require first-fill p95 wall ≤110% of disabled and warm RSS
   no higher than disabled. Apply the phase table to warm hits.
 - [x] Ship a disable switch and cache purge procedure before considering
   defaults. Preserve no-write behavior when disabled.

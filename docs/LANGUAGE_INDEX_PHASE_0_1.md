@@ -62,3 +62,25 @@ and produced 83,083,443 retired instructions. Separate
 not total allocations. `otool -L` showed Security, SystemConfiguration,
 CoreFoundation, libiconv and libSystem. These samples describe separate
 processes. Wall time includes loader and CLI work outside VM counters.
+
+### Independent profile and throughput panel
+
+Each mode passed 96 profiles (15,360 answers) plus 3,220 held-out answers.
+The candidate had zero compile time on **96/96** warm launches and positive
+compile time on **96/96** disabled launches. No result is cached. Each
+1,280-input invocation includes launch. The upstream panel samples one
+task per family. Builds overlapped these diagnostics, so retain them for
+coverage only. The larger batch slowed in this sample.
+
+| Mode | Read/lookup/parse ms | Compile ms | Setup ms | VM ms | Answers/s at 160 | Answers/s at 1,280 |
+|---|---:|---:|---:|---:|---:|---:|
+| Main | 4.466 | 5.963 | 0.286 | 17.029 | 2,656 | 7,546 |
+| Candidate disabled | 3.646 | 4.959 | 0.223 | 13.846 | 3,198 | 9,034 |
+| Candidate warm | 2.200 | 0 | 0.216 | 15.609 | 3,404 | 8,359 |
+
+The [process tests](../tests/bytecode_cache.rs) verify read-only and unsafe
+directory bypass, corrupt entry recovery, no disabled writes, bounded slots,
+simultaneous publishers, fresh argv and closure state, unchanged runtime
+errors and live file and dependency edits. The verifier unit test exercises
+truncation, trailing bytes, invalid slots, capture indices, constant kinds,
+branch destinations and inconsistent stack depths.

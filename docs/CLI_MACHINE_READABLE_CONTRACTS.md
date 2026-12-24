@@ -385,6 +385,10 @@ retain exit 4 and existing diagnostics, and record `runtime_error` when export
 succeeds. Compile errors and runner panics record their distinct outcomes.
 Abrupt process termination need not produce a valid artifact. Never accept an
 empty/truncated report as completion or continuation authority.
+On a [bytecode cache](BYTECODE_CACHE.md) hit, source read and lookup time
+remain in `source_parse_wall_ns` and `bytecode_compile_wall_ns` stays zero.
+Cache publication is outside the compile span. No fields or exit codes change.
+
 Additive native boundary/function entry and owned-argument dispatch counters are
 specified in `RUNTIME_MEASUREMENTS.md`. Older v1 reports may omit them; absence is
 unavailable, not zero or evidence that native execution did not occur.

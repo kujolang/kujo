@@ -139,3 +139,33 @@ fn concurrent_publication_and_bounded_slots() {
     }
     assert!(f.entries().len() <= 64);
 }
+
+#[test]
+fn closures_use_live_arguments_and_fresh_captures() {
+    let f = Fixture::new(
+        "func outer(x) {\n func inner(y) { return x + y }\n return inner(3)\n}\nprint(outer(parse_int(args()[0])))\n",
+    );
+    for (arg, expected, hit) in [("1", b"4\n", false), ("2", b"5\n", true)] {
+        let report = f.root.path().join(arg);
+        let out =
+            f.cmd().arg("--measurements").arg(&report).arg(&f.script).arg(arg).output().unwrap();
+        success(out, expected);
+        let data: serde_json::Value = serde_json::from_slice(&fs::read(report).unwrap()).unwrap();
+        assert_eq!(data["counters"]["bytecode_compile_wall_ns"] == 0, hit);
+    }
+}
+
+#[test]
+fn cached_runtime_errors_preserve_diagnostics_and_run_effects_once() {
+    let f = Fixture::new("print(123)\nprint(missing_name)\n");
+    for flags in [&[][..], &["--json-runtime-diagnostics"][..]] {
+        let plain =
+            f.cmd().env_remove("KUJO_BYTECODE_CACHE").args(flags).arg(&f.script).output().unwrap();
+        assert_eq!(plain.status.code(), Some(4));
+        for _ in 0..2 {
+            let output = f.cmd().args(flags).arg(&f.script).output().unwrap();
+            assert_eq!(output, plain);
+        }
+        assert_eq!(f.entries().len(), 1);
+    }
+}
