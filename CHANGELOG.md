@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Support apparent file sizes with `du -b` on Windows. Multiple files require explicit link counting (`-l`).
 - Add experimental Kujo-written `du`, `awk` and `jq` utilities, embedded modules, opt-in launchers and versioned event streams. Document the [compatibility and performance limits](docs/utilities/README.md).
 
 ## [1.11.0] - 2026-12-21

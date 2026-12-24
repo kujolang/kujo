@@ -461,6 +461,10 @@ truncated output and unexpected statuses even if some data was emitted.
 An I/O failure can prevent delivery of the final event. Stream order follows
 operand and program order. Directory siblings are sorted by native path.
 
+Without filesystem identity, du accepts apparent sizes for a single
+non-directory operand or independent leaves with explicit link counting
+(`-l`). Allocation, traversal and deduplication report an entry error.
+
 Ordinary mode has no envelope. du returns 1 on errors, awk returns 2 on
 errors or the program's explicit exit status, jq uses 2 for usage, 3 for
 filter compilation, 4 for no output with -e and 5 for invalid JSON or evaluation errors where

@@ -120,7 +120,15 @@ func du_walk(s,path,depth,device,ancestors) {
     let follow := o["follow"] == "L" || (o["follow"] == "H" && depth == 0)
     mut m := {}
     try { m = io_entry(path,follow,false) } except err { return du_notify(s,path,0,to_string(err)) }
-    if has_key(m,"id") == 0 { return du_notify(s,path,0,"filesystem identity unavailable") }
+    if has_key(m,"id") == 0 {
+        # A single leaf or explicit link counting needs no identity for apparent size.
+        let single := o["list"] == null && len(o["roots"]) == 1
+        if !o["apparent"] || m["directory"] || (!single && !o["links"]) {
+            return du_notify(s,path,0,"filesystem identity unavailable")
+        }
+        s["amount"] = m["size"]
+        return du_notify(s,path,m["size"],null)
+    }
     if o["one"] && depth > 0 && m["device"] != device { return s }
     let id := m["id"]
     if has_key(ancestors,id) == 1 { return du_notify(s,path,0,"directory cycle") }

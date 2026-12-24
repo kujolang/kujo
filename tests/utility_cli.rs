@@ -151,7 +151,7 @@ func stop_text(text,n,events) { print(text); return false }
 func stop_disk(path,n,problem,o,events) { return false }
 print(filter_values(compile_filter(".a"), {"a":42}, {})[0])
 print(visit_records(["{print $1}"],stop_text,false)["count"])
-print(visit_usage(["Cargo.toml","README.md"],stop_disk,false)["count"])
+print(visit_usage(["-bl","Cargo.toml","README.md"],stop_disk,false)["count"])
 "#,
     )
     .unwrap();
@@ -310,4 +310,49 @@ fn many_groups_keep_early_and_late_contributions() {
         b"",
         b"10\n",
     );
+}
+
+#[test]
+fn apparent_leaf_events_and_link_counting() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("file with spaces");
+    std::fs::write(&file, b"abc").unwrap();
+    let name = file.to_str().unwrap();
+    let output = run(&["du", "--kujo-events", "-b", name], b"");
+    assert!(output.status.success(), "{output:?}");
+    let rows: Vec<serde_json::Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["kind"], "data");
+    assert_eq!(rows[0]["bytes"], 3);
+    assert_eq!(rows[0]["path"], name);
+    assert_eq!(rows[1]["kind"], "complete");
+    assert_eq!(rows[1]["status"], 0);
+    assert_eq!(rows[1]["count"], 1);
+    check(&["du", "-blc", name, name], b"", format!("3\t{name}\n3\t{name}\n6\ttotal\n").as_bytes());
+    let denied = run(&["du", "--kujo-untrusted", "-b", name], b"");
+    assert_eq!(denied.status.code(), Some(1));
+    assert!(denied.stdout.is_empty());
+}
+
+#[cfg(not(unix))]
+#[test]
+fn missing_identity_rejects_allocation_traversal_and_implicit_deduplication() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("leaf");
+    std::fs::write(&file, b"abc").unwrap();
+    let name = file.to_str().unwrap();
+    for args in [
+        vec!["du", name],
+        vec!["du", "-b", dir.path().to_str().unwrap()],
+        vec!["du", "-b", name, name],
+    ] {
+        let result = run(&args, b"");
+        assert_eq!(result.status.code(), Some(1), "{args:?}");
+        assert!(result.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("filesystem identity unavailable"));
+    }
 }
