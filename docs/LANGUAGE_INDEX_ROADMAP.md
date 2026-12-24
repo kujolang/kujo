@@ -215,7 +215,9 @@ against Phase 3 and 74.86% against Phase 2. See the [paired results](LANGUAGE_IN
 ## 5. Ahead-of-time native compilation
 
 **Edition 12 performance gate passed.** The [Phase 5 report](LANGUAGE_INDEX_PHASE_5.md)
-records 73.45 against 43.32 for the paired Phase 4 control. The [comparison](LANGUAGE_INDEX_COMPARISON.md)
+records 73.45 against 43.32 for the paired Phase 4 control. The
+[follow-up](LANGUAGE_INDEX_EDIT.md) scored 73.37 against a fresh Phase 5
+control of 72.77 on a different machine. The [comparison](LANGUAGE_INDEX_COMPARISON.md)
 estimates fourth against the frozen field. Publication remains open.
 
 Use the [standalone compiler checklist](NATIVE_COMPILATION_CHECKLIST.md)
@@ -243,7 +245,8 @@ alone establishes no index coverage. Keep normal source execution VM-first.
   number of tasks meeting each ratio, worst outliers and family scores.
   Use the actual upstream score as the aggregate gate. Preserve ≥55.68
   source points on the pinned suite. Wall passed 75/96, CPU 79–81/96 and
-  RSS 96/96. Edit distance was the largest remaining time outlier.
+  RSS 96/96 in Phase 5. After the follow-up, wall passed 79–80/96,
+  CPU 83–84/96 and RSS 96/96. Partition is now the largest time gap.
 - [ ] Complete native phase 5 independent preview and clean-install checks.
   Qualify each advertised target under phases 6–7 before stable claims.
   Rebuild after compiler fixes and retain the previous known-good release.
@@ -257,9 +260,12 @@ alone establishes no index coverage. Keep normal source execution VM-first.
   wall and CPU outlier against C, so the first change alone was insufficient.
 - [x] Verify all 3,220 held-out answers in the optimized cross-build.
   Compare another 60 edit inputs against the VM and both native executables.
-- [ ] Verify the final compiler on Linux against all 96 tasks, the Phase 5
+- [x] Verify the final compiler on Linux against all 96 tasks, the Phase 5
   binary and all five control languages. Check family regressions and tails.
-- [ ] Confirm edit distance is no longer the worst time outlier against C.
+  No family exceeded the 5% regression threshold. Batch p95 fell 33.1%.
+- [x] Confirm edit distance is no longer the worst time outlier against C.
+  Edit beat C in all three trials. Its median paired wall ratio against
+  Phase 5 was 0.26559. [Evidence](LANGUAGE_INDEX_EDIT.md#final-linux-results).
 
 ## Promotion and submission checklist
 

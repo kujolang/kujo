@@ -1,18 +1,43 @@
 # Kujo versus the original Language Index field
 
-**Native Kujo scored 73.45, equivalent to fourth in the original 94-entry
-field.** All three runs placed it between BuildLang (78.30) and Omega
-(71.03). Removing any single family left that estimate at fourth.
-The median clears H0's fifth-place 69.57 by 3.88 points.
+**Edit distance dropped from 3.413 to 0.909 ms per 160 answers.**
+Native Kujo finished ahead of C and C++ on that task in all three trials.
+It also beat both on 95 of 96 tasks for wall and CPU in every trial.
+Partition was the only exception, within 1.8% of C's wall time.
 
-This is a historical estimate for a precompiled Linux x86-64 executable.
-The other 93 published scores stay fixed. **Published edition 12 Kujo
-remains 69th at 22.57.** No submission has been made. Ordinary source
-execution last measured 23.69 in the Phase 4 panel.
+The new median index was **73.37**, up from **72.77** for the same-host
+Phase 5 control. Replacing only Kujo in the original 94-entry field
+would place it **fourth**, behind BuildLang (78.30) and ahead of Omega
+(71.03). That estimate held after dropping any one family. **Published
+edition 12 Kujo remains 69th at 22.57.** This experimental Linux x86-64
+executable has not been submitted.
 
-[Native measurements](LANGUAGE_INDEX_PHASE_5.md) ·
-[Checklist](LANGUAGE_INDEX_ROADMAP.md#5-ahead-of-time-native-compilation) ·
-[Replay](../benchmarks/language-index/README.md#phase-5)
+[All 96 tasks, CSV](../benchmarks/language-index/evidence/linux/edit-final/tasks.csv) ·
+[Edit-distance report](LANGUAGE_INDEX_EDIT.md) ·
+[Checklist](LANGUAGE_INDEX_ROADMAP.md#edit-distance-follow-up) ·
+[Replay](../benchmarks/language-index/README.md#native-edit-distance-follow-up)
+
+## After the edit-distance fix
+
+Medians of three paired trials on the same AMD EPYC 7763. The first
+three cost columns cover the full suite using upstream aggregation.
+The last column isolates edit distance. Compilation is outside timing.
+
+| Implementation | Wall ms | CPU ms | Peak KiB | Index | Edit wall ms |
+|---|---:|---:|---:|---:|---:|
+| **Kujo optimized** | **0.352** | **0.261** | **53.83** | **73.37** | **0.909** |
+| Kujo Phase 5 | 0.371 | 0.281 | 53.83 | 72.77 | 3.413 |
+| C | 0.716 | 0.625 | 1,766.67 | 50.00 | 1.007 |
+| C++ | 0.715 | 0.622 | 1,766.50 | 49.99 | 1.005 |
+| Go | 2.188 | 1.790 | 2,161.33 | 40.22 | 3.751 |
+| Rust | 1.974 | 1.292 | 2,175.99 | 35.93 | 2.493 |
+| Python | 29.511 | 29.395 | 15,395.67 | 22.24 | 61.412 |
+
+Every task had lower median paired wall and CPU costs than Phase 5.
+Batch p95 fell 33.1%. Aggregate peak RSS was effectively flat, with
+small increases on some tasks. Native time, memory and source scores
+were 67.43, 97.00 and 55.68. The earlier 73.45 below came from a
+different CPU and C reference. Use 72.77 for this before/after comparison.
 
 ## Phase 5 on one Linux host
 
@@ -30,7 +55,7 @@ than the row's implementation. Counts are medians across trials.
 | Rust | 0.984 | 0.636 | 2,308 | 37.34 | 95 / 92 / 96 |
 | Python | 19.609 | 19.536 | 15,437 | 22.39 | 96 / 96 / 96 |
 
-The [fresh panel](../benchmarks/language-index/evidence/linux/native-final/)
+The [original Phase 5 panel](../benchmarks/language-index/evidence/linux/native-final/)
 puts native **30.13 points above Phase 4** with unchanged source points.
 Native scored 67.46 for time, 97.20 for memory and 55.68 for source.
 These are separate medians of upstream scores. Edit distance was the
@@ -93,7 +118,7 @@ to about **153.03**. Phase 4 achieved **74.58**.
   Josephus recovery gates. The [Mac diagnostic](LANGUAGE_INDEX_PHASE_4.md#supplemental-macos-diagnostic)
   missed the timing targets and had excessive variation.
 - **Phase 5 passed the aggregate gate.** Native time and memory sum to
-  164.66. The final panel met the stricter task budgets on 75/96 for wall,
+  164.66. The original Phase 5 panel met the stricter task budgets on 75/96 for wall,
   79–81/96 for CPU and 96/96 for memory.
 - **Publication remains open.** Confirm eligible commands, recheck the
   current field and qualify a supported release. The original fifth-place

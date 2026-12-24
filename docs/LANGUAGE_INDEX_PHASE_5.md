@@ -96,8 +96,8 @@ Phase 4 launcher or source VM for rollback. No prior release was replaced.
 | 2 | 43.32 | 73.45 | 75 | 79 | 96 | 3.569 / 3.830 / 0.0326 |
 | 3 | 43.31 | 73.43 | 75 | 81 | 96 | 3.523 / 3.775 / 0.0353 |
 
-All worst ratios were on edit distance. Profile that kernel before
-attributing the gap to a particular compiler operation. Native beat
+All worst ratios were on edit distance. The [follow-up](LANGUAGE_INDEX_EDIT.md)
+profiles the loop and reruns the full panel with the optimized compiler. Native beat
 Phase 4 on wall, CPU and peak RSS on every task in every trial.
 Baseline wall and CPU spreads were 0.96% and 0.70%. No final pair was
 rejected. The two output implementations ran on separate hosts, each
