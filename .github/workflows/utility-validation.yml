@@ -23,6 +23,6 @@ jobs:
         id: formatting
         continue-on-error: true
       - run: cargo test --locked --test utility_cli --test find_contracts --test search_cli_contracts --test search_native_contracts --no-fail-fast
-      - run: cargo test --locked --lib -- find:: search::
+      - run: cargo test --locked --lib -- find:: search:: --test-threads=2
       - run: cargo clippy --locked --bin kujo --lib -- -D warnings
       - run: test "${{ steps.formatting.outcome }}" = success
