@@ -1,15 +1,10 @@
 name: Utility release comparison
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/utility-release-comparison]
-    paths: ['.github/workflows/utility-release-comparison.yml']
 permissions:
   contents: read
-  actions: read
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
@@ -25,21 +20,22 @@ jobs:
           tar -czf bench/kujo-linux-x64.tar.gz -C target/release kujo
           tar -xzf bench/kujo-linux-x64.tar.gz -C bench/bin
           cmp target/release/kujo bench/bin/kujo
-          sha256sum bench/bin/kujo
+          (cd bench && sha256sum bin/kujo | tee kujo.sha256)
           stat -c %s bench/bin/kujo
           bench/bin/kujo --version
           for tool in du awk jq find grep; do bench/bin/kujo "$tool" --help >/dev/null; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: kujo-linux-x64-candidate
-          path: bench/kujo-linux-x64.tar.gz
+          path: |
+            bench/kujo-linux-x64.tar.gz
+            bench/kujo.sha256
           retention-days: 1
   measure:
     strategy:
       fail-fast: false
       matrix:
-        repeat: [2, 3]
-    if: always() && (github.event_name == 'push' || needs.package.result == 'success')
+        repeat: [1, 2, 3]
     needs: package
     runs-on: ubuntu-22.04
     timeout-minutes: 20
@@ -52,12 +48,12 @@ jobs:
         with:
           name: kujo-linux-x64-candidate
           path: bench
-          run-id: ${{ github.event_name == 'push' && '51606779720' || github.run_id }}
-          github-token: ${{ github.token }}
-      - run: mkdir -p bench/bin bench/results && tar -xzf bench/kujo-linux-x64.tar.gz -C bench/bin
-      - name: Verify the archived release candidate
-        if: github.event_name == 'push'
-        run: echo "b744f7a8ceaf69f9dbd3cb73fc45288c8b0bde3342a39179618704fc8e38ad2c  bench/bin/kujo" | sha256sum -c -
+      - name: Verify extracted executable
+        run: |
+          cd bench
+          mkdir -p bin results
+          tar -xzf kujo-linux-x64.tar.gz -C bin
+          sha256sum -c kujo.sha256
       - name: Prepare benchmarks and reference executables
         run: |
           dir=benchmarks/utility-comparison
