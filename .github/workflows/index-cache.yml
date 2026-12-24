@@ -2,7 +2,7 @@ name: index-cache
 on:
   push:
     branches: [perf/index-bytecode-cache]
-    paths: [build.rs]
+    paths: [.github/workflows/index-cache.yml]
   workflow_dispatch:
     inputs:
       mode:
@@ -12,11 +12,31 @@ on:
 permissions:
   contents: read
 jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+      KUJO_DIRECT_RUNTIME: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Exercise wire verification and fresh-process behavior
+        run: |
+          cargo fmt --check
+          cargo test --locked --no-default-features --features runtime-network --lib runtime_cli::cache
+          cargo test --locked --no-default-features --features runtime-network --no-fail-fast \
+            --test bytecode_cache --test import_capability_policy --test runtime_measurements \
+            --test diagnostics_golden --test cli_json_contracts --test vm_interpreter_parity_surfaces
+          sh benchmarks/language-index/controls.sh "$PWD/target/debug/kujo"
   measure:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      TRIAL: ${{ inputs.mode || 'direct' }}
+      TRIAL: ${{ inputs.mode }}
       CARGO_PROFILE_RELEASE_LTO: "false"
       CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
