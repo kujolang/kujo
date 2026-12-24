@@ -65,8 +65,8 @@ section header{font-size:29px;margin-bottom:11px}
 .bar{font-size:24px;margin-top:5px}
 .bar div{height:20px;width:78%}
 article p{font-size:22px}
-.overview section{padding:10px 0}
-.overview section header{font-size:31px}
+.overview section{padding:7px 0}
+.overview section header{font-size:30px;margin-bottom:6px}
 .overview .bar{font-size:24px;margin-top:6px}
 .overview .bar div{width:61%;height:21px}
 .overview .bar span{width:210px}
@@ -91,14 +91,14 @@ function overview() {
   })
   return top+title(wins(rows)+' / 60 wins')+'<p>Kujo vs Blood and the originals · 4,320 timed runs</p>'+
     '<div class="legend mint">Kujo speedup by tool<em>Higher is faster ↑</em></div>'+
-    '<main class="overview">'+groups.join('')+'<header style="border-top:2px solid #2a3036;padding-top:34px">Overall<span class="mint">'+ratio(speed(rows,'blood'))+' vs Blood · '+ratio(speed(rows,'original'))+' vs originals</span></header></main>'+
+    '<main class="overview">'+groups.join('')+'<header style="border-top:2px solid #2a3036;padding-top:20px">Overall<span class="mint">'+ratio(speed(rows,'blood'))+' vs Blood · '+ratio(speed(rows,'original'))+' vs originals</span></header></main>'+
     foot('Geometric mean of median speedups · scale per tool<br>24 warm trials per case · GitHub Actions')
 }
 function detail(tool,n) {
   const group = rows.filter(r=>r.tool===tool && r.n===n)
   assert.equal(group.length,4)
   const [ref,blood,unit] = tools[tool]
-  return top+title('Kujo '+tool+' <span class="dim" style="font-size:44px">vs '+blood.split(' ')[0]+' &amp; '+ref.split(' ').slice(0,-1).join(' ')+'</span>')+
+  return top+title('Kujo '+tool+' <span class="dim" style="font-size:39px">vs '+blood.split(' ')[0]+' &amp; '+ref.split(' ').slice(0,-1).join(' ')+'</span>')+
     '<p>'+n.toLocaleString('en-US')+' '+(n===1?unit.slice(0,-1):unit)+' · 24 warm trials per command</p>'+
     '<div class="legend"><span class="mint">Kujo</span><span class="coral">Blood</span><span class="blue">Original</span><em>Median time ↓</em></div>'+
     '<main>'+group.map(r=>{

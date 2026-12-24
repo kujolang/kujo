@@ -75,17 +75,15 @@ for other workloads, systems, standalone launchers or conventional builds.
 
 ## Verify the snapshot
 
-The CSV in `site/public/data.js` is the Batch 02 summary with a JS wrapper
-for file:// use. Batch 01 is preserved in `site/public/baseline.js`.
-With the matching Batch 02 raw runs.csv and the exported HTML,
-the optional Linux smoke check recomputes timings and checks both pages.
-Use Node 22 with libnss3 installed. Set scratch to a disposable directory.
+In `site/`, run `node sync.cjs` to verify all raw samples and rebuild
+the three runner datasets in `public/data.js`. The chart workflow renders
+the PNGs and tests the interactive and offline pages in Chromium.
 
 ```sh
-npm install --prefix "$scratch" --no-audit --no-fund --ignore-scripts \
-  playwright-core@1.53.2 @sparticuz/chromium@137.0.1
-NODE_PATH="$scratch/node_modules" node benchmarks/utility-comparison/site/verify.cjs \
-  runs.csv /tmp/kujo-utilities.html
+node sync.cjs
+node share.cjs
+node export.mjs /tmp/kujo-utilities.html
+node verify.cjs /tmp/kujo-utilities.html
 ```
 
 ## Batch 02 · Rig · 24 December 2026 UTC
@@ -150,9 +148,9 @@ f7d9a65dd5a57935859fd32846f9cbacb085bda43a62ce93ce659011cd9dff53  summary.csv
 ## Share charts
 
 [Open the Worker](https://kujo-utility-benchmarks.devio-digital.workers.dev/)
-or [download the twelve PNGs](https://kujo-utility-benchmarks.devio-digital.workers.dev/share/kujo-utilities.zip).
-The gallery covers all 36 cases in nine tool and input-size charts, plus
-the overall results, the seven changed outcomes and a landscape link preview.
+or [download the 18 PNGs](https://kujo-utility-benchmarks.devio-digital.workers.dev/share/kujo-utilities.zip).
+The gallery covers all 60 cases on the first runner in 15 tool and input-size
+charts, plus an overview, a three-run comparison and a landscape link preview.
 All times come from the committed snapshots. Chart generation runs no benchmarks.
 
 From `site/`, use Node, playwright-core 1.65.1 on the Node module path,
@@ -171,7 +169,8 @@ and checks byte equality. The archive contains no companion binaries. The candid
 Use the commit and executable SHA-256 to identify it, since the version
 string alone can match an earlier release.
 
-See the [packaged results and raw samples](packaged-linux-x64/README.md).
+See the [restricted-host package results](restricted-linux-x64/README.md) and the
+[earlier package results](packaged-linux-x64/README.md).
 
 For an existing extracted archive, use the same Linux references and Rust
 command as above, skipping the launcher build. Set `bin` to the extraction
@@ -189,5 +188,4 @@ Kujo and bfd use `-t f` with `.` or `alias`. GNU find uses `-type f` and
 optionally `-name alias`. The harness sorts paths for the output check.
 Grep searches data.jsonl with `-F id` (all rows) or `-F :0,` (one row).
 Programs may short-circuit when writing to /dev/null. Use the file sink
-for comparisons that require writing the full result. Keep these workloads
-separate from the original utility chart.
+for comparisons that require writing the full result. The current charts cover all 60 cases.
