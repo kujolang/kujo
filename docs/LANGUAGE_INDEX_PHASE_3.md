@@ -245,3 +245,53 @@ suite, which uses no imports.
 python3 -B benchmarks/language-index/launch_report.py \
   benchmarks/language-index/evidence/linux/light-profile-balanced/launch.json --require-gates
 ```
+
+## Phase 3 qualification
+
+[Linux release contracts](https://github.com/kujolang/kujo/actions/runs/51613287664/job/159530644997)
+at `af46c5a7` passed 23 targeted unit tests, 184 integration tests, all
+CLI controls and 150/150 in each of VM and dual modes. The debug job
+passed 16 integration tests. The [isolated machine](https://github.com/kujolang/kujo/actions/runs/51613287664/job/159539169428)
+passed startup and all 3,220 held-out inputs across 96/96 tasks with no
+source or companion. Artifact SHA-256 was
+`5f524027ac16af791d9a95c382c26962293a3a757022e244e69e1c8f7e761568`.
+
+[Measurement job](https://github.com/kujolang/kujo/actions/runs/51613287664/job/159530645622)
+on AMD EPYC 7763 CPU 3. All 1,474,560 timed batch answers passed.
+[Replay files](../benchmarks/language-index/evidence/linux/light-final/)
+include three pairs with independent startup, batch and volume panels.
+Use the pinned index checkout and run the following from the Kujo tree.
+
+```sh
+panel="$PWD/benchmarks/language-index"
+cd "$LAB/index"
+PYTHONPATH=. python3 -B "$panel/replay.py" "$panel/evidence/linux/light-final" --require-gates
+```
+
+| Median of three | Startup ms | Startup p95 ms | Wall ms | CPU ms | Peak KiB | Batch p95 ms | Volume answers/s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Phase 1 warm source | 3.450 | 3.739 | 10.427 | 9.091 | 14,252 | 57.199 | 23,887 |
+| Phase 2 artifact | 2.922 | 3.121 | 9.544 | 8.277 | 12,514 | 59.863 | 24,745 |
+| Light artifact | 1.260 | 1.369 | 2.783 | 2.660 | 2,074 | 32.295 | 112,403 |
+| Light warm source | 1.326 | 1.427 | 2.839 | 2.725 | 2,103 | 32.358 | 111,476 |
+
+| Light artifact / Phase 2 | Pair 1 | Pair 2 | Pair 3 | Median |
+|---|---:|---:|---:|---:|
+| Startup | 0.4340 | 0.4313 | 0.4307 | 0.4313 |
+| Peak RSS | 0.1656 | 0.1657 | 0.1657 | 0.1657 |
+| Batch p95 | 0.5369 | 0.5386 | 0.5395 | 0.5386 |
+
+Paired startup fell 56.87%, peak RSS 83.43%, wall 70.84%, CPU 67.77%
+and batch p95 46.14%. Volume throughput rose 4.55×. Baseline wall and CPU
+spreads were 1.46% and 1.52%. The smallest family gains were 53.37% wall
+and 49.00% CPU on Modular arithmetic and 83.28% RSS on Bit operations.
+All numeric gates passed. Versus Phase 1, artifact startup fell 63.47%
+and batch p95 fell 43.74%. Light warm source improved 61.57% and 43.39%
+respectively. The 34,043-byte artifact took 11.205 ms and 15,168 KiB
+to build at median. It amortized over six launches against warm source.
+
+The family summaries hide one repeatable task slowdown. Josephus wall
+time rose 34.33%, 34.36% and 34.80% against Phase 2. Replay now reports
+individual task wall regressions over 5% alongside the family gate. The
+earlier static panel also showed slower Josephus and Pairs. Only Josephus
+crossed that threshold here. Preserve this case for VM profiling.

@@ -147,7 +147,8 @@ its source tree. This artifact still needs a compatible VM.
   with a 34,043-byte artifact and a 20-launch break-even.
 - [ ] Enforce the phase table. Standard runner startup fell 13.86% (target
   ≥20%) and peak RSS fell 14.87% (target ≥10%). Packed Linux layout
-  reduced startup 10.05% and RSS 23.84%. Keep the startup gate open.
+  reduced startup 10.05% and RSS 23.84%. The original runner still misses startup.
+  Phase 3 clears both thresholds with the optional Linux static launcher.
 - [x] Test rollback by running the original source with an empty cache.
   Publish the format version and rebuild policy before distribution.
 
@@ -165,12 +166,20 @@ its source tree. This artifact still needs a compatible VM.
 - [x] Keep capability checks before effects. Exercise first use, repeated
   use, concurrent initialization, denied operations, missing dependencies
   and initialization failure. Preserve builtin discovery and error semantics.
-- [ ] Compare empty, one-input, batch, imports and first JSON operation.
+- [x] Compare empty, one-input, batch, imports and first JSON operation.
   Require both relative and absolute phase targets on the reference Linux
   host. Limit p95 first-use regressions to 5% per affected subsystem.
   Report file size and mapped versus resident pages separately.
 - [x] Verify the ordinary source path benefits too. Keep eager initialization
   selectable during trials and revert individual deferred modules that regress.
+
+**Verified on Linux x86-64** with the opt-in static PIE at `af46c5a7`.
+Startup fell from 2.922 to 1.260 ms, peak RSS from 12,514 to 2,074 KiB
+and batch p95 from 59.863 to 32.295 ms. The balanced first-use repeat at
+`3ebb2156` passed JSON and import gates. Ordinary source import p95 fell
+52.94%. All 96 tasks passed on an isolated host. Retain this launcher for
+Phase 4. Profile the individual Josephus slowdown despite passing family
+medians. See [paired evidence](LANGUAGE_INDEX_PHASE_3.md#phase-3-qualification).
 
 ## 4. VM execution and allocation
 

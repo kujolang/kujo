@@ -32,7 +32,7 @@ def p95(values):
     return sorted(values)[math.ceil(len(values)*.95)-1]
 
 
-def replay(pair, expected):
+def replay(pair, expected, task_walls):
     path = root / f"trial-{pair}.jsonl"
     stream = path.open() if path.exists() else gzip.open(str(path)+".gz", "rt")
     batch = {"off": [], "warm": []}
@@ -69,6 +69,9 @@ def replay(pair, expected):
         for name, members in analysis.FAMILIES.items():
             tasks = [list(map(median, zip(sessions[1,t,"Kujo"], sessions[2,t,"Kujo"])))
                      for t in members]
+            if mode in ("off", "warm"):
+                for task, costs in zip(members, tasks):
+                    task_walls.setdefault(task, {})[mode] = costs[0]
             families[name] = list(map(geometric_mean, zip(*tasks)))
         result[mode] = dict(cost=list(map(median, zip(*families.values()))),
                             families=families, volume=median(large[mode]),
@@ -81,7 +84,8 @@ def replay(pair, expected):
 
 
 expected = list(expected_rows())
-pairs = [replay(i, expected) for i in range(3)]
+task_walls = [{} for _ in range(3)]
+pairs = [replay(i, expected, task_walls[i]) for i in range(3)]
 # libm exp/log can round the same geometric mean one ULP apart across hosts.
 def matches(actual, saved):
     if isinstance(actual, dict):
@@ -94,6 +98,13 @@ def matches(actual, saved):
 if not matches(pairs, json.loads((root/"results.json").read_text())):
     sys.exit("recomputed figures differ from receipt")
 print("Verified 3 pairs including all warmups, batch, startup and volume answers")
+# Surface individual slowdowns that can disappear in the family aggregate.
+# Admission continues to use the published family rule.
+if "light" in manifest:
+    for task in sorted(task_walls[0]):
+        ratios = [trial[task]["warm"]/trial[task]["off"] for trial in task_walls]
+        if median(ratios) > 1.05:
+            print("task wall regression", task, ratios)
 for i, metric in enumerate(["wall", "cpu", "rss"]):
     base = [r["off"]["cost"][i] for r in pairs]
     ratios = [r["warm"]["cost"][i]/r["off"]["cost"][i] for r in pairs]
