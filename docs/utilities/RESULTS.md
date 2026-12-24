@@ -1,70 +1,92 @@
 # Linux utility measurements
 
-**Experimental.** Each tool missed the performance target. All three used
-more memory than their reference in the one-record subcommand runs. Use
-the [compatibility table](README.md#compatibility-boundaries) before opting in.
+**The opt-in [Linux utility package](README.md#linux-utility-package) passed
+all three performance gates.** The ordinary release still missed the du
+gate. The commands remain experimental. Review the [supported
+syntax](README.md#compatibility-boundaries) before using them in a pipeline.
 
-## Environment and correctness
+## Results on 2026-12-24 UTC
 
-On 2026-12-24 UTC, revision `57a1dd90` passed formatting, 97 tests in the
-[eight targeted release suites](README.md#reproduce-the-checks) and 94
-comparisons with GNU du 9.7, GNU awk 5.3.2 and jq 1.8.1. Both entry points
-passed the previously failing `du --exclude=.hidden -sb tree` case. A PATH
-directory containing spaces held symlinks to the three release launchers.
-Piping a one-byte file's apparent size through awk and jq returned 3 after
-adding 2. These tests cover a subset of each reference's behavior.
+Revision `af55349a` on x86_64 Ubuntu 26.04 LTS, two virtual CPUs (Intel
+Xeon Cascade Lake), 4 GB RAM. The release build used Rust 1.100.1 in a
+container capped at 1.6 CPUs and 2,500 MiB, OPENSSL_NO_VENDOR=1,
+CARGO_INCREMENTAL=0, LTO off, 32 codegen units, runtime-network and
+utility-tools. Each timing run used the host directly, warm caches and
+LC_ALL=C. The 2-CPU host was shared. No cold-cache controls were available.
 
-The host ran Ubuntu 26.04 LTS on two x86_64 virtual CPUs (Intel Xeon
-Cascade Lake) with 4 GB of memory. The build used Rust 1.100.1, a 2,500 MiB
-container limit, 1.6 CPUs, OPENSSL_NO_VENDOR=1, CARGO_INCREMENTAL=0 and the
-release overrides in the reproduction commands. Measurements ran directly
-on the host under LC_ALL=C. The machine was shared and caches were warm.
-There was no controlled cold-cache run.
-
-## Subcommand measurements
-
-These rows use /dev/null. Times are milliseconds from process launch through
-exit. The first two columns show median reference / Kujo time. A single
-record includes startup and some work. The 100,000-item rows below include
-the median of paired reference/Kujo ratios and its order-statistic interval.
-Above 1 favors Kujo. RSS is a separate peak reading in bytes.
-
-| Workload | 1 item | 1,000 items |
-|---|---:|---:|
-| du summary | 0.792 / 5.014 | 1.899 / 6.890 |
-| du full | 0.744 / 4.735 | 2.645 / 38.491 |
-| awk filter | 1.512 / 10.186 | 1.826 / 10.245 |
-| awk group | 1.598 / 11.161 | 1.799 / 10.603 |
-| jq extract | 2.373 / 7.712 | 3.743 / 8.951 |
-| jq construct | 2.306 / 7.296 | 4.977 / 9.435 |
-
-| 100,000 items | Reference / Kujo | Kujo p95 | Ratio (interval) | Items/s | Reference / Kujo RSS |
+| Tool and reference | Previous | New ordinary release | Package run 1 | Run 1 interval | Paired wins |
 |---|---:|---:|---:|---:|---:|
-| du summary | 146.360 / 230.531 | 245.856 | 0.645 (0.631–0.662) | 433781 | 2314240 / 14557184 |
-| du full | 199.393 / 2647.817 | 2815.045 | 0.075 (0.073–0.077) | 37766 | 2379776 / 14458880 |
-| awk filter | 33.193 / 43.952 | 45.408 | 0.756 (0.743–0.761) | 2275221 | 4497408 / 16871424 |
-| awk group | 42.176 / 89.845 | 95.090 | 0.470 (0.460–0.478) | 1113030 | 16547840 / 48525312 |
-| jq extract | 143.448 / 166.301 | 172.809 | 0.864 (0.853–0.875) | 601318 | 3760128 / 16609280 |
-| jq construct | 264.535 / 204.013 | 208.548 | 1.308 (1.284–1.320) | 490165 | 3719168 / 16613376 |
+| du vs GNU du 9.7 | 0.175× | 1.179× | 1.645× | 1.413–1.769 | 24/24 |
+| awk vs GNU awk 5.3.2 | 0.240× | 2.123× | 3.375× | 3.143–3.527 | 24/24 |
+| jq vs jq 1.8.1 | 0.514× | 3.176× | 4.619× | 4.336–4.876 | 24/24 |
 
-## Decision and follow-up
+Each figure is a geometric mean of median paired reference / Kujo elapsed
+time ratios across two workloads, three nonempty sizes, two entry points
+and two output destinations. Higher is better. The [gate](../../scripts/utility_gate.kujo)
+checks every group and reports a conservative simultaneous interval.
+The previous figures come from the [original report at ef89bd5a](https://github.com/kujolang/kujo/blob/ef89bd5a/docs/utilities/RESULTS.md).
+Each new run used 1,440 nonempty pairs plus 480 empty-input pairs.
+The slowest first-run package ratios were 1.239× for du, 2.615× for awk and 3.239×
+for jq. One noisy du summary case (1,000 entries, subcommand to file)
+had a per-case interval spanning parity and separate medians of 1.833 ms
+and 1.845 ms. The median of paired ratios was 1.239×.
 
-Across 24 cases per tool (two workloads, three nonempty sizes, two entry
-points and two sinks), the geometric means of the rounded paired ratios
-were 0.175 for du, 0.240 for awk and 0.514 for jq. Each case used 20 pairs.
-Only construction of 100,000 JSON objects won, with ratios of 1.308 and
-1.313 for subcommand and standalone output to /dev/null, dropping to 1.053
-and 1.076 for regular file output. No tool met the 1.2 target.
+## Repeatability
 
-A separate run with size argument `0` measured an empty directory or
-empty input. Reference / Kujo medians in ms were 0.637 / 4.446 for du
-summary, 1.540 / 10.200 for awk filter and 2.258 / 7.053 for jq extract.
-Failures were checked for correctness only. Pipe throughput, failure timing,
-Blood comparisons and full cross-platform qualification remain open.
+A second complete run of the same package passed all three gates. The
+only individual loss was standalone du summary on 1,000 files to /dev/null.
+Its ratio was 0.953 (interval 0.928–1.364), within the 10% regression limit.
+In the first run this case scored 1.441. Both runs are reported independently.
 
-- [x] Batch single-link leaf metadata in summary mode. The 100,000-item
-  Kujo median fell from 722.713 ms at `66ce9678` to 230.531 ms.
-- [ ] Profile per-entry rendering in du full output, grouped awk memory
-  and VM startup before recommending short-lived invocations.
-- [ ] Repeat [the full procedure](README.md#reproduce-the-checks) after
-  changes, retaining pairs.csv and summary.csv for each revision.
+| Tool | Run 2 | Run 2 interval | Run 2 wins | Combined | Combined wins |
+|---|---:|---:|---:|---:|---:|
+| du | 1.576× | 1.293–1.699 | 23/24 | 1.630× | 24/24 |
+| awk | 3.200× | 2.935–3.366 | 24/24 | 3.273× | 24/24 |
+| jq | 4.389× | 3.994–4.721 | 24/24 | 4.496× | 24/24 |
+
+The combined column is descriptive. For each case take all 40 paired
+ratios, sort them and average positions 20 and 21 (one-based). Then take
+the geometric mean of those 24 medians per tool. The three slowest
+combined ratios were 1.297 for du, 2.668 for awk and 3.274 for jq.
+The gates above were evaluated separately on each run.
+
+## Package subcommands to /dev/null, first run
+
+Times include process startup and exit. Values below are milliseconds,
+reference / Kujo. Empty du measures an empty directory.
+
+| Workload | Empty | 1 item | 1,000 items | 100,000 items |
+|---|---:|---:|---:|---:|
+| du summary | 0.655 / 0.496 | 0.643 / 0.433 | 1.733 / 1.203 | 144.248 / 84.323 |
+| du full | 0.639 / 0.477 | 0.643 / 0.440 | 2.202 / 1.278 | 195.062 / 113.563 |
+| awk filter | 1.304 / 0.468 | 1.312 / 0.423 | 1.635 / 0.469 | 33.139 / 5.303 |
+| awk group | 1.313 / 0.469 | 1.295 / 0.430 | 1.687 / 0.579 | 42.975 / 16.096 |
+| jq extract | 2.186 / 0.477 | 2.459 / 0.485 | 3.643 / 0.853 | 148.574 / 44.135 |
+| jq construct | 2.134 / 0.456 | 2.157 / 0.427 | 4.849 / 0.921 | 268.479 / 50.402 |
+
+| 100,000 items | Kujo p95 ms | Paired ratio (interval) | Items/s | Peak RSS bytes, reference / Kujo |
+|---|---:|---:|---:|---:|
+| du summary | 103.477 | 1.705 (1.631–1.721) | 1185920 | 2379776 / 1712128 |
+| du full | 140.115 | 1.786 (1.656–1.960) | 880565 | 2375680 / 1712128 |
+| awk filter | 5.563 | 6.228 (6.157–6.279) | 18858681 | 4616192 / 2695168 |
+| awk group | 17.579 | 2.720 (2.541–2.803) | 6212635 | 16609280 / 7245824 |
+| jq extract | 48.170 | 3.306 (3.270–3.385) | 2265790 | 3719168 / 5836800 |
+| jq construct | 52.672 | 5.332 (5.220–5.378) | 1984038 | 3825664 / 7675904 |
+
+The jq file plans trade memory for speed. Both used more peak RSS on
+100,000 objects. Memory figures are separate observations per command
+and workload. The bounded file and output buffers do not bound all process
+memory.
+
+## Scope and verification
+
+Formatting passed. The ordinary build and the package each passed 99 tests
+in the [eight targeted suites](README.md#reproduce-the-checks), including
+find and grep, plus 118 comparisons against the three reference programs.
+The 109 MiB package also passed standalone and subcommand du → awk → jq
+pipelines through symlinks after relocation to a path with spaces. The
+benchmark script and inputs are unchanged from the original run.
+Warm timings cover the static plans described in the
+[quick start](README.md#static-plans). General scripts, large files over the
+plan budget, event output and stdin can require VM startup. No speed claim
+covers those paths, failure handling, Blood or other platforms.
