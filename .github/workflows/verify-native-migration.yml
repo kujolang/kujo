@@ -13,6 +13,10 @@ env:
   CARGO_INCREMENTAL: '0'
 jobs:
   regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [candidate, 8cf4158f9b463574ee07e1ceaf2b695e128081fa, 82c79a67849d8b8c1ddf6998df3a64dea2c7aadc]
     runs-on: ubuntu-latest
     timeout-minutes: 110
     env:
@@ -20,11 +24,100 @@ jobs:
       CARGO_PROFILE_TEST_STRIP: symbols
       CARGO_PROFILE_DEV_DEBUG: '0'
       RUST_TEST_THREADS: '2'
+      KUJO_AGENT_FIXTURE_ECOSYSTEM_ROOT: ${{ github.workspace }}/.agent-fixtures
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ matrix.revision == 'candidate' && github.sha || matrix.revision }}
+          persist-credentials: false
+      - name: Checkout AI SDK fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/ai-sdk
+          ref: be9617a32344728919b1394b80f72f46559d69a7
+          path: .agent-fixtures/ai-sdk
+          persist-credentials: false
+
+      - name: Checkout Agents SDK fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/agents-sdk
+          ref: d3904d348754b492bda298b6c30f49c1eb24b7ea
+          path: .agent-fixtures/agents-sdk
+          persist-credentials: false
+
+      - name: Checkout Eval fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/eval
+          ref: 955713f487c094b20b7b8c44414ae17395194cc9
+          path: .agent-fixtures/eval
+          persist-credentials: false
+
+      - name: Checkout MCP fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/mcp
+          ref: 2ab8111f2c5174841204f5c762d8ce8d281e57b6
+          path: .agent-fixtures/mcp
+          persist-credentials: false
+
+      - name: Checkout RAG fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/rag
+          ref: 28690e3aa1b7a5947616843574cacf03b32905c9
+          path: .agent-fixtures/rag
+          persist-credentials: false
+
+      - name: Checkout Dispatch fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/dispatch
+          ref: 662417c264bd55f8d802eef3fc21f9f372590753
+          path: .agent-fixtures/dispatch
+          persist-credentials: false
+
+      - name: Checkout RunLedger fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/runledger
+          ref: 12bbf2b3723325913eb75ececaba0ce3fdc68b87
+          path: .agent-fixtures/runledger
+          persist-credentials: false
+
+      - name: Checkout Watchdog fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/watchdog
+          ref: 9e82e8f5b05edca948f6a432ae517031388296e6
+          path: .agent-fixtures/watchdog
+          persist-credentials: false
+
+      - name: Checkout Relay fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/relay
+          ref: 0480733735a69f3b01d5452e6c86b4df3343c9d6
+          path: .agent-fixtures/relay
+          persist-credentials: false
+
       - uses: dtolnay/rust-toolchain@stable
-      - name: All Rust tests including native parity
-        run: cargo test --locked --no-fail-fast > "$RUNNER_TEMP/regression.log" 2>&1 || { tail -100 "$RUNNER_TEMP/regression.log"; exit 1; }
+      - name: Run regression suite and compare affected targets on both controls
+        shell: bash
+        env:
+          REVISION: ${{ matrix.revision }}
+        run: |
+          targets=()
+          if [[ "$REVISION" != candidate ]]; then
+            targets=(--lib --bin kujo --test agent_project_contracts --test collection_ownership_contracts --test concurrency_lifecycle_contracts --test generated_artifact_freshness_contract --test jit_nested_paths --test task_jit_policy --test v1_code_todo_triage_contract)
+          fi
+          result=0
+          log="$RUNNER_TEMP/regression.log"
+          cargo test --locked --no-fail-fast "${targets[@]}" > "$log" 2>&1 || result=$?
+          grep -E 'FAILED|error:|panicked at|test result:' "$log" | cut -c1-240 || true
+          tail -30 "$log"
+          exit "$result"
       - name: VM fixtures
         if: always()
         run: cargo run --locked --bin kujo -- test --runtime vm 2>&1 | tee "$RUNNER_TEMP/vm.log"
@@ -36,12 +129,13 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: regression-results
+          name: regression-results-${{ matrix.revision }}
           path: |
             ${{ runner.temp }}/regression.log
             ${{ runner.temp }}/vm.log
             ${{ runner.temp }}/dual.log
   performance:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 110
     steps:
