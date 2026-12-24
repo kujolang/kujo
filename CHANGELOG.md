@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add the opt-in `experimental-aot` Cargo feature for the Linux x86-64
+  standalone compiler preview. Default builds retain existing CLI behavior.
+
 ## [1.11.0] - 2026-12-21
 
 - Improve ARM64 array traversal and checked arithmetic workers in the optional native runtime. Simple VM scripts and checks on Linux and macOS can run on a protected stack without starting a worker thread. The VM remains the default. See [performance qualification](docs/audits/native-runtime-phase-18/README.md).

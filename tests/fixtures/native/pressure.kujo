@@ -1,0 +1,26 @@
+func arithmetic(n) {
+    let a := n + 1
+    let b := n + 2
+    let c := n + 3
+    let d := n + 4
+    let e := n + 5
+    let f := n + 6
+    let g := n + 7
+    let h := n + 8
+    let j := n + 9
+    let k := n + 10
+    let l := n + 11
+    let m := n + 12
+    let zz := n + 13
+    print(a + b + c + d + e + f + g + h + j + k + l + m + zz)
+    print(a * b - c + d * e - f + g * h - j + k * l - m + zz)
+    return zz - a
+}
+let x := read_stdin(100)
+print(arithmetic(len(x)))
+print(x == "")
+print(x != "x")
+print(x == x)
+print(-9223372036854775807 - 1)
+print(9223372036854775807)
+print("x")

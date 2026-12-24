@@ -47,6 +47,7 @@ path = "src/bin/kujo-llvm/main.rs"
 required-features = ["experimental-llvm"]
 
 [features]
+experimental-aot = ["runtime-network"]
 experimental-llvm = []
 data-runner = []
 find-fd = []

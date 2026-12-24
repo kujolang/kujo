@@ -441,3 +441,13 @@ create a new exit code or success payload.
 ## Phase VII engineering trial
 
 Plain run and check file arguments can bypass command-tree construction. Options that select structured output still use their existing parsers. Exit codes, diagnostic destinations and JSON schemas are unchanged.
+
+### Experimental standalone compilation
+
+Only builds with Cargo feature `experimental-aot` reserve `native`.
+Use `kujo native FILE -o OUTPUT [--target linux-x86_64]`. Success creates a
+new Linux ELF and exits 0 silently. Errors use stderr. Invalid targets and
+usage exit 2, lexical or syntax failures 3, unsupported programs and expansion
+limits 4, file and publication errors 5, internal encoding failures 6.
+There is no JSON mode or interpreter fallback. See the
+[preview scope](NATIVE_COMPILATION_CHECKLIST.md).

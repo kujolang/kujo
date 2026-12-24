@@ -1,0 +1,48 @@
+name: Standalone compiler gates
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/native-aot-preview]
+  pull_request:
+    paths:
+      - .github/workflows/experimental-aot.yml
+      - Cargo.toml
+      - src/runtime_cli.rs
+      - src/runtime_cli/native/**
+      - tests/experimental_aot.rs
+      - tests/fixtures/native/**
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  OPENSSL_NO_VENDOR: "1"
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo test --locked --features experimental-aot --lib --test experimental_aot --test cli_contracts --test cli_json_contracts --test diagnostics_golden --test vm_interpreter_parity_surfaces
+      - name: Inspect standalone artifact
+        run: |
+          target/debug/kujo native tests/fixtures/native/input.kujo --target linux-x86_64 -o target/filter
+          readelf -hlW target/filter
+          test "$(printf 'abc' | target/filter)" = 10
+  default:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: cargo check --locked
+      - run: cargo test --locked --no-fail-fast
+      - if: always()
+        run: cargo run --locked --bin kujo -- test --runtime vm
+      - if: always()
+        run: cargo run --locked --bin kujo -- test --runtime dual
