@@ -1279,6 +1279,17 @@ impl<'a> Plan<'a> {
                     stack.pop()?;
                 }
                 Return => {
+                    if JSON && output.is_none() && record.is_none() {
+                        // A borrowed scalar has no array prefix to close. Escape
+                        // it before the next row reuses the current input.
+                        match stack.pop()? {
+                            Slot::Text(v) => serde_json::to_writer(&mut self.json, v).ok()?,
+                            Slot::Int(v) => serde_json::to_writer(&mut self.json, &v).ok()?,
+                            Slot::Bool(v) => serde_json::to_writer(&mut self.json, &v).ok()?,
+                            _ => return None,
+                        }
+                        return Some(Value::Null);
+                    }
                     if JSON {
                         if !matches!(stack.pop()?,Slot::Output(n) if n == emitted)
                             || record.is_some()
@@ -1403,6 +1414,11 @@ mod tests {
             let f = vm.execute(crate::compiler::Compiler::new().compile(&ast).unwrap()).unwrap();
             let mut out = vec![];
             prefix(&vm, &f, &[Value::str("a🌱🌱b🌱".into())], &mut out);
+            let batch = serde_json::to_string(&["a🌱🌱b🌱", "z🌱quote\"\n"]).unwrap();
+            assert_eq!(
+                encode_strings(&vm, &f, &batch, "input"),
+                expected.map(|s| serde_json::to_string(&[s, "quote\"\n"]).unwrap())
+            );
             match expected {
                 Some(s) => assert!(matches!(&out[..],[Value::Str(v)] if v.as_str()==s)),
                 None => assert!(out.is_empty()),
