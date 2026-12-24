@@ -266,6 +266,10 @@ fn test_builtin_names_include_release_hardening_contract_entries() {
 #[test]
 fn test_builtin_names_do_not_contain_duplicates() {
     let names = Interpreter::get_builtin_names();
+    for name in &names {
+        assert!(Interpreter::is_builtin_name(name), "{name}");
+    }
+    assert!(!Interpreter::is_builtin_name("len_extra"));
     let unique: HashSet<&str> = names.iter().copied().collect();
     assert_eq!(names.len(), unique.len(), "Duplicate names found in builtin API list");
 }

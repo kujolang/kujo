@@ -254,6 +254,21 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         }
     }
 
+    // Valid calls can use the ordinary handlers directly. Keep every
+    // capability check above and leave invalid arities to the diagnostics below.
+    let direct = match (canonical_name, arg_values.len()) {
+        ("len", 1) | ("contains", 2) => strings::handle(canonical_name, arg_values)
+            .or_else(|| collections::handle(interp, canonical_name, arg_values)),
+        ("trim", 1) | ("split" | "join", 2) => strings::handle(canonical_name, arg_values),
+        ("byte_length", 1) | ("has_key" | "push" | "append", 2) | ("slice", 3) => {
+            collections::handle(interp, canonical_name, arg_values)
+        }
+        _ => None,
+    };
+    if let Some(value) = direct {
+        return value;
+    }
+
     if let Some(arity) = Interpreter::native_function_arity(canonical_name) {
         if let Err(message) = arity.validate(arg_values.len()) {
             return Value::Error(message);
