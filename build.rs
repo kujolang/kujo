@@ -107,6 +107,20 @@ fn main() {
     // of the deferred runtime. If mangling changes, unmatched input
     // sections retain their normal linker-defined positions.
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
+        // Use the toolchain's unwind archive on native GNU builds. This keeps
+        // the system libc and loader while avoiding a second DSO at startup.
+        if env::var("HOST").ok().as_ref() == Some(&target) {
+            if let Ok(probe) = Command::new("cc").arg("-print-file-name=libgcc_eh.a").output() {
+                let path = PathBuf::from(String::from_utf8_lossy(&probe.stdout).trim());
+                if probe.status.success() && path.is_absolute() && path.is_file() {
+                    let unwind = out.join("unwind");
+                    std::fs::create_dir_all(&unwind).expect("create unwind search path");
+                    std::fs::write(unwind.join("libgcc_s.so"), "GROUP ( -lgcc_eh -lgcc )\n")
+                        .expect("write GNU unwind archive group");
+                    println!("cargo:rustc-link-search=native={}", unwind.display());
+                }
+            }
+        }
         let entry = out.join("native-entry.ld");
         std::fs::write(&entry, include_str!("src/native_entry.ld"))
             .expect("write native command layout");

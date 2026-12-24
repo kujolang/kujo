@@ -36,6 +36,7 @@ jobs:
           (cd bench && sha256sum bin/kujo | tee kujo.sha256)
           stat -c %s bench/bin/kujo
           bench/bin/kujo --version
+          bench/bin/kujo run examples/hello.kujo
           for tool in du awk jq find grep; do bench/bin/kujo "$tool" --help >/dev/null; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -44,15 +45,6 @@ jobs:
             bench/kujo-linux-x64.tar.gz
             bench/kujo.sha256
           retention-days: 1
-      - name: Inspect static PIE launcher compatibility
-        continue-on-error: true
-        run: |
-          cargo rustc --release --locked --bin kujo -- -C target-feature=+crt-static
-          file target/release/kujo
-          target/release/kujo run examples/hello.kujo
-          target/release/kujo du --help
-          target/release/kujo grep -q -F Kujo README.md
-          target/release/kujo find -e kujo examples | wc -l
   measure:
     strategy:
       fail-fast: false
@@ -89,6 +81,7 @@ jobs:
       - name: Compare the extracted executable in isolation
         run: |
           docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD/bench:/bench" -w /bench comparison bash -euc '
+            bin/kujo --help >/dev/null
             ./du --version | head -1
             gawk --version | head -1
             jq --version
@@ -114,3 +107,4 @@ jobs:
         with:
           name: utility-release-timings-${{ matrix.repeat }}
           path: bench/results/*.csv
+          retention-days: 1
