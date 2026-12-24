@@ -90,7 +90,8 @@ help use the full VM. No utility executes an external reference program.
   in bounded queues. Wide listings use up to eight lanes including the caller.
   The caller accounts for hard links and writes buffered output in sorted postorder. When individual files are hidden,
   readers subtotal leaves that need no link tracking before allocating
-  names or sorting. The size limit and depth limit still
+  names or sorting. The first shared inode is tracked inline, and a hash
+  set handles additional shared inodes. The size limit and depth limit still
   apply. Other modes use the Kujo walker.
 - An awk single-field print with an optional integer comparison and optional
   remainder, or a grouped integer sum with a single END lookup by literal key
