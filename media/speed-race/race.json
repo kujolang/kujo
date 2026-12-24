@@ -89,31 +89,5 @@
         }
       ]
     }
-  ],
-  "summary": {
-    "title": "Kujo wins vs Blood",
-    "note": "All comparisons   /   lower median wins",
-    "rows": [
-      {
-        "label": "Published  /  grep",
-        "wins": 75,
-        "total": 78
-      },
-      {
-        "label": "Published  /  find",
-        "wins": 129,
-        "total": 168
-      },
-      {
-        "label": "Blood 0.0.19  /  grep",
-        "wins": 60,
-        "total": 78
-      },
-      {
-        "label": "Blood 0.0.19  /  find",
-        "wins": 110,
-        "total": 168
-      }
-    ]
-  }
+  ]
 }
