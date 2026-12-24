@@ -1,0 +1,116 @@
+{
+  "job": "https://github.com/kujolang/kujo/actions/runs/51596333688/job/159473865299",
+  "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+  "manifest": {
+    "binary": "407164b6c90d97cb3e2ab4a99ec93fd1b28b55ea0abdaca7d9ed859cb268041c",
+    "suite": "47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a",
+    "host": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "cpu": 3,
+    "control": false,
+    "smoke": false,
+    "version": "kujo 1.11.0"
+  },
+  "probes": {
+    "off": {
+      "bytecode_compile_wall_ns": 1805765,
+      "jit_compile_inclusive_wall_ns": 0,
+      "source_parse_wall_ns": 1206185,
+      "task_queue_wall_ns": 0,
+      "vm_inclusive_wall_ns": 350139,
+      "vm_setup_wall_ns": 52888
+    },
+    "fill": {
+      "bytecode_compile_wall_ns": 1774129,
+      "jit_compile_inclusive_wall_ns": 0,
+      "source_parse_wall_ns": 1286101,
+      "task_queue_wall_ns": 0,
+      "vm_inclusive_wall_ns": 479939,
+      "vm_setup_wall_ns": 59826
+    },
+    "warm": {
+      "bytecode_compile_wall_ns": 0,
+      "jit_compile_inclusive_wall_ns": 0,
+      "source_parse_wall_ns": 640966,
+      "task_queue_wall_ns": 0,
+      "vm_inclusive_wall_ns": 243795,
+      "vm_setup_wall_ns": 54494
+    }
+  },
+  "trials": [
+    {
+      "off": {
+        "cost": [
+          24.3744765036554,
+          23.48947822499554,
+          16475.55274792239
+        ],
+        "startup": 19.235303000000002,
+        "startup_p95": 19.965022,
+        "batch_p95": 65.400941,
+        "volume": 21922.80524770877
+      },
+      "warm": {
+        "cost": [
+          21.649085804173616,
+          20.78561585501957,
+          14508.88434896667
+        ],
+        "startup": 16.5662055,
+        "startup_p95": 17.211138,
+        "batch_p95": 66.437049,
+        "volume": 23235.377080709324
+      },
+      "fill_p95": 21.054991
+    },
+    {
+      "warm": {
+        "cost": [
+          21.81104554313499,
+          20.933269589679536,
+          14502.299331263552
+        ],
+        "startup": 16.608501,
+        "startup_p95": 17.311883,
+        "batch_p95": 66.651144,
+        "volume": 23395.71006071984
+      },
+      "off": {
+        "cost": [
+          24.489855779517004,
+          23.59744007724883,
+          16464.296414397235
+        ],
+        "startup": 19.274399499999998,
+        "startup_p95": 20.082804,
+        "batch_p95": 65.203374,
+        "volume": 22124.918246853667
+      },
+      "fill_p95": 20.920944
+    },
+    {
+      "off": {
+        "cost": [
+          24.553101003148967,
+          23.66123376849807,
+          16448.0889744286
+        ],
+        "startup": 19.4354245,
+        "startup_p95": 20.121544,
+        "batch_p95": 65.279597,
+        "volume": 22182.61768165398
+      },
+      "warm": {
+        "cost": [
+          21.773350586086103,
+          20.901675141019027,
+          14501.895005315073
+        ],
+        "startup": 16.74281925,
+        "startup_p95": 17.286215,
+        "batch_p95": 66.903766,
+        "volume": 23234.999401451765
+      },
+      "fill_p95": 20.663913
+    }
+  ]
+}

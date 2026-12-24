@@ -539,6 +539,16 @@ impl Interpreter {
         Self::with_module_loader(capability_policy, ModuleLoader::new())
     }
 
+    pub(crate) fn for_import(policy: RuntimeCapabilityPolicy, loader: ModuleLoader) -> Self {
+        if std::env::var_os("KUJO_EAGER_RUNTIME").is_some() {
+            return Self::with_module_loader(policy, loader);
+        }
+        let mut interpreter =
+            Self::with_environment_and_loader(policy, Environment::for_import(), loader);
+        interpreter.register_constants();
+        interpreter
+    }
+
     pub(crate) fn with_module_loader(
         capability_policy: RuntimeCapabilityPolicy,
         loader: ModuleLoader,
@@ -1223,17 +1233,28 @@ impl Interpreter {
         Self::BUILTIN_NAMES.to_vec()
     }
 
+    fn preloaded_name(name: &str) -> &str {
+        // Historically substr retains its own native identity until dispatch.
+        if name == "substr" {
+            name
+        } else {
+            Self::canonical_native_function_name(name)
+        }
+    }
+
     fn register_builtins(&mut self) {
         // Only called on a fresh environment, before any user bindings,
         // captures, or immutable declarations can exist.
         let globals = &mut self.env.scopes[0];
         globals.reserve(Self::BUILTIN_NAMES.len() + 3);
         for &name in Self::BUILTIN_NAMES {
-            // Historically substr retains its own native identity until dispatch.
-            let target =
-                if name == "substr" { name } else { Self::canonical_native_function_name(name) };
-            globals.insert(name.into(), Value::NativeFunction(target.into()));
+            globals.insert(name.into(), Value::NativeFunction(Self::preloaded_name(name).into()));
         }
+        self.register_constants();
+    }
+
+    fn register_constants(&mut self) {
+        let globals = &mut self.env.scopes[0];
         globals.insert("null".into(), Value::Null);
         globals.insert("PI".into(), Value::Float(std::f64::consts::PI));
         globals.insert("E".into(), Value::Float(std::f64::consts::E));

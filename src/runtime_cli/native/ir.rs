@@ -1,5 +1,6 @@
 //! Integer register IR. Text and records are flattened into machine words.
 //! Branch targets are symbolic until the final instruction sizing pass.
+mod forwarding;
 use super::limits;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +25,10 @@ pub enum Bin {
     Shr,
     Div,
     Rem,
+    Min,
+    Max,
+    SignedDiv,
+    SignedRem,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +70,10 @@ pub enum Op {
     Binary(Bin),
     Compare(Cond),
     EqualBytes,
+    ArgCount,
+    Argument,
+    IndexedLoad(u8),
+    IndexedStore,
     Load(u8),
     Store(u8),
     Syscall,
@@ -73,7 +82,7 @@ pub enum Op {
     Branch(Cond, usize),
     Exit,
 }
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Inst {
     pub dst: Option<usize>,
     pub op: Op,
@@ -85,6 +94,7 @@ pub struct Program {
     pub(super) policy: super::Policy,
     pub code: Vec<Inst>,
     pub unoptimized: bool,
+    pub buffered: bool,
     pub data: Vec<u8>,
     pub stack: usize,
     pub labels: usize,
@@ -110,6 +120,9 @@ impl Program {
         }
         self.code = out;
         self.simplify();
+        if self.buffered {
+            self.forward_previous();
+        }
         // Assign literal offsets only to data still referenced after folding.
         let mut locations = BTreeMap::new();
         for a in self.code.iter().flat_map(|i| &i.args) {
@@ -210,7 +223,11 @@ impl Program {
                 if ins.dst.is_some_and(|d| !used[d]) {
                     match ins.op {
                         Op::Syscall => ins.dst = None,
-                        Op::Binary(Bin::Add | Bin::Sub | Bin::Mul) => (),
+                        Op::Argument
+                        | Op::IndexedLoad(_)
+                        | Op::Binary(
+                            Bin::Add | Bin::Sub | Bin::Mul | Bin::SignedDiv | Bin::SignedRem,
+                        ) => (),
                         _ => return false,
                     }
                 }
@@ -290,6 +307,10 @@ impl Program {
                             Bin::Shl => Some(a << b),
                             Bin::Div => Some(((*a as u64) / (*b as u64)) as i64),
                             Bin::Rem => Some(((*a as u64) % (*b as u64)) as i64),
+                            Bin::Min => Some(*a.min(b)),
+                            Bin::Max => Some(*a.max(b)),
+                            Bin::SignedDiv => a.checked_div(*b),
+                            Bin::SignedRem => a.checked_rem(*b),
                         };
                         if let Some(v) = v {
                             return Imm(v);
@@ -343,9 +364,26 @@ impl Program {
                 labels[l] = i;
             }
         }
+        // Backedges delimit loops in this structured IR. Prefer keeping
+        // repeatedly accessed inner-loop operands over outer driver state.
+        let mut depth = vec![0i32; self.code.len() + 1];
+        if self.buffered {
+            for (i, ins) in self.code.iter().enumerate() {
+                if let Op::Jump(l) = ins.op {
+                    if labels[l] < i {
+                        depth[labels[l]] += 1;
+                        depth[i + 1] -= 1;
+                    }
+                }
+            }
+            for i in 1..depth.len() {
+                depth[i] += depth[i - 1];
+            }
+        }
         let mut live = vec![BTreeSet::<usize>::new(); self.code.len() + 1];
         let mut edges = vec![BTreeSet::new(); self.regs];
         let mut weights = vec![0usize; self.regs];
+        let mut scratch = vec![!self.buffered; self.regs];
         let mut across = vec![false; self.regs];
         let mut pref = vec![None; self.regs];
         let mut budget = limits::WORK;
@@ -362,6 +400,11 @@ impl Program {
                 limits::charge(&mut budget, next.len() + 1, "dataflow")?;
                 if let Some(d) = ins.dst {
                     next.remove(&d);
+                    // A definition in a hot loop also costs a store when
+                    // spilled. Count it alongside the loads at its uses.
+                    if self.buffered {
+                        weights[d] += 1 << (3 * depth[i].min(4));
+                    }
                     for &r in &next {
                         edges[d].insert(r);
                         edges[r].insert(d);
@@ -380,7 +423,17 @@ impl Program {
                 for a in &ins.args {
                     if let Arg::Reg(r) = a {
                         next.insert(*r);
-                        weights[*r] += 1;
+                        weights[*r] += 1 << (3 * depth[i].min(4));
+                    }
+                }
+                // The string and syscall encoders stage arguments in RSI,
+                // RDI and R11. Exclude every live input, including operands
+                // consumed by this instruction, before reusing those registers.
+                if matches!(ins.op, Op::Syscall | Op::Exit | Op::EqualBytes)
+                    || matches!(ins.op, Op::Branch(..)) && ins.args.len() == 4
+                {
+                    for &r in &next {
+                        scratch[r] = true;
                     }
                 }
                 if next != live[i] {
@@ -398,7 +451,11 @@ impl Program {
         for r in order {
             let used: BTreeSet<_> = edges[r].iter().map(|&s| colors[s]).collect();
             // Colors 6..9 are caller-clobbered by six-argument Linux syscalls.
-            let allowed = |c: &usize| !(used.contains(c) || across[r] && (6..9).contains(c));
+            let allowed = |c: &usize| {
+                !(used.contains(c)
+                    || across[r] && (6..9).contains(c)
+                    || scratch[r] && (9..12).contains(c))
+            };
             colors[r] = pref[r]
                 .map(|s| colors[s])
                 .filter(|c| *c != usize::MAX)

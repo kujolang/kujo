@@ -113,3 +113,22 @@ fn library_names_never_grant_library_authority() {
         build(dir.path(), "print(1)", &[flag], 2);
     }
 }
+
+#[test]
+fn batch_and_table_dispatch_preserve_native_grants() {
+    let src = "func echo(n) { print(n)\nreturn n }\nlet f := [echo][0]\nlet n := f(3)";
+    for flags in [&["--batch", "--untrusted"][..], &["--batch", "--allow-stdin"]] {
+        let dir = tempfile::tempdir().unwrap();
+        build(dir.path(), src, flags, 4);
+        let dir = tempfile::tempdir().unwrap();
+        let msg = build(dir.path(), "if false { print(42) }", flags, 4);
+        assert!(msg.contains("capability denied: stdout"));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    build(dir.path(), src, &["--batch", "--allow-stdout"], 0);
+    let dir = tempfile::tempdir().unwrap();
+    let msg = build(dir.path(), "print(read_stdin(8))", &["--batch", "--allow-stdout"], 4);
+    assert!(msg.contains("capability denied: stdin"));
+    let dir = tempfile::tempdir().unwrap();
+    build(dir.path(), "let n := len(args())", &["--batch", "--untrusted"], 0);
+}

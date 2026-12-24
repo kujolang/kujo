@@ -929,6 +929,11 @@ impl VM {
         }
     }
 
+    #[cfg(feature = "runtime-network")]
+    pub(crate) fn install_bundle(&mut self, bundle: std::collections::BTreeMap<String, String>) {
+        self.interpreter.module_loader.bundled = Some(bundle);
+    }
+
     /// Adds a module search path used by VM import helpers.
     pub fn add_module_search_path<P: AsRef<Path>>(&mut self, path: P) {
         self.interpreter.module_loader.add_search_path(path);

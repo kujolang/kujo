@@ -1,0 +1,143 @@
+name: index-light
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_INCREMENTAL: "0"
+      KUJO_DIRECT_RUNTIME: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Exercise wire verification and fresh-process behavior
+        run: |
+          cargo fmt --check
+          features=runtime-network,runtime-db,runtime-image,runtime-archive
+          cargo test --release --locked --no-default-features --features "$features" --lib -- runtime_cli::cache runtime_cli::light import_startup module::tests
+          cargo test --release --locked --no-default-features --features "$features" --no-fail-fast \
+            --test light_runtime --test bytecode_artifact --test bytecode_cache --test import_capability_policy --test runtime_measurements \
+            --test diagnostics_golden --test cli_json_contracts --test vm_interpreter_parity_surfaces
+          sh benchmarks/language-index/controls.sh "$PWD/target/release/kujo" "$PWD/target/release/kujo-bytecode"
+          target/release/kujo test --runtime vm
+          target/release/kujo test --runtime dual
+  debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --no-default-features --features runtime-network --test light_runtime --test bytecode_artifact --test bytecode_cache
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      KUJO_DIRECT_RUNTIME: "1"
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ParkerrDev/language-index
+          ref: b17ba1b1cd7c8157bf80695a66cea4156b93a5c3
+          path: index
+          persist-credentials: false
+      - name: Build the VM and artifact runner
+        run: |
+          cargo build --release --locked --no-default-features --features runtime-network --bin kujo --bin kujo-bytecode
+          sh benchmarks/language-index/build-light.sh
+      - name: Pin and measure
+        working-directory: index
+        run: |
+          cpu=$(python3 -c 'import os; print(max(os.sched_getaffinity(0)))')
+          (lscpu; uname -a; rustc -Vv; gcc --version; free -m; cat /proc/pressure/*) | tee ../host.txt
+          PYTHONPATH=. python3 -B ../benchmarks/language-index/paired.py ../target/release/kujo ../receipt --cpu "$cpu" --artifact-runner ../target/release/kujo-bytecode --light ../target/release/kujo-light
+          cat /proc/pressure/* >> ../host.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: index-bytecode-evidence
+          path: |
+            host.txt
+            receipt/*.json
+            receipt/*.jsonl
+      - name: Prepare held-out cases for a source-free machine
+        working-directory: index
+        run: |
+          PYTHONPATH=. python3 -B ../benchmarks/language-index/deployment.py prepare ../receipt/deploy
+          cp ../benchmarks/language-index/deployment.py ../receipt/deploy/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: isolated-check
+          path: receipt/deploy/
+          retention-days: 1
+  clean-host:
+    needs: measure
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: isolated-check
+      - run: python3 -B deployment.py verify .
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      KUJO_DIRECT_RUNTIME: "1"
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_STRIP: none
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ParkerrDev/language-index
+          ref: b17ba1b1cd7c8157bf80695a66cea4156b93a5c3
+          path: index
+          persist-credentials: false
+      - name: Build symbolized controls and stripped copies
+        run: |
+          cargo build --release --locked --no-default-features --features runtime-network --bin kujo --bin kujo-bytecode --bin kujo-run
+          sh benchmarks/language-index/build-light.sh
+          KUJO_DATA_PROFILE=1 cargo build --release --locked --no-default-features --features data-runner --bin kujo-data
+          mkdir stripped
+          for f in kujo kujo-run kujo-data kujo-bytecode kujo-light; do strip -o "stripped/$f" "target/release/$f"; done
+      - name: Profile first use and mapping
+        working-directory: index
+        run: |
+          cpu=$(python3 -c 'import os; print(max(os.sched_getaffinity(0)))')
+          PYTHONPATH=. taskset -c "$cpu" python3 -B ../benchmarks/language-index/launch.py ../stripped ../profile
+      - name: Sample allocation stacks and attribute instructions separately
+        run: |
+          if ! command -v valgrind; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq valgrind
+          fi
+          sh benchmarks/language-index/stacks.sh "$PWD/target/release" "$PWD/profile"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: launch-profile
+          path: |
+            profile/launch.json
+            profile/*.txt

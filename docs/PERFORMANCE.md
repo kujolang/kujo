@@ -1,5 +1,7 @@
 # Kujo Performance Guide
 
+[Top-five performance roadmap](LANGUAGE_INDEX_ROADMAP.md) · [Reproduce the index](LANGUAGE_INDEX_BENCHMARKS.md)
+
 This guide describes Kujo's v1 performance posture. It avoids
 public speed claims unless they are backed by committed benchmark artifacts or
 repeatable commands in this repository.

@@ -1,0 +1,17 @@
+{
+  "binary": "76e871e64cb61ac19cc72b0c82c76de14a95d0ac2d52ff67d03d3b79c1016cad",
+  "off": {
+    "profiles": 96,
+    "extra": 3220,
+    "median_ns": {
+      "source_parse_wall_ns": 4465739.5,
+      "bytecode_compile_wall_ns": 5962786.5,
+      "vm_setup_wall_ns": 286145.0,
+      "vm_inclusive_wall_ns": 17029343.0
+    },
+    "answers_per_second": [
+      2655.6567563642398,
+      7546.090844911621
+    ]
+  }
+}

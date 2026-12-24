@@ -1,0 +1,136 @@
+name: index-vm
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  KUJO_DIRECT_RUNTIME: "1"
+  CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [phase3, scalar, phase4, before, after]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        if: matrix.mode == 'phase3' || matrix.mode == 'before'
+        with:
+          ref: 4d78ed47e261950183b3bbba32f761f0fc7b8fe3
+          path: baseline
+          persist-credentials: false
+      - name: Build isolated launcher
+        run: |
+          case "${{ matrix.mode }}" in
+            phase3|before)
+              cp baseline/src/runtime_cli/light.rs src/runtime_cli/light.rs ;;
+            scalar)
+              sed -i '/let ops = &c.instructions;/a\        if builder || ops.iter().any(|op| matches!(op, MakeArray(_))) {return None}' src/runtime_cli/light/registers.rs ;;
+          esac
+          mkdir export
+          case "${{ matrix.mode }}" in
+            before|after)
+              python3 -B benchmarks/language-index/instrument.py
+              sh benchmarks/language-index/build-light.sh
+              cp target/release/kujo-light export/metered ;;
+            *)
+              if [ "${{ matrix.mode }}" = phase4 ]; then
+                cargo build --release --locked --no-default-features --features runtime-network --bin kujo --bin kujo-bytecode
+                cp target/release/kujo target/release/kujo-bytecode export/
+              fi
+              sh benchmarks/language-index/build-light.sh
+              cp target/release/kujo-light export/ ;;
+          esac
+          rustc -Vv
+          ldd --version
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ matrix.mode }}
+          path: export/
+          retention-days: 1
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: |
+          cargo test --locked --no-default-features --features runtime-network --lib --test bytecode_artifact --test bytecode_cache --test light_runtime --test vm_interpreter_parity_surfaces --test cli_contracts --test cli_json_contracts --test diagnostics_golden --no-fail-fast
+          cargo build --locked --no-default-features --features runtime-network,runtime-db,runtime-image,runtime-archive --bin kujo
+          target/debug/kujo test --runtime vm
+          target/debug/kujo test --runtime dual
+  jit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: |
+          tests=()
+          for f in tests/jit_*.rs tests/*_jit_policy.rs; do tests+=(--test "$(basename "$f" .rs)"); done
+          cargo test --locked --no-fail-fast "${tests[@]}"
+  measure:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ParkerrDev/language-index
+          ref: b17ba1b1cd7c8157bf80695a66cea4156b93a5c3
+          path: index
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: runners
+      - name: Verify and measure
+        working-directory: index
+        run: |
+          cpu=$(python3 -c 'import os; print(max(os.sched_getaffinity(0)))')
+          (lscpu; uname -a; rustc -Vv; ldd --version; free -m) | tee ../host.txt
+          export PYTHONPATH=.
+          bin="$PWD/../runners"
+          chmod +x "$bin"/*/*
+          lab=../benchmarks/language-index
+          python3 -B "$lab/paired.py" "$bin/phase4/kujo" ../receipt --cpu "$cpu" --artifact-runner "$bin/phase4/kujo-bytecode" --light "$bin/phase4/kujo-light" --phase3 "$bin/phase3/kujo-light" --scalar "$bin/scalar/kujo-light"
+          taskset -c "$cpu" python3 -B "$lab/alloc.py" "$bin" "$PWD/../receipt"
+          python3 -B "$lab/deployment.py" prepare ../receipt/deploy
+          cp "$lab/deployment.py" ../receipt/deploy/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: index-bytecode-evidence
+          path: |
+            host.txt
+            receipt/*.json
+            receipt/*.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: isolated-check
+          path: receipt/deploy/
+          retention-days: 1
+      - name: Replay and verify all Phase 4 gates
+        working-directory: index
+        run: PYTHONPATH=. python3 -B ../benchmarks/language-index/replay.py ../receipt --require-gates
+  clean-host:
+    needs: measure
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: isolated-check
+      - run: python3 -B deployment.py verify .

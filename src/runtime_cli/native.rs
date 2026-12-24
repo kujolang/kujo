@@ -72,6 +72,7 @@ pub(super) fn compile(
     parsed: &ParseOutput,
     filename: &str,
     output: &Path,
+    batch: bool,
     effects: EffectArgs,
 ) -> Result<(), Failure> {
     // Parser spans are emitted in postorder. Retain the outer statement
@@ -90,8 +91,8 @@ pub(super) fn compile(
         let (line, column) = starts.get(position.get()).map_or((1, 1), |s| (s.line, s.column));
         (format!("{filename}:{line}:{column}: {e}"), CliExitCode::RuntimeError)
     };
-    let ir =
-        lower::translate(&parsed.stmts, &position, effects.policy(), true).map_err(diagnostic)?;
+    let ir = lower::translate_profile(&parsed.stmts, &position, effects.policy(), true, batch)
+        .map_err(diagnostic)?;
     // Apply the same lexical checks as 'kujo check' after excluding imports
     // and unsupported effects. Discard the chunk without constructing a VM.
     // Avoid optimizing discarded bytecode or emitting debug optimizer stats.

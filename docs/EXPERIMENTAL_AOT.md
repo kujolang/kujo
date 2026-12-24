@@ -5,6 +5,23 @@ executables. The default build omits the compiler and its subcommand. The
 feature does not select a different runtime for scripts, install a compiler
 on the target machine or enable automatic JIT selection.
 
+## Experimental batch profile
+
+Use `kujo native --batch suite.kujo -o suite` for bounded argument-driven
+programs. Pass arguments directly to the ELF. This profile adds argument
+access, byte operations, local integer scratch vectors (1024 entries per
+owner), negative indexing for byte reads and vector reads and writes,
+integer division and remainder, short-circuit conditions and
+selection from fixed unary function tables. Batch stdout uses 4 KiB of
+buffering. It flushes before stdin reads, at normal exit and on generated
+runtime traps. Use the default profile when immediate writes matter. Out-of-bounds access, malformed
+input and unsupported dispatch fail closed. There is no VM fallback.
+Batch builds apply the same stdin and stdout grants as the default profile.
+The emitter only includes a flush path for a verified output operation.
+Each flush retries at most eight interrupted writes.
+Use trusted inputs within those limits. These executables run with the
+caller's OS privileges. The stdin profile below remains the default.
+
 ## Try a bounded stdin filter
 
 Run from a source checkout on Linux x86-64. Cargo builds the compiler. The
@@ -23,7 +40,7 @@ compilation. The only target, also the default, is `linux-x86_64`. Only an
 opt-in build reserves the `native` workflow pack name. Arguments after a
 script still belong to the script.
 
-## Phase 0 scope and audit
+## Phase 0 scope and audit for the default stdin profile
 
 The compiler maintainers own this development target. No stable platform
 is designated. The test environment is Ubuntu 24.04 on x86-64, with the

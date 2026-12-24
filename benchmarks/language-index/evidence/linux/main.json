@@ -1,0 +1,113 @@
+{
+  "job": "https://github.com/kujolang/kujo/actions/runs/51596805394/job/159475445941",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "manifest": {
+    "binary": "0b7606644cadc8070b2f8cd6a34d61cd263519b231300b505fbf76975cbdf234",
+    "suite": "47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a",
+    "host": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "cpu": 3,
+    "control": true,
+    "smoke": false,
+    "version": "kujo 1.11.0"
+  },
+  "probes": {
+    "off": {
+      "bytecode_compile_wall_ns": 1921818,
+      "jit_compile_inclusive_wall_ns": 0,
+      "source_parse_wall_ns": 1278541,
+      "task_queue_wall_ns": 0,
+      "vm_inclusive_wall_ns": 344152,
+      "vm_setup_wall_ns": 63046
+    },
+    "fill": {
+      "bytecode_compile_wall_ns": 2096343,
+      "jit_compile_inclusive_wall_ns": 0,
+      "source_parse_wall_ns": 1539467,
+      "task_queue_wall_ns": 0,
+      "vm_inclusive_wall_ns": 398585,
+      "vm_setup_wall_ns": 68835
+    },
+    "warm": {
+      "bytecode_compile_wall_ns": 2105927,
+      "jit_compile_inclusive_wall_ns": 0,
+      "source_parse_wall_ns": 1261145,
+      "task_queue_wall_ns": 0,
+      "vm_inclusive_wall_ns": 426097,
+      "vm_setup_wall_ns": 72460
+    }
+  },
+  "trials": [
+    {
+      "off": {
+        "cost": [
+          27.478471605097326,
+          26.53424582844491,
+          16364.291146455755
+        ],
+        "startup": 22.57642975,
+        "startup_p95": 23.38658,
+        "batch_p95": 65.198045,
+        "volume": 21276.371438858965
+      },
+      "warm": {
+        "cost": [
+          27.55267095977301,
+          26.593461585181927,
+          16368.378737426627
+        ],
+        "startup": 22.5108495,
+        "startup_p95": 23.286432,
+        "batch_p95": 65.424989,
+        "volume": 21278.269844262515
+      }
+    },
+    {
+      "warm": {
+        "cost": [
+          27.48370905410716,
+          26.51645449144361,
+          16365.109354211618
+        ],
+        "startup": 22.48890625,
+        "startup_p95": 23.536391,
+        "batch_p95": 65.235318,
+        "volume": 21650.40401618785
+      },
+      "off": {
+        "cost": [
+          27.47253243230319,
+          26.524108748697948,
+          16357.816865450593
+        ],
+        "startup": 22.4294645,
+        "startup_p95": 23.744502,
+        "batch_p95": 65.271283,
+        "volume": 21431.08967876996
+      }
+    },
+    {
+      "off": {
+        "cost": [
+          27.38430677234177,
+          26.43873992562326,
+          16367.398494506997
+        ],
+        "startup": 22.453606999999998,
+        "startup_p95": 23.227831,
+        "batch_p95": 64.771084,
+        "volume": 21731.026669234216
+      },
+      "warm": {
+        "cost": [
+          27.398468717251546,
+          26.448500024026554,
+          16347.030978817173
+        ],
+        "startup": 22.420154,
+        "startup_p95": 23.286109,
+        "batch_p95": 65.178047,
+        "volume": 21818.11783578786
+      }
+    }
+  ]
+}
