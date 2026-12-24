@@ -1,0 +1,60 @@
+{
+  "model_id": "eleven_v4",
+  "voice_id": "nPczCjzI2devNBz1zQrb",
+  "settings": {
+    "stability": 0.5
+  },
+  "bed_db": -4,
+  "duck_db": 13,
+  "attack_ms": 240,
+  "release_ms": 700,
+  "cues": [
+    {
+      "start": 0.17,
+      "end": 3.78,
+      "text": "Two jobs. Your code says three. Now what?"
+    },
+    {
+      "start": 4.17,
+      "end": 8.28,
+      "text": "The Kujo course teaches you to catch mistakes like this.",
+      "spoken": "The Koo-joe course teaches you to catch mistakes like this."
+    },
+    {
+      "start": 8.67,
+      "end": 14.78,
+      "text": "Start with a command line report. Give it two job names, and it counts both."
+    },
+    {
+      "start": 15.17,
+      "end": 20.78,
+      "text": "Now write a function that checks the answer against the original list."
+    },
+    {
+      "start": 21.17,
+      "end": 25.78,
+      "text": "Pass in three. The assertion fails and tells you exactly why."
+    },
+    {
+      "start": 26.17,
+      "end": 31.28,
+      "text": "Kujo Eval takes that same idea and runs it across a whole test suite.",
+      "spoken": "Koo-joe ee-val takes that same idea and runs it across a whole test suite."
+    },
+    {
+      "start": 31.67,
+      "end": 36.78,
+      "text": "RunLedger records the run. Casefile collects the evidence when something breaks."
+    },
+    {
+      "start": 37.17,
+      "end": 43.78,
+      "text": "In the capstone, you replay an AI response offline, check the count, and save the result."
+    },
+    {
+      "start": 44.17,
+      "end": 47.78,
+      "text": "Try the first lesson. No account needed."
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+[KUJOVM001] [vm] Runtime Error: Assertion failed: expected Int(2), got Int(3)
+  --> 0:0

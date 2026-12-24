@@ -1,0 +1,60 @@
+{
+  "url": "https://kujo.robertdevore.com/",
+  "seconds": 48,
+  "scenes": [
+    {
+      "start": 0,
+      "title": "Count the jobs",
+      "source": "https://kujo.robertdevore.com/",
+      "line": "Two jobs. Your code says three. Now what?"
+    },
+    {
+      "start": 4,
+      "title": "The course",
+      "source": "https://kujo.robertdevore.com/",
+      "line": "The Kujo course teaches you to catch mistakes like this."
+    },
+    {
+      "start": 8.5,
+      "title": "Local reporting utility",
+      "source": "https://kujo.robertdevore.com/build-1/",
+      "line": "Start with a command line report. Give it two job names, and it counts both."
+    },
+    {
+      "start": 15,
+      "title": "Independent evaluation",
+      "source": "https://kujo.robertdevore.com/course/evaluation/",
+      "line": "Now write a function that checks the answer against the original list."
+    },
+    {
+      "start": 21,
+      "title": "Break it on purpose",
+      "source": "https://kujo.robertdevore.com/course/evaluation/",
+      "line": "Pass in three. The assertion fails and tells you exactly why."
+    },
+    {
+      "start": 26,
+      "title": "Kujo Eval",
+      "source": "https://kujo.robertdevore.com/course/evaluation/",
+      "line": "Kujo Eval takes that same idea and runs it across a whole test suite."
+    },
+    {
+      "start": 31.5,
+      "title": "Run records",
+      "source": "https://kujo.robertdevore.com/course/evidence-and-handoffs/",
+      "line": "RunLedger records the run. Casefile collects the evidence when something breaks."
+    },
+    {
+      "start": 37,
+      "title": "Local-first AI runner",
+      "source": "https://kujo.robertdevore.com/capstone/",
+      "line": "In the capstone, you replay an AI response offline, check the count, and save the result."
+    },
+    {
+      "start": 44,
+      "title": "Start writing Kujo",
+      "source": "https://kujo.robertdevore.com/",
+      "line": "Try the first lesson. No account needed."
+    }
+  ]
+}

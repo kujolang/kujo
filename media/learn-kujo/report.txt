@@ -1,0 +1,3 @@
+Accepted jobs: 2
+- alpha
+- beta

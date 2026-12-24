@@ -1,0 +1,12 @@
+lockfile verified	kujo.lock
+no dependencies declared
+
+============================================================
+Test Results
+============================================================
+Tests: 5 total, 5 passed, 0 failed
+Time:  20ms
+============================================================
+
+All tests passed! ✨
+{"evaluated":true,"input":{"goal":"count_jobs","jobs":[{"name":"alpha"},{"name":"beta"}],"max_steps":2},"proposal":{"count":2,"status":"complete"},"replay":"strict","runtime":"1.11.0","schema":"course.operations/v1","steps":2,"summary":"Validated count matches local jobs","tool":{"arguments":{},"name":"count_jobs","result":2},"verdict":"PASS"}
