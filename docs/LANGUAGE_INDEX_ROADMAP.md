@@ -75,7 +75,7 @@ documenting the original result and rationale.
   `47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a`.
 - [x] Pin release and main separately on Linux x86-64. All three control
   pairs per build passed the ≤5% spread gate. [Results](LANGUAGE_INDEX_PHASE_0_1.md#linux-controls).
-- [ ] Verify exclusive CPU reservation and throttling telemetry on the
+- **Open** Verify exclusive CPU reservation and throttling telemetry on the
   qualification host. Hosted runs pinned CPU 3 without physical exclusivity.
 - [x] Record startup (one checked input), batch (160), and the upstream
   --volume panel (160 and 1,280 inputs, one program per family). Report
@@ -147,7 +147,7 @@ its source tree. This artifact still needs a compatible VM.
   (ceil of build time divided by positive per-launch savings). Report no
   break-even if savings are nonpositive. The standard runner passed 96/96,
   with a 34,043-byte artifact and a 20-launch break-even.
-- [ ] Enforce the phase table. Standard runner startup fell 13.86% (target
+- **Open** Enforce the phase table. Standard runner startup fell 13.86% (target
   ≥20%) and peak RSS fell 14.87% (target ≥10%). Packed Linux layout
   reduced startup 10.05% and RSS 23.84%. The original runner still misses startup.
   Phase 3 clears both thresholds with the optional Linux static launcher.
@@ -235,7 +235,7 @@ alone establishes no index coverage. Keep normal source execution VM-first.
   unchanged driver and all 96 kernels. Cross-emulation matched 15,360 answers.
 - [x] Validate all 96 in one ELF against the VM and the upstream oracle.
   All four coverage milestones passed. The clean host verified 3,220 inputs.
-- [ ] Complete broader native phases 3–4, including independent capability
+- **Open** Complete broader native phases 3–4, including independent capability
   review. The experimental batch profile rejects unsupported host effects.
 - [x] Measure code, data, headers, total file size, build time and compiler
   peak separately. Target ≤1 MiB executable and ≤2 seconds compilation on
@@ -243,13 +243,13 @@ alone establishes no index coverage. Keep normal source execution VM-first.
   The executable measured 28,576 bytes and compiled in 18.70 ms at median.
 - [x] Reproduce ≥71.57 three times with 55.68 source points. The buffered
   executable scored 73.48, 73.45 and 73.43.
-- [ ] Target per-task wall and CPU ≤0.55× C and RSS ≤0.05× C. Track the
+- **Open** Target per-task wall and CPU ≤0.55× C and RSS ≤0.05× C. Track the
   number of tasks meeting each ratio, worst outliers and family scores.
   Use the actual upstream score as the aggregate gate. Preserve ≥55.68
   source points on the pinned suite. Wall passed 75/96, CPU 79–81/96 and
   RSS 96/96 in Phase 5. After the follow-up, wall passed 79–80/96,
   CPU 83–84/96 and RSS 96/96. Partition is now the largest time gap.
-- [ ] Complete native phase 5 independent preview and clean-install checks.
+- **Open** Complete native phase 5 independent preview and clean-install checks.
   Qualify each advertised target under phases 6–7 before stable claims.
   Rebuild after compiler fixes and retain the previous known-good release.
 
@@ -271,19 +271,19 @@ alone establishes no index coverage. Keep normal source execution VM-first.
 
 ## Promotion and submission checklist
 
-- [ ] For each phase attach a receipt with mode, commit pair, toolchain,
+- **Open** For each phase attach a receipt with mode, commit pair, toolchain,
   hashes, environment, raw runs, coverage, per-family deltas, cold and warm
   p50/p95, CPU, RSS, source, index, rejected pairs and rollback decision.
   Name the reviewer and link the retained evidence beside the checkbox.
-- [ ] Run cargo fmt --check, cargo check --locked, cargo test --locked,
+- **Open** Run cargo fmt --check, cargo check --locked, cargo test --locked,
   VM and dual suites, CLI JSON, diagnostics, runtime measurements, import
   capability and parity contracts. Update contracts, tests and changelog
   together for any user-visible change. Run release gates on supported hosts.
-- [ ] Recheck the latest edition, eligibility and cutoff. Repeat the full
+- **Open** Recheck the latest edition, eligibility and cutoff. Repeat the full
   comparison with current controls. Local three-entry rank cannot establish
   top five. Give upstream reproducible build instructions, release hashes,
   the general-purpose port, exact launch mode and complete correctness data.
-- [ ] Record the public edition URL, accepted version, mode, rank, category
+- **Open** Record the public edition URL, accepted version, mode, rank, category
   scores and omission range. If still outside fifth, prioritize measured
   point losses and open a new iteration. Keep performance claims scoped to
   the measured release, machine and workloads.
