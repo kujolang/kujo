@@ -2,6 +2,8 @@
 
 This reproduces the workload described in [@bebuu_ai's video](https://x.com/bebuu_ai/status/2136088251610108306) with an original Kujo cat. The post reports Rattle 9.87 ms, Blood 10.58 ms and Rust 10.67 ms. Its hardware, code, record layout, timing boundaries and summary statistic were unavailable. Use the local Rust row for a same-machine comparison.
 
+[VM optimization follow-up](PROFILE.md) includes new 108-run measurements for this script and a packed storage variant. The original measurements below remain the source for the two films.
+
 ## Local results
 
 | Implementation | Mean | Median | p95 | Min | Max |
