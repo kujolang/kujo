@@ -90,3 +90,4 @@ th{color:var(--dim);font-weight:400}
 .cards img{display:block;width:100%;border:1px solid var(--line);border-radius:8px}
 .cards .links{margin-top:12px}
 @media(max-width:680px){.cards{grid-template-columns:1fr}nav a[href="#method"]{display:none}}
+@media(min-width:850px){.cards.overview{grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -36,3 +36,8 @@ CHROME_BIN for a system Chromium executable. The renderer embeds the site's
 Departure Mono font and the K mark from https://kujolang.ai/assets/images/kujo-logomark.svg.
 Each PNG is a 1080 × 1350 chart of pooled raw medians on the indicated
 runner group. Repack from public/share with `zip -X kujo-charts.zip *.png`.
+
+Run `node share.cjs overview` to render just the combined, time and size
+PNGs. These use GNU as the denominator and check executable hashes against
+all three hosted runs. Times pool the 54 file-input observations for each
+binary. The combined chart uses cat, default wc and fixed-string grep.
