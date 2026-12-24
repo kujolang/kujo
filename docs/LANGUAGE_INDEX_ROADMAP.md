@@ -135,7 +135,7 @@ its source tree. This artifact still needs a compatible VM.
 - [x] Produce identical bytes in two clean directories. Normalize paths and
   ordering. Compile without running top-level effects. Define whether each
   import is embedded or must be resolved at launch and fail closed on drift.
-- [ ] Load directly into a fresh VM without frontend initialization. Preserve
+- [x] Load directly into a fresh VM without frontend initialization. Preserve
   argv, working directory, relative imports, error locations and exit codes.
   Reject truncated, incompatible and unsupported artifacts before execution.
   Never silently rebuild explicit artifacts from neighboring source.
