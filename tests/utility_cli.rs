@@ -194,11 +194,8 @@ fn summary_counts_hidden_sparse_and_nested_files() {
     std::fs::File::create(&sparse).unwrap().set_len(1 << 20).unwrap();
     let name = root.to_str().unwrap();
     let units: u64 = [root, &dir, &sparse].iter().map(|p| p.metadata().unwrap().blocks()).sum();
-    let logical: u64 = if cfg!(target_os = "macos") {
-        1 << 20
-    } else {
-        (1 << 20) + root.metadata().unwrap().len() + dir.metadata().unwrap().len()
-    };
+    // GNU du 9.4 and 9.7 both exclude directory metadata in apparent-size mode.
+    let logical: u64 = 1 << 20;
     check(&["du", "-sB512", name], b"", format!("{units}\t{name}\n").as_bytes());
     check(&["du", "-sb", name], b"", format!("{logical}\t{name}\n").as_bytes());
     check(&["du", "-b", "--max-depth=0", name], b"", format!("{logical}\t{name}\n").as_bytes());

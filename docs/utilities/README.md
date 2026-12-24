@@ -82,7 +82,11 @@ appended a newline to output.
 - `io_entry(path, follow, children)` reads metadata and optionally sorted
   native child paths. Directory listing budget is 8 MiB of path bytes plus
   64 bytes per entry. Unix provides device, inode identity, link count
-  indicator and allocated 512-byte blocks.
+  indicator and allocated 512-byte blocks. In no-follow mode on Unix,
+  passing "leaves" instead of true totals single-link non-directory entries
+  into leaf_size and leaf_blocks. The remaining paths still visit Kujo for
+  link accounting, recursion and error handling. Apparent size excludes
+  directory metadata on both Linux and macOS.
 - `io_record_fold(path, separator, state, callback)` reads stdin when path
   is null and otherwise requires filesystem-read. The separator is a single
   byte, "json" for successive JSON values or "raw" for one UTF-8 input.

@@ -12,13 +12,12 @@ pub(super) fn error(e: impl std::fmt::Display) -> Value {
     Value::Error(e.to_string())
 }
 
-fn entry(path: &Value, follow: bool, children: bool) -> Result<Value, Value> {
+fn entry(path: &Value, follow: bool, children: bool, leaves: bool) -> Result<Value, Value> {
     let path = search::path_from_value(path)?;
     let meta =
         if follow { fs::metadata(&path) } else { fs::symlink_metadata(&path) }.map_err(error)?;
     let mut row = DictMap::default();
     row.insert("directory".into(), Value::Bool(meta.is_dir()));
-    row.insert("apparent_directory_size".into(), Value::Bool(!cfg!(target_os = "macos")));
     row.insert("size".into(), Value::Int(meta.len().try_into().map_err(error)?));
     #[cfg(unix)]
     {
@@ -30,13 +29,34 @@ fn entry(path: &Value, follow: bool, children: bool) -> Result<Value, Value> {
     }
     if children && meta.is_dir() {
         let mut paths = Vec::new();
+        #[cfg(unix)]
+        let (mut size, mut blocks) = (0u64, 0u64);
         let mut budget = LIMIT;
         for item in fs::read_dir(path).map_err(error)? {
             let child = item.map_err(error)?.path();
             budget = budget
                 .checked_sub(child.as_os_str().len() + 64)
                 .ok_or_else(|| error("directory exceeds 8 MiB"))?;
+            // Preserve hard links, directories and failed reads for the caller.
+            #[cfg(unix)]
+            if leaves {
+                use std::os::unix::fs::MetadataExt;
+                if let Ok(m) = fs::symlink_metadata(&child) {
+                    if !m.is_dir() && m.nlink() == 1 {
+                        size = size.checked_add(m.len()).ok_or_else(|| error("size overflow"))?;
+                        blocks = blocks
+                            .checked_add(m.blocks())
+                            .ok_or_else(|| error("block overflow"))?;
+                        continue;
+                    }
+                }
+            }
             paths.push(child);
+        }
+        #[cfg(unix)]
+        if leaves {
+            row.insert("leaf_size".into(), Value::Int(size.try_into().map_err(error)?));
+            row.insert("leaf_blocks".into(), Value::Int(blocks.try_into().map_err(error)?));
         }
         paths.sort_unstable();
         row.insert(
@@ -177,7 +197,11 @@ pub(super) fn handle(interp: &mut Interpreter, name: &str, args: &[Value]) -> Op
             fold(interp, path, sep, state, visitor)
         }
         ("io_entry", [path, Value::Bool(follow), Value::Bool(children)]) => {
-            entry(path, *follow, *children)
+            entry(path, *follow, *children, false)
+        }
+        #[cfg(unix)]
+        ("io_entry", [path, Value::Bool(false), Value::Str(mode)]) if mode.as_str() == "leaves" => {
+            entry(path, false, true, true)
         }
         ("io_emit", [data]) => emit(interp, data),
         ("io_record_fold" | "io_entry" | "io_emit", _) => {

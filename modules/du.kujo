@@ -108,7 +108,7 @@ func du_notify(s,path,n,problem) {
     return s
 }
 
-func du_walk(s,path,depth,device,ancestors,metadata) {
+func du_walk(s,path,depth,device,ancestors) {
     let o := s["opts"]
     s["amount"] = 0
     if depth > 256 { return du_notify(s,path,0,"directory depth exceeded") }
@@ -118,10 +118,8 @@ func du_walk(s,path,depth,device,ancestors,metadata) {
         }
     }
     let follow := o["follow"] == "L" || (o["follow"] == "H" && depth == 0)
-    mut m := metadata
-    if m == null {
-        try { m = io_entry(path,follow,false) } except err { return du_notify(s,path,0,to_string(err)) }
-    }
+    mut m := {}
+    try { m = io_entry(path,follow,false) } except err { return du_notify(s,path,0,to_string(err)) }
     if has_key(m,"id") == 0 { return du_notify(s,path,0,"filesystem identity unavailable") }
     if o["one"] && depth > 0 && m["device"] != device { return s }
     let id := m["id"]
@@ -131,27 +129,24 @@ func du_walk(s,path,depth,device,ancestors,metadata) {
         s["seen"][id] = true
     }
     mut amount := m["size"]
-    if m["directory"] && !m["apparent_directory_size"] { amount = 0 }
+    if m["directory"] { amount = 0 }
     if !o["apparent"] { amount = m["blocks"] * 512 }
     if m["directory"] {
         ancestors[id] = true
         mut children := []
-        try { children = io_entry(path,follow,true)["children"] } except err { s = du_notify(s,path,0,to_string(err)) }
-        # Single-link leaves in a summary need no visitor or identity table.
-        let summarize := !o["all"] && o["follow"] != "L" && !o["one"] && len(o["exclude"]) == 0
+        # Collapse single-link leaves only when none can require an individual visit.
+        let summarize := !o["all"] && o["follow"] == "P" && !o["one"] && len(o["exclude"]) == 0 && depth < 256
+        try {
+            if summarize {
+                let listing := io_entry(path,false,"leaves")
+                children = listing["children"]
+                if o["apparent"] { amount += listing["leaf_size"] }
+                else { amount += listing["leaf_blocks"]*512 }
+            } else { children = io_entry(path,follow,true)["children"] }
+        } except err { s = du_notify(s,path,0,to_string(err)) }
         for child in children {
             if s["stop"] { break }
-            mut meta := null
-            if summarize && depth < 256 {
-                try { meta = io_entry(child,false,false) }
-                except err { s = du_notify(s,child,0,to_string(err)); continue }
-                if !meta["directory"] && !meta["links"] && o["follow"] == "P" {
-                    if o["apparent"] { amount += meta["size"] }
-                    else { amount += meta["blocks"]*512 }
-                    continue
-                }
-            }
-            s = du_walk(s,child,depth+1,m["device"],ancestors,meta)
+            s = du_walk(s,child,depth+1,m["device"],ancestors)
             amount += s["amount"]
         }
     }
@@ -163,7 +158,7 @@ func du_walk(s,path,depth,device,ancestors,metadata) {
 }
 
 func du_root(s,path) {
-    s = du_walk(s,path,0,null,{},null)
+    s = du_walk(s,path,0,null,{})
     s["total"] += s["amount"]
     return s
 }
