@@ -24,7 +24,7 @@ jobs:
         run: |
           cargo fmt --check
           features=runtime-network,runtime-db,runtime-image,runtime-archive
-          cargo test --release --locked --no-default-features --features "$features" --lib runtime_cli::cache
+          cargo test --release --locked --no-default-features --features "$features" --lib -- runtime_cli::cache runtime_cli::light import_startup module::tests
           cargo test --release --locked --no-default-features --features "$features" --no-fail-fast \
             --test light_runtime --test bytecode_artifact --test bytecode_cache --test import_capability_policy --test runtime_measurements \
             --test diagnostics_golden --test cli_json_contracts --test vm_interpreter_parity_surfaces
@@ -96,3 +96,47 @@ jobs:
         with:
           name: isolated-check
       - run: python3 -B deployment.py verify .
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      KUJO_DIRECT_RUNTIME: "1"
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_STRIP: none
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ParkerrDev/language-index
+          ref: b17ba1b1cd7c8157bf80695a66cea4156b93a5c3
+          path: index
+          persist-credentials: false
+      - name: Build symbolized controls and stripped copies
+        run: |
+          cargo build --release --locked --no-default-features --features runtime-network --bin kujo --bin kujo-bytecode --bin kujo-light --bin kujo-run
+          KUJO_DATA_PROFILE=1 cargo build --release --locked --no-default-features --features data-runner --bin kujo-data
+          mkdir stripped
+          for f in kujo kujo-run kujo-data kujo-bytecode kujo-light; do strip -o "stripped/$f" "target/release/$f"; done
+      - name: Profile first use and mapping
+        working-directory: index
+        run: |
+          cpu=$(python3 -c 'import os; print(max(os.sched_getaffinity(0)))')
+          PYTHONPATH=. taskset -c "$cpu" python3 -B ../benchmarks/language-index/launch.py ../stripped ../profile
+      - name: Sample allocation stacks and attribute instructions separately
+        run: |
+          if ! command -v valgrind; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq valgrind
+          fi
+          sh benchmarks/language-index/stacks.sh "$PWD/target/release" "$PWD/profile"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: launch-profile
+          path: |
+            profile/launch.json
+            profile/*.txt
