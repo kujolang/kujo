@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        revision: [candidate]
+        revision: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["candidate","8cf4158f9b463574ee07e1ceaf2b695e128081fa","82c79a67849d8b8c1ddf6998df3a64dea2c7aadc"]' || '["candidate"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 110
     env:
@@ -103,7 +103,7 @@ jobs:
           persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
-      - name: Run regression suite and compare affected targets on both controls
+      - name: Run full candidate suite or selected control targets
         shell: bash
         env:
           REVISION: ${{ matrix.revision }}
