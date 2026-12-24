@@ -76,3 +76,16 @@ pairs. Its verification mode needs only Python, those pairs, the read-only
 artifact and its runner. The workflow runs this on a separate host without
 checking out the repository. Pass a second absolute path to `controls.sh`
 to include the artifact runner in the CLI controls.
+
+## Phase 3
+
+The [four-arm runbook](../../docs/LANGUAGE_INDEX_PHASE_3.md) adds
+`--light PATH` to the artifact comparison. Use the matching replay script
+and `--require-gates` to check timed panel thresholds. The separate launch
+profile uses 120 alternating fresh launches per configuration after two
+warmups. Run `python3 -B launch_report.py PATH/launch.json` to summarize
+the first-use rows. Fields are wall ns, CPU µs, peak KiB and minor faults.
+File sizes are bytes. Linux statm samples count mapped and resident pages
+in that order. The sampled peaks can differ from the external meter's
+independent peak RSS launches. Valgrind allocation samples and inclusive
+instruction counts are diagnostic only.

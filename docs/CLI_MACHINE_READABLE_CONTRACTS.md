@@ -508,3 +508,15 @@ including its command field and VM stack conventions. With `--measurements`
 the entry source and bytecode compilation wall counters are zero. Artifact
 I/O, decoding and verification occur before VM setup and are included only
 in external end-to-end timings. These counters do not measure module parsing.
+
+### Experimental batch execution
+
+`kujo-light run FILE -- ARGS...` and
+`kujo-light run-bytecode FILE.kujobc -- ARGS...` use the corresponding
+source or bytecode contracts. Successful compact batches emit their buffered
+stdout at completion. Options including capabilities, diagnostics and
+measurements use the matching full companion. Measurement files therefore
+describe the full runtime. Use an external timer for the compact path.
+Missing command or unsupported subcommand exits 2. Failure to locate or
+start a required companion or write compact output exits 5.
+See [batch limits and rollback](LIGHT_RUNTIME.md).

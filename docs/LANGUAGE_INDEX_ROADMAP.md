@@ -153,14 +153,16 @@ its source tree. This artifact still needs a compatible VM.
 
 ## 3. Lightweight runtime initialization
 
+[Launcher contract](LIGHT_RUNTIME.md) · [Verification and trials](LANGUAGE_INDEX_PHASE_3.md)
+
 - [ ] Profile full CLI, existing kujo-run and kujo-data where supported.
   Record their trust and feature limitations. Use them as diagnostic
   controls only. Attribute loader, registry, VM setup, allocator and I/O
   costs using page maps and sampled stacks.
-- [ ] Split execution from tooling registration. Defer unused AI, database,
+- [x] Split execution from tooling registration. Defer unused AI, database,
   network, media and other heavyweight initialization until authorized use.
   Share immutable metadata and right-size initial stack and table capacities.
-- [ ] Keep capability checks before effects. Exercise first use, repeated
+- [x] Keep capability checks before effects. Exercise first use, repeated
   use, concurrent initialization, denied operations, missing dependencies
   and initialization failure. Preserve builtin discovery and error semantics.
 - [ ] Compare empty, one-input, batch, imports and first JSON operation.

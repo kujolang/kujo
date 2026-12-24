@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add the opt-in [kujo-light batch launcher](docs/LIGHT_RUNTIME.md) and
+  share immutable builtin metadata across module imports.
+
 - Add experimental [precompiled bytecode artifacts](docs/BYTECODE_ARTIFACTS.md)
   with `kujo build-bytecode`, `kujo run-bytecode` and the `kujo-bytecode` VM runner.
 
