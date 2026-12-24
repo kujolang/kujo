@@ -1,7 +1,9 @@
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const path = require("node:path");
+const four = process.argv.includes("--four");
 const names = ["kujo", "rust", "blood"];
+if (four) names.push("rattle");
 const digest = require("node:crypto")
   .createHash("sha256")
   .update(fs.readFileSync(path.join(__dirname, "dog.gray")))
@@ -10,7 +12,7 @@ const avg = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 function summarize(data) {
   assert.equal(data.image_sha256, digest);
   assert.equal(data.unit, "ms");
-  assert.equal(data.rounds.length, 3);
+  assert.equal(data.rounds.length, names.length);
   return Object.fromEntries(
     names.map((name) => {
       const times = data.rounds.flatMap((round, r) => {
@@ -49,4 +51,7 @@ if (require.main === module) {
   const data = { unit: "ms", image_sha256: digest, rounds };
   console.error(summarize(data));
   console.log(JSON.stringify(data, null, 2));
-} else module.exports = summarize(require("./samples.json"));
+} else
+  module.exports = summarize(
+    require(four ? "./four/samples.json" : "./samples.json"),
+  );
