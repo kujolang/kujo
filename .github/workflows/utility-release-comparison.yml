@@ -26,7 +26,7 @@ jobs:
       - name: Build the standard Linux x64 release and unpack it
         run: |
           rustc -Vv
-          cargo build --release --locked
+          bash scripts/build_linux_release.sh
           file target/release/kujo
           readelf -d target/release/kujo | head -45
           mkdir -p bench/bin bench/results
@@ -37,6 +37,12 @@ jobs:
           stat -c %s bench/bin/kujo
           bench/bin/kujo --version
           bench/bin/kujo run examples/hello.kujo
+          bench/bin/kujo lsp --help >/dev/null
+          bench/bin/kujo grep -q -F Kujo README.md
+          bench/bin/kujo du --kujo-events -b README.md >bench/events
+          grep -q README.md bench/events
+          bench/bin/kujo find --sort -e kujo examples >bench/sorted
+          test -s bench/sorted
           for tool in du awk jq find grep; do bench/bin/kujo "$tool" --help >/dev/null; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -45,37 +51,6 @@ jobs:
             bench/kujo-linux-x64.tar.gz
             bench/kujo.sha256
           retention-days: 1
-      - name: Profile native command startup separately from release scoring
-        continue-on-error: true
-        run: |
-          cargo rustc --release --locked --bin kujo -- -C target-feature=+crt-static
-          target/release/kujo --version
-          mkdir -p testdir
-          echo hello > testdir/input
-          cat > /tmp/start.rs <<'RS'
-          use std::{process::{Command,Stdio},time::Instant};
-          fn main(){
-            for args in [&["du","-sk","testdir"][..], &["grep","-F","hello","testdir/input"], &["find","-t","f","hello","testdir"]] {
-              for exe in ["bench/bin/kujo","target/release/kujo",args[0]]{
-                let mut cmd=Command::new(exe);
-                if exe==args[0] {
-                  if exe=="find" {cmd.args(["testdir","-type","f","-name","hello"]);} else {cmd.args(&args[1..]);}
-                } else {cmd.args(args);}
-                cmd.stdout(Stdio::null()).stdin(Stdio::null()).env("LC_ALL","C");
-                let mut times=vec![];
-                for _ in 0..101 {
-                  let start=Instant::now();
-                  assert!(cmd.status().unwrap().success());
-                  times.push(start.elapsed().as_micros());
-                }
-                times.sort();
-                println!("startup {:?} {} {}us",args,exe,times[50]);
-              }
-            }
-          }
-          RS
-          rustc -O /tmp/start.rs -o /tmp/start
-          /tmp/start
   measure:
     strategy:
       fail-fast: false
