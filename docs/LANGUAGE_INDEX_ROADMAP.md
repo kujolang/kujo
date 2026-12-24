@@ -155,7 +155,7 @@ its source tree. This artifact still needs a compatible VM.
 
 [Launcher contract](LIGHT_RUNTIME.md) · [Verification and trials](LANGUAGE_INDEX_PHASE_3.md)
 
-- [ ] Profile full CLI, existing kujo-run and kujo-data where supported.
+- [x] Profile full CLI, existing kujo-run and kujo-data where supported.
   Record their trust and feature limitations. Use them as diagnostic
   controls only. Attribute loader, registry, VM setup, allocator and I/O
   costs using page maps and sampled stacks.

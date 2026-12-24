@@ -49,6 +49,8 @@ export KUJO_DIRECT_RUNTIME=1 CARGO_PROFILE_RELEASE_LTO=false
 export CARGO_PROFILE_RELEASE_OPT_LEVEL=2 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 cargo build --release --locked --no-default-features --features runtime-network \
   --bin kujo --bin kujo-bytecode --bin kujo-light --bin kujo-run
+# Omit this step to reproduce the dynamic control.
+sh benchmarks/language-index/build-light.sh
 bin="$PWD/target/release"
 panel="$PWD/benchmarks/language-index"
 cd "$LAB/index"
@@ -68,7 +70,7 @@ access to the upstream Python meter, fixtures and answer checks.
 ## Functional verification
 
 - macOS x86-64 with `runtime-network` passed 1,512 library tests with two
-  ignored, plus 181 targeted integration and documentation checks. Formatting
+  ignored, plus 222 integration tests and a documentation check. Formatting
   passed. The example in the launcher documentation returned 42 from both
   source invocations and the artifact.
 - The [light runtime tests](../tests/light_runtime.rs) exercise missing
@@ -169,3 +171,49 @@ Their repeated local comparisons, scalar copies, indexed reads and checked
 updates put the 95th percentile near the crossover between two tasks.
 Test a general dispatch change for these instruction sequences. Preserve
 branch destinations, mutation permissions, overflow and budget accounting.
+
+## Static PIE before instruction changes
+
+[Three pairs](https://github.com/kujolang/kujo/actions/runs/51612427462/job/159527751866)
+at `9ea2257a` on AMD EPYC 9V74 passed all numeric gates. Wall and CPU
+spreads were 3.33% and 3.59%. The [clean host](https://github.com/kujolang/kujo/actions/runs/51612427462/job/159534987872)
+passed 3,220 held-out inputs across 96 tasks. This machine differs from
+the dynamic panel. Compare each launcher only to its own controls.
+
+| [Medians](../benchmarks/language-index/evidence/linux/light-static/) | Startup ms | Wall ms | CPU ms | Peak KiB | Batch p95 ms |
+|---|---:|---:|---:|---:|---:|
+| Warm source | 3.180 | 8.190 | 7.273 | 14,734 | 46.273 |
+| Phase 2 artifact | 2.661 | 7.540 | 6.628 | 12,403 | 51.419 |
+| Light artifact | 1.126 | 2.643 | 2.546 | 2,074 | 42.766 |
+| Light warm source | 1.185 | 2.712 | 2.615 | 2,104 | 43.159 |
+
+Startup fell 57.70%, RSS 83.28% and batch p95 16.72% against Phase 2.
+Batch p95 fell 7.39% against warm source. The [first-use profile](../benchmarks/language-index/evidence/linux/light-profile-pie/)
+showed JSON and import p95 changes of −68.81% and −51.76% for artifacts
+and +3.24% and −46.87% for ordinary source.
+
+## First-use controls after instruction changes
+
+At `af46c5a7`, the [original alternating order](../benchmarks/language-index/evidence/linux/light-profile-final/)
+produced a 6.76% source JSON p95 increase, above the 5% ceiling.
+Empty source rose 3.02% and integer print rose 5.14%. The eager source
+selector only affects imports. None of these three cases imports modules.
+Reversing the sequence on alternate blocks put eager source first or last
+every time. It also ran eager source twice in succession at block boundaries.
+Retain this failed check and repeat with unchanged runtime code and a
+balanced order. Each arm occupies every position and follows each other
+arm equally often within blocks. The sample size and p95 ceiling stay fixed.
+
+| Stripped control | File bytes | Mapped pages | Resident pages | One print peak KiB |
+|---|---:|---:|---:|---:|
+| Full CLI | 30,950,824 | 24,909 | 3,103 | 11,586 |
+| kujo-run | 22,909,200 | 39,332 | 2,445 | 8,920 |
+| kujo-data | 9,081,648 | 19,557 | 1,827 | 6,600 |
+| Phase 2 artifact | 23,414,328 | 23,069 | 2,487 | 10,904 |
+| Static light | 2,573,400 | 714 | 347 | 1,428 |
+
+Each page measures 4,096 bytes. The independent smaps snapshot holds a
+4,096-line print loop at a full pipe. Peak RSS uses separate single-print
+launches. The static launcher required 204,584 Callgrind instructions
+and had no dynamic loader. Massif could not observe the static allocator.
+Its empty sample does not establish zero allocation.
