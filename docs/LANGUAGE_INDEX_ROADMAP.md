@@ -188,7 +188,7 @@ launcher. Local debug verification
 passed 207 integration tests, all 96 first batches and 3,220 source-free
 held-out inputs. Timing and allocation gates use independent Linux builds.
 
-- [ ] Rank families by lost index points and sampled CPU. Start with
+- [x] Rank families by lost index points and sampled CPU. Start with
   combinatorics, dynamic programming and ordering, then re-profile. Measure
   instructions, call dispatch, allocations, copies and output operations per
   verified answer in diagnostic builds.
@@ -196,16 +196,21 @@ held-out inputs. Timing and allocation gates use independent Linux builds.
   Prioritize checked integer loops, local loads, byte indexing, length,
   function calls and scratch-array growth. Preserve aliasing, immutable
   bindings, captures, dynamic rebinding, overflow and bounds errors.
-- [ ] Prototype one change per paired comparison. Use guarded fast paths
+- [x] Prototype one change per paired comparison. Use guarded fast paths
   with ordinary semantics on misses. Keep output ordering and error flushing.
   Do not recognize benchmark programs, specialize answers or change algorithms.
 - [x] Run VM/interpreter differential tests on valid and failing inputs,
   including empty arrays, invalid indices, nested closures and integer limits.
   Preserve documented divergences and run existing JIT parity coverage.
-- [ ] Apply throughput gate to 1,280-answer runs and CPU/wall gates to
+- [x] Apply throughput gate to 1,280-answer runs and CPU/wall gates to
   160-answer runs. Require ≥30% fewer allocated bytes per answer in the
   three highest-allocation families using a pinned allocator profiler.
   Report missing counters as unavailable. Remove unproven fast paths.
+
+**Linux qualification passed.** Relative to Phase 3, throughput rose 2.57×,
+wall fell 38.08%, CPU fell 39.73% and the top three allocation families
+used 76.56–82.94% fewer bytes per answer. Josephus wall fell 82.73%
+against Phase 3 and 74.86% against Phase 2. See the [paired results](LANGUAGE_INDEX_PHASE_4.md#linux-results).
 
 ## 5. Ahead-of-time native compilation
 

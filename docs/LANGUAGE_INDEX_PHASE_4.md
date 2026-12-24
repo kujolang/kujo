@@ -139,3 +139,62 @@ repeated all 174 checks successfully at `01c9acba`. The only change from
 this revision to the corrected fixture job was workflow configuration.
 Both allocator builds used rustc 1.100.1 (20ddd0171) and Ubuntu glibc
 2.39-0ubuntu8.12.
+
+## Linux results
+
+The [measurement run](https://github.com/kujolang/kujo/actions/runs/51621584842/job/159567894289)
+at `01c9acba` used an Intel Xeon 6975P-C, CPU 3. The
+[three trial logs](../benchmarks/language-index/evidence/linux/vm-final/)
+verified all 1,474,560 timed batch answers plus warmups, startup and
+volume samples. Baseline wall and CPU spreads were 2.05% and 2.04%.
+CPU affinity does not prove exclusive physical hardware or an idle sibling.
+
+| Median | Phase 2 | Phase 3 | Registers only | Phase 4 |
+|---|---:|---:|---:|---:|
+| Batch wall ms | 5.5205 | 1.8209 | 1.1799 | 1.1276 |
+| Batch CPU ms | 4.9721 | 1.7456 | 1.1048 | 1.0520 |
+| Batch p95 ms | 38.7748 | 22.4287 | 10.9133 | 5.5958 |
+| Volume answers/s | 44,289 | 177,090 | 450,209 | 455,129 |
+| Startup ms | 1.8643 | 0.8397 | 0.8353 | 0.8056 |
+| Peak RSS KiB | 12,562 | 2,094 | 2,086 | 2,098 |
+| Josephus wall ms | 17.0111 | 24.7597 | 4.3743 | 4.2768 |
+
+| Phase 4 / Phase 3 | Pair 1 | Pair 2 | Pair 3 | Median effect |
+|---|---:|---:|---:|---:|
+| Wall | 0.6192 | 0.6211 | 0.6167 | −38.08% |
+| CPU | 0.6027 | 0.6044 | 0.6008 | −39.73% |
+| Throughput | 2.572 | 2.564 | 2.606 | 2.57× |
+| Josephus wall | 0.1727 | 0.1710 | 0.1733 | −82.73% |
+| Josephus vs Phase 2 | 0.2514 | 0.2485 | 0.2526 | −74.86% |
+
+Batch p95 fell 75.05%, startup fell 3.03% and RSS rose 0.17%. Search
+had the smallest wall and CPU gains (18.01% and 18.85%) and the largest
+RSS increase (0.27%). No task wall warning fired. Josephus improved in
+every pair against both older runners. The register-only control already
+removes the regression. It cuts wall by 36.10% and CPU by 37.56% across
+families. Adding the private vector path cuts another 3.50% wall and
+3.79% CPU relative to that control, and roughly halves its batch p95.
+
+### CPU and allocation profile
+
+| Family | Phase 3 CPU ms | Registers ms | Phase 4 CPU ms |
+|---|---:|---:|---:|
+| Ordering | 7.591 | 4.952 | 2.083 |
+| Dynamic programming | 6.819 | 5.260 | 2.574 |
+| Strings | 5.877 | 2.294 | 2.237 |
+| Combinatorics | 4.047 | 3.732 | 2.004 |
+
+Ordering, dynamic programming and strings started as the three most
+CPU-intensive families. Dynamic programming now leads, followed by
+strings and ordering. The diagnostic builds charged equal original
+instruction counts and printed one line per answer for all 96 tasks.
+
+| Highest baseline allocation | Bytes/answer before → after | Reduction | Requests/answer | Stack calls/answer | Argument copies/answer | Bytecodes/answer |
+|---|---:|---:|---:|---:|---:|---:|
+| Graphs | 30,176 → 5,160 | 82.90% | 28.55 → 13.67 | 58.19 → 4.03 | 2 → 0 | 5,949.83 |
+| Histograms | 30,168 → 5,148 | 82.94% | 28.55 → 13.67 | 30.77 → 4.03 | 2 → 0 | 4,846.41 |
+| Ordering | 21,887 → 5,130 | 76.56% | 24.55 → 13.64 | 217.23 → 4.03 | 1.67 → 0 | 9,728.40 |
+
+Requested bytes measure cumulative allocation traffic. A process can
+allocate much less over its lifetime and still touch roughly the same
+number of pages at peak.
