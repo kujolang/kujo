@@ -1,0 +1,1 @@
+{"binary": "407164b6c90d97cb3e2ab4a99ec93fd1b28b55ea0abdaca7d9ed859cb268041c", "suite": "47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a", "host": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39", "cpu": 3, "control": false, "smoke": false, "version": "kujo 1.11.0"}

@@ -57,7 +57,7 @@ impl Program {
                     }
                     Some(false)
                 }
-                Jump(_) | Branch(..) | Store(_) | Exit => Some(false),
+                Jump(_) | Branch(..) | IndexedStore | Store(_) | Exit => Some(false),
                 Syscall => None,
                 _ => Some(true),
             };
@@ -69,6 +69,10 @@ impl Program {
             let shape = match inst.op {
                 Label(_) | Jump(_) => args.is_empty(),
                 Copy | Exit => args.len() == 1,
+                ArgCount => args.is_empty(),
+                Argument => args.len() == 1,
+                IndexedLoad(width) => matches!(width, 1 | 8) && args.len() == 3,
+                IndexedStore => args.len() == 4,
                 Load(1 | 4 | 8) => args.len() == 1,
                 Store(1 | 4 | 8) => args.len() == 2,
                 Load(_) | Store(_) => false,
@@ -132,6 +136,8 @@ impl Program {
                 let [a, b, c, d] = kinds;
                 let result = match ins.op {
                     Copy => a,
+                    ArgCount => Word,
+                    Argument if a == Word => Address,
                     Binary(Bin::WrapAdd | Bin::WrapSub) if a != Word && b == Word => a,
                     Binary(Bin::WrapSub) if a != Word && b != Word => Word,
                     Binary(_) if a == Word && b == Word => Word,
@@ -149,6 +155,8 @@ impl Program {
                     {
                         Word
                     }
+                    IndexedLoad(_) if a != Word && b == Word && c == Word => Word,
+                    IndexedStore if a == Writable && b == Word && c == Word && d == Word => Word,
                     Load(_) if a != Word => Word,
                     Store(_) if a == Writable && b == Word => Word,
                     Syscall

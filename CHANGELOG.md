@@ -16,6 +16,21 @@ This file records user-visible changes to Kujo, following
 - Compare the experimental standalone subset against the VM and reject
   package inputs, imports and exports explicitly before publication.
 
+- Add opt-in [native batch compilation](docs/EXPERIMENTAL_AOT.md) for Linux x86-64.
+
+- Reduce checked loop dispatch and reuse private integer vector storage in
+  the opt-in batch launcher. See the [Phase 4 evidence](docs/LANGUAGE_INDEX_PHASE_4.md).
+
+- Add the opt-in [kujo-light batch launcher](docs/LIGHT_RUNTIME.md) and
+  share immutable builtin metadata across module imports.
+
+- Add experimental [precompiled bytecode artifacts](docs/BYTECODE_ARTIFACTS.md)
+  with `kujo build-bytecode`, `kujo run-bytecode` and the `kujo-bytecode` VM runner.
+
+- Add an opt-in [private Unix bytecode cache](docs/BYTECODE_CACHE.md) for
+  trusted VM entry scripts and a directly linked GNU/Linux CLI build option.
+  Both remain opt-in.
+
 - Verify native register and branch state, bound compilation work and emit
   an explicit non-executable stack header in experimental standalone builds.
 

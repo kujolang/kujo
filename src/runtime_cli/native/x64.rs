@@ -3,13 +3,14 @@ use super::elf::{BASE, HEADER};
 use super::ir::{Arg, Bin, Cond, Inst, Op, Program};
 use super::limits;
 use Arg::*;
+const OUTPUT: usize = 4096;
 const AX: u8 = 0;
 const CX: u8 = 1;
 const DX: u8 = 2;
 const SP: u8 = 4;
 const SI: u8 = 6;
 const DI: u8 = 7;
-const POOL: [u8; 9] = [3, 5, 12, 13, 14, 15, 8, 9, 10];
+const POOL: [u8; 12] = [3, 5, 12, 13, 14, 15, 8, 9, 10, SI, DI, 11];
 
 fn cc(c: Cond) -> u8 {
     match c {
@@ -35,6 +36,8 @@ struct Code {
     data: Vec<(usize, usize)>,
     short: Vec<bool>,
     spill_bytes: usize,
+    frame: usize,
+    pending: Option<i32>,
     colors: Vec<usize>,
     overflow: usize,
 }
@@ -217,6 +220,32 @@ impl Code {
     }
     fn binary(&mut self, bin: Bin, d: u8, a: Arg, b: Arg) -> u8 {
         use Bin::*;
+        if matches!(bin, Min | Max) {
+            let out = if self.reg(b) == Some(d) { AX } else { d };
+            self.load(out, a);
+            let r = self.read(b, CX);
+            self.rr(0x39, out, r);
+            self.rex(true, out, r);
+            self.bytes.extend([0x0f, if bin == Min { 0x4f } else { 0x4c }]); // cmovg/l
+            self.modrm(3, out, r);
+            return out;
+        }
+        if matches!(bin, SignedDiv | SignedRem) {
+            self.load(AX, a);
+            self.load(CX, b);
+            self.rr(0x85, CX, CX);
+            self.jump(Some(4), self.overflow);
+            // IDIV also faults on MIN / -1, even for the remainder.
+            self.alu(0x39, CX, Imm(-1));
+            self.bytes.extend([0x75, 0]); // jne safe
+            let end = self.bytes.len();
+            self.mov(DX, AX);
+            self.bytes.extend([0x48, 0xf7, 0xda]); // neg rdx
+            self.jump(Some(0), self.overflow);
+            self.bytes[end - 1] = (self.bytes.len() - end) as u8;
+            self.bytes.extend([0x48, 0x99, 0x48, 0xf7, 0xf9]); // cqo; idiv rcx
+            return if bin == SignedDiv { AX } else { DX };
+        }
         if matches!(bin, Div | Rem) {
             self.load(AX, a);
             self.imm(DX, 0);
@@ -301,7 +330,77 @@ impl Code {
         self.load(AX, args[0]);
         self.bytes.extend([0x0f, 0x05]);
     }
-    fn instruction(&mut self, ins: &Inst) {
+    fn new_label(&mut self) -> usize {
+        self.labels.push(0);
+        self.labels.len() - 1
+    }
+    // Reserve the last word and page of the frame for the pending byte
+    // count and data. The allocator excludes syscall scratch registers here.
+    fn flush(&mut self) {
+        let Some(off) = self.pending else { return };
+        let again = self.new_label();
+        let interrupted = self.new_label();
+        let done = self.new_label();
+        let error = self.new_label();
+        self.memory(0x8b, true, DX, SP, off);
+        self.rr(0x85, DX, DX);
+        self.jump(Some(4), done);
+        self.memory(0x8d, true, SI, SP, off + 8);
+        // DX owns the byte count until the buffer drains. Reuse the
+        // pending slot for the same retry budget as write_all.
+        self.imm(AX, 8);
+        self.memory(0x89, true, AX, SP, off);
+        self.imm(DI, 1);
+        self.labels[again] = self.bytes.len();
+        self.imm(AX, 1);
+        self.bytes.extend([0x0f, 0x05]);
+        self.alu(0x39, AX, Imm(-4)); // EINTR
+        self.jump(Some(4), interrupted);
+        self.rr(0x85, AX, AX);
+        self.jump(Some(14), error);
+        self.rr(1, SI, AX);
+        self.rr(0x29, DX, AX);
+        self.jump(Some(5), again);
+        self.memory(0x89, true, DX, SP, off);
+        self.jump(None, done);
+        self.labels[interrupted] = self.bytes.len();
+        self.memory(0x8b, true, AX, SP, off);
+        self.alu(0x29, AX, Imm(1));
+        self.memory(0x89, true, AX, SP, off);
+        self.jump(Some(13), again);
+        self.labels[error] = self.bytes.len();
+        self.syscall(&[Imm(60), Imm(4)]);
+        self.labels[done] = self.bytes.len();
+    }
+    fn io(&mut self, args: &[Arg]) {
+        // The private write_all loop accepts partial writes. If a slice
+        // won't fit, drain pending data and write that slice directly.
+        let (Some(off), [Imm(1), Imm(1), address, size]) = (self.pending, args) else {
+            self.flush();
+            return self.syscall(args);
+        };
+        let direct = self.new_label();
+        let done = self.new_label();
+        self.memory(0x8b, true, DX, SP, off);
+        self.imm(AX, OUTPUT as i64);
+        self.rr(0x29, AX, DX);
+        self.load(CX, *size);
+        self.rr(0x39, CX, AX);
+        self.jump(Some(7), direct); // unsigned length > remaining
+        self.memory(0x8d, true, DI, SP, off + 8);
+        self.rr(1, DI, DX);
+        self.rr(1, DX, CX);
+        self.memory(0x89, true, DX, SP, off);
+        self.load(SI, *address);
+        self.mov(AX, CX);
+        self.bytes.extend([0xf3, 0xa4]); // rep movsb
+        self.jump(None, done);
+        self.labels[direct] = self.bytes.len();
+        self.flush();
+        self.syscall(args);
+        self.labels[done] = self.bytes.len();
+    }
+    fn instruction(&mut self, ins: &Inst, slow: Option<usize>) {
         let a = &ins.args;
         let dst = ins.dst.and_then(|n| self.reg(Reg(n))).unwrap_or(AX);
         let value = match ins.op {
@@ -323,6 +422,7 @@ impl Code {
                 return;
             }
             Op::Exit => {
+                self.flush();
                 self.syscall(&[Imm(60), a[0]]);
                 return;
             }
@@ -336,17 +436,75 @@ impl Code {
                 self.boolean(cc(c));
                 AX
             }
+            Op::ArgCount | Op::Argument => {
+                // The entry stack holds argc, argv[0] (the executable), then
+                // the user's arguments. The fixed frame includes all spills.
+                self.memory(0x8b, true, CX, SP, self.frame as i32);
+                self.alu(0x29, CX, Imm(1));
+                self.jump(Some(12), self.overflow);
+                if ins.op == Op::Argument {
+                    self.load(AX, a[0]);
+                    self.rr(0x39, AX, CX);
+                    self.jump(Some(3), self.overflow); // unsigned >=, including negatives
+                    self.bytes.extend([0x48, 0x8b, 0x84, 0xc4]); // mov rax,[rsp+rax*8+disp32]
+                    self.word(self.frame as i32 + 16);
+                    AX
+                } else {
+                    CX
+                }
+            }
             Op::EqualBytes => {
                 self.compare_bytes(a);
                 self.boolean(4);
                 AX
             }
             Op::Syscall => {
-                self.syscall(a);
+                self.io(a);
                 if ins.dst.is_none() {
                     return;
                 }
                 AX
+            }
+            Op::IndexedLoad(_) | Op::IndexedStore => {
+                // Nonnegative, in-range indexes take the fast path. For
+                // -len..-1, adding len wraps to the normalized offset and
+                // sets carry. Neither positive overflow nor an index below
+                // -len sets carry (lengths fit in signed words).
+                let index = if let Some(target) = slow {
+                    let r = self.read(a[1], AX);
+                    self.alu(0x39, r, a[2]);
+                    self.jump(Some(3), target);
+                    r
+                } else {
+                    self.load(AX, a[1]);
+                    // Require ADD even for length one, since INC preserves CF.
+                    let len = self.read(a[2], CX);
+                    self.rr(1, AX, len);
+                    self.jump(Some(3), self.overflow);
+                    AX
+                };
+                let base = self.read(a[0], CX);
+                let byte = ins.op == Op::IndexedLoad(1);
+                let store = ins.op == Op::IndexedStore;
+                let r = if store { self.read(a[3], DX) } else { dst };
+                // SIB addressing, scale 1 for bytes or 8 for signed words.
+                // RBP and R13 as base require an explicit zero displacement.
+                let disp = u8::from(base & 7 == 5);
+                self.byte(0x48 | ((r >> 3) << 2) | ((index >> 3) << 1) | (base >> 3));
+                if byte {
+                    self.bytes.extend([0x0f, 0xb6]);
+                } else {
+                    self.byte(if store { 0x89 } else { 0x8b });
+                }
+                self.modrm(disp, r, SP);
+                self.byte(if byte { 0 } else { 0xc0 } | ((index & 7) << 3) | (base & 7));
+                if disp != 0 {
+                    self.byte(0);
+                }
+                if store {
+                    return;
+                }
+                dst
             }
             Op::Load(width) => {
                 let p = self.read(a[0], AX);
@@ -380,7 +538,13 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
     };
     code.spill_bytes =
         code.colors.iter().max().map_or(0, |c| (c + 1).saturating_sub(POOL.len()) * 8);
-    let frame = ir.stack + code.spill_bytes;
+    let mut frame = ir.stack + code.spill_bytes;
+    if ir.buffered && ir.code.iter().any(|i| i.op == Op::Syscall && i.args.first() == Some(&Imm(1)))
+    {
+        code.pending = Some(frame as i32);
+        frame += 8 + OUTPUT;
+    }
+    code.frame = frame;
     limits::check(frame, limits::FRAME, "frame")?;
     let mut passes = limits::PASSES;
     loop {
@@ -391,12 +555,35 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
         if frame > 0 {
             code.alu(0x29, SP, Imm(frame as i64));
         }
+        code.labels.truncate(ir.labels + 1);
+        if let Some(off) = code.pending {
+            code.imm(AX, 0);
+            code.memory(0x89, true, AX, SP, off);
+        }
+        // Place negative-index handling outside the hot loop. Both paths
+        // include the same load/store and spill code before rejoining.
+        let mut slow_paths = Vec::new();
         for ins in &ir.code {
-            code.instruction(ins);
+            if matches!(ins.op, Op::IndexedLoad(_) | Op::IndexedStore) {
+                let target = code.new_label();
+                code.instruction(ins, Some(target));
+                let resume = code.new_label();
+                code.labels[resume] = code.bytes.len();
+                slow_paths.push((target, resume, ins));
+            } else {
+                code.instruction(ins, None);
+            }
+            limits::check(code.bytes.len(), limits::CODE, "code size")?;
+        }
+        for (target, resume, ins) in slow_paths {
+            code.labels[target] = code.bytes.len();
+            code.instruction(ins, None);
+            code.jump(None, resume);
             limits::check(code.bytes.len(), limits::CODE, "code size")?;
         }
         code.labels[ir.labels] = code.bytes.len();
         if code.fixes.iter().any(|f| f.target == ir.labels) {
+            code.flush();
             code.syscall(&[Imm(60), Imm(4)]);
         }
         limits::check(code.bytes.len(), limits::CODE, "code size")?;
@@ -449,6 +636,30 @@ mod tests {
         assert_eq!(occupied.len(), 16);
         assert!(colors.iter().any(|&c| c >= POOL.len()));
         emit(&p).unwrap();
+    }
+
+    #[test]
+    fn batch_reuses_scratch_only_outside_clobber_sites() {
+        for clobber in [false, true] {
+            let mut p = Program::default();
+            p.buffered = true;
+            p.policy = super::super::Policy::TRUSTED;
+            let values: Vec<_> = (0..12).map(|i| p.emit(Op::Copy, &[Imm(i)])).collect();
+            if clobber {
+                let ptr = p.literal("ok");
+                p.effect(Op::Syscall, &[Imm(1), Imm(1), ptr, Imm(2)]);
+            }
+            let mut sum = values[0];
+            for &arg in &values[1..] {
+                sum = p.emit(Op::Binary(Bin::Add), &[sum, arg]);
+            }
+            p.effect(Op::Exit, &[sum]);
+            p.verify().unwrap();
+            let colors = p.allocate().unwrap();
+            let scratch = colors[..12].iter().filter(|&&c| (9..12).contains(&c)).count();
+            assert_eq!(scratch, if clobber { 0 } else { 3 });
+            emit(&p).unwrap();
+        }
     }
 
     // GNU binutils is a test oracle only. It never supplies instructions.

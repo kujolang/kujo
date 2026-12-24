@@ -121,6 +121,8 @@ impl ModuleSourceState {
 
 /// Manages module loading, caching, and resolution.
 pub struct ModuleLoader {
+    // Some(empty) also closes resolution. Never mix a sealed bundle with ambient modules.
+    pub(crate) bundled: Option<std::collections::BTreeMap<String, String>>,
     /// Authority used to evaluate this loader's cached module initializers.
     capability_policy: RuntimeCapabilityPolicy,
     /// Cache of loaded modules to avoid re-parsing.
@@ -266,6 +268,7 @@ impl ModuleLoader {
     /// This must be replaced before executing code that can import modules.
     pub(crate) fn transfer_placeholder() -> Self {
         ModuleLoader {
+            bundled: None,
             capability_policy: RuntimeCapabilityPolicy::trusted(),
             loaded_modules: HashMap::new(),
             loading_stack: Vec::new(),
@@ -373,11 +376,27 @@ impl ModuleLoader {
         )
     }
 
+    fn source_state(&self, path: &Path) -> Result<ModuleSourceState, Box<KujoError>> {
+        // Bundled text is immutable for this loader's entire lifetime.
+        if self.bundled.is_some() {
+            return Ok(ModuleSourceState { modified: None, len: 0 });
+        }
+        ModuleSourceState::from_path(path)
+    }
+
     /// Resolves a module name to a file path.
     fn resolve_module_path(
         &self,
         module_name: &str,
     ) -> Result<Option<ResolvedModulePath>, Box<KujoError>> {
+        if let Some(bundle) = &self.bundled {
+            let root = PathBuf::from("<bytecode>");
+            let module_path = root.join(format!("{module_name}.kujo"));
+            return Ok(bundle.contains_key(module_name).then(|| ResolvedModulePath {
+                cache_key: ModuleCacheKey { package_root: root, module_path: module_path.clone() },
+                module_path,
+            }));
+        }
         let resolution_candidates = self.module_resolution_candidates(module_name)?;
 
         let mut visited_roots = HashSet::new();
@@ -463,7 +482,7 @@ impl ModuleLoader {
             )));
         }
 
-        let current_source_state = ModuleSourceState::from_path(&resolved_module.module_path)?;
+        let current_source_state = self.source_state(&resolved_module.module_path)?;
 
         if let Some(cached_module) = self.loaded_modules.get(&cache_key) {
             if cached_module.source_state == current_source_state {
@@ -482,9 +501,16 @@ impl ModuleLoader {
 
         let load_result = (|| {
             let module_path = resolved_module.module_path.clone();
-            let source = read_module_source(&module_path).map_err(|e| {
-                Self::runtime_error(format!("Failed to read module '{}': {}", module_name, e))
-            })?;
+            let source = if let Some(bundle) = &self.bundled {
+                bundle
+                    .get(module_name)
+                    .cloned()
+                    .ok_or_else(|| Self::runtime_error("Missing bundled module".into()))?
+            } else {
+                read_module_source(&module_path).map_err(|e| {
+                    Self::runtime_error(format!("Failed to read module '{}': {}", module_name, e))
+                })?
+            };
 
             let tokens = tokenize_with_file(&source, Some(&module_path.to_string_lossy()))
                 .map_err(|diagnostics| {
@@ -524,12 +550,12 @@ impl ModuleLoader {
 
             let policy = self.capability_policy.clone();
             let mut active_loader = std::mem::replace(self, Self::transfer_placeholder());
-            if embedded_module_source(&module_path).is_none() {
+            if active_loader.bundled.is_none() && embedded_module_source(&module_path).is_none() {
                 if let Some(parent) = module_path.parent() {
                     active_loader.add_search_path(parent);
                 }
             }
-            let mut interpreter = Interpreter::with_module_loader(policy, active_loader);
+            let mut interpreter = Interpreter::for_import(policy, active_loader);
             interpreter.source_file = Some(module_path.to_string_lossy().to_string());
             interpreter.eval_owned_module(program);
 
@@ -581,7 +607,7 @@ impl ModuleLoader {
         }
 
         let module = load_result?;
-        let source_state = ModuleSourceState::from_path(&module.path)?;
+        let source_state = self.source_state(&module.path)?;
         // An initializer may replace its own source. Its exports belong to the
         // input we evaluated, not the replacement observed after evaluation.
         if source_state == current_source_state {

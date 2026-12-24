@@ -1,0 +1,31 @@
+{
+  "binary": "f43aeed86602a32b48a8aa16965d57b45882f20db291416d1552d369a115d776",
+  "off": {
+    "profiles": 96,
+    "extra": 3220,
+    "median_ns": {
+      "source_parse_wall_ns": 3727491.5,
+      "bytecode_compile_wall_ns": 5015585.0,
+      "vm_setup_wall_ns": 250571.0,
+      "vm_inclusive_wall_ns": 13886985.5
+    },
+    "answers_per_second": [
+      3132.7554052268065,
+      9042.381749224023
+    ]
+  },
+  "warm": {
+    "profiles": 96,
+    "extra": 3220,
+    "median_ns": {
+      "source_parse_wall_ns": 1927994.5,
+      "bytecode_compile_wall_ns": 0.0,
+      "vm_setup_wall_ns": 185355.0,
+      "vm_inclusive_wall_ns": 13974328.5
+    },
+    "answers_per_second": [
+      3895.858823815872,
+      9670.065669567057
+    ]
+  }
+}

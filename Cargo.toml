@@ -22,6 +22,16 @@ path = "src/main.rs"
 required-features = ["runtime-network"]
 
 [[bin]]
+name = "kujo-light"
+path = "src/bin/kujo-light.rs"
+required-features = ["runtime-network"]
+
+[[bin]]
+name = "kujo-bytecode"
+path = "src/bin/kujo-bytecode.rs"
+required-features = ["runtime-network"]
+
+[[bin]]
 name = "kujo-run"
 path = "src/bin/kujo-run.rs"
 
@@ -85,6 +95,9 @@ runtime-jit = [
     "dep:cranelift-native",
     "dep:target-lexicon",
 ]
+
+[build-dependencies]
+sha2 = "0.10"
 
 [dependencies]
 quick-xml = "0.42.0"

@@ -385,6 +385,10 @@ retain exit 4 and existing diagnostics, and record `runtime_error` when export
 succeeds. Compile errors and runner panics record their distinct outcomes.
 Abrupt process termination need not produce a valid artifact. Never accept an
 empty/truncated report as completion or continuation authority.
+On a [bytecode cache](BYTECODE_CACHE.md) hit, source read and lookup time
+remain in `source_parse_wall_ns` and `bytecode_compile_wall_ns` stays zero.
+Cache publication is outside the compile span. No fields or exit codes change.
+
 Additive native boundary/function entry and owned-argument dispatch counters are
 specified in `RUNTIME_MEASUREMENTS.md`. Older v1 reports may omit them; absence is
 unavailable, not zero or evidence that native execution did not occur.
@@ -488,3 +492,38 @@ filter compilation, 4 for no output with -e and 5 for invalid JSON or evaluation
 classified. jq -e returns 1 for final false/null and 4 for no output.
 Unexpected VM failures can return 4. Experimental status mappings are
 covered by tests/utility_cli.rs.
+
+### Explicit bytecode
+
+`kujo build-bytecode FILE -o NEW.kujobc` emits no stdout on success.
+`kujo run-bytecode [OPTIONS] FILE.kujobc -- ARGS...` and
+`kujo-bytecode [OPTIONS] FILE.kujobc -- ARGS...` preserve program stdout.
+For [v1 artifacts](BYTECODE_ARTIFACTS.md) the exit codes are as follows.
+
+| Exit | Meaning |
+|---:|---|
+| 0 | Build or execution completed |
+| 2 | Usage, wrong artifact extension or non-VM mode |
+| 3 | Source lexer or parser diagnostic during build |
+| 4 | Compilation, unsupported representation, invalid artifact, ABI mismatch or runtime error |
+| 5 | I/O, missing input or output already exists |
+| 6 | Internal runtime failure |
+
+Build and artifact validation failures use stderr. After validation,
+`--json-runtime-diagnostics` uses the existing `run` envelope on stdout,
+including its command field and VM stack conventions. With `--measurements`
+the entry source and bytecode compilation wall counters are zero. Artifact
+I/O, decoding and verification occur before VM setup and are included only
+in external end-to-end timings. These counters do not measure module parsing.
+
+### Experimental batch execution
+
+`kujo-light run FILE -- ARGS...` and
+`kujo-light run-bytecode FILE.kujobc -- ARGS...` use the corresponding
+source or bytecode contracts. Successful compact batches emit their buffered
+stdout at completion. Options including capabilities, diagnostics and
+measurements use the matching full companion. Measurement files therefore
+describe the full runtime. Use an external timer for the compact path.
+Missing command or unsupported subcommand exits 2. Failure to locate or
+start a required companion or write compact output exits 5.
+See [batch limits and rollback](LIGHT_RUNTIME.md).

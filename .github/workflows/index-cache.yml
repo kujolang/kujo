@@ -1,0 +1,105 @@
+name: index-cache
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [candidate, direct, main, release]
+        default: candidate
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_INCREMENTAL: "0"
+      KUJO_DIRECT_RUNTIME: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Exercise wire verification and fresh-process behavior
+        run: |
+          cargo fmt --check
+          features=runtime-network,runtime-db,runtime-image,runtime-archive
+          cargo test --release --locked --no-default-features --features "$features" --lib runtime_cli::cache
+          cargo test --release --locked --no-default-features --features "$features" --no-fail-fast \
+            --test bytecode_cache --test import_capability_policy --test runtime_measurements \
+            --test diagnostics_golden --test cli_json_contracts --test vm_interpreter_parity_surfaces
+          sh benchmarks/language-index/controls.sh "$PWD/target/release/kujo"
+          target/release/kujo test --runtime vm
+          target/release/kujo test --runtime dual
+  debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --no-default-features --features runtime-network --test bytecode_cache
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TRIAL: ${{ inputs.mode }}
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ParkerrDev/language-index
+          ref: b17ba1b1cd7c8157bf80695a66cea4156b93a5c3
+          path: index
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        if: env.TRIAL == 'main'
+        with:
+          ref: aa321eda5fd49ba48d353c68827afd0d673ad3d3
+          path: control
+          persist-credentials: false
+      - name: Build the VM profile
+        run: |
+          if test "$TRIAL" = release; then
+            archive=kujo-v1.11.0-linux-x64.tar.gz
+            curl -fsSLO "https://github.com/kujolang/kujo/releases/download/v1.11.0/$archive"
+            echo "f9d517b45cfcfb97248002f9564f69300898079f5d79149c9dd31d06827dd3d4  $archive" | sha256sum -c -
+            mkdir control
+            tar xzf "$archive" -C control
+            program=$(find "$PWD/control" -type f -name kujo -print -quit)
+          else
+            if test "$TRIAL" = direct; then export KUJO_DIRECT_RUNTIME=1; fi
+            root=$PWD
+            if test "$TRIAL" = main; then root=$PWD/control; fi
+            (cd "$root" && cargo build --release --locked --no-default-features --features runtime-network --bin kujo)
+            program=$root/target/release/kujo
+          fi
+          echo "PROGRAM=$program" >> "$GITHUB_ENV"
+          sh benchmarks/language-index/controls.sh "$program"
+      - name: Pin and measure
+        working-directory: index
+        run: |
+          cpu=$(python3 -c 'import os; print(max(os.sched_getaffinity(0)))')
+          (lscpu; uname -a; rustc -Vv; gcc --version; free -m; cat /proc/pressure/*) | tee ../host.txt
+          mode=()
+          if test "$TRIAL" = main || test "$TRIAL" = release; then mode+=(--control); fi
+          PYTHONPATH=. python3 -B ../benchmarks/language-index/paired.py "$PROGRAM" ../receipt --cpu "$cpu" "${mode[@]}"
+          cat /proc/pressure/* >> ../host.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: index-cache-evidence
+          path: |
+            host.txt
+            receipt/*.json
+            receipt/*.jsonl

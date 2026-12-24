@@ -1,0 +1,129 @@
+{
+  "cpu": 3,
+  "host": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+  "suite": "47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a",
+  "builds": [
+    [
+      21603965,
+      20736,
+      15408
+    ],
+    [
+      20739168,
+      20236,
+      16332
+    ],
+    [
+      22381991,
+      21961,
+      16004
+    ],
+    [
+      20494984,
+      19950,
+      16056
+    ],
+    [
+      20486178,
+      20058,
+      15964
+    ],
+    [
+      20219152,
+      19833,
+      16088
+    ],
+    [
+      20261300,
+      19878,
+      15888
+    ],
+    [
+      20480187,
+      19940,
+      16668
+    ],
+    [
+      20350636,
+      19877,
+      16196
+    ],
+    [
+      20367528,
+      19915,
+      16296
+    ],
+    [
+      20311083,
+      19800,
+      16392
+    ]
+  ],
+  "compiler": "53705fa57a4b81ff5dce4945fe30058e33306106bff334907e76fd917dde1124",
+  "size": 22530,
+  "artifact": null,
+  "versions": {
+    "C": {
+      "build": "gcc -O3 Suite.c -o suite",
+      "run": "./suite",
+      "sources": {
+        "Suite.c": "7143810d08c05212d05e45d56979ef7fcce05307901b27c84395336a55923e5e"
+      },
+      "version": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "artifact": "0e4c424edd200e0c3d4dbe873c22a5845e05c752e7bc28cbde45f5807e263605",
+      "tool": "0e4c424edd200e0c3d4dbe873c22a5845e05c752e7bc28cbde45f5807e263605"
+    },
+    "C++": {
+      "build": "g++ -O3 Suite.cpp -o suite",
+      "run": "./suite",
+      "sources": {
+        "Suite.cpp": "7143810d08c05212d05e45d56979ef7fcce05307901b27c84395336a55923e5e"
+      },
+      "version": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "artifact": "3e55d5b0b1325f38de015adea61e32e40c48c0cc9e8f2e19acf08d578fab3f74",
+      "tool": "3e55d5b0b1325f38de015adea61e32e40c48c0cc9e8f2e19acf08d578fab3f74"
+    },
+    "Rust": {
+      "build": "cargo build --locked --release --offline",
+      "run": "./target/release/suite",
+      "sources": {
+        "Suite.rs": "46c0e17f64ac7fcec1831a469d360f8dc22cd616e44ec82ce83c5e29b9038f40",
+        "Cargo.toml": "71a836280e1af075e7ffb5df21936cf2646788b62fdcfe7c7dd0e44635dd2785",
+        "Cargo.lock": "fee9ee35a133a1215221ffaf288b6e860d60eb384cc8e5a53c29980c15807a1e",
+        "clippy.toml": "43651e4445a3bfa1f86e7d8db96c3a865224eb85617e4d2a274a8e601b271437"
+      },
+      "version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "artifact": "cadd4cbbd40356319e7d047dca87ace0c99adc1762dc12c1d0a0907505f638e1",
+      "tool": "cadd4cbbd40356319e7d047dca87ace0c99adc1762dc12c1d0a0907505f638e1"
+    },
+    "Go": {
+      "build": "go build -o suite Suite.go",
+      "run": "./suite",
+      "sources": {
+        "Suite.go": "e3bff9b30abbd34c7c21743ef0a129678f4cd1bd31a0635262ff32e56d3504e4"
+      },
+      "version": "go version go1.26.11 linux/amd64",
+      "artifact": "0dd1961370557af30b3919ceb7506cbac4cc8896cb45d13bc65525285485b4ad",
+      "tool": "0dd1961370557af30b3919ceb7506cbac4cc8896cb45d13bc65525285485b4ad"
+    },
+    "Python": {
+      "build": null,
+      "run": "python3 Suite.py",
+      "sources": {
+        "Suite.py": "4ceb85dd1d9fc1ad78e0592e62892f17f7362e56b272bf20fa03803e420be5f1"
+      },
+      "version": "Python 3.12.3",
+      "artifact": "4ceb85dd1d9fc1ad78e0592e62892f17f7362e56b272bf20fa03803e420be5f1",
+      "tool": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+    }
+  },
+  "binaries": {
+    "C": "0e4c424edd200e0c3d4dbe873c22a5845e05c752e7bc28cbde45f5807e263605",
+    "C++": "3e55d5b0b1325f38de015adea61e32e40c48c0cc9e8f2e19acf08d578fab3f74",
+    "Rust": "cadd4cbbd40356319e7d047dca87ace0c99adc1762dc12c1d0a0907505f638e1",
+    "Go": "0dd1961370557af30b3919ceb7506cbac4cc8896cb45d13bc65525285485b4ad",
+    "Python": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+    "phase5": "16c1b49e717640f03bae40745a843fa58ea426cd840b789d8fef83e5589d16a0",
+    "native": "385914ae193fdeeb3f7d0536d1d1383d8d3c61f95bcaa56d79ed1bb6a0d5e658"
+  }
+}
