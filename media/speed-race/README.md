@@ -1,8 +1,8 @@
 # Kujo Speed Race
 
-[Watch the 30-second film](Speed-Race.mp4) · [Exact lane values](race.json) · [Reusable skill](https://github.com/kujolang/kujo-skills/tree/8986c44c2f094e9a35bbce106a8c991b91a4df9f/skills/kujo-speed-race)
+[Watch the 30-second film](Speed-Race.mp4) · [Exact lane values](race.json) · [Reusable skill](https://github.com/kujolang/kujo-skills/tree/01d281cdb6ff1c40de1a9f7b88c06b90bc4cdd71/skills/kujo-speed-race)
 
-Each ball travels at a speed proportional to the reciprocal of its command's measured wall time. All lanes accelerate together. A ball reaching the end reverses direction. Read speed across each scene, since a still frame cannot establish rank.
+Each square logo tile travels at a speed proportional to the reciprocal of its command's measured wall time. All lanes accelerate together. A tile reaching the end reverses direction. Read speed across each scene, since a still frame cannot establish rank.
 
 ## What was measured
 
@@ -19,3 +19,5 @@ Search compares kujo grep, bgrep 0.1.9, ripgrep 16.0.0 and GNU grep 3.11. Each v
 ## Reuse
 
 Extract the [raw archive](https://github.com/kujolang/kujo/raw/4912b50864377d5169cd7be9298d668b5d385b51/docs/find/evidence/blood-1.11.0/results.tar.gz) and follow the linked skill to verify or replace the dataset. This edit uses the Grid Rush instrumental. The [motion reference](https://x.com/tomaxxing/status/2135860926079549757) is silent.
+
+[Logo sources and credits](https://github.com/kujolang/kujo-skills/blob/01d281cdb6ff1c40de1a9f7b88c06b90bc4cdd71/skills/kujo-speed-race/assets/marks.md) include the monochrome rendition of Blood’s favicon and A Bold GNU Head by Aurélio A. Heckert, © 2003 Free Software Foundation, Inc., [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/).
