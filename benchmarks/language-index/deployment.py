@@ -21,15 +21,22 @@ def verify(folder):
     if (folder / "kujo-light").exists():
         runner = folder / "kujo-light"
     cmd = [runner, "run-bytecode"] if runner.name == "kujo-light" else [runner]
-    runner.chmod(0o555)
-    artifact.chmod(0o444)
+
+    if (folder / "suite").exists():
+        cmd = [folder / "suite"]
+        cmd[0].chmod(0o555)
+        artifact = cmd[0]
+    else:
+        runner.chmod(0o555)
+        artifact.chmod(0o444)
+        cmd.extend([artifact, "--"])
     if list(folder.rglob("*.kujo")):
         sys.exit("unexpected source")
     cases = json.loads((folder / "cases.json").read_text())
     if len(cases) != 97:
         sys.exit("incomplete edition")
     for args, digest in cases:
-        output = subprocess.run([*cmd, artifact, "--", *args], cwd=folder,
+        output = subprocess.run([*cmd, *args], cwd=folder,
                                 capture_output=True, timeout=180, check=True)
         if output.stderr or hashlib.sha256(output.stdout).hexdigest() != digest:
             sys.exit(f"wrong answer on task {args[0]}")

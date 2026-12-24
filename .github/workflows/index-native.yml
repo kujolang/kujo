@@ -1,0 +1,80 @@
+name: index-native
+on:
+  push:
+    branches: [perf/index-native]
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful launcher build run ID
+        required: true
+permissions:
+  contents: read
+  actions: read
+env:
+  KUJO_DIRECT_RUNTIME: "1"
+  CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: |
+          cargo test --locked --no-default-features --features runtime-network,experimental-aot --lib --test native_batch --test experimental_aot --test bytecode_artifact --test bytecode_cache --test light_runtime --test vm_interpreter_parity_surfaces --test cli_contracts --test cli_json_contracts --test diagnostics_golden --no-fail-fast
+          cargo build --locked --no-default-features --features runtime-network,runtime-db,runtime-image,runtime-archive --bin kujo
+          target/debug/kujo test --runtime vm
+          target/debug/kujo test --runtime dual
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ParkerrDev/language-index
+          ref: b17ba1b1cd7c8157bf80695a66cea4156b93a5c3
+          path: index
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run || '51621584842' }}
+          name: phase4
+          path: baseline
+      - run: cargo build --locked --release --no-default-features --features experimental-aot --bin kujo
+      - working-directory: index
+        run: |
+          chmod +x ../baseline/*
+          mkdir ../results
+          (git rev-parse HEAD; git -C .. rev-parse HEAD; lscpu; rustc -Vv; uname -a) > ../results/host.txt
+          PYTHONPATH=. python3 -Bu ../benchmarks/language-index/native_field.py ../target/release/kujo ../baseline ../results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-evidence
+          path: |
+            results/*.json
+            results/*.jsonl
+            results/*.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: isolated-native
+          path: results/deploy/
+          retention-days: 1
+  clean-host:
+    needs: compare
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: isolated-native
+      - run: python3 -B deployment.py verify .
