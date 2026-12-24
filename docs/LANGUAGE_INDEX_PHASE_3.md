@@ -142,3 +142,30 @@ on both paths. The empty and integer source controls were 8.71% and 8.22%
 slower at p95 even though neither initializes a module. The selector only
 changes registration on import. Retain these controls and repeat before
 attributing that difference to code.
+
+## Dynamic runner with shared imports
+
+[Three pairs](https://github.com/kujolang/kujo/actions/runs/51610930757/job/159522710661)
+at `2791809a` on an Intel Xeon 6975P-C, CPU 3 passed the spread and
+family rules. [Replay logs](../benchmarks/language-index/evidence/linux/light-dynamic/)
+verify all four arms. The [clean host](https://github.com/kujolang/kujo/actions/runs/51610930757/job/159528651225)
+passed all 96 tasks.
+
+| Pair | Phase 2 → light startup ms | Ratio | Peak KiB | Ratio | Batch p95 ms |
+|---|---|---|---|---|---|
+| 1 | 1.683 → 0.929 | 0.552 | 12,407 → 3,293 | 0.265 | 38.697 → 35.982 |
+| 2 | 1.633 → 0.932 | 0.571 | 12,399 → 3,292 | 0.265 | 38.386 → 35.942 |
+| 3 | 1.631 → 0.938 | 0.575 | 12,397 → 3,291 | 0.265 | 38.139 → 35.784 |
+
+Wall and CPU spreads were 2.90% and 3.10%. The smallest family gains
+were Ordering wall 35.93%, Modular arithmetic CPU 33.87% and Recurrences
+RSS 73.20%. Startup fell 42.90% and RSS 73.45%. Against Phase 1,
+startup fell 50.94%, but batch p95 remained 1.27% higher on artifacts
+and 12.62% higher on the compact source path. The dynamic build misses
+the original gates.
+
+The slowest five tasks included Fibonacci and longest increasing subsequence.
+Their repeated local comparisons, scalar copies, indexed reads and checked
+updates put the 95th percentile near the crossover between two tasks.
+Test a general dispatch change for these instruction sequences. Preserve
+branch destinations, mutation permissions, overflow and budget accounting.
