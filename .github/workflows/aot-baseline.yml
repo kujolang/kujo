@@ -1,0 +1,41 @@
+name: Reproduce pinned AOT baseline
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/native-aot-preview]
+    paths: [.github/workflows/aot-baseline.yml]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 2c744b8b080007c05d5110090cd67505f7b97e37
+          persist-credentials: false
+      - name: Reproduce and execute the archived programs
+        run: |
+          set -eu
+          uname -a
+          rustc -Vv
+          git rev-parse HEAD
+          cargo build --locked --no-default-features --features runtime-network --bin kujo
+          mkdir target/empty
+          for out in pong1 pong2; do
+            PATH="$PWD/target/empty" target/debug/kujo native benchmarks/http-pong/pong.kujo -o "target/$out"
+            echo "6580c2877db01005444987bd50d659ba9e7a4cd4895dcf6ce7565f2800ccdc48  target/$out" | sha256sum -c -
+          done
+          cmp target/pong1 target/pong2
+          test "$(stat -c %s target/pong1)" = 783
+          readelf -hlW target/pong1
+          for file in input routes; do
+            PATH="$PWD/target/empty" target/debug/kujo native "tests/fixtures/native/$file.kujo" -o "target/$file"
+          done
+          sh benchmarks/http-pong/verify-native.sh target/pong1
+          sh benchmarks/http-pong/verify-programs.sh target/input target/routes
+          cargo test --locked --no-default-features --features runtime-network --test native_elf
