@@ -57,6 +57,13 @@ jobs:
               print(row['tool'], row['mode'], row['median_ns'])
           print('::notice title=replica::' + json.dumps(data, separators=(',', ':')))
           PY
+      - name: Retrieve previous grep and compare directly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51492716963 -n linux-replication-1 -D "$RUNNER_TEMP/pre-size"
+          chmod +x "$RUNNER_TEMP/pre-size/target/new/grep"
+          python3 benchmarks/tiny-builds/compat/replicate.py "$RUNNER_TEMP/pre-size/target/new" target/new --pre-size > pre-size.json
       - name: Compare forced input strategies with the same scanner
         run: |
           set -eu
@@ -88,6 +95,7 @@ jobs:
           path: |
             cpu.txt
             strategies.json
+            pre-size.json
             grep-parity.jsonl
             cat-parity.jsonl
             cat-trials.json
@@ -95,3 +103,40 @@ jobs:
             target/new/cat
             target/new/wc
             target/new/grep
+  upstream:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [coreutils-9.4, grep-3.11]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: bash benchmarks/tiny-builds/compat/hosted_suites.sh ${{ matrix.package }} control
+      - name: Retrieve measured executables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..90}; do
+            if gh run download "$GITHUB_RUN_ID" -n linux-replication-1 -D "$RUNNER_TEMP/measured"; then
+              cp -r "$RUNNER_TEMP/measured/target/new" "$RUNNER_TEMP/audit/runner"
+              chmod +x "$RUNNER_TEMP"/audit/runner/*
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      - run: bash benchmarks/tiny-builds/compat/hosted_suites.sh ${{ matrix.package }} kujo
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: upstream-${{ matrix.package }}
+          path: |
+            ${{ runner.temp }}/build/*.log
+            ${{ runner.temp }}/build/*.hash
+            ${{ runner.temp }}/build/*.results
+            ${{ runner.temp }}/build/*.final
+            ${{ runner.temp }}/build/*.make
+            ${{ runner.temp }}/build/*.configure

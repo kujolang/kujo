@@ -2,7 +2,8 @@
 # Run as an ordinary user in a disposable Linux container, never on a live system.
 set -eu
 test "$(id -u)" -ne 0
-cd /build
+audit=${AUDIT_DIR:-/audit}
+cd "${BUILD_DIR:-/build}"
 export LC_ALL=C
 package=$1
 case "$package" in
@@ -10,9 +11,9 @@ case "$package" in
   grep-3.11) tools=(grep); sha=1db2aedde89d0dea42b16d9528f894c8d15dae4e190b59aecc78f5a951276eab;;
   *) exit 2;;
 esac
-echo "$sha  /audit/$package.tar.xz" | sha256sum -c -
+echo "$sha  $audit/$package.tar.xz" | sha256sum -c -
 if test "$2" = build; then
-  tar -xf /audit/"$package".tar.xz
+  tar -xf "$audit/$package".tar.xz
   cd "$package"
   CFLAGS='-O1 -g0' ./configure --disable-nls >../"$package".configure 2>&1
   make -j2 >../"$package".make 2>&1
@@ -23,7 +24,7 @@ for name in "${tools[@]}"; do
   if ! test -f "../gnu-$name"; then cp "src/$name" "../gnu-$name"; fi
   case "$2" in
     control) ref="../gnu-$name";;
-    kujo) ref="/audit/runner/$name";;
+    kujo) ref="$audit/runner/$name";;
     *) exit 2;;
   esac
   cp "$ref" "src/$name"
