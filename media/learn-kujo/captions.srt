@@ -1,0 +1,44 @@
+1
+00:00:00,170 --> 00:00:03,603
+Two jobs. Your code says three. Now what?
+
+2
+00:00:04,170 --> 00:00:07,357
+The Kujo course teaches you to catch
+mistakes like this.
+
+3
+00:00:08,670 --> 00:00:13,351
+Start with a command line report. Give it
+two job names, and it counts both.
+
+4
+00:00:15,170 --> 00:00:18,965
+Now write a function that checks the
+answer against the original list.
+
+5
+00:00:21,170 --> 00:00:25,748
+Pass in three. The assertion fails and
+tells you exactly why.
+
+6
+00:00:26,170 --> 00:00:30,914
+Kujo Eval takes that same idea and runs it
+across a whole test suite.
+
+7
+00:00:31,670 --> 00:00:36,693
+RunLedger records the run. Casefile
+collects the evidence when something
+breaks.
+
+8
+00:00:37,170 --> 00:00:43,045
+In the capstone, you replay an AI response
+offline, check the count, and save the
+result.
+
+9
+00:00:44,170 --> 00:00:46,772
+Try the first lesson. No account needed.

@@ -1,0 +1,17 @@
+Two jobs. Your code says three. Now what?
+
+The Kujo course teaches you to catch mistakes like this.
+
+Start with a command line report. Give it two job names, and it counts both.
+
+Now write a function that checks the answer against the original list.
+
+Pass in three. The assertion fails and tells you exactly why.
+
+Kujo Eval takes that same idea and runs it across a whole test suite.
+
+RunLedger records the run. Casefile collects the evidence when something breaks.
+
+In the capstone, you replay an AI response offline, check the count, and save the result.
+
+Try the first lesson. No account needed.

@@ -10,4 +10,6 @@ if [[ "${1:-}" == narrated ]]; then
  node narrate.mjs --mix
  track=mix.wav
 fi
-ffmpeg -loglevel error -y -i picture.mp4 -i "$track" -c:v copy -c:a aac -b:a 256k -movflags +faststart Learn-Kujo.mp4
+output=Learn-Kujo.mp4
+if [[ "$track" == mix.wav ]]; then output=Learn-Kujo-Narrated.mp4; fi
+ffmpeg -loglevel error -y -i picture.mp4 -i "$track" -c:v copy -c:a aac -b:a 256k -movflags +faststart "$output"
