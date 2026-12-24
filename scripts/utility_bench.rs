@@ -9,14 +9,14 @@ use std::{
     time::Instant,
 };
 
-struct Temp(PathBuf);
+pub(crate) struct Temp(pub(crate) PathBuf);
 impl Drop for Temp {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
 
-fn corpus(root: &Path, n: usize) {
+pub(crate) fn corpus(root: &Path, n: usize) {
     fs::create_dir(root.join("tree")).unwrap();
     let mut csv = std::io::BufWriter::new(File::create(root.join("data.csv")).unwrap());
     let mut json = std::io::BufWriter::new(File::create(root.join("data.jsonl")).unwrap());
@@ -56,7 +56,7 @@ fn canonical(tool: &str, mut bytes: Vec<u8>) -> Vec<u8> {
     }
     bytes
 }
-fn measure(cmd: &mut Command, sink: &Path) -> u128 {
+pub(crate) fn measure(cmd: &mut Command, sink: &Path) -> u128 {
     cmd.stdout(File::create(sink).unwrap());
     let start = Instant::now();
     let status = cmd.status().unwrap();
@@ -64,7 +64,7 @@ fn measure(cmd: &mut Command, sink: &Path) -> u128 {
     assert!(status.success(), "{cmd:?}");
     ns
 }
-fn rss(cmd: &Command, root: &Path) -> String {
+pub(crate) fn rss(cmd: &Command, root: &Path) -> String {
     let mut time = Command::new("/usr/bin/time");
     if cfg!(target_os = "macos") {
         time.arg("-l");
