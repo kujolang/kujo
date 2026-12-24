@@ -1,0 +1,84 @@
+// The low six decimal digits hold the original row and column.
+// The grayscale payload travels with the key through both stable passes.
+func benchmark() {
+    let n := 1000000
+    let image := io_read_bytes("cat.gray", n)
+    assert(len(image) == n, "expected 1000 x 1000 grayscale pixels")
+    mut original := range(0, n)
+    mut pixels := range(0, n)
+    mut scratch := range(0, n)
+    mut i := 0
+    while i < n {
+        let record := image[i] * n + i
+        original[i] = record
+        pixels[i] = record
+        i += 1
+    }
+    mut seed := 42
+    mut run_id := 0
+    while run_id <= 108 {
+        // Fisher-Yates, Park-Miller stream continued across runs.
+        i = n - 1
+        while i > 0 {
+            seed = (seed * 48271) % 2147483647
+            let j := seed % (i + 1)
+            let saved := pixels[j]
+            pixels[j] = pixels[i]
+            pixels[i] = saved
+            i -= 1
+        }
+        let start := current_timestamp()
+        mut cols := range(0, 1000)
+        mut rows := range(0, 1000)
+        i = 0
+        while i < 1000 {
+            cols[i] = 0
+            rows[i] = 0
+            i += 1
+        }
+        i = 0
+        while i < n {
+            let v := pixels[i]
+            let x := v % 1000
+            let y := (v / 1000) % 1000
+            cols[x] = cols[x] + 1
+            rows[y] = rows[y] + 1
+            i += 1
+        }
+        mut a := 0
+        mut b := 0
+        i = 0
+        while i < 1000 {
+            let c := cols[i]
+            let r := rows[i]
+            cols[i] = a
+            rows[i] = b
+            a += c
+            b += r
+            i += 1
+        }
+        i = 0
+        while i < n {
+            let v := pixels[i]
+            let x := v % 1000
+            let pos := cols[x]
+            scratch[pos] = v
+            cols[x] = pos + 1
+            i += 1
+        }
+        i = 0
+        while i < n {
+            let v := scratch[i]
+            let y := (v / 1000) % 1000
+            let pos := rows[y]
+            pixels[pos] = v
+            rows[y] = pos + 1
+            i += 1
+        }
+        let elapsed := current_timestamp() - start
+        assert(pixels == original, "radix restoration failed")
+        print(elapsed)
+        run_id += 1
+    }
+}
+benchmark()

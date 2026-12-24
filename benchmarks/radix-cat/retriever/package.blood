@@ -1,0 +1,4 @@
+Package {
+    name: "retriever"
+    ffi: Ffi { symbols: ["restore_pixels"] }
+}

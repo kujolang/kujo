@@ -6,6 +6,7 @@ use super::{
     OpCode, Value, VM,
 };
 use std::sync::Arc;
+mod buckets;
 
 #[derive(Clone, Copy)]
 pub(crate) enum LocalOp {
@@ -15,6 +16,12 @@ pub(crate) enum LocalOp {
     Jump(usize),
     Bool(usize, usize),
     LessConst(usize, i64, usize),
+    GreaterConst(usize, i64, usize),
+    AddLocal(usize, usize),
+    MulMod(usize, i64, i64),
+    ModOffset(usize, usize, i64, usize),
+    CopyCell(usize, usize, usize),
+    WriteConst(usize, usize, i64),
     Compare(usize, usize, Compare, usize),
     Update(usize, i64, bool),
     SetInt(usize, i64),
@@ -63,6 +70,35 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
             [Jump(dest) | JumpBack(dest), ..] => LocalOp::Jump(*dest),
             [LoadLocal(slot), JumpIfFalse(dest), Pop, ..] if pops(*dest) => {
                 LocalOp::Bool(*slot, *dest + 1)
+            }
+            [LoadLocal(a), LoadConst(k), GreaterThan, JumpIfFalse(dest), Pop, ..]
+                if pops(*dest) =>
+            {
+                let Constant::Int(rhs) = chunk.constants.get(*k)? else { return None };
+                LocalOp::GreaterConst(*a, *rhs, *dest + 1)
+            }
+            [LoadLocal(a), LoadLocal(b), Add, StoreLocal(dst), Pop, ..] if a == dst => {
+                LocalOp::AddLocal(*a, *b)
+            }
+            [LoadLocal(a), LoadConst(m), Mul, LoadConst(d), Mod, StoreLocal(dst), Pop, ..]
+                if a == dst =>
+            {
+                let Constant::Int(m) = chunk.constants.get(*m)? else { return None };
+                let Constant::Int(d) = chunk.constants.get(*d)? else { return None };
+                LocalOp::MulMod(*a, *m, *d)
+            }
+            [LoadLocal(a), LoadLocal(b), LoadConst(k), Add, Mod, DefineLocal(dst), Pop, ..] => {
+                let Constant::Int(k) = chunk.constants.get(*k)? else { return None };
+                LocalOp::ModOffset(*a, *b, *k, *dst)
+            }
+            [LoadLocal(i), IndexGetInPlace(a), LoadLocal(j), IndexSetInPlace(b), Pop, ..]
+                if a == b =>
+            {
+                LocalOp::CopyCell(*a, *i, *j)
+            }
+            [LoadConst(k), LoadLocal(i), IndexSetInPlace(a), Pop, ..] => {
+                let Constant::Int(v) = chunk.constants.get(*k)? else { return None };
+                LocalOp::WriteConst(*a, *i, *v)
             }
             [LoadLocal(a), LoadConst(k), LessThan, JumpIfFalse(dest), Pop, ..] if pops(*dest) => {
                 let Constant::Int(rhs) = chunk.constants.get(*k)? else { return None };
@@ -222,7 +258,9 @@ impl VM {
         use LocalOp::*;
         let frame = self.call_frames.last_mut()?;
         let plan = self.chunk.local_ops()?;
-        if counted_stores(plan, self.ip, frame).is_some() {
+        if counted_stores(plan, self.ip, frame).is_some()
+            || buckets::run(&self.chunk, self.ip, frame).is_some()
+        {
             return Some(());
         }
         let mut builtins = Builtins::default();
@@ -279,6 +317,41 @@ impl VM {
                         no
                     }
                 }
+                GreaterConst(a, rhs, no) => {
+                    if int(frame, a)? > rhs {
+                        pc + 5
+                    } else {
+                        no
+                    }
+                }
+                AddLocal(a, b) => {
+                    let result = int(frame, a)?.checked_add(int(frame, b)?)?;
+                    put(frame, a, result, false)?;
+                    pc + 5
+                }
+                MulMod(a, m, d) => {
+                    let result = int(frame, a)?.checked_mul(m)?.checked_rem(d)?;
+                    put(frame, a, result, false)?;
+                    pc + 7
+                }
+                ModOffset(a, b, k, dst) => {
+                    let result = int(frame, a)?.checked_rem(int(frame, b)?.checked_add(k)?)?;
+                    put(frame, dst, result, true)?;
+                    pc + 7
+                }
+                CopyCell(a, i, j) => {
+                    let src = usize::try_from(int(frame, i)?).ok()?;
+                    let dest = usize::try_from(int(frame, j)?).ok()?;
+                    let cells = frame.packed_mut(a)?;
+                    let x = *cells.get(src)?;
+                    *cells.get_mut(dest)? = x;
+                    pc + 5
+                }
+                WriteConst(a, i, x) => {
+                    let index = usize::try_from(int(frame, i)?).ok()?;
+                    *frame.packed_mut(a)?.get_mut(index)? = u32::try_from(x).ok()?;
+                    pc + 4
+                }
                 LessConst(a, rhs, no) => {
                     if int(frame, a)? < rhs {
                         pc + 5
@@ -310,8 +383,13 @@ impl VM {
                     pc + 3
                 }
                 Read(a, i, to, define) => {
-                    let Value::Int(x) = indexed(frame, a, i)? else { return None };
-                    put(frame, to, *x, define)?;
+                    let x = if let Some(buf) = frame.packed.get(a) {
+                        i64::from(*buf.get(usize::try_from(int(frame, i)?).ok()?)?)
+                    } else {
+                        let Value::Int(x) = indexed(frame, a, i)? else { return None };
+                        *x
+                    };
+                    put(frame, to, x, define)?;
                     pc + 4
                 }
                 Write(a, i, v) => {
@@ -324,6 +402,11 @@ impl VM {
                         Index::Immediate(n) => n,
                     };
                     let value = int(frame, v)?;
+                    if let Some(buf) = frame.packed_mut(a) {
+                        *buf.get_mut(index)? = u32::try_from(value).ok()?;
+                        self.ip = pc + 4;
+                        continue;
+                    }
                     let Value::Array(items) = frame.local_slots.get_mut(a)? else { return None };
                     if !matches!(items.get(index), Some(Value::Int(_))) {
                         return None;
@@ -460,6 +543,7 @@ fn builtin_proofs_are_private_and_do_not_escape_dispatch() {
         local_slot_initialized: vec![],
         captured: Default::default(),
         captured_binding_kinds: Default::default(),
+        packed: Default::default(),
         captured_slots: vec![],
         prev_chunk: None,
     };
