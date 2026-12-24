@@ -151,6 +151,7 @@ while a < native_argc() + 1 {
         if error == -1 { message = ": input file is output file\n" }
         if error == 21 { message = ": Is a directory\n" }
         if error == 13 { message = ": Permission denied\n" }
+        if error == 40 { message = ": Too many levels of symbolic links\n" }
         if error == 20 { message = ": Not a directory\n" }
         native_warn(message)
         native_close(input)
