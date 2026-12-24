@@ -5,7 +5,8 @@ const { once } = require("node:events");
 const { createCanvas, GlobalFonts, loadImage } = require("@napi-rs/canvas");
 const { decompress } = require("wawoff2");
 const sharp = require("sharp");
-const dog = process.argv.includes("--retriever");
+const four = process.argv.includes("--four");
+const dog = four || process.argv.includes("--retriever");
 const local = dog || process.argv.includes("--local");
 const results = require("../results.json");
 const W = 1800,
@@ -120,35 +121,36 @@ if (packed && !dog) {
 const single = dog && require("../retriever/report.cjs");
 const lanes = dog
   ? [
-      ["Kujo VM", single.kujo, "1 worker"],
+      ["Kujo", single.kujo, "1 worker"],
+      ...(four ? [["Rattle", single.rattle, "1 worker"]] : []),
       ["Blood", single.blood, "1 worker"],
       ["Rust", single.rust, "1 worker"],
     ]
   : packed && local
     ? [
-        ["Kujo VM", mean("kujo"), "Up to 6 workers"],
-        ["Kujo VM", mean("serial"), "1 worker"],
+        ["Kujo", mean("kujo"), "Up to 6 workers"],
+        ["Kujo", mean("serial"), "1 worker"],
         ["Rust", mean("rust"), "1 thread"],
       ]
     : local
       ? [
           ["Rust", results.rust.mean],
-          ["Kujo VM", results.kujo.mean],
+          ["Kujo", results.kujo.mean],
         ]
       : [
           ["Rattle", 9.87],
           ["Blood", 10.58],
           ["Rust", 10.67],
-          ["Kujo VM", packed ? mean("kujo") : results.kujo.mean],
+          ["Kujo", packed ? mean("kujo") : results.kujo.mean],
         ];
 const winner = lanes.reduce(
   (best, lane, i) => (lane[1] < lanes[best][1] ? i : best),
   0,
 );
-const side = packed && local ? 530 : local ? 610 : 406,
-  gap = packed && local ? 48 : local ? 70 : 30;
+const side = four ? 406 : packed && local ? 530 : local ? 610 : 406,
+  gap = four ? 30 : packed && local ? 48 : local ? 70 : 30;
 const left = (W - lanes.length * (side + gap) + gap) / 2;
-const top = packed && local ? 268 : local ? 211 : 322;
+const top = four ? 330 : packed && local ? 268 : local ? 211 : 322;
 const switchMs = local ? Math.ceil(results.rust.mean * 144) / 144 : 10.75;
 const introFrames = 156;
 const switchFrame = introFrames + Math.round(switchMs * 144);
@@ -156,13 +158,15 @@ const endFrame = packed
   ? introFrames + Math.ceil(Math.max(...lanes.map((lane) => lane[1])) * 144)
   : switchFrame + 186;
 const frames = packed ? (local ? endFrame + 204 : 2040) : endFrame + 150;
-const runLabel = dog
-  ? "3 × 108 runs"
-  : packed
-    ? local
-      ? "2 × 108 runs"
-      : "108 runs per set"
-    : "108 runs";
+const runLabel = four
+  ? "4 × 108 runs"
+  : dog
+    ? "3 × 108 runs"
+    : packed
+      ? local
+        ? "2 × 108 runs"
+        : "108 runs per set"
+      : "108 runs";
 let portrait, scrambled, middle, restored;
 
 function intro(t) {
@@ -264,7 +268,10 @@ function race(f) {
   text("Kujo", 147, 79, 47);
   text("Radix Sort", 900, 77, 66, "center");
   text(runLabel, 1747, 79, 39, "right");
-  if (!local) {
+  if (four) {
+    box(left, 148, W - 2 * left, 2);
+    text("Same Linux guest   /   Timed separately", W / 2, 183, 30, "center");
+  } else if (!local) {
     box(left, 159, 3 * side + 2 * gap, 2);
     box(left + 3 * (side + gap), 159, side, 2);
     text(
@@ -323,7 +330,7 @@ function race(f) {
       (finished ? time : ms).toFixed(2) + " ms",
       mid,
       y + 64,
-      local ? 55 : 49,
+      local && !four ? 55 : 49,
       "center",
       highlight ? white : black,
     );
@@ -339,14 +346,14 @@ function race(f) {
               "× Rust speed   /   " +
               (mean("rust") / mean("serial")).toFixed(2) +
               "× with one worker"
-            : "Kujo VM  /  Up to 6 workers  /  Intel i7-9750H"
+            : "Kujo  /  Up to 6 workers  /  Intel i7-9750H"
           : "2,400× slow motion   /   Illustrated replay"
         : f >= endFrame
           ? local
             ? "Local means  /  Intel i7-9750H"
             : "Different setups  /  Quoted times for context"
           : fast
-            ? "Kujo VM  /  " +
+            ? "Kujo  /  " +
               ((3.1 * 1000) / (results.kujo.mean - switchMs)).toFixed(2) +
               "× slow motion"
             : "2,400× slow motion   /   Illustrated replay";
