@@ -353,49 +353,60 @@ impl Program {
         let mut weights = vec![0usize; self.regs];
         let mut across = vec![false; self.regs];
         let mut pref = vec![None; self.regs];
-        let mut budget = 4_000_000usize;
-        loop {
-            let mut changed = false;
-            for (i, ins) in self.code.iter().enumerate().rev() {
-                let mut next = match ins.op {
-                    Op::Exit | Op::Jump(_) => BTreeSet::new(),
-                    _ => live[i + 1].clone(),
-                };
-                if let Op::Jump(l) | Op::Branch(_, l) = ins.op {
-                    next.extend(live[labels[l]].iter().copied());
-                }
-                budget =
-                    budget.checked_sub(next.len() + 1).ok_or("native dataflow limit exceeded")?;
-                if let Some(d) = ins.dst {
-                    next.remove(&d);
-                    for &r in &next {
-                        edges[d].insert(r);
-                        edges[r].insert(d);
-                    }
-                    if matches!(ins.op, Op::Copy | Op::Binary(_)) {
-                        if let Arg::Reg(src) = ins.args[0] {
-                            pref[d] = Some(src);
-                        }
-                    }
-                }
-                if ins.op == Op::Syscall && ins.args.len() > 4 {
-                    for &r in &next {
-                        across[r] = true;
-                    }
-                }
-                for a in &ins.args {
-                    if let Arg::Reg(r) = a {
-                        next.insert(*r);
-                        weights[*r] += 1;
-                    }
-                }
-                if next != live[i] {
-                    live[i] = next;
-                    changed = true;
+        // Revisit only instructions whose successor live-in sets changed.
+        let mut incoming = vec![Vec::new(); self.code.len()];
+        let mut dirty: BTreeSet<_> = (0..self.code.len()).collect();
+        for (i, ins) in self.code.iter().enumerate() {
+            if let Op::Jump(l) | Op::Branch(_, l) = ins.op {
+                incoming[labels[l]].push(i);
+            }
+            if i > 0 && !matches!(self.code[i - 1].op, Op::Jump(_) | Op::Exit) {
+                incoming[i].push(i - 1);
+            }
+            for a in &ins.args {
+                if let Arg::Reg(r) = a {
+                    weights[*r] += 1;
                 }
             }
-            if !changed {
-                break;
+        }
+        let mut budget = 8_000_000usize;
+        while let Some(i) = dirty.pop_last() {
+            let ins = &self.code[i];
+            let mut next = match ins.op {
+                Op::Exit | Op::Jump(_) => BTreeSet::new(),
+                _ => live[i + 1].clone(),
+            };
+            if let Op::Jump(l) | Op::Branch(_, l) = ins.op {
+                next.extend(live[labels[l]].iter().copied());
+            }
+            budget = budget.checked_sub(next.len() + 1).ok_or("native dataflow limit exceeded")?;
+            if let Some(d) = ins.dst {
+                next.remove(&d);
+                for &r in &next {
+                    edges[d].insert(r);
+                    edges[r].insert(d);
+                }
+                if matches!(ins.op, Op::Copy | Op::Binary(_)) {
+                    if let Arg::Reg(src) = ins.args[0] {
+                        pref[d] = Some(src);
+                    }
+                }
+            }
+            if ins.op == Op::Syscall && ins.args.len() > 4 {
+                for &r in &next {
+                    across[r] = true;
+                }
+            }
+            for a in &ins.args {
+                if let Arg::Reg(r) = a {
+                    next.insert(*r);
+                }
+            }
+            if next != live[i] {
+                live[i] = next;
+                for &pred in &incoming[i] {
+                    dirty.insert(pred);
+                }
             }
         }
         let mut order: Vec<_> = (0..self.regs).collect();

@@ -247,6 +247,27 @@ func native_utf8() {
 }
 
 // Convert a bounded byte span to a Linux path without truncating at embedded NUL.
+// Follow the final symlink without blocking on FIFOs.
+func native_kind(path) {
+    let n := byte_count(path)
+    if n > 4095 { return -1 }
+    let p := buffer(4096)
+    copy_bytes(p, pointer(path), n)
+    store8(p + n, 0)
+    let st := buffer(144)
+    if syscall(4, p, st) != 0 { return -1 }
+    return bits_and(load32(st + 24), 61440)
+}
+
+// Process-lifetime writable storage, sharing the break with native_collect.
+func native_alloc(capacity) {
+    if capacity <= 0 { terminate(4) }
+    let p := syscall(12, 0)
+    if capacity > 9223372036854775807 - p { terminate(4) }
+    if syscall(12, p + capacity) != p + capacity { terminate(4) }
+    return byte_buffer(p, capacity)
+}
+
 func native_open_path(path) {
     if path == "-" { return make_input(0, 1) }
     let n := byte_count(path)

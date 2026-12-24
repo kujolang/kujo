@@ -439,6 +439,7 @@ impl Backend<'_> {
             ("native_input", [Int, Int])
             | ("native_open", [Int])
             | ("native_open_path", [Text])
+            | ("native_kind", [Text])
                 if !self.allow_fs_read =>
             {
                 return Err("native file input requires --allow-fs-read".into())
@@ -446,6 +447,7 @@ impl Backend<'_> {
             ("native_input", [Int, Int])
             | ("native_open", [Int])
             | ("native_open_path", [Text])
+            | ("native_kind", [Text])
             | ("native_close", [Input])
             | ("native_collect", [Input])
             | ("native_reader", [Input])
@@ -463,6 +465,7 @@ impl Backend<'_> {
             | ("native_error", [Input])
             | ("native_length", [Input])
             | ("native_warn", [Text])
+            | ("native_alloc", [Int])
             | ("native_bytes", [Int])
             | ("native_copy_into", [Bytes, Int, Text])
             | ("native_set", [Bytes, Int, Int])
