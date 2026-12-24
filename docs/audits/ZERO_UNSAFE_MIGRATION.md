@@ -1,6 +1,6 @@
 # Rust source migration on December 23, 2026
 
-**5 explicit blocks remain out of 620.** The [site ledger](evidence/zero-unsafe/sites.csv)
+**3 explicit blocks remain out of 620.** The [site ledger](evidence/zero-unsafe/sites.csv)
 tracks every baseline block by file, line and column at `8cf4158f`, along with
 the relevant commits for its file. Review priority estimates the consequence
 of a mistake in that area. It does not establish a defect. Effort applies to
@@ -9,7 +9,7 @@ a platform or dependency migration (L) or a new interface contract (XL).
 
 | Source group | [Baseline](ZERO_UNSAFE_BASELINE.md) | Remaining | Change |
 | --- | ---: | ---: | --- |
-| Runtime | 51 | 5 | Borrow VM state, resolve frames after callbacks, use owned platform handles |
+| Runtime | 51 | 3 | Borrow VM state, resolve frames after callbacks, use owned platform handles |
 | Unit and integration tests | 108 | 0 | Use borrowed contexts, typed system APIs and allocator observers |
 | Checker inputs | 5 | 0 | Pass positive and negative Rust snippets to the checker on stdin |
 | Probes, examples and historical drivers | 87 | 0 | Use allocator counters, mapping queries and JIT invocation helpers |
@@ -22,7 +22,6 @@ a platform or dependency migration (L) or a new interface contract (XL).
 | 121, 124 | src/jit.rs 343 | Convert and call a finalized normal entry with live metadata | High | XL |
 | 122, 125 | src/jit.rs 366 | Convert and call a direct integer entry with live metadata | High | XL |
 | 130, 190 | src/vm.rs 434 | Release the private module after all VM users finish | High | XL |
-| 92, 89 | src/interpreter/native_functions/confined_write_windows.rs 46, 65 | Rename the original open file into an open directory and preserve NT errors | High | XL |
 
 Three ledger rows marked consolidated share their current line with another
 row. The JIT no longer stores callable pointers. Conversion occurs only at
@@ -34,11 +33,24 @@ The current Cranelift interface returns raw addresses and requires explicit
 proof that nobody can still execute retired code. A replacement needs typed
 entries tied to a live owner, both calling conventions and reliable page
 reclamation. Simply dropping the release operation retains executable pages.
-Windows needs a safe API for both original handles. Reopening the source by
-name could publish a different object. The arcforge-platform-fs 0.1.0
-publish and replace APIs accept both handles, but require Rust 1.100.1,
-above Kujo’s 1.89 minimum. They also apply Windows filename checks and
-require Windows tests for collisions, cleanup and path replacement.
+
+Keep native Cranelift enabled until an alternative passes parity and
+[paired speed checks](ZERO_UNSAFE_PERFORMANCE.md). Include both ABIs,
+script and loop entries, direct recursion, callback reentry, cancellation,
+integer overflow, owned return values and VM page reclamation. A smaller
+source count alone cannot establish equivalence.
+
+## Windows publication
+
+The Windows module now forbids unsafe code and uses the arcforge-platform-fs
+0.1.0 publish and replace APIs. They accept the original open file and parent
+directory and convert NT errors inside the dependency. Windows requires
+Rust 1.100.1. Linux and macOS retain the Rust 1.89 minimum. The new API
+rejects invalid Windows components including trailing periods or spaces
+and names over 255 UTF-16 units. Windows CI covers creation, collision,
+replacement and cleanup after the staging name has been reused.
+
+## Rust integration
 
 Rust integrations must migrate raw context constructors, helper pointers
 and cache calls. See [native ownership](../NATIVE_OWNERSHIP.md#rust-jit-integration)
@@ -61,16 +73,22 @@ CI checks the reviewed positions and kinds. The last command fails today.
 The scan tokenizes 559 tracked Rust files plus nonignored untracked Rust files,
 including inactive targets and macro bodies. It excludes strings and comments
 from the executable count. It cannot see expansions, build output or external
-dependencies. A separate macOS x64 default Cargo metadata survey counted
+dependencies. At revision 9bee4901 a separate macOS x64 default Cargo metadata survey counted
 28,503 explicit blocks across 10,231 source and build files from 533 registry
 packages, including inactive paths. This is a source count across packages,
 not a measurement of code linked or run.
 
-The token scan now reports five blocks. Scanner, inventory, freshness,
-gate and JIT checker tests passed. At the earlier eight-block revision, Rust metadata checks covered the integrated
-library, JIT tests, the JIT-disabled library, affected callers and standalone
-Windows modules. Isolated Unix lifecycle and file tests and both codec builds
-passed targeted checks. Full runtime execution, Windows execution and
+Two token scans agree on three blocks. Twenty scanner, inventory, freshness,
+gate and JIT checker tests passed. An isolated harness exercised both call
+signatures and rejected foreign entries. Locked Cargo checks passed for
+the library with and without JIT, all Rust test targets on the default
+configuration, and both JIT examples. The checks used system OpenSSL,
+one worker and disabled debug information. The Windows module including
+its tests passed a separate x86_64-pc-windows-msvc type check with Rust
+1.100.1. The Windows test still needs native execution.
+
+At the earlier eight-block revision, isolated Unix lifecycle and file tests
+and both codec builds passed targeted checks. Full runtime execution and
 [paired performance checks](ZERO_UNSAFE_PERFORMANCE.md) remain pending.
-Repository formatting checks reproduce existing differences in search
-command, scan and walk files at the baseline.
+Changed Rust files pass formatting. Repository-wide checks previously
+reproduced existing differences in search command, scan and walk files.

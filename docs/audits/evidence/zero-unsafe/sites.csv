@@ -87,10 +87,10 @@ id,baseline_path,baseline_line,baseline_column,status,current_line,review_priori
 86,examples/jit_simple_test.rs,60,26,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
 87,examples/jit_simple_test.rs,71,17,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
 88,src/http_request_utils.rs,38,9,removed,,high,L,Platform APIs,d13da409 3b0205ee
-89,src/interpreter/native_functions/confined_write_windows.rs,71,42,remaining,65,high,XL,Handle-relative rename,b4780705
+89,src/interpreter/native_functions/confined_write_windows.rs,71,42,removed,,high,XL,Handle-relative rename,dd719586 b4780705
 90,src/interpreter/native_functions/confined_write_windows.rs,101,18,removed,,high,L,Platform APIs,b4780705
 91,src/interpreter/native_functions/confined_write_windows.rs,117,8,removed,,high,L,Platform APIs,b4780705
-92,src/interpreter/native_functions/confined_write_windows.rs,134,18,remaining,46,high,XL,Handle-relative rename,b4780705
+92,src/interpreter/native_functions/confined_write_windows.rs,134,18,removed,,high,XL,Handle-relative rename,dd719586 b4780705
 93,src/interpreter/native_functions/confined_write_windows.rs,153,19,removed,,high,L,Platform APIs,b4780705
 94,src/interpreter/native_functions/filesystem.rs,3073,20,removed,,high,L,Platform APIs,1f3dac06
 95,src/interpreter/native_functions/platform.rs,54,31,removed,,high,L,Platform APIs,1f3dac06
