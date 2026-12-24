@@ -32,7 +32,16 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo fmt --check
-      - run: cargo test --locked --features experimental-aot --lib --test experimental_aot --test native_subset --test cli_contracts --test cli_json_contracts --test diagnostics_golden --test vm_interpreter_parity_surfaces
+      - run: cargo test --locked --features experimental-aot --lib --test cli_contracts --test cli_json_contracts --test diagnostics_golden --test vm_interpreter_parity_surfaces
+      - name: Qualify the standalone language subset
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --features experimental-aot --test experimental_aot --test native_subset -- --show-output | tee target/subset.log
+          count=$(grep -c '^VM/ELF match:' target/subset.log)
+          test "$count" -eq 90
+          grep -Fx 'Unsupported examples: 15. Skipped examples: 0.' target/subset.log
+          echo "$count VM/ELF comparisons passed. 15 unsupported examples rejected. 0 skipped." >> "$GITHUB_STEP_SUMMARY"
       - name: Inspect standalone artifact
         run: |
           target/debug/kujo native tests/fixtures/native/input.kujo --target linux-x86_64 -o target/filter

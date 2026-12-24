@@ -157,6 +157,36 @@ mod preview {
     }
 
     #[test]
+    fn excluded_examples_are_not_counted_as_execution_passes() {
+        let dir = tempfile::tempdir().unwrap();
+        // Companion to the five admitted examples in native_subset.rs.
+        let excluded = [
+            "await_test",
+            "decode_uri_component",
+            "minimal_async",
+            "scoping_simple",
+            "test_if_assign",
+            "test_if_else",
+            "test_print",
+            "test_simple_func",
+            "try_throw",
+            "vm_func_test",
+            "vm_print_correct",
+            "vm_print_noargs",
+            "vm_print_test",
+            "vm_print_test2",
+            "vm_ultra_simple",
+        ];
+        for name in excluded {
+            let source = fs::read_to_string(format!("examples/{name}.kujo")).unwrap();
+            let message = compile(dir.path(), &source, "out", 4);
+            assert!(message.contains("input.kujo:"), "{name}: {message}");
+            assert!(!dir.path().join("out").exists());
+        }
+        println!("Unsupported examples: {}. Skipped examples: 0.", excluded.len());
+    }
+
+    #[test]
     fn output_conflicts_are_non_destructive() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path();

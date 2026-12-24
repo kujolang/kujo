@@ -50,7 +50,7 @@ fn check(source: &str, input: &[u8], expected: &[u8], error: Option<&str>) {
         build.status.success() && build.stdout.is_empty() && build.stderr.is_empty(),
         "{source}\n{build:?}"
     );
-    let (vm, read) = execute(&dir.join("vm"), &[CLI, "run", "../program.kujo"], input);
+    let (vm, read) = execute(&dir.join("vm"), &[CLI, "run", "--vm", "../program.kujo"], input);
     let (elf, native_read) = execute(&dir.join("elf"), &["../program"], input);
     assert_eq!(vm.status.code(), Some(if error.is_some() { 4 } else { 0 }), "{source}\n{vm:?}");
     assert_eq!(vm.stdout, expected, "{source}\ninput={input:?}");
@@ -65,6 +65,12 @@ fn check(source: &str, input: &[u8], expected: &[u8], error: Option<&str>) {
     } else {
         assert_eq!(vm.stderr, elf.stderr, "{source}");
     }
+    println!(
+        "VM/ELF match: stdin={} bytes, stdout={} bytes, status={}",
+        input.len(),
+        elf.stdout.len(),
+        elf.status
+    );
 }
 
 #[test]
@@ -79,6 +85,14 @@ print(text)"#;
             format!("{}\n{}\n{}\n{text}\n", text.chars().count(), text.is_empty(), text != "é");
         check(source, text.as_bytes(), expected.as_bytes(), None);
     }
+    check(
+        r#"let a := read_stdin(8)
+print(a == "a")
+print(a != "abc")"#,
+        b"a\0c",
+        b"false\ntrue\n",
+        None,
+    );
     let bad = "print(7)\nprint(read_stdin(4))\nprint(8)";
     for input in [
         &b"\x80"[..],
@@ -117,7 +131,10 @@ fn checked_words_order_and_traps() {
         b"1\n",
         Some("Integer overflow"),
     );
-    check("func echo(n) {print(n) return n}\nfunc sub(a,b) {return a - b}\nprint(sub(echo(9), echo(2)) * echo(3))",b"",b"9\n2\n3\n21\n",None);
+    let order = r#"func echo(n) {print(n) return n}
+func sub(a,b) {return a - b}
+print(sub(echo(9), echo(2)) * echo(3))"#;
+    check(order, b"", b"9\n2\n3\n21\n", None);
     check(
         "print(!(1 < 2))\nprint(false == false)\nprint(true != false)",
         b"",
@@ -128,6 +145,19 @@ fn checked_words_order_and_traps() {
 
 #[test]
 fn scopes_joins_and_calls() {
+    let early = r#"func find(n) {
+    while n > 0 { if n > 1 { return true } break }
+    return false
+}
+print(find(len(read_stdin(4))))"#;
+    check(early, b"ab", b"true\n", None);
+    check(early, b"a", b"false\n", None);
+    check(
+        "let b := read_stdin(4) == \"yes\"\nif !b {print(1)} else {print(0)}",
+        b"yes",
+        b"0\n",
+        None,
+    );
     check(
         r#"func id(x) { return x }
 func pick(n) {
