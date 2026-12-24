@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/experimental-aot.yml
       - Cargo.toml
+      - src/compiler.rs
       - src/runtime_cli.rs
       - src/runtime_cli/native.rs
       - src/reserved_names.rs

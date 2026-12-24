@@ -229,17 +229,17 @@ impl Compiler {
             let mut optimizer = Optimizer::new();
             optimizer.optimize(&mut chunk);
 
-            // Log optimization stats in debug mode
-            if cfg!(debug_assertions) {
-                if optimizer.stats.constants_folded > 0
+            // Keep interactive debug statistics out of captured diagnostics.
+            if cfg!(debug_assertions)
+                && (optimizer.stats.constants_folded > 0
                     || optimizer.stats.dead_instructions_removed > 0
-                    || optimizer.stats.peephole_optimizations > 0
-                {
-                    eprintln!("Compiler optimization: {} constants folded, {} dead instructions removed, {} peephole optimizations",
-                        optimizer.stats.constants_folded,
-                        optimizer.stats.dead_instructions_removed,
-                        optimizer.stats.peephole_optimizations);
-                }
+                    || optimizer.stats.peephole_optimizations > 0)
+                && std::io::IsTerminal::is_terminal(&std::io::stderr())
+            {
+                eprintln!("Compiler optimization: {} constants folded, {} dead instructions removed, {} peephole optimizations",
+                    optimizer.stats.constants_folded,
+                    optimizer.stats.dead_instructions_removed,
+                    optimizer.stats.peephole_optimizations);
             }
         }
 

@@ -1041,3 +1041,14 @@ fn cli_test_interpreter_snapshots_are_exact_and_do_not_override_vm() {
     assert!(!run_kujo_in_dir(&["test", "--runtime", "interpreter"], &workspace).status.success());
     fs::remove_dir_all(workspace).unwrap();
 }
+
+#[test]
+fn captured_vm_stderr_excludes_debug_optimizer_statistics() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("arithmetic.kujo");
+    fs::write(&script, "print(1 + 2)\nif true {print(4)} else {print(5)}").unwrap();
+    let output = Command::new(kujo_binary()).args(["run", "--vm"]).arg(script).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"3\n4\n");
+    assert!(output.stderr.is_empty(), "{output:?}");
+}

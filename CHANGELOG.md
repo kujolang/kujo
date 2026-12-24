@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Keep debug optimizer statistics on interactive stderr so redirected VM
+  diagnostics contain only program and error output.
+
 - Compare the experimental standalone subset against the VM and reject
   package inputs, imports and exports explicitly before publication.
 
