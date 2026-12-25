@@ -307,3 +307,23 @@ fn batch2_posix_switches_are_boolean_only() {
         assert_eq!(output.stdout, b"true\ntrue\n");
     }
 }
+
+#[test]
+fn unaligned_word_and_byte_order() {
+    let dir = tempfile::tempdir().unwrap();
+    compile(
+        dir.path(),
+        r#"
+let buf := native_bytes(5)
+native_set32(buf,1,native_swap32(2164260863))
+print(native_u32le(native_view(buf,5),1))
+"#,
+        "words",
+        0,
+    );
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        let output = Command::new(dir.path().join("words")).output().unwrap();
+        assert_eq!(output.stdout, b"4294967168\n");
+    }
+}

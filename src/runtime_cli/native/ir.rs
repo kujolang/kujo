@@ -80,6 +80,7 @@ pub enum Op {
     SkipEither32,
     Greater16,
     Popcount,
+    Swap32,
     FirstBit,
     Load(u8),
     Store(u8),

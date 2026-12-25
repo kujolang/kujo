@@ -682,3 +682,17 @@ func native_redirect(path) {
     if result < 0 { return 0 - result }
     return 0
 }
+
+// A little-endian write with a byte offset, including unaligned offsets.
+func native_set32(bytes, i, value) {
+    if i < 0 { terminate(4) }
+    if i > byte_capacity(bytes) - 4 { terminate(4) }
+    store32(byte_address(bytes) + i, value)
+}
+
+// Linux RLIMIT_NOFILE soft limit for choosing a descriptor budget.
+func native_fd_limit() {
+    let limits := buffer(16)
+    if syscall(97,7,limits) != 0 { return 16 }
+    return load64(limits)
+}

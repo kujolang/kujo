@@ -598,6 +598,11 @@ impl Code {
                 self.bytes.extend([0x66, 0x0f, 0xd7, 0xc0]); // pmovmskb
                 AX
             }
+            Op::Swap32 => {
+                self.load(AX, a[0]);
+                self.bytes.extend([0x0f, 0xc8]); // bswap eax, zero extends
+                AX
+            }
             Op::Popcount | Op::FirstBit => {
                 self.load(AX, a[0]);
                 if ins.op == Op::Popcount {

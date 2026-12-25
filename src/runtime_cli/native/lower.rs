@@ -511,6 +511,8 @@ impl Backend<'_> {
                     .collect();
                 return Ok(Value(Text, vec![self.ir.bytes_literal(&data), Imm(data.len() as i64)]));
             }
+            ("native_swap32", [Int]) => return Ok(Value::int(self.ir.emit(Op::Swap32, &words))),
+            ("native_set32", [Bytes, Int, Int]) => return self.call(true, name, v),
             ("native_u32le", [Text, Int]) => return self.call(true, name, v),
             ("native_shr", [Int, Int]) if matches!(words[1], Imm(0..=63)) => {
                 return Ok(Value::int(self.ir.emit(Op::Binary(Bin::Shr), &words)))
@@ -542,6 +544,7 @@ impl Backend<'_> {
             | ("native_open", [Int])
             | ("native_open_path", [Text])
             | ("native_kind", [Text])
+            | ("native_fd_limit", [])
             | ("native_ancestor", [Input, Text])
                 if !self.allow_fs_read =>
             {
@@ -551,6 +554,7 @@ impl Backend<'_> {
             | ("native_open", [Int])
             | ("native_open_path", [Text])
             | ("native_kind", [Text])
+            | ("native_fd_limit", [])
             | ("native_ancestor", [Input, Text])
             | ("native_ctype", [])
             | ("native_posix_mode", [])
