@@ -24,6 +24,7 @@ function main() {
     fs.copyFileSync(path.join(root, 'target', 'release', binary), path.join(process.env.RUNNER_TEMP, 'baseline-' + binary), fs.constants.COPYFILE_EXCL);
     if (candidate !== baseline) {
         logged('git', ['-C', root, 'checkout', '--detach', candidate], 'candidate-checkout.log');
+        logged("cargo", ["clean", "--release", "--manifest-path", path.join(root, "Cargo.toml"), "-p", "openssl-sys"], "reset-openssl.log");
         logged('cargo', args, 'candidate-build.log');
     }
     console.log('Locked release binaries built; build logs preserved.');

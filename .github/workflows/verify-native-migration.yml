@@ -155,6 +155,25 @@ jobs:
         run: |
           git worktree add --detach "$RUNNER_TEMP/perf-runtime" "$SOURCE_SHA"
           node scripts/build_release_comparison.js
+      - name: Compare packed OpenSSL object identifiers with the upstream table
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/perf-runtime"
+          shopt -s nullglob
+          libs=(target/release/build/openssl-sys-*/out/openssl-build/install/*/libcrypto.a)
+          sources=(target/release/build/openssl-src-*/out/openssl-src-*/openssl/crypto/objects)
+          test "${#libs[@]}" -eq 1
+          test "${#sources[@]}" -eq 1
+          include="$(dirname "$(dirname "${libs[0]}")")/include"
+          cc -std=c11 -O2 -Wall -Wextra -Wno-missing-field-initializers \
+            -I "$include" -I "${sources[0]}" tests/openssl_oid_compatibility.c \
+            "${libs[0]}" -ldl -pthread -lm -o "$RUNNER_TEMP/kujo-oid-compatibility"
+          "$RUNNER_TEMP/kujo-oid-compatibility"
+          cc -std=c11 -O2 -Wall -Wextra -Werror \
+            -I "$include" tests/openssl_error_compatibility.c \
+            "$(dirname "${libs[0]}")/libssl.a" "${libs[0]}" -ldl -pthread -lm \
+            -o "$RUNNER_TEMP/kujo-error-compatibility"
+          "$RUNNER_TEMP/kujo-error-compatibility"
       - name: Compare runtime and static analysis corpus
         run: |
           node scripts/release_performance_campaign.js "$RUNNER_TEMP/baseline-kujo" "$RUNNER_TEMP/perf-runtime/target/release/kujo" "$SOURCE_SHA" "$CANDIDATE_SHA" performance-evidence
