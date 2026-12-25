@@ -284,3 +284,20 @@ test("Blood inspector coordinates keyboard, canceled taps and wall flags", () =>
     assert.equal(u.visit("coffee", true), "coffee");
     assert.equal(u.visit("coffee", true), "bench");
 });
+test("Case review counts only active report marks across linked plates", () => {
+    const l = lab();
+    assert.equal(l.companion(19), 0);
+    assert.equal(l.companion(20), 21);
+    assert.equal(l.companion(21), 20);
+    l.select(20);
+    l.edit(1, 20, 20, 30, 20, 5);
+    l.edit(1, 20, 20, 30, 20, 6);
+    l.select(21);
+    l.edit(4, 10, 10, 0, 0, 1);
+    assert.equal(l.review(21), "S3 · 1 mark  /  S4 · 0 marks, 1 exclusion");
+    l.edit(5);
+    assert.equal(l.review(20), "S3 · 1 mark  /  S4 · 0 marks");
+    l.edit(9);
+    assert.match(l.review(20), /1 exclusion/);
+    assert.equal(l.review(12), "");
+});

@@ -236,6 +236,8 @@ export function laboratory(bytes) {
         summary,
         prev: e.lab_prev,
         caseId: e.lab_case,
+        companion: e.lab_companion,
+        review: (id) => decode(e.lab_review(p, size, id, utf8, 2048)),
         exhibit: e.lab_exhibit,
         revealAction: (challenge) => e.lab_reveal(p, size, +challenge),
         mode: (m) => e.lab_mode(p, size, m),

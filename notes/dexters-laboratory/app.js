@@ -121,8 +121,8 @@ async function start() {
         $("#saved").textContent = "Autosave paused. Download a copy or open a compatible study.";
     }
     const gallery = caseGallery(lab, cases, photoImages.slice(5));
-    const openCase = dossier(lab, gallery, historyLine, (slide, showReport) => {
-        select(slide, 0);
+    const openCase = dossier(lab, gallery, historyLine, (slide, showReport, compare = 0) => {
+        select(slide, compare);
         go(showReport ? "bench" : "inspect");
         if (showReport) report(true);
     });
@@ -563,6 +563,7 @@ async function start() {
         return {
             label: text(4, id(), 0),
             source: photoFor(id()),
+            caseReview: lab.review(id()),
             trainingCase: files[info.file - 1] ?? null,
             slide: id(),
             name: studies[id() - 1][0],
@@ -587,6 +588,8 @@ async function start() {
         const c = proof.getContext("2d");
         c.scale(2, 2);
         paint(c, id(), null, false, false);
+        $("#review").hidden = !r.caseReview;
+        $("#review").textContent = r.caseReview;
         $("#proof").src = proof.toDataURL();
 
         $("#heading").textContent = "Blood report · Laboratory examination";

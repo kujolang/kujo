@@ -50,6 +50,13 @@ export function dossier(lab, gallery, historyLine, load) {
             $("casePhoto").alt = $("caption").textContent = photo.label;
             prints.forEach((b, i) => b.setAttribute("aria-pressed", String(i === n)));
             reset();
+            const other = lab.companion(slide);
+            $("caseLinks").textContent = lab.review(slide);
+            $("paired").hidden = !other;
+            $("paired").onclick = () => {
+                dialog.close();
+                load(slide, false, other);
+            };
             for (const action of ["studyCase", "fileReport"]) {
                 const report = action === "fileReport";
                 $(action).textContent = (report ? "Report " : "Inspect ") + "S" + (slide - 17);

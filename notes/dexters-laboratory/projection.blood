@@ -135,6 +135,7 @@ fn release_point(mut s: [f64], mut list: [f64], p: u64) {
 }
 
 fn trial_arc(mut s: [f64], mut list: [f64], index: u64, now: f64) {
+    if s[trial_ghost] == 0.0 { return }
     let p = path_at(index)
     let color = trial_color(s,index)
     let width = if color == arc_ink { 1.55 } else { 3.0 }
@@ -149,7 +150,7 @@ fn trial_arc(mut s: [f64], mut list: [f64], index: u64, now: f64) {
         let z = s[p+2]+t*s[p+5]
         if t <= now {
             world_line(mut s,mut list,color,width,last_x,last_y,last_z,x,y,z)
-        } else if s[trial_ghost] > 0.0 && j%2 == 0 {
+        } else if j%2 == 0 {
             world_line(mut s,mut list,trace_ink,1.0,last_x,last_y,last_z,x,y,z)
         }
         last_x = x

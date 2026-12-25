@@ -136,8 +136,7 @@ pub fn records(a: [f64], mut offsets: [u32], id: u32, mode: u32) -> u32 {
         } else {
             if id != slide || p.to_u32() <= barrier { continue }
             if mode == 1 {
-                if op > 4 { continue }
-                if op == 1 && p.to_u32() != caliper { continue }
+                if !included_mark(op,p.to_u32(),caliper) { continue }
             }
         }
         if used == offsets.len() { break }
@@ -179,4 +178,74 @@ pub fn summary(a: [f64], mut out: [f64], id: u32, mode: u32) {
     out[11] = if a[0] > 0.0 { 1.0 } else { 0.0 }
     out[12] = if a[0] < a[1] { 1.0 } else { 0.0 }
     out[13] = case_number(id).to_f64()
+}
+
+// Case membership is authored. A link does not assert a common source.
+@export("lab_companion")
+pub fn companion(id: u32) -> u32 {
+    let file = case_number(id)
+    if file == 0 { return 0 }
+    for i in 18..22 {
+        let candidate = i.to_u32()
+        if candidate != id && case_number(candidate) == file {
+            return candidate
+        }
+    }
+    0
+}
+
+fn included_mark(op: u32, position: u32, caliper: u32) -> bool {
+    op <= 4 && (op != 1 || position == caliper)
+}
+
+// Use the same journal cursor, clear barrier and latest caliper as the report.
+// Count exclusions separately so an excluded region never reads as a finding.
+fn exhibit_summary(a: [f64], id: u32, mut out: [u8], start: u64) -> u64 {
+    let barrier = last(a,id,5)
+    let caliper = last(a,id,1)
+    let marks: u64 = 0
+    let exclusions: u64 = 0
+    for i in 0..a[0].to_u64() {
+        let p = 4+7*i
+        if p.to_u32() <= barrier || a[p] != id.to_f64() { continue }
+        let op = a[p+1].to_u32()
+        if !included_mark(op,p.to_u32(),caliper) { continue }
+        if op == 4 {
+            exclusions = exclusions+1
+        } else {
+            marks = marks+1
+        }
+    }
+    let at = plate_name(mut out,start,id)
+    at = append(mut out,at," · ")
+    at = integer(mut out,at,marks)
+    if marks == 1 {
+        at = append(mut out,at," mark")
+    } else {
+        at = append(mut out,at," marks")
+    }
+    if exclusions > 0 {
+        at = append(mut out,at,", ")
+        at = integer(mut out,at,exclusions)
+        if exclusions == 1 {
+            at = append(mut out,at," exclusion")
+        } else {
+            at = append(mut out,at," exclusions")
+        }
+    }
+    at
+}
+
+@export("lab_review")
+pub fn review(a: [f64], id: u32, mut out: [u8]) -> u32 {
+    let file = case_number(id)
+    if file == 0 { return 0 }
+    let at: u64 = 0
+    for i in 18..22 {
+        let slide = i.to_u32()
+        if case_number(slide) != file { continue }
+        if at > 0 { at = append(mut out,at,"  /  ") }
+        at = exhibit_summary(a,slide,mut out,at)
+    }
+    at.to_u32()
 }
