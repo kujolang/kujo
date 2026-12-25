@@ -10,15 +10,18 @@ npm run test:browser
 npm run test:mobile
 npm run test:archive
 npm run test:replay
+npm run test:title
 ```
 
-The browser tests use locally installed Google Chrome. The mobile test sends two-finger input at a 390 × 844 viewport, checks zoom and annotation isolation, and rotates to 844 × 390 for the hidden interactions. It writes bench, drawer, comparison, measurement, wall, report and narrow-screen screenshots plus an exported JSON study under `verification/`. The build embeds the twelve SVG geometry fixtures, synthetic droplet and Miami exterior textures, the renderer and Blood module. Oswald, Caveat and Barlow Condensed fonts are bundled locally with their license notices alongside the Three.js license. The source template is `index.html`. The original `room.png` is the art reference. The furnishings and instruments are modeled in `scene.blood`. Three.js creates their meshes in `room.js`.
+The browser tests use locally installed Google Chrome. The mobile test sends two-finger input at a 390 × 844 viewport, checks zoom and annotation isolation, and rotates to 844 × 390 for the hidden interactions. It writes bench, drawer, comparison, measurement, wall, report and narrow-screen screenshots plus an exported JSON study under `verification/`. The build embeds the twelve SVG geometry fixtures, synthetic droplet and Miami exterior textures, the renderer and Blood module. Departure Mono, Oswald, Caveat and Barlow Condensed fonts are bundled locally with their license notices alongside the Three.js license. The source template is `index.html`. The original `room.png` is the art reference. The furnishings and instruments are modeled in `scene.blood`. Three.js creates their meshes in `room.js`.
+
+The title and instrument readouts use [Departure Mono](https://github.com/rektdeckard/departure-mono) by Helena Zhang (SIL OFL 1.1, see fonts/LICENSE). Hover or tap the name to start drips near the selected letter. With keyboard focus, press Enter or Space. Reduced motion shows stationary beads.
 
 ## Photo archive
 
 The bench starts with S1. **Stain patterns** includes droplets, pooling, a trail and a partial footwear transfer (S1–S4). The four views in slides/stains.webp and six prints in slides/cases.webp are AI-generated training artwork. All case identities and scenes are fictional. Swipe horizontally across the bench to turn toward either board, then tap any pinned photo to open its case. Pinch and drag the enlargement or use the zoom slider. Switch between the portrait, scene and exhibits using thumbnails. Inspect loads the selected stain and Report opens its form. S3 and S4 share the rear lot file. Tap Ruth Bell on the victims board, then **Compare S3 + S4** to inspect both exhibits. The case and report show live mark and exclusion counts. Case activity includes earlier entries even after a clear, and follows undo and redo. The link comes from the fictional case log and implies no scientific match. Existing sessions resume on the saved slide. Select **Photo archive** or **Slides** to use P1–P5. These are full-frame photographs, letterboxed to preserve aspect ratio. Annotations use a 600 × 600 display grid. Values are not physical measurements. Each photograph includes attribution in Inspect and in its report. No answer key applies.
 
-On a phone, turn to landscape and reset the view. Tap the sheet beside the keyboard for a paper report, the red-capped vial for a 3.8-second simulated spill, or a black microscope eyepiece to explore the three photomicrographs. Blood owns spill timing and simulation. The fixed-step solver moves liquid between cells, and the WebGL shader uses local thickness and slope to render highlights. Tap the spill to clear it early. Reduced motion uses a brief stationary tint. The lab opens at night. Tap the desk lamp to switch to daylight and again for night. Try the box latch and coffee cup too.
+On a phone, turn to landscape and reset the view. Tap the sheet beside the keyboard for a paper report, the red-capped vial for a 3.8-second simulated spill, or a black microscope eyepiece to explore the three photomicrographs. Blood owns spill timing and simulation. The fixed-step solver moves liquid between cells, and Blood shades the film from local thickness and slope and sends the finished pixels to Canvas. Tap the spill to clear it early. Reduced motion uses a brief stationary tint. The lab opens at night. Tap the desk lamp to switch to daylight and again for night. Try the box latch and coffee cup too.
 
 ## Early shift
 
@@ -34,7 +37,7 @@ Slides 01–12 remain synthetic exercises. The droplet texture is mapped onto th
 
 ## 3D reconstruction
 
-Choose **3D reconstruction** from the Study mode menu above the bench. Drag to orbit, pinch to zoom or use the preset views. Play or scrub the six simulated paths. Select a numbered path and check your answer. Exercises alternate between finding a different launch point and identifying the first landing. Paths toggles the lines, including after playback ends. The simulation uses model units and known starting conditions. It cannot determine an origin from a photograph.
+Choose **3D reconstruction** from the Study mode menu above the bench. Drag to orbit, pinch to zoom or use the preset views. Play or scrub the six simulated paths. Select a numbered path and check your answer. Exercises cycle through finding a different launch point, the first landing and the longest flight. Paths toggles the lines, including after playback ends. The simulation uses model units and known starting conditions. It cannot determine an origin from a photograph.
 
 Study format v1 retains the case journal and optionally saves the exercise and score in `reconstruction`. Older studies still open. The 3D exercise runs separately from plate annotation.
 
@@ -53,8 +56,10 @@ Keep all Blood sources together when compiling. The lab runs locally in the brow
 - `interaction.blood` and `optics.blood` handle station transitions, inspector tools, gestures and coordinate transforms.
 - `liquid.blood` simulates the spill. `reconstruction.blood` and `projection.blood` generate, score and project the trajectory exercises.
 - JavaScript handles browser events, memory, note strings, storage, file serialization and rendering through Three.js, WebGL and Canvas. The flat inspection canvas remains available without WebGL.
+- `rig.blood`, `mounts.blood`, `printing.blood`, `surfaces.blood` and `textures.blood` build boards, fixtures, materials, lighting and labels. `specimens.blood` reads the bundled ellipse fixtures. `refraction.blood` shades liquid and `lettering.blood` samples rendered glyphs for the drips.
+- `commands.blood`, `contacts.blood`, `navigation.blood`, `playback.blood` and `viewport.blood` coordinate touch input, camera motion and frame timing. `catalog.blood` and `display.blood` supply exhibit details and form updates. `session.blood` validates the journal and exercise together before restoring either.
 
-The migration moved the Blood share from 204 of 2,902 lines at c1386293 to 3,597 of 5,865 (61.3%). This counts physical lines of application source, including comments and blank lines. Formatting affects this measure. It says nothing about execution time or download size. To reproduce the two counts, run
+At 23d9eb73 Blood accounted for 3,597 of 5,865 physical application source lines (61.3%). It now accounts for 6,954 of 8,548 (81.4%), with 1,594 JavaScript lines. Excluding blank lines and lines starting with // after whitespace gives 6,351 of 7,928 (80.1%). Formatting affects these figures. They measure neither execution time nor download size. To reproduce the physical counts, run
 
 ```sh
 wc -l $(git ls-files '*.blood' | grep -v '^package.blood$')
