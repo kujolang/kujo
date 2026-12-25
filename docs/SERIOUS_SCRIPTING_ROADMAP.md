@@ -52,8 +52,8 @@ currencies. Keep human output, JSON and the expected file independently checked.
 | ID | State | Deliverable |
 |---|---|---|
 | S1 | Verified | Capture the [typing probe](audits/serious-scripting.md#reproducible-typing-baseline), a valid call and a dynamic call as CLI and editor regression tests. Assert existing behavior before adding options. |
-| S2 | Open | Implement the tiny report in ordinary Kujo with current APIs. Commit inputs, expected outputs and a failing row. Register example behavior in `tests/docs_examples.rs` and the examples index. |
-| S3 | Open | Record baseline runtime revision, fixture hashes, OS, architecture, command, elapsed time and peak memory when measurable. Keep large inputs generated locally from a fixed seed. |
+| S2 | Verified | Implement the tiny report in ordinary Kujo with current APIs. Commit inputs, expected outputs and a failing row. Register example behavior in `tests/docs_examples.rs` and the examples index. |
+| S3 | Verified | Record baseline runtime revision, fixture hashes, OS, architecture, command, elapsed time and peak memory when measurable. Keep large inputs generated locally from a fixed seed. |
 | S4 | Open | Add a separate local publish fixture with a durable operation counter, lookup by key and a mode that commits then drops the reply. Use it for D only. Keep the basic report free of workflow dependencies. |
 
 ## Phase A
@@ -114,6 +114,8 @@ correct result field offline, then verify the example under 01.
 
 ## Phase B
 
+**Active · 2026-12-25.** [Audit and acceptance evidence](audits/serious-scripting-phase-b.md)
+
 **Give someone a working tool.** Start with the report and its data files.
 Success means the recipient can run and troubleshoot it without a source tree.
 
@@ -124,7 +126,7 @@ Owner — first-party Kujo module maintainers. Starts with S2. Extend the
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 04a | Open | Inventory two existing Kujo CLIs for duplicated parsing and rendering. Define a reusable command description for subcommands, option types, defaults, examples and help. |
+| 04a | Active | Inventory two existing Kujo CLIs for duplicated parsing and rendering. Define a reusable command description for subcommands, option types, defaults, examples and help. |
 | 04b | Open | Layer conversion, validation and explicit precedence for flags, allowed environment values, config and defaults above parsing. Keep config and environment reads opt-in. |
 | 04c | Open | Generate help and one shell completion from the same description. Route progress and diagnostics separately from JSON. Disable prompts and color for noninteractive tests. |
 | 04d | Open | Convert the report and trial a second existing tool. Test aliases, repeated flags, empty values, spaces, Unicode paths, the option terminator, invalid input, exit codes and redirected streams. |

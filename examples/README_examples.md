@@ -131,3 +131,11 @@ See `VERIFICATION.md` for the exhaustive per-file status table.
 - Check each example's comments for detailed explanations.
 - Prefer `print_lines(lines)`, `section(title)`, `kv(label, value)`, and `ok(message)` helpers when an example has repeated output blocks.
 - When in doubt, use `cargo run -- check <path> --quiet` before copying a larger example.
+
+### Orders report
+
+From the repository root, run
+`kujo run examples/orders-report/report.kujo -- examples/orders-report/orders.csv --json`.
+The [report](orders-report/report.kujo) sums paid minor units by currency.
+Omit `--json` for sorted lines. [Invalid input](orders-report/invalid.csv)
+fails with status 2 and no partial totals.

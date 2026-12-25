@@ -1,0 +1,42 @@
+# Amounts are unsigned minor units. Never combine different currencies.
+func fail(message) {
+    eprint(message)
+    exit(2)
+}
+
+func report(path, json) {
+    let rows := parse_csv_rows(read_file(path))
+    if len(rows) == 0 || join(rows[0], ",") != "currency,minor,paid" || len(rows[0]) != 3 {
+        fail("Expected currency,minor,paid")
+    }
+    mut totals := {}
+    mut index := 1
+    while index < len(rows) {
+        let row := rows[index]
+        index += 1
+        let currency := row[0]
+        if !regex_match(currency, "^[A-Z]{3}$") || !regex_match(row[1], "^[0-9]{1,18}$") || (row[2] != "true" && row[2] != "false") {
+            fail("Invalid order at row " + to_string(index))
+        }
+        if row[2] == "true" {
+            let amount := parse_int(row[1])
+            let previous := get_default(totals, currency, 0)
+            if previous > 9223372036854775807 - amount { fail("Currency total overflow") }
+            totals[currency] = previous + amount
+        }
+    }
+    if json {
+        print(to_json(totals))
+    } else {
+        for currency in sort(keys(totals)) {
+            print(currency + " " + to_string(totals[currency]))
+        }
+    }
+}
+
+let argv := args()
+if len(argv) == 0 {
+    print("Usage: orders-report FILE [--json]")
+} else {
+    report(argv[0], len(argv) == 2 && argv[1] == "--json")
+}
