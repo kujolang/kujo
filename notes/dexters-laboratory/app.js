@@ -91,8 +91,7 @@ async function start() {
         v = view.getContext("2d");
     const storage = "miami.lab.v1";
 
-    let station = "bench",
-        notes = [""];
+    let notes = [""];
     const notice = (id) => text(13, id),
         limit = lab.storage(4);
     const reduced = $("#reduce");
@@ -160,7 +159,7 @@ async function start() {
     let frame;
     function render(t) {
         frame = 0;
-        if (!room || station === "inspect" || !$("#film").hidden) return;
+        if (!room || ui.station === "inspect" || !$("#film").hidden) return;
         room.render(t, id(), reduced.checked);
         if (lab.room.running(document.hasFocus(), reduced.checked))
             frame = requestAnimationFrame(render);
@@ -176,7 +175,7 @@ async function start() {
     }
 
     function optics() {
-        if (station !== "inspect" || !view.clientWidth || !view.clientHeight) return;
+        if (ui.station !== "inspect" || !view.clientWidth || !view.clientHeight) return;
         const zoom = +$("#zoom").value,
             plan = ui.panes(view.clientWidth, view.clientHeight, devicePixelRatio, zoom);
         const [count, d, w, h] = plan;
@@ -241,14 +240,14 @@ async function start() {
         }
     }
     function update() {
-        document.body.dataset.station = station;
+        document.body.dataset.station = ui.station;
         const i = id();
         display();
         credit($("#photoCredit"), photoFor(i));
         $("#amount").textContent = $("#width").value;
         $("#readout").textContent = lab.readout(notes);
         if (room) {
-            room.threads(paint(ctx, i, null, station === "wall"));
+            room.threads(paint(ctx, i, null, ui.station === "wall"));
             room.refresh();
         }
         optics();
@@ -267,7 +266,8 @@ async function start() {
         if (result === 5 || result === 6) return report(result === 6);
         if (result === 7) return spill($("#film"), lab, reduced.checked, draw);
         if (result === 8) {
-            alertUser(room.switchLight() ? notice(10) : notice(11));
+            room.switchLight();
+            alertUser(notice(ui.state[29]));
             return draw();
         }
         if (result === 9) {
@@ -280,8 +280,7 @@ async function start() {
             return optics();
         }
         if (result === 2) {
-            station = ui.station;
-            room?.view(station);
+            room?.view();
             draw(1250);
         }
         if (result === 3) draw(1250);
@@ -349,17 +348,18 @@ async function start() {
         cancel: () => navigate(3),
         pinch: (a, b) => navigate(4, b.x - a.x, b.y - a.y, a.d / b.d),
         hover({ clientX: x, clientY: y }) {
-            if (!room || hover || station === "wall") return;
+            if (!room || hover || ui.station === "wall") return;
             hover = requestAnimationFrame(() => {
                 hover = 0;
                 const tip = $("#tip"),
                     hit = room.pick(x, y);
-                tip.hidden = !hit || !!lab.room.state[62];
+                const point = ui.hint(hit, x, y, innerWidth, innerHeight);
+                tip.hidden = !point;
                 stage.style.cursor = tip.hidden ? "grab" : "pointer";
                 if (tip.hidden) return;
                 tip.textContent = text(6, hit);
-                tip.style.left = Math.min(innerWidth - 145, x + 14) + "px";
-                tip.style.top = y + 16 + "px";
+                tip.style.left = point[0] + "px";
+                tip.style.top = point[1] + "px";
             });
         },
     });
@@ -407,29 +407,30 @@ async function start() {
             optics();
         },
     });
-    view.onkeydown = (e) => {
-        const key = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter"].indexOf(e.key);
-        if (key < 0) return;
-        e.preventDefault();
-        input(7, key, e.shiftKey ? 10 : 1);
-    };
+    const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "+", "-", "Escape"];
+    const routes = [
+        null,
+        () => $("#film").onpointerdown?.(),
+        () => input(6),
+        () => run(11),
+        (x, y) => input(7, x, y),
+        (x) => navigate(5, x),
+    ];
     document.onkeydown = (e) => {
-        if (e.key === "Escape" && !$("#film").hidden) {
-            $("#film").onpointerdown?.();
-            return;
-        }
-        if ($("dialog[open]")) return;
-        if (station !== "inspect" && e.target === document.body && room) {
-            const key = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "-"].indexOf(e.key);
-            if (key >= 0) {
-                e.preventDefault();
-                navigate(5, key);
-                return;
-            }
-        }
-        if (e.key !== "Escape") return;
-        if (ui.drag) input(6);
-        else run(11);
+        const key = keys.indexOf(e.key);
+        if (key < 0) return;
+        const [route, x, y] = ui.key(
+            key,
+            e.shiftKey,
+            e.target === view,
+            e.target === document.body,
+            !!$("dialog[open]"),
+            !$("#film").hidden,
+            !!room,
+        );
+        if (!route) return;
+        e.preventDefault();
+        routes[route](x, y);
     };
     function report(paper = false) {
         const proof = document.createElement("canvas");

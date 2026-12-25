@@ -333,7 +333,21 @@ fn record_action(mut s: [f64], mut a: [f64], action: u32, value: u32) -> i32 {
 }
 
 @export("lab_command")
-pub fn command(mut s: [f64], mut a: [f64], action: u32, value: u32, graphics: u32) -> i32 {
+pub fn command(
+    mut s: [f64], mut a: [f64], mut camera: [f64], action: u32, value: u32, graphics: u32
+) -> i32 {
+    let effect = dispatch_action(mut s, mut a, action, value, graphics)
+    if effect == render_station {
+        set_station(mut camera, s[current_station].to_u32())
+    }
+    if effect == toggle_light {
+        let night = change_light(mut camera)
+        s[29] = if night != 0 { 10.0 } else { 11.0 }
+    }
+    effect
+}
+
+fn dispatch_action(mut s: [f64], mut a: [f64], action: u32, value: u32, graphics: u32) -> i32 {
     if action == pick_lens {
         return show_lens
     }

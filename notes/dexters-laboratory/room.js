@@ -258,7 +258,6 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
     const ray = new T.Raycaster();
     const state = engine.state;
     function switchLight() {
-        const night = engine.light();
         materials[35].color.set(state[16]);
         sun.intensity = state[11];
         fill.color.set(state[17]);
@@ -267,14 +266,11 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         bulb.intensity = state[13];
         scene.environmentIntensity = state[14];
         ambient.intensity = state[15];
-        return night;
     }
+    engine.light();
     switchLight();
-    let mode = "bench";
-    function view(name) {
-        mode = name;
+    function view() {
         sun.shadow.needsUpdate = true;
-        engine.station(name);
     }
     function pick(x, y) {
         const point = engine.ray(x, y, canvas.getBoundingClientRect());
@@ -282,12 +278,12 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         ray.setFromCamera({ x: point[0], y: point[1] }, camera);
         for (let hit of ray.intersectObjects(scene.children, true)) {
             let o = hit.object;
-            if (mode === "wall" && o === chart) return engine.wallHit(hit.uv);
+            if (engine.onWall() && o === chart) return engine.wallHit(hit.uv);
             let hidden = false;
             for (let parent = o; parent; parent = parent.parent) if (!parent.visible) hidden = true;
             if (hidden) continue;
             while (o && !o.userData.action) o = o.parent;
-            if (o && o.visible && mode !== "wall") return o.userData.action;
+            if (o && o.visible && !engine.onWall()) return o.userData.action;
         }
     }
     function render(now, id, reduced) {

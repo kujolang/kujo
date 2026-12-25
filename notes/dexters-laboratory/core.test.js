@@ -735,3 +735,24 @@ test("Autosave stays paused through ordinary edits until explicit recovery", () 
     assert.equal(l.storage(0), 1);
     assert.equal(l.storage(2, 2), 2);
 });
+
+test("Blood routes shortcuts, lights and synchronized stations without DOM state", () => {
+    const { room, controls: u } = lab();
+    assert.deepEqual(u.key(5, false, false, true, false, false, true).slice(0, 2), [5, 4]);
+    assert.equal(u.key(7, false, false, true, true, false, true)[0], 0);
+    assert.equal(u.key(7, false, false, true, true, true, true)[0], 1);
+    assert.deepEqual([...u.hint(9, 380, 836, 390, 844)], [245, 796]);
+    u.command(9, 0, true);
+    assert.equal(room.state[10], 1);
+    assert.equal(u.state[29], 10);
+    u.command(9, 0, true);
+    assert.equal(room.state[10], 0);
+    assert.equal(u.state[29], 11);
+    u.command(5, 0, true);
+    assert.equal(room.onWall(), true);
+    assert.equal(u.hint(9, 380, 836, 390, 844), undefined);
+    u.command(1, 0, true);
+    assert.equal(room.onWall(), false);
+    assert.deepEqual(u.key(1, true, true, false, false, false, true), [4, 1, 10]);
+    assert.equal(u.key(1, true, false, false, false, false, true)[0], 0);
+});

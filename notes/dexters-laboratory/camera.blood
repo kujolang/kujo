@@ -15,6 +15,10 @@ fn ease(t: f64) -> f64 {
 // recenters the view without interrupting the light or paper animation.
 @export("lab_station")
 pub fn station(mut s: [f64], mode: u32) {
+    set_station(mut s, mode)
+}
+
+fn set_station(mut s: [f64], mode: u32) {
     s[0] = mode.to_f64()
     s[1] = 0.0
     s[2] = 0.0
@@ -95,6 +99,10 @@ fn camera(mut s: [f64], aspect: f64) {
 
 @export("lab_light")
 pub fn light(mut s: [f64]) -> u32 {
+    change_light(mut s)
+}
+
+fn change_light(mut s: [f64]) -> u32 {
     let night = s[10] == 0.0
     s[10] = if night { 1.0 } else { 0.0 }
     s[11] = if night { 0.12 } else { 3.7 }

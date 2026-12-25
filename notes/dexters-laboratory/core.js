@@ -86,7 +86,15 @@ export function laboratory(bytes, instrument) {
             }
         },
         command: (action, value, graphics) =>
-            e.lab_command(scope, 32, p, size, action, value, +graphics),
+            e.lab_command(scope, 32, p, size, roomPtr, 432, action, value, +graphics),
+        key(...args) {
+            const op = e.lab_key(scope, 32, layout, 2, ...args);
+            return [op, ...new Float64Array(e.memory.buffer, layout, 2)];
+        },
+        hint(...args) {
+            if (e.lab_hover(scope, 32, roomPtr, 432, layout, 2, ...args))
+                return new Float64Array(e.memory.buffer, layout, 2);
+        },
         get station() {
             return stations[state[24]];
         },
@@ -148,6 +156,7 @@ export function laboratory(bytes, instrument) {
             return new Float64Array(e.memory.buffer, graph, (n + 1) * 16);
         },
         state: new Float64Array(e.memory.buffer, roomPtr, 432),
+        onWall: () => stations[room.state[0]] === "wall",
         station: (name) => e.lab_station(roomPtr, 432, stations.indexOf(name)),
         light: () => !!e.lab_light(roomPtr, 432),
         print: (t) => e.lab_print(roomPtr, 432, t),

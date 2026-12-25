@@ -1,0 +1,58 @@
+namespace lab
+
+// Key numbers come from the browser's key string table. Routes are
+// independent of the physical keyboard layout and work without a GPU.
+const enter_key: u32 = 4
+const escape_key: u32 = 7
+const pass_key: u32 = 0
+const close_spill: u32 = 1
+const cancel_drag: u32 = 2
+const return_home: u32 = 3
+const inspector_key: u32 = 4
+const camera_key: u32 = 5
+
+@export("lab_key")
+pub fn shortcut(
+    s: [f64], mut args: [f64], key: u32, shift: u32,
+    on_view: u32, on_body: u32, modal: u32, film: u32, graphics: u32
+) -> u32 {
+    if key > escape_key || args.len() < 2 { return pass_key }
+    if film != 0 {
+        return if key == escape_key { close_spill } else { pass_key }
+    }
+    // Preserve native focus, text input and Escape behavior in dialogs.
+    if modal != 0 { return pass_key }
+    if key == escape_key {
+        if s[phase] == measuring || s[phase] == resizing {
+            return cancel_drag
+        }
+        return return_home
+    }
+    let inspection = s[current_station] == inspect_mode.to_f64()
+    if on_view != 0 && inspection && key <= enter_key {
+        args[0] = key.to_f64()
+        args[1] = if shift != 0 { 10.0 } else { 1.0 }
+        return inspector_key
+    }
+    if on_body != 0 && !inspection && graphics != 0 && key != enter_key {
+        args[0] = if key < enter_key { key.to_f64() } else { (key - 1).to_f64() }
+        args[1] = 0.0
+        return camera_key
+    }
+    pass_key
+}
+
+// Keep hints in the viewport on small displays. Reject a pending hover
+// if the camera started moving or switched to the annotation wall.
+@export("lab_hover")
+pub fn hover_hint(
+    s: [f64], camera: [f64], mut args: [f64], hit: u32,
+    x: f64, y: f64, width: f64, height: f64
+) -> u32 {
+    if hit == 0 || camera[62] != 0.0 || args.len() < 2 { return 0 }
+    let station_id = s[current_station].to_u32()
+    if station_id == wall_mode || station_id == inspect_mode { return 0 }
+    args[0] = std.f64.max(0.0, std.f64.min(width - 145.0, x + 14.0))
+    args[1] = std.f64.max(0.0, std.f64.min(height - 48.0, y + 16.0))
+    hit
+}
