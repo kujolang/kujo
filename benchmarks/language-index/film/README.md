@@ -14,3 +14,14 @@ compilation time. No ranking is implied.
 
 The production master, editable motion project and original soundtrack are
 kept outside the runtime checkout.
+
+## Cloudflare player
+
+[Watch the film](https://kujo-speed-lab-film.devio-digital.workers.dev/) or
+[download the MP4](https://kujo-speed-lab-film.devio-digital.workers.dev/Kujo-Speed-Lab.mp4).
+
+To update the separate film Worker, run `sh deploy.sh /absolute/path/to/production`
+here with authenticated Wrangler, Node and FFmpeg. The staging directory includes
+only the player, shared brand assets, Kujo-Speed-Lab.mp4, Kujo-Speed-Lab.png
+and WebVTT converted from captions.srt. The Worker handles single byte ranges
+for mobile playback. The dashboard deployment remains independent.
