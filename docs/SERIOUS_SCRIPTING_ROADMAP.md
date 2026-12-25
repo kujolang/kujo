@@ -54,7 +54,7 @@ currencies. Keep human output, JSON and the expected file independently checked.
 | S1 | Verified | Capture the [typing probe](audits/serious-scripting.md#reproducible-typing-baseline), a valid call and a dynamic call as CLI and editor regression tests. Assert existing behavior before adding options. |
 | S2 | Verified | Implement the tiny report in ordinary Kujo with current APIs. Commit inputs, expected outputs and a failing row. Register example behavior in `tests/docs_examples.rs` and the examples index. |
 | S3 | Verified | Record baseline runtime revision, fixture hashes, OS, architecture, command, elapsed time and peak memory when measurable. Keep large inputs generated locally from a fixed seed. |
-| S4 | Open | Add a separate local publish fixture with a durable operation counter, lookup by key and a mode that commits then drops the reply. Use it for D only. Keep the basic report free of workflow dependencies. |
+| S4 | Active | Add a separate local publish fixture with a durable operation counter, lookup by key and a mode that commits then drops the reply. Use it for D only. Keep the basic report free of workflow dependencies. |
 
 ## Phase A
 
@@ -217,6 +217,8 @@ the boundary and unsupported shapes produce an explicit diagnostic.
 
 ## Phase D
 
+**Active · 2026-12-25.** [Audit and evidence](audits/serious-scripting-phase-d.md)
+
 **Recover without duplicating a write.** Use the local publish fixture in S4.
 Keep three operations distinct. Planning describes expected changes, replay
 supplies test inputs and recovery checks what the destination actually did.
@@ -228,7 +230,7 @@ Use [strict AI replay](AI_RUNTIME.md) as a compatibility control.
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 11a | Open | Pick one read-only HTTP request. Define canonical request identity, selected headers, response size, fixture version, repeated-call order and deterministic miss behavior. Keep live recording explicit. |
+| 11a | Active | Pick one read-only HTTP request. Define canonical request identity, selected headers, response size, fixture version, repeated-call order and deterministic miss behavior. Keep live recording explicit. |
 | 11b | Open | Use synthetic inputs and allowlisted fields. Strip credentials, cookies and private payloads before persistence. Reject unapproved content and test sentinel absence in fixtures, diagnostics and logs. |
 | 11c | Open | Implement strict lookup before transport creation. Test hits, missing and corrupt fixtures, changed inputs and sequence exhaustion with networking denied. Verify zero live attempts and unchanged AI cassettes. |
 | 11d | Open | Package a minimal reproduction with versions, input hashes, required permissions and approved fixtures. Reproduce on a second machine. Evaluate file snapshots, process output, database reads and injected time separately. |
@@ -244,7 +246,7 @@ Owner — Dispatch with Ability, Workcell and example maintainers. Requires S4,
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 07a | Open | Build a small Kujo example for validate, render, publish and verify. Map each step to existing Dispatch operations. Document required state, input and tool identity, evidence and invalidation rules. |
+| 07a | Active | Build a small Kujo example for validate, render, publish and verify. Map each step to existing Dispatch operations. Document required state, input and tool identity, evidence and invalidation rules. |
 | 07b | Open | Expose a plan through the example. Label reads, proposed writes, required permissions and opaque commands. Verify planning performs no mutation at the destination and never executes an opaque command to discover its effects. |
 | 07c | Open | Persist the operation key before submission. Kill the controller before submission, after destination commit and after local acknowledgement. Restart with retained state and verify the destination before accepting or retrying work. |
 | 07d | Open | Exercise changed input, concurrent resume, missing authority, stale evidence and unavailable lookup. Block uncertain cases for review. Keep repair, approval and execution separate. Verify parent outputs before declaring success. |
