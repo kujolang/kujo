@@ -889,6 +889,7 @@ func native_dir(path) {
     if !filter_string(path,p) { return make_input(-36,1) }
     return make_input(syscall(2,p,720896,0),1)
 }
+func native_tell(stream) { return syscall(8,input_fd(stream),0,1) }
 func native_seek(stream,pos) {
     if pos < 0 { return -1 }
     return syscall(8,input_fd(stream),pos,0)
@@ -939,4 +940,72 @@ func native_wait(pid) {
     while r == -4 { r = syscall(61,pid,status,0,0) }
     if r < 0 { return -1 }
     return load32(status)
+}
+
+// Linux x86-64 file metadata. The caller owns the 144-byte stat buffer.
+func native_stat(path,bytes) {
+    if byte_capacity(bytes) < 144 { terminate(4) }
+    let p := buffer(4096)
+    if !filter_string(path,p) { return -36 }
+    return syscall(4,p,byte_address(bytes))
+}
+func native_fstat(input,bytes) {
+    if byte_capacity(bytes) < 144 { terminate(4) }
+    return syscall(5,input_fd(input),byte_address(bytes))
+}
+func native_link(path) {
+    let p := buffer(4096)
+    let dest := buffer(4096)
+    if !filter_string(path,p) { return "" }
+    let size := syscall(89,p,dest,4096)
+    if size < 0 { return "" }
+    return slice(dest,size)
+}
+func native_follow_dir(path) {
+    let p := buffer(4096)
+    if !filter_string(path,p) { return make_input(-36,1) }
+    return make_input(syscall(2,p,589824,0),1)
+}
+func native_access(path,mode) {
+    let p := buffer(4096)
+    if !filter_string(path,p) { return false }
+    return syscall(21,p,mode) == 0
+}
+func native_alive(pid) {
+    if pid < 1 { return false }
+    if pid > 2147483647 { return false }
+    return syscall(62,pid,0) != -3
+}
+func native_pause_ms(ms) {
+    if ms < 0 { return -1 }
+    let ts := buffer(16)
+    store64(ts,unsigned_divide(ms,1000))
+    store64(ts + 8,unsigned_remainder(ms,1000) * 1000000)
+    return syscall(35,ts,0)
+}
+
+// Nonblocking inotify queue and bounded poll for file followers.
+func native_notifications() { return make_input(syscall(294,526336),1) }
+func native_watch(stream,path) {
+    let p := buffer(4096)
+    if !filter_string(path,p) { return -36 }
+    return syscall(254,input_fd(stream),p,3078)
+}
+func native_unwatch(stream,wd) {
+    if wd < 0 { return -1 }
+    return syscall(255,input_fd(stream),wd)
+}
+func native_wait_event(stream,ms) {
+    if ms < 0 { return -1 }
+    if ms > 2147483647 { return -1 }
+    let p := buffer(8)
+    store64(p,input_fd(stream))
+    store8(p + 4,1)
+    return syscall(7,p,1,ms)
+}
+func native_output_closed() {
+    let p := buffer(8)
+    store64(p,1)
+    if syscall(7,p,1,0) <= 0 { return false }
+    return bits_and(load8(p + 6),56) != 0
 }
