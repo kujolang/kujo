@@ -29,8 +29,8 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked --features search-rg,search-pcre2 --test search_cli_contracts --test search_native_contracts
-      - name: Verify JIT ownership and entry lifetime
-        run: cargo test --locked --features search-rg,search-pcre2 --lib -- entries_cannot_cross_compiler_lifetimes vm_drop_revokes_its_executable_entry
+      - name: Verify checked plan lifetime, VM fallback and capability denial
+        run: cargo test --locked --features search-rg,search-pcre2 --test safe_backend
       - name: Verify Windows handle-relative publication and cleanup
         if: runner.os == 'Windows'
         run: cargo test --locked --features search-rg,search-pcre2 --lib publication_and_cleanup_follow_the_original_temporary_handle
