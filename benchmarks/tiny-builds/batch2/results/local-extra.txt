@@ -1,0 +1,4 @@
+control tests/sort/sort-benchmark-random.sh PASS 0
+control tests/sort/sort-spinlock-abuse.sh PASS 0
+kujo tests/sort/sort-benchmark-random.sh PASS 0
+kujo tests/sort/sort-spinlock-abuse.sh PASS 0
