@@ -32,7 +32,7 @@ mkdir -p "$(dirname "$OUTPUT_MD")" "$(dirname "$OUTPUT_CSV")"
 export INVENTORY_MD="$OUTPUT_MD" INVENTORY_CSV="$OUTPUT_CSV"
 export INVENTORY_DATE="$(date +%Y-%m-%d)"
 args=(--tables)
-if [[ "$STRICT" -eq 1 ]]; then args+=(--strict); fi
+if [[ "$STRICT" -eq 1 ]]; then args+=(--strict --zero); fi
 json="${OUTPUT_CSV%.csv}.json"
 temporary="$(mktemp)"
 trap 'rm -f "$temporary"' EXIT

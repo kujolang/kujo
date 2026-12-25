@@ -1,11 +1,3 @@
 {
-  "src/jit.rs": [
-    [369,18,"block"],
-    [370,53,"function_type"],
-    [392,18,"block"],
-    [393,53,"function_type"]
-  ],
-  "src/vm.rs": [
-    [489,13,"block"]
-  ]
+
 }

@@ -5,9 +5,9 @@ Command: bash scripts/generate_unsafe_inventory.sh
 
 ## Summary
 
-- Total matches: 59
-- Executable matches: 5
-- Non-executable matches: 54
+- Total matches: 55
+- Executable matches: 0
+- Non-executable matches: 55
 - Unknown classifications: 0
 
 Executable matches include declarations and attributes. See UNSAFE_INVENTORY.json for columns and construct kinds.
@@ -38,16 +38,11 @@ Executable matches include declarations and attributes. See UNSAFE_INVENTORY.jso
 | src/interpreter/native_functions/pdf.rs | 1102 | non_executable | src_comment_or_string |             let error = render_html(html).expect_err("unsafe HTML must fail closed"); |
 | src/interpreter/native_functions/pdf.rs | 1105 | non_executable | src_comment_or_string |                     \|\| error.contains("unsafe") |
 | src/interpreter/native_functions/tls.rs | 758 | non_executable | src_comment_or_string |             &[plain, string_value("unsafe")], |
-| src/jit.rs | 369 | executable | jit_executable |     let status = unsafe { |
-| src/jit.rs | 370 | executable | jit_executable |         let call = std::mem::transmute::<*const u8, unsafe extern "C" fn(&mut VMContext) -> i64>( |
-| src/jit.rs | 392 | executable | jit_executable |     let status = unsafe { |
-| src/jit.rs | 393 | executable | jit_executable |         let call = std::mem::transmute::<*const u8, unsafe extern "C" fn(&mut VMContext, i64) -> i64>( |
 | src/module.rs | 1043 | non_executable | src_comment_or_string |             "expected unsafe traversal error, got: {}", |
 | src/upgrade.rs | 269 | non_executable | src_comment_or_string |             return Err("unsafe ZIP entry".into()); |
 | src/upgrade.rs | 288 | non_executable | src_comment_or_string |                 return Err("unsafe, duplicate, or oversized TAR entry".into()); |
 | src/upgrade.rs | 504 | non_executable | src_comment_or_string |         return Err("unsafe upgrade lock path".into()); |
 | src/upgrade/tests.rs | 499 | non_executable | src_comment_or_string |     archive.extend(tar_bytes(&[("../unsafe", b"evil", b'0')])); |
-| src/vm.rs | 489 | executable | vm_executable |             unsafe { module.free_memory() }; |
 | tests/benchmark_publication_policy_contract.rs | 58 | non_executable | tests_comment_or_string |             "retired launch-unsafe artifact should stay removed: {path}" |
 | tests/generated_artifact_freshness_contract.rs | 150 | non_executable | tests_comment_or_string |     let output_md = temp_dir.join("unsafe.md"); |
 | tests/generated_artifact_freshness_contract.rs | 151 | non_executable | tests_comment_or_string |     let output_csv = temp_dir.join("unsafe.csv"); |
@@ -66,11 +61,12 @@ Executable matches include declarations and attributes. See UNSAFE_INVENTORY.jso
 | tests/unsafe_inventory_contract.rs | 35 | non_executable | tests_comment_or_string |         .expect("failed to execute unsafe inventory script"); |
 | tests/unsafe_inventory_contract.rs | 39 | non_executable | tests_comment_or_string |         "unsafe inventory script should succeed: stdout={} stderr={}", |
 | tests/unsafe_inventory_contract.rs | 44 | non_executable | tests_comment_or_string |     let markdown = fs::read_to_string(&output_md).expect("unsafe inventory markdown should exist"); |
-| tests/unsafe_inventory_contract.rs | 50 | non_executable | tests_comment_or_string |     let csv = fs::read_to_string(&output_csv).expect("unsafe inventory csv should exist"); |
-| tests/unsafe_inventory_contract.rs | 75 | non_executable | tests_comment_or_string |             .expect("failed to execute unsafe inventory script"); |
-| tests/unsafe_inventory_contract.rs | 79 | non_executable | tests_comment_or_string |             "unsafe inventory script should succeed: stdout={} stderr={}", |
-| tests/unsafe_inventory_contract.rs | 112 | non_executable | tests_comment_or_string |         .expect("failed to execute unsafe inventory script"); |
-| tests/unsafe_inventory_contract.rs | 116 | non_executable | tests_comment_or_string |         "unsafe inventory script should succeed: stdout={} stderr={}", |
+| tests/unsafe_inventory_contract.rs | 49 | non_executable | tests_comment_or_string |     let csv = fs::read_to_string(&output_csv).expect("unsafe inventory csv should exist"); |
+| tests/unsafe_inventory_contract.rs | 73 | non_executable | tests_comment_or_string |             .expect("failed to execute unsafe inventory script"); |
+| tests/unsafe_inventory_contract.rs | 77 | non_executable | tests_comment_or_string |             "unsafe inventory script should succeed: stdout={} stderr={}", |
+| tests/unsafe_inventory_contract.rs | 110 | non_executable | tests_comment_or_string |         .expect("failed to execute unsafe inventory script"); |
+| tests/unsafe_inventory_contract.rs | 114 | non_executable | tests_comment_or_string |         "unsafe inventory script should succeed: stdout={} stderr={}", |
+| tests/unsafe_inventory_contract.rs | 128 | non_executable | tests_comment_or_string |     assert!(counts.is_empty(), "unexpected unsafe sites: {counts:?}"); |
 | tests/unsafe_safety_gate_contract.rs | 14 | non_executable | tests_comment_or_string |         .expect("failed to run unsafe safety gate help"); |
 | tests/unsafe_safety_gate_contract.rs | 29 | non_executable | tests_comment_or_string |         .expect("failed to run unsafe safety gate dry-run"); |
 | tests/unsafe_safety_gate_contract.rs | 41 | non_executable | tests_comment_or_string |         "[dry-run] cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --check", |

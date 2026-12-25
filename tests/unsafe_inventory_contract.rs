@@ -44,13 +44,11 @@ fn unsafe_inventory_script_generates_expected_artifacts() {
     let markdown = fs::read_to_string(&output_md).expect("unsafe inventory markdown should exist");
     assert!(markdown.contains("# Unsafe Inventory"));
     assert!(markdown.contains("| Path | Line | Kind | Classification | Text |"));
-    assert!(markdown.contains("src/jit.rs"));
-    assert!(markdown.contains("jit_executable"));
+    assert!(markdown.contains("- Executable matches: 0\n"));
 
     let csv = fs::read_to_string(&output_csv).expect("unsafe inventory csv should exist");
     assert!(csv.contains("path,line,kind,classification,text"));
-    assert!(csv.contains("\"src/jit.rs\""));
-    assert!(csv.contains("\"executable\""));
+    assert!(!csv.contains("\"executable\""));
     assert!(csv.contains("\"non_executable\""));
 }
 
@@ -118,8 +116,6 @@ fn unsafe_inventory_enforces_current_executable_budget() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    // An exact per-file budget makes a new site visible even if another file
-    // loses a site. CI also compares line, column and syntax in the JSON report.
     let csv = fs::read_to_string(&output_csv).unwrap();
     let mut counts = std::collections::BTreeMap::new();
     for row in csv.lines().skip(1) {
@@ -129,8 +125,7 @@ fn unsafe_inventory_enforces_current_executable_budget() {
             *counts.entry(path).or_insert(0usize) += 1;
         }
     }
-    let reviewed = std::collections::BTreeMap::from([("src/jit.rs", 4), ("src/vm.rs", 1)]);
-    assert_eq!(counts, reviewed, "review each changed Rust boundary");
+    assert!(counts.is_empty(), "unexpected unsafe sites: {counts:?}");
     let markdown = fs::read_to_string(&output_md).unwrap();
     assert!(
         markdown.contains(&format!("- Executable matches: {}\n", counts.values().sum::<usize>()))

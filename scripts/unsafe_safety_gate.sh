@@ -13,7 +13,7 @@ Options:
   --help        Show this help message.
 
 Base gate commands:
-  1) cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --check
+  1) cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --check --zero
   2) bash scripts/generate_unsafe_inventory.sh
   3) cargo test --test unsafe_inventory_contract
   4) cargo test --test vm_interpreter_parity_surfaces
@@ -76,7 +76,7 @@ require_miri_prereqs() {
   fi
 }
 
-run_cmd cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --check
+run_cmd cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --check --zero
 run_cmd bash scripts/generate_unsafe_inventory.sh
 run_cmd cargo test --test unsafe_inventory_contract
 run_cmd cargo test --test vm_interpreter_parity_surfaces

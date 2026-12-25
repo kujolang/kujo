@@ -2,8 +2,7 @@ name: Native migration verification
 on:
   workflow_dispatch:
   push:
-    branches: [refactor/zero-unsafe-rust]
-    paths: ['.github/workflows/verify-native-migration.yml']
+    branches: [release/zero-unsafe]
 permissions:
   contents: read
 env:
@@ -202,7 +201,6 @@ jobs:
     env:
       CARGO_PROFILE_TEST_DEBUG: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
-      FEATURES: runtime-network,runtime-db,runtime-image,runtime-pdf,runtime-archive
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -211,11 +209,11 @@ jobs:
       - name: Check the build without the native backend
         shell: bash
         run: |
-          cargo test --locked --no-default-features --features "$FEATURES" --lib vm::safe_backend
-          cargo test --locked --no-default-features --features "$FEATURES" --test lean_runner_contract --test safe_backend
-          cargo tree --locked --no-default-features --features "$FEATURES" -e normal > "$RUNNER_TEMP/tree"
+          cargo test --locked --lib vm::safe_backend
+          cargo test --locked --test lean_runner_contract --test safe_backend
+          cargo tree --locked --all-features -e normal > "$RUNNER_TEMP/tree"
           if grep -F cranelift "$RUNNER_TEMP/tree"; then exit 1; fi
-          cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --check
+          cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --check --zero
   compare-safe-backend:
     runs-on: ubuntu-latest
     timeout-minutes: 110
@@ -245,8 +243,6 @@ jobs:
               for crate in cranelift-codegen regalloc2 printpdf azul-layout allsorts-azul; do
                 flags+=(--config "profile.release.package.$crate.opt-level=3")
               done
-            elif [[ "$revision" == "$CANDIDATE_SHA" ]]; then
-              flags+=(--no-default-features --features runtime-network,runtime-db,runtime-image,runtime-pdf,runtime-archive)
             fi
             cargo build --locked --release --manifest-path "$tree/Cargo.toml" --bin kujo-run "${flags[@]}"
             mkdir "$RUNNER_TEMP/$revision"
@@ -258,7 +254,7 @@ jobs:
         run: |
           harness=docs/audits/evidence/zero-unsafe
           for control in "$SOURCE_SHA" "$PRE_BACKEND"; do
-            node "$harness/paired.cjs" "$RUNNER_TEMP/$control" "$RUNNER_TEMP/$CANDIDATE_SHA" "safe-evidence/$control.json" 20 --safe-backend
+            node "$harness/paired.cjs" "$RUNNER_TEMP/$control" "$RUNNER_TEMP/$CANDIDATE_SHA" "safe-evidence/$control.json" 20 --safe-default
             node "$harness/summarize.cjs" "safe-evidence/$control.json" | tee "safe-evidence/$control.csv"
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
