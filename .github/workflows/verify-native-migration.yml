@@ -134,6 +134,16 @@ jobs:
             ${{ runner.temp }}/vm.log
             ${{ runner.temp }}/dual.log
   performance:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - control: v1.11
+            sha: 82c79a67849d8b8c1ddf6998df3a64dea2c7aadc
+          - control: native
+            sha: b0c586048411ab3c9ee702ff0aab8677a9c2d1fe
+    env:
+      SOURCE_SHA: ${{ matrix.sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 110
     steps:
@@ -189,7 +199,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: migration-performance
+          name: migration-performance-${{ matrix.control }}
           path: |
             performance-evidence/
             baseline-build.log
