@@ -223,38 +223,6 @@ fn hashmap_profile_bump(counter: &AtomicU64) {
     }
 }
 
-pub(crate) fn hashmap_profile_bump_get_intdict() {
-    hashmap_profile_bump(&HASHMAP_GET_INTDICT);
-}
-
-pub(crate) fn hashmap_profile_bump_get_dense() {
-    hashmap_profile_bump(&HASHMAP_GET_DENSE);
-}
-
-pub(crate) fn hashmap_profile_bump_get_dense_int() {
-    hashmap_profile_bump(&HASHMAP_GET_DENSE_INT);
-}
-
-pub(crate) fn hashmap_profile_bump_get_dict_intkey() {
-    hashmap_profile_bump(&HASHMAP_GET_DICT_INTKEY);
-}
-
-pub(crate) fn hashmap_profile_bump_set_intdict() {
-    hashmap_profile_bump(&HASHMAP_SET_INTDICT);
-}
-
-pub(crate) fn hashmap_profile_bump_set_dense() {
-    hashmap_profile_bump(&HASHMAP_SET_DENSE);
-}
-
-pub(crate) fn hashmap_profile_bump_set_dense_int() {
-    hashmap_profile_bump(&HASHMAP_SET_DENSE_INT);
-}
-
-pub(crate) fn hashmap_profile_bump_set_dict_intkey() {
-    hashmap_profile_bump(&HASHMAP_SET_DICT_INTKEY);
-}
-
 fn hashmap_profile_print() {
     if !hashmap_profile_enabled() {
         return;

@@ -3,7 +3,7 @@ name: ci-release-gate
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, integrate/zero-unsafe-main]
   pull_request:
 
 jobs:
