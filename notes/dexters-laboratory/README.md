@@ -1,6 +1,6 @@
 # Dexter’s Laboratory
 
-Open **Laboratory.html** in a WebGL 2 browser. The built file is self-contained and works offline. To create it from this directory on a fresh checkout, run the commands below. The checked-in WebAssembly module means the web build does not require a Blood compiler.
+Open **Laboratory.html** in a WebGL 2 browser. The built file is self-contained and works offline. To create it from this directory on a fresh checkout, run the commands below. The two checked-in WebAssembly files let you build the web app without installing a Blood compiler.
 
 ```sh
 npm ci
@@ -13,7 +13,7 @@ npm run test:replay
 npm run test:title
 ```
 
-The browser tests use locally installed Google Chrome. The mobile test sends two-finger input at a 390 × 844 viewport, checks zoom and annotation isolation, and rotates to 844 × 390 for the hidden interactions. It writes bench, drawer, comparison, measurement, wall, report and narrow-screen screenshots plus an exported JSON study under `verification/`. The build embeds the twelve SVG geometry fixtures, synthetic droplet and Miami exterior textures, the renderer and Blood module. Departure Mono, Oswald, Caveat and Barlow Condensed fonts are bundled locally with their license notices alongside the Three.js license. The source template is `index.html`. The original `room.png` is the art reference. The furnishings and instruments are modeled in `scene.blood`. Three.js creates their meshes in `room.js`.
+The browser tests use locally installed Google Chrome. The mobile test sends two-finger input at a 390 × 844 viewport, checks zoom and annotation isolation, and rotates to 844 × 390 for the hidden interactions. It writes bench, drawer, comparison, measurement, wall, report and narrow-screen screenshots plus an exported JSON study under `verification/`. The build embeds the twelve SVG geometry fixtures, synthetic droplet and Miami exterior textures, the renderer and Blood module. Departure Mono, Oswald, Caveat and Barlow Condensed fonts are bundled locally with their license notices alongside the Three.js license. The source template is `index.html`. The original `room.png` is the art reference. The furnishings and instruments are modeled in `scene.blood`. `browser/room.blood` generates the Three.js calls that create their meshes.
 
 The title and instrument readouts use [Departure Mono](https://github.com/rektdeckard/departure-mono) by Helena Zhang (SIL OFL 1.1, see fonts/LICENSE). Hover or tap the name to start drips near the selected letter. With keyboard focus, press Enter or Space. Reduced motion shows stationary beads.
 
@@ -43,13 +43,20 @@ Study format v1 retains the case journal and optionally saves the exercise and s
 
 ## Blood build
 
-The tested compiler was Blood 0.0.22 (#22a8a91f) on Linux x86_64 with Clang and wasm-ld 21. Rebuild in this directory with the compiler and linker on PATH, then repeat the web build and tests.
+The executable application source is written in two Blood packages. The root package runs on the phone as `lab.wasm`. The second package, `browser/`, runs at build time. It emits ten browser modules in memory. The phone gets the generated JavaScript and Three.js alongside the engine. The build-time generator itself stays out of the download.
+
+After changing either package, use Blood 0.0.22 (#22a8a91f) with Clang and wasm-ld 21. The builds were verified on Linux x86_64. From this directory run
 
 ```sh
-blood build lab.main --target wasm32-unknown-unknown --emit cdylib -o lab.wasm
+npm run compile
+npm run build
+npm run -s measure
+npm test
 ```
 
-Keep all Blood sources together when compiling. The lab runs locally in the browser.
+The compile command runs `blood build lab.main --target wasm32-unknown-unknown --emit cdylib -o lab.wasm` here, then the equivalent for `browser.main` in `browser/`. It refreshes `blood-build.json` after both succeed. Commit both source changes and affected build products. A fingerprint mismatch blocks the build and tests to catch stale binaries.
+
+### Engine responsibilities
 
 - `main.blood`, `journal.blood` and `reports.blood` own the study journal, validation, grading, case links, report observations and labels.
 - `scene.blood`, `camera.blood` and `drawing.blood` describe the 3D lab, animations, board layout and annotation geometry.
@@ -59,20 +66,29 @@ Keep all Blood sources together when compiling. The lab runs locally in the brow
 - `rig.blood`, `mounts.blood`, `printing.blood`, `surfaces.blood` and `textures.blood` build boards, fixtures, materials, lighting and labels. `specimens.blood` reads the bundled ellipse fixtures. `refraction.blood` shades liquid and `lettering.blood` samples rendered glyphs for the drips.
 - `commands.blood`, `contacts.blood`, `navigation.blood`, `playback.blood` and `viewport.blood` coordinate touch input, camera motion and frame timing. `catalog.blood` and `display.blood` supply exhibit details and form updates. `session.blood` validates the journal and exercise together before restoring either.
 
-## Source share and browser boundary
+### Browser code generation
 
-Run `npm run -s measure` to print the input files and both measurements. The command counts the Blood package sources and uses esbuild's input graph for the browser JavaScript. It includes the hand-written WebAssembly bindings and renderer adapters. It excludes the package declaration, HTML, CSS, tests, tooling, dependencies and generated artifacts. Formatting affects source counts. They measure neither execution time nor download size.
+The browser package uses a small project-specific code generator written in Blood. It uses the existing WebAssembly target. Edit the relevant Blood function to change browser behavior. For instance, `app_slide_button` constructs the thumbnail and button using DOM bindings. `browser/syntax.blood` supplies expression and statement builders, `browser/bindings.blood` provides common DOM and engine operations, and `browser/main.blood` lists the modules and exports the generator.
 
-| Revision | Blood lines | JavaScript lines | Blood share |
+| Blood source in browser/ | Generated responsibilities |
+| --- | --- |
+| app, core | Startup, controls, storage, study exchange and WebAssembly views |
+| room, specimens, photos | Three.js scene, picking, textures, crops and attribution |
+| gestures, microscope | Pointer capture, pinch controls and microscope |
+| cases, replay, film | Case dialogs, reconstruction canvas and spill presentation |
+
+`tools/generate.mjs` runs the compiled generator. esbuild resolves its virtual modules and imports Three.js from npm. The build rejects a local script in the browser dependency graph, an unused generated module, or executable scripts in the HTML template. The build tools and tests use Node.js and stay outside the browser.
+
+### Source accounting
+
+`npm run -s measure` lists the source files, generated modules, emitted bytes and library inputs. The percentage counts authored Blood and JavaScript application source, with both a physical line count and a count excluding blank and full-line // comments. The scan includes JS and TS files outside the build, test, dependency and output paths. As before, HTML, CSS, package declarations, build tools, tests, third-party code and generated artifacts are excluded. This metric describes authorship. It does not measure CPU time, binary size or the language the browser executes.
+
+| Revision | Blood lines | Authored JS lines | Blood share |
 | --- | ---: | ---: | ---: |
 | 23d9eb73 | 3,597 | 2,268 | 61.3% |
 | 852b14eb | 6,954 | 1,594 | 81.4% |
-| b7103485 | 7,393 | 1,537 | 82.8% |
-| b7103485 excluding blank lines and full-line // comments | 6,735 | 1,520 | 81.6% |
-
-The current browser build still uses JavaScript to instantiate WebAssembly, exchange typed views, wire events and dialogs, load assets, store strings, encode and download JSON, and draw through Three.js, WebGL and Canvas. It also coordinates screen updates. The flat inspection canvas remains available without WebGL.
-
-A path toward an all-Blood application layer is to move the remaining event and rendering sequences into Blood and expose a reusable browser host for DOM, GPU, file and storage calls. A build that still ships that host would continue to include JavaScript. Keep it in the count.
+| bd3eee96 | 7,393 | 1,537 | 82.8% |
+| Both Blood packages | 11,948 | 0 | 100% |
 
 The desktop Chrome smoke test on an Intel i7-9750H with Radeon Pro 5300M via ANGLE Metal at 1340 × 800 measured six synchronized zoom frames at 31, 33, 30, 28, 29 and 28 ms. This small sample includes readback and excludes startup. Mobile checks use Chrome touch emulation.
 
