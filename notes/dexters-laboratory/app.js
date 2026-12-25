@@ -319,15 +319,19 @@ async function start() {
         for (const option of $("#compare").options) option.disabled = Number(option.value) === i;
         if (room) {
             $("#status").textContent =
-                station === "wall"
-                    ? flag
-                        ? "Pick a mark on the wall"
-                        : revealed
-                          ? key
-                          : "Orbit the card · Trace axes in Inspect · Select Flag mark to pin a point"
-                    : station === "drawer"
-                      ? "Choose a glass carrier or select a numbered slide"
-                      : "Drag to orbit · Pinch or scroll to zoom";
+                station === "clasp"
+                    ? "Private collection · Six unlisted slides"
+                    : station === "coffee"
+                      ? "Saturday shift · One last doughnut"
+                      : station === "wall"
+                        ? flag
+                            ? "Pick a mark on the wall"
+                            : revealed
+                              ? key
+                              : "Orbit the card · Trace axes in Inspect · Select Flag mark to pin a point"
+                        : station === "drawer"
+                          ? "Choose a glass carrier or select a numbered slide"
+                          : "Drag to orbit · Pinch or scroll to zoom";
             room.threads(paint(ctx, i, null, station === "wall"));
             room.refresh();
         }
@@ -361,6 +365,12 @@ async function start() {
     }
     function go(name) {
         $("#tip").hidden = true;
+        if (name === "lamp") {
+            alertUser(room.switchLight() ? "Night shift · 11:47 PM" : "Day shift · 6:12 AM");
+            draw();
+            return;
+        }
+        if ((name === "clasp" || name === "coffee") && station === name) name = "bench";
         if (name === "report") {
             report();
             return;
@@ -530,6 +540,9 @@ async function start() {
                           drawer: "Slide archive",
                           wall: "Thread wall",
                           report: "File report",
+                          clasp: "Brass latch",
+                          coffee: "Coffee break",
+                          lamp: "Desk lamp",
                       }[pick];
                 tip.style.left = Math.min(innerWidth - 145, x + 14) + "px";
                 tip.style.top = y + 16 + "px";

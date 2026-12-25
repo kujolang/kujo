@@ -1,3 +1,4 @@
+import { Reflector } from "three/addons/objects/Reflector.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -107,8 +108,8 @@ export function makeRoom(canvas, bay, images, pose, slides) {
         table(scene, shadow, x, y, z, w, h);
     }
     scene.add(new T.HemisphereLight(0xffe9ce, 0xcca280, 0.57));
-    const sun = add(scene, new T.DirectionalLight(0xffbd79, 3.1), -6, 3, -4);
-    add(scene, new T.PointLight(0xffbb69, 6, 8), -2, 1.7, -2);
+    const sun = add(scene, new T.DirectionalLight(0xffc786, 3.7), -6, 3, -4);
+    const fill = add(scene, new T.PointLight(0xffae50, 8, 8), -2, 1.7, -2);
     add(scene, new T.PointLight(0xfff1da, 1.3, 2), 0, 0.45, 0);
     // Venetian light in world space, shared across furniture and architecture.
     for (let m of [steel, cream, teal, dark, wood, black, rubber, gold]) {
@@ -124,23 +125,70 @@ export function makeRoom(canvas, bay, images, pose, slides) {
                 s.fragmentShader.replace(
                     "#include <opaque_fragment>",
                     `
- float bands=smoothstep(.12,.23,abs(fract(4.3*(world.y+.25*world.x+.12*world.z))-.5));
- outgoingLight*=mix(vec3(.38,.43,.47),vec3(1.3,1.03,.8),bands)*(1.-.28*smoothstep(0.,3.,world.x));
+ float bands=smoothstep(.05,.21,abs(fract(3.2*(world.y+.25*world.x+.12*world.z))-.5));
+ float shade=mix(.55,1.,smoothstep(-.1,.7,world.y));
+ float wash=smoothstep(-1.3,2.7,world.x);
+ outgoingLight*=mix(vec3(.44,.48,.52),vec3(1.42,1.08,.86),mix(bands,.48,wash))*(1.-.20*wash)*shade;
  #include <opaque_fragment>`,
                 );
         };
     }
     // Window wall and corridor
     const sky = new T.MeshBasicMaterial({ map: imageMap(bay), fog: false });
-    const windows = group(scene, -3.5, 0, -4.4);
-    windows.rotation.y = 0.37;
-    face(windows, sky, 1.52, 1.45, -2, 13, 5.3);
-    box(windows, dark, 0, -0.4, 0, 8, 1.15, 0.2);
-    box(windows, cream, 0, 0.18, 0, 8, 0.07, 0.36);
-    for (let j = -4; j <= 4; j++) box(windows, steel, j, 0.98, 0, 0.045, 4, 0.09);
+    const windows = group(scene, -3.97, 0, -4.32);
+    windows.rotation.y = 0.57;
+    face(windows, sky, 1.63, 1.17, -2, 10.0, 5);
+    // Amber light at the glass, strongest around the low sun.
+    const haze = texture(256, 256, (c) => {
+        const g = c.createRadialGradient(128, 128, 1, 128, 128, 128);
+        g.addColorStop(0, "#fff5bbef");
+        g.addColorStop(0.09, "#ffbb55aa");
+        g.addColorStop(0.36, "#ff8e3849");
+        g.addColorStop(1, "#ff6a1400");
+        c.fillStyle = g;
+        c.fillRect(0, 0, 256, 256);
+    });
+    const flare = add(
+        windows,
+        new T.Sprite(
+            new T.SpriteMaterial({
+                map: haze,
+                transparent: true,
+                blending: T.AdditiveBlending,
+                depthWrite: false,
+            }),
+        ),
+        0.94,
+        1.52,
+        0.19,
+    );
+    flare.scale.setScalar(4.4);
+    box(windows, teal, 3.39, 1.1, 0, 0.2, 4, 0.21);
+    for (const x of [-2.55, 0.41, 2.92]) {
+        cyl(windows, black, x, 1.57, 0.126, 0.006, 2.71);
+        cyl(windows, gold, x, 0.238, 0.126, 0.013, 0.063);
+    }
+
+    box(windows, dark, -0.34, -0.4, 0, 7.32, 1.15, 0.2);
+    box(windows, cream, -0.34, 0.18, 0, 7.32, 0.07, 0.36);
+    for (let j = -4; j <= 3; j++) box(windows, steel, j, 0.98, 0, 0.045, 4, 0.09);
     for (let j = 0; j < 24; j++)
-        box(windows, steel, 0, 0.29 + j * 0.115, 0.09, 8, 0.025, 0.115).rotation.x = 0.23;
-    box(scene, teal, 3, 1, -8, 11, 5, 0.2);
+        box(windows, steel, -0.34, 0.29 + j * 0.115, 0.09, 7.32, 0.025, 0.115).rotation.x = 0.23;
+    box(scene, teal, 3, 1, -9.7, 16, 5, 0.2);
+    // Recessed glass doorway and a lit corridor behind it.
+    box(scene, dark, -1.12, 0.96, -5, 0.66, 4, 0.1);
+    for (let x of [-0.78, 0.43]) {
+        box(scene, dark, x, 0.55, -4.91, 0.105, 3.3, 0.16);
+        box(scene, steel, x, 0.55, -4.81, 0.027, 3.3, 0.015);
+        box(scene, teal, x, 0.55, -7.6, 0.13, 3.3, 4.55);
+    }
+    box(scene, dark, -0.17, 2.13, -4.9, 1.32, 0.15, 0.18);
+    box(scene, teal, -0.17, 2.65, -4.91, 3, 0.89, 0.14);
+    box(scene, cream, -0.18, 0.7, -9.12, 0.94, 2.95, 0.08);
+    box(scene, glass, -0.18, 0.94, -9, 0.74, 1.65, 0.05);
+    box(scene, dark, -0.18, 0.97, -9.02, 0.73, 1.65, 0.08);
+    add(scene, new T.PointLight(0xffe5af, 4.4, 5), 0, 1.9, -6.29);
+
     box(scene, dark, 5, 1, -2, 0.15, 5, 14);
     box(scene, dark, 0, 3, -3, 14, 0.2, 14);
     box(scene, steel, 0, -1.12, -2, 14, 0.1, 14);
@@ -175,7 +223,7 @@ export function makeRoom(canvas, bay, images, pose, slides) {
     }
     cabinet(-3.55, -3.1, 3);
     cabinet(1.38, -3.66, 5);
-    cabinet(-1, -7.2, 6);
+    cabinet(1, -7.2, 4);
     for (let x of [1.6, 2.7, 3.8]) {
         box(scene, dark, x, 1.5, -4.03, 1.06, 1.24, 0.51);
         for (let j = 0; j < 3; j++) {
@@ -203,10 +251,10 @@ export function makeRoom(canvas, bay, images, pose, slides) {
             box(group(scene, x, -1, -2.18), black, 0, 0, 0, 0.61, 0.045, 0.04).rotation.y = j * 0.63;
     }
     // Brushed worktop with a streaked window reflection.
-    const top = mat(0xffffff, 0.56, 0.34);
+    const top = mat(0xffffff, 0.46, 0.42);
     top.map = texture(1536, 768, (c, w, h) => {
         let g = c.createLinearGradient(0, 0, w, 0);
-        ["#403126", "#bf8960", "#ffd196", "#886954", "#b6a290", "#786559", "#493c30"].forEach((v, i) =>
+        ["#413327", "#b19077", "#f4c891", "#968979", "#bcae99", "#807566", "#554235"].forEach((v, i) =>
             g.addColorStop(i / 6, v),
         );
         c.fillStyle = g;
@@ -217,12 +265,39 @@ export function makeRoom(canvas, bay, images, pose, slides) {
             c.fillStyle = rand() < 0.55 ? "#fff6da10" : "#1d130e12";
             c.fillRect(rand() * w, rand() * h, rand() * 190, rand() * 1.5);
         }
-        c.rotate(-0.34);
-        c.fillStyle = "#412a1f50";
+        c.rotate(-0.29);
+        c.fillStyle = "#34291f38";
         for (let j = -1; j < 19; j++) c.fillRect(-300, j * 94, 2100, 42);
     });
     box(scene, steel, 0, -0.095, 0, 6.4, 0.18, 2.6, 0.035);
-    table(scene, top, 0, 0, 0, 6.36, 2.56);
+    table(scene, top, 0, 0, 0, 6.36, 2.56).receiveShadow = true;
+    // A low-resolution reflection stretched by the grain of brushed stainless steel.
+    const mirror = add(
+        scene,
+        new Reflector(new T.PlaneGeometry(6.32, 2.55), {
+            textureWidth: 384,
+            textureHeight: 192,
+            multisample: 0,
+            clipBias: 0.001,
+            shader: {
+                ...Reflector.ReflectorShader,
+                fragmentShader: Reflector.ReflectorShader.fragmentShader
+                    .replace(
+                        "vec4 base = texture2DProj( tDiffuse, vUv );",
+                        "vec4 base = vec4(0.0); for(int i=-4;i<=4;i++){base += texture2D(tDiffuse,vUv.xy/vUv.w+vec2(float(i)*.003,0.0))/9.0;}",
+                    )
+                    .replace("vec4( blendOverlay( base.rgb, color ), 1.0 )", "vec4(base.rgb,.32)"),
+            },
+        }),
+        0,
+        0.001,
+        0,
+    );
+    mirror.rotation.x = -Math.PI / 2;
+    mirror.material.transparent = true;
+    mirror.material.depthWrite = false;
+    mirror.renderOrder = -2;
+
     for (let x of [-2.8, 2.8]) box(scene, dark, x, -0.6, 0, 0.7, 0.91, 2.42);
     const stage = group(scene, 0, 0, 0.23);
     stage.name = "inspect";
@@ -241,22 +316,106 @@ export function makeRoom(canvas, bay, images, pose, slides) {
     const card = table(carrier, flat(0xffffff), 0, 0.006, 0, 1.12, 1.12);
     box(carrier, glass, 0, 0, 0, 1.2, 0.011, 1.15);
     const rack = group(scene, -1.21, 0, -0.8);
+    const walnut = mat(0xffffff, 0.19, 0.39);
+    walnut.map = texture(1024, 256, (c, w, h) => {
+        let seed = 37;
+        const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        for (let y = 0; y < h; y++) {
+            const streak = rand() * 22 + Math.sin(y * 0.55) * 9 + Math.cos(y * 0.1) * 10;
+            c.strokeStyle =
+                "rgb(" + (107 + streak) + "," + (53 + streak * 0.62) + "," + (22 + streak * 0.29) + ")";
+            c.lineWidth = 3;
+            c.beginPath();
+            for (let x = 0; x <= w; x += 5) c.lineTo(x, y + Math.sin(x * 0.013 + y * 0.05) * 3);
+            c.stroke();
+        }
+    });
+    const edge = mat(0x93b6ae, 0.52, 0.12);
+    const slideGlass = mat(0xcdebea, 0.35, 0.12);
+    slideGlass.transparent = true;
+    slideGlass.opacity = 0.38;
+    slideGlass.depthWrite = false;
+
     rack.name = "drawer";
     rack.rotation.y = 0.19;
     contact(-1.21, -0.8, 1.68, 1.2);
-    box(rack, wood, 0, 0.125, 0, 1.02, 0.25, 0.66, 0.02);
+    box(rack, walnut, 0, 0.125, 0, 1.02, 0.25, 0.66, 0.02);
     box(rack, black, 0, 0.252, 0, 0.96, 0.01, 0.58);
     const lid = group(rack, 0, 0.26, -0.33);
-    box(lid, wood, 0, 0.035, 0.33, 1.025, 0.07, 0.67, 0.013);
-    box(lid, mat(0x462412), 0, -0.004, 0.33, 0.934, 0.014, 0.57);
-    box(rack, gold, 0, 0.19, 0.34, 0.14, 0.13, 0.025, 0.01);
+    box(lid, walnut, 0, 0.035, 0.33, 1.025, 0.07, 0.67, 0.013);
+    box(lid, walnut, 0, -0.004, 0.33, 0.934, 0.014, 0.57);
+    for (const x of [-0.478, 0.478]) box(lid, wood, x, -0.014, 0.33, 0.028, 0.023, 0.595, 0.006);
+    for (const z of [0.042, 0.614]) box(lid, wood, 0, -0.014, z, 0.945, 0.023, 0.026, 0.006);
+    for (const x of [-0.34, 0.34]) {
+        cyl(rack, gold, x, 0.265, -0.317, 0.018, 0.142).rotation.z = Math.PI / 2;
+        box(rack, gold, x, 0.283, -0.306, 0.135, 0.04, 0.012);
+    }
+
+    const clasp = group(rack, 0, 0.19, 0.34);
+    clasp.name = "clasp";
+    box(clasp, gold, 0, 0, 0, 0.156, 0.134, 0.025, 0.01);
+    box(clasp, steel, 0, 0.045, 0.016, 0.097, 0.01, 0.012);
+    for (const x of [-0.061, 0.061])
+        cyl(clasp, black, x, -0.026, 0.016, 0.006, 0.008).rotation.x = Math.PI / 2;
+    box(
+        clasp,
+        new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+        0,
+        0,
+        0.021,
+        0.224,
+        0.175,
+        0.03,
+    );
+    // Pull-out keepsake tray. Its contents never enter the exercise journal.
+    const secret = group(rack, 0, 0.065, 0.323);
+    secret.name = "clasp";
+    box(secret, walnut, 0, 0, -0.265, 0.934, 0.081, 0.568, 0.008);
+    box(secret, black, 0, 0.043, -0.26, 0.902, 0.009, 0.52);
+    for (let j = 0; j < 6; j++) {
+        const x = (j - 2.5) * 0.143;
+        box(secret, edge, x, 0.05, -0.26, 0.13, 0.011, 0.432, 0.005);
+        box(secret, slideGlass, x, 0.059, -0.26, 0.128, 0.008, 0.43);
+        box(secret, cream, x, 0.065, -0.083, 0.121, 0.002, 0.063);
+        const dot = mesh(
+            secret,
+            new T.SphereGeometry(0.039, 28, 16),
+            mat(0x780307, 0.19, 0.1),
+            x,
+            0.064,
+            -0.286,
+        );
+        dot.scale.set(0.8 + j * 0.028, 0.23, 1.07);
+        table(
+            secret,
+            new T.MeshBasicMaterial({ map: imageMap(slides[j]) }),
+            x,
+            0.066,
+            -0.145,
+            0.043,
+            0.043,
+        );
+    }
+    box(secret, walnut, 0, 0.012, 0.026, 0.96, 0.106, 0.032, 0.01);
+    box(secret, gold, 0, 0.012, 0.051, 0.166, 0.035, 0.023, 0.008);
+
     box(rack, black, 0, 0.19, 0.356, 0.032, 0.038, 0.008);
     const numLabel = (i) => String(i + 1).padStart(2, "0");
     const slots = [];
     for (let i = 0; i < 12; i++) {
         const piece = group(rack, (i - 5.5) * 0.077, 0.325, 0);
-        box(piece, steel, 0, 0, 0, 0.022, 0.277, 0.48, 0.01);
-        box(piece, cream, 0, 0.14, 0, 0.049, 0.012, 0.47);
+        box(piece, slideGlass, 0, 0, 0, 0.015, 0.277, 0.48, 0.005);
+        box(piece, edge, 0, 0.14, 0, 0.017, 0.006, 0.47);
+        box(piece, edge, 0, 0.045, 0.237, 0.017, 0.19, 0.007);
+        const bead = mesh(
+            piece,
+            new T.SphereGeometry(0.045, 20, 14),
+            mat(0x7e0715, 0.2, 0.12),
+            0,
+            0.037,
+            0,
+        );
+        bead.scale.set(0.24, 1, 1.2);
         box(piece, wood, 0, -0.036, 0.252, 0.044, 0.066, 0.018);
         print(piece, numLabel(i), 0, 0.058, 0.245, 0.056, 0.027, "#f5dfba", "#1f1a12");
         piece.name = "slide" + (i + 1);
@@ -370,6 +529,7 @@ export function makeRoom(canvas, bay, images, pose, slides) {
     box(printer, rubber, 0, 0.225, 0.33, 0.71, 0.073, 0.04);
     const paper = box(printer, white, 0, 0.224, 0.36, 0.6, 0.006, 0.5);
     const lamp = group(scene, 0.766, 0, -0.97);
+    lamp.name = "lamp";
     cyl(lamp, black, 0, 0.035, 0, 0.168, 0.07);
     cyl(lamp, black, 0.128, 0.448, 0, 0.016, 0.86).rotation.z = -0.32;
     cyl(lamp, steel, 0.036, 0.992, 0, 0.018, 0.594).rotation.z = 1.05;
@@ -378,7 +538,7 @@ export function makeRoom(canvas, bay, images, pose, slides) {
     hood.rotation.z = -0.42;
     cyl(hood, dark, 0, 0, 0, 0.056, 0.234, 0.174);
     cyl(hood, white, 0, -0.12, 0, 0.164, 0.007);
-    add(lamp, new T.PointLight(0xffba60, 0.75, 2), -0.32, 0.88, 0);
+    const bulb = add(lamp, new T.PointLight(0xffba60, 0.75, 2), -0.32, 0.88, 0);
     // A small oscillating desk fan on the rear counter.
     const fan = group(scene, -1.49, 0.06, -3.09);
     cyl(fan, dark, 0, 0.03, 0, 0.19, 0.06);
@@ -394,11 +554,60 @@ export function makeRoom(canvas, bay, images, pose, slides) {
     for (let j = 0; j < 6; j++)
         box(fan, steel, 0, 0.45, 0.083, 0.48, 0.008, 0.006).rotation.z = (Math.PI * j) / 6;
     cyl(fan, rubber, 0, 0.45, 0.1, 0.042, 0.037).rotation.x = Math.PI / 2;
-    const cup = group(scene, -2.59, 0, -0.77);
+    const cup = group(scene, -1.19, 0, 0.72);
+    cup.name = "coffee";
+    const breakfast = group(scene, 1.26, 0.07, -0.72);
+    breakfast.visible = false;
+    breakfast.name = "coffee";
+    cyl(breakfast, cream, 0, -0.031, 0, 0.24, 0.035, 0.19);
+    mesh(breakfast, new T.TorusGeometry(0.122, 0.064, 24, 48), mat(0xc6803d), 0, 0.043, 0).rotation.x =
+        Math.PI / 2;
+    mesh(
+        breakfast,
+        new T.TorusGeometry(0.122, 0.063, 24, 48),
+        mat(0x562315, 0.15, 0.2),
+        0,
+        0.055,
+        0,
+    ).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 39; i++) {
+        const t = i * 2.41,
+            r = 0.12 + Math.sin(i * 12) * 0.037;
+        box(
+            breakfast,
+            i % 2 ? cream : gold,
+            r * Math.cos(t),
+            0.116 - 0.01 * Math.abs(Math.sin(i * 12)),
+            r * Math.sin(t),
+            0.022,
+            0.008,
+            0.007,
+        ).rotation.y = i;
+    }
+
     cyl(cup, cream, 0, 0.155, 0, 0.119, 0.306, 0.096);
     cyl(cup, mat(0x402112), 0, 0.31, 0, 0.104, 0.006);
     mesh(cup, new T.TorusGeometry(0.074, 0.02, 8, 24), cream, -0.113, 0.16, 0);
-    contact(-2.59, -0.77, 0.56, 0.54);
+    contact(-1.19, 0.72, 0.56, 0.54);
+    // Small static shadow atlas for the bench. Keep the lamp and neutral light panel separate.
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    sun.castShadow = true;
+    Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 2.5, bottom: -2.5, near: 0.2, far: 14 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.normalBias = 0.005;
+    sun.shadow.bias = -0.00035;
+    sun.shadow.autoUpdate = false;
+    sun.shadow.needsUpdate = true;
+    for (const item of [crt, scope, keyboard, lamp, rack, cup, stage]) {
+        item.traverse((o) => {
+            if (o.isMesh && !o.material.transparent && o.material.isMeshStandardMaterial) {
+                o.castShadow = true;
+                o.receiveShadow = true;
+            }
+        });
+    }
     const wall = group(scene, 0, 1.04, -2.69);
     wall.visible = false;
     box(wall, dark, 0, 0, 0, 2.44, 2.44, 0.11, 0.032);
@@ -447,6 +656,21 @@ export function makeRoom(canvas, bay, images, pose, slides) {
     monitor.offset.set(0.16, 0.26);
     screen.material.map = monitor;
     const ray = new T.Raycaster();
+    let night = false,
+        extension = 0;
+    function switchLight() {
+        night = !night;
+        flare.visible = !night;
+        sky.color.set(night ? 0x393058 : 0xffffff);
+        sun.intensity = night ? 0.12 : 3.7;
+        fill.color.set(night ? 0xff1122 : 0xffae50);
+        fill.intensity = night ? 13 : 8;
+        bulb.color.set(night ? 0xff1529 : 0xffba60);
+        bulb.intensity = night ? 2.65 : 0.75;
+        scene.environmentIntensity = night ? 0.08 : 0.38;
+        scene.children.find((o) => o.isHemisphereLight).intensity = night ? 0.12 : 0.57;
+        return night;
+    }
     let startMove = -2000,
         yaw = 0,
         pitch = 0,
@@ -460,17 +684,30 @@ export function makeRoom(canvas, bay, images, pose, slides) {
         printTime = 0;
     function view(name) {
         mode = name;
+        sun.shadow.needsUpdate = true;
+        cup.visible = name !== "clasp";
+        mirror.visible = name === "bench" || name === "drawer";
+        breakfast.visible = name === "coffee";
         yaw = 0;
         pitch = 0;
         zoom = 1;
         wall.visible = name === "wall";
         for (const obj of [lamp, rack, scope, crt, printer, keyboard, carrier, stage])
             obj.visible = !wall.visible;
+        if (name === "clasp") {
+            scope.visible = false;
+            stage.visible = false;
+            carrier.visible = false;
+        }
+        if (name === "coffee") {
+            crt.visible = false;
+            keyboard.visible = false;
+        }
     }
     function orbit(x, y, z) {
         yaw = T.MathUtils.clamp(yaw + x, -0.85, 0.85);
         pitch = T.MathUtils.clamp(pitch + y, -0.1, 1.02);
-        zoom = T.MathUtils.clamp(zoom * z, 0.52, 1.35);
+        zoom = T.MathUtils.clamp(zoom * z, 0.44, 1.35);
     }
     function pick(x, y) {
         const b = canvas.getBoundingClientRect();
@@ -481,6 +718,9 @@ export function makeRoom(canvas, bay, images, pose, slides) {
         for (let hit of ray.intersectObjects(scene.children, true)) {
             let o = hit.object;
             if (mode === "wall" && o === chart) return [hit.uv.x * 600, (1 - hit.uv.y) * 600];
+            let hidden = false;
+            for (let parent = o; parent; parent = parent.parent) if (!parent.visible) hidden = true;
+            if (hidden) continue;
             while (o && !o.name) o = o.parent;
             if (o && o.visible && mode !== "wall") return o.name;
         }
@@ -508,16 +748,42 @@ export function makeRoom(canvas, bay, images, pose, slides) {
             startMove = now;
         }
         const target =
-            mode === "wall"
-                ? vector(0, 1.04, -2.69)
-                : mode === "drawer"
-                  ? vector(-1.21, 0.36, -0.8)
-                  : vector(0, 0.59, 0);
+            mode === "clasp"
+                ? vector(-1.14, 0.2, -0.46)
+                : mode === "coffee"
+                  ? vector(1.26, 0.07, -0.72)
+                  : mode === "wall"
+                    ? vector(0, 1.04, -2.69)
+                    : mode === "drawer"
+                      ? vector(-1.21, 0.36, -0.8)
+                      : vector(0, 0.59, 0);
         const distance =
-            (mode === "wall" ? 4.85 : mode === "drawer" ? 2.52 : 3.94) *
+            (mode === "clasp"
+                ? 1.99
+                : mode === "coffee"
+                  ? 1.53
+                  : mode === "wall"
+                    ? 4.85
+                    : mode === "drawer"
+                      ? 2.52
+                      : 3.94) *
             Math.max(1, (mode === "bench" ? 1.41 : 1) / camera.aspect) *
             zoom;
-        const theta = pitch + (mode === "wall" ? 0 : mode === "drawer" ? 0.51 : 0.291);
+        const theta =
+            pitch +
+            (mode === "clasp"
+                ? 0.83
+                : mode === "coffee"
+                  ? 0.97
+                  : mode === "wall"
+                    ? 0
+                    : mode === "drawer"
+                      ? 0.52
+                      : 0.263);
+        extension = reduced
+            ? Number(mode === "clasp")
+            : T.MathUtils.lerp(extension, Number(mode === "clasp"), Math.min(1, dt * 6));
+        secret.position.z = 0.323 + extension * 0.56;
         camera.position.setFromSphericalCoords(distance, Math.PI / 2 - theta, yaw).add(target);
         camera.position.y = Math.min(camera.position.y, 2.69);
         camera.lookAt(target);
@@ -547,6 +813,7 @@ export function makeRoom(canvas, bay, images, pose, slides) {
         return transfer > 0;
     }
     return {
+        switchLight,
         view,
         orbit,
         pick,
