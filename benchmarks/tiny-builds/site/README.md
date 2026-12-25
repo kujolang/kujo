@@ -65,3 +65,13 @@ node verify-phase5.cjs https://kujo-tiny-builds.devio-digital.workers.dev
 ```
 
 Keep the Phase 5 ZIP separate from the original GNU chart archive.
+
+## Batch 2 experimental results
+
+Run `node batch2.cjs` here with Playwright and Chromium installed. Set
+`CHROME_BIN` for a system browser. The renderer reads committed Linux reports
+in ../batch2/results, verifies program hashes and script counts, and renders
+public/batch-2.html plus three draft PNGs for size, short timings and larger
+workloads. Its checks cover both 360 and 1280 pixel viewports. The previous
+versus current section uses three-way VM measurements and is separate from
+the GNU comparison. Regeneration is local and does not deploy the site.

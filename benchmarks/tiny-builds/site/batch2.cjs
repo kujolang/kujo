@@ -15,17 +15,17 @@ for(const t of names) {
   assert.deepEqual(hosted[t].argv,local[t].argv)
   assert.equal(hosted[t].bytes,local[t].bytes)
 }
+const extraLabels = ['One word','16 MiB pipe','16 MiB output','16 MiB input','1 MiB input','65,537 distinct','196,608 lines']
+const median = a => {
+  const ns=a.map(v=>v[0]).sort((a,b)=>a-b)
+  assert.equal(ns.length,10)
+  return (ns[4]+ns[5])/2
+}
 function longer(key) {
   const input = require('../batch2/results/'+key+'-resources.json')
-  const labels = ['One word','16 MiB pipe','16 MiB output','16 MiB input','1 MiB input','65,537 distinct','196,608 lines']
-  const median = a => {
-    const ns=a.map(v=>v[0]).sort((a,b)=>a-b)
-    assert.equal(ns.length,10)
-    return (ns[4]+ns[5])/2
-  }
   return '<details><summary>Supplementary workloads · 10 pairs</summary><article><div>Command</div><div>Time (ms)</div><div>Change</div></article>'+names.map((t,i)=>{
     const pair=input[t].samples.map(median)
-    return '<article><div>'+t+'<small>'+labels[i]+'</small></div><div>'+pair.map(x=>format(x,true)).join(' / ')+'</div><div>'+delta(pair)+'</div></article>'
+    return '<article><div>'+t+'<small>'+extraLabels[i]+'</small></div><div>'+pair.map(x=>format(x,true)).join(' / ')+'</div><div>'+delta(pair)+'</div></article>'
   }).join('')+'</details>'
 }
 function panel(key) {
@@ -49,6 +49,27 @@ function panel(key) {
   }
   return '<section><h2>'+(key==='local'?'Local Linux VM':'GitHub Actions · Ubuntu 24.04')+'</h2><p>'+report.echo.version+' · '+report.hexdump.version+'</p><article><div>Command</div><div>Bytes</div><div>Time (ms)</div></article>'+rows+'<p>Exact checks · '+passed+' passed · '+failed+' failed</p><p>GNU scripts with Kujo · '+counts('kujo')+'<br>GNU control · '+counts('control')+'</p>'+longer(key)+'</section>'
 }
+// Never regenerate claims from a changed suite outcome.
+for (const key of ['local','hosted']) {
+  const lines = fs.readFileSync('../batch2/results/'+key+'-suites.txt','utf8').trim().split('\n')
+  assert.equal(lines.filter(l=>/^kujo .* PASS$/.test(l)).length,27)
+  assert.equal(lines.filter(l=>/^kujo .* SKIP$/.test(l)).length,8)
+}
+const paired = require('../batch2/results/paired.json')
+const gains = Object.entries(paired.tools).map(([tool, record])=>{
+  assert.deepEqual(record.sha256.slice(1),local[tool].sha256)
+  const workload=require('../batch2/results/local-resources.json')[tool]
+  assert.equal(record.input_sha256,workload.input_sha256)
+  assert.equal(record.output_sha256,workload.output_sha256)
+  assert.deepEqual(record.medians_ns,record.samples_ns.map(samples=>{
+    assert.equal(samples.length,18)
+    const sorted = [...samples].sort((a,b)=>a-b)
+    return (sorted[8]+sorted[9])/2
+  }))
+  const [old,now]=record.medians_ns
+  assert.equal(record.speedup,old/now)
+  return '<article><div>'+tool+'</div><div>'+format(old,true)+' / '+format(now,true)+'</div><div>'+record.speedup.toFixed(2)+'×</div></article>'
+}).join('')
 fs.writeFileSync('public/batch-2.html',`<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kujo Tiny Builds · Batch 2</title><link rel="stylesheet" href="style.css">
@@ -60,14 +81,17 @@ summary{cursor:pointer;color:var(--mint)}main p{max-width:80ch;color:#bfccd6}sec
 <header><div class="wrap nav"><a class="brand" href="https://kujolang.ai"><img src="k.svg" alt="" width="34">Kujo</a> / Tiny Builds</div></header>
 <main class="wrap"><div class="datasets"><a href="/">GNU tools</a><a href="/phase-5">Phase 5 · Native vs VM</a><a aria-current="page" href="/batch-2">Batch 2</a></div>
 <h1>Seven <span>native tools</span></h1>
-<p>Experimental Linux x86-64 builds. Compatibility is incomplete. GNU sort tests still fail and hexdump supports selected util-linux layouts.</p>
+<p>Experimental Linux x86-64 builds. The selected GNU scripts have no failures. Eight skips remain. Hexdump covers selected util-linux layouts. Full drop-in compatibility is unverified.</p>
 <p>Each pair shows Kujo / reference. Negative percentages mean fewer bytes or less elapsed time. Sizes count executable files only. The local GNU build uses different compiler settings from Ubuntu’s packages.</p>
 ${panel('hosted')}${panel('local')}
+<h2>Previous vs current Kujo</h2>
+<p>Same Linux VM, same inputs. Median wall time over 18 runs per binary with GNU as a third control. These ratios compare two Kujo builds. The workloads are 16 MiB of Base64 encoding, 65,537 distinct sort records and 196,608 lines for uniq.</p>
+<article><div>Tool</div><div>Old / new (ms)</div><div>Speedup</div></article>${gains}
 <h2>What we measured</h2>
 <p>Each row uses one warm workload in the C locale, including process launch. We alternated order for 30 pairs after four warmups. Times include the Python harness and output goes to /dev/null except for yes. The sort file repeats four words. Expand each supplementary table for a second workload, including a sort of distinct records. These runs do not establish general throughput.</p>
 <p>Checks compare output, diagnostics and exit status in C and C.utf8. Help and version are recorded separately. GNU scripts cover six command families. Skips are unverified.</p>
 <p><a href="${link}">Source, limits and reproduction guide ↗</a> · <a href="${link}/results">Raw samples and scripts’ results ↗</a></p>
-<p><a href="share/batch2-size.png">Size chart ↓</a> · <a href="share/batch2-time.png">Timing chart ↓</a></p>
+<p><a href="share/batch2-size.png">Size chart ↓</a> · <a href="share/batch2-time.png">Short runs ↓</a> · <a href="share/batch2-large.png">Larger workloads ↓</a></p>
 </main></body></html>\n`)
 const file = name=>fs.readFileSync('public/'+name).toString('base64')
 async function render() {
@@ -78,16 +102,19 @@ async function render() {
       await page.setViewportSize({width,height:900})
       await page.goto(pathToFileURL(process.cwd()+'/public/batch-2.html').href)
       await page.evaluate(()=>document.fonts.ready)
-      assert.equal(await page.locator('article').count(),32)
+      assert.equal(await page.locator('article').count(),36)
       await page.locator('details').evaluateAll(rows=>rows.forEach(r=>r.open=true))
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     }
     await page.setViewportSize({width:1600,height:900})
-    for(const time of [false,true]) {
+    const extras = require('../batch2/results/hosted-resources.json')
+    for(const kind of ['size','time','large']) {
+      const time=kind!=='size'
+      const large=kind==='large'
       const rows=names.map((t,i)=>{
-        const values=time?hosted[t].medians_ns:hosted[t].sizes
+        const values=large?extras[t].samples.map(median):time?hosted[t].medians_ns:hosted[t].sizes
         const bars=values.map((v,j)=>'<div style="width:'+100*v/Math.max(...values)+'%;background:'+(j?'#91a7ff':'#70efbd')+'"></div>').join('')
-        return '<section><div>'+t+'</div><small>'+labels[i]+'</small><aside>'+bars+'</aside><div>'+format(values[0],time)+'</div><div>'+format(values[1],time)+'</div><div>'+delta(values)+'</div></section>'
+        return '<section><div>'+t+'</div><small>'+(large?extraLabels:labels)[i]+'</small><aside>'+bars+'</aside><div>'+format(values[0],time)+'</div><div>'+format(values[1],time)+'</div><div>'+delta(values)+'</div></section>'
       }).join('')
       await page.setContent(`<style>
       @font-face{font-family:Departure;src:url(data:font/woff2;base64,${file('DepartureMono-Regular.woff2')})}
@@ -101,12 +128,12 @@ async function render() {
       aside div{height:12px;margin:5px 0}section:first-of-type{font-size:24px;height:48px;color:#bec8d2}
       footer{margin-top:24px;line-height:1.5}
       </style><header><img src="data:image/svg+xml;base64,${file('k.svg')}">Kujo / Tiny Builds<small>BATCH 02 · LINUX x86-64 · EXPERIMENTAL</small></header>
-      <h1>${time?'Warm process time · median ms':'Executable size · bytes on disk'}</h1>
+      <h1>${large?'Larger workloads · median ms':time?'Warm process time · median ms':'Executable size · bytes on disk'}</h1>
       <section><div>Tool</div><div style="text-align:left">Workload</div><div style="text-align:left">Relative per row</div><div>Kujo</div><div>Reference</div><div>Change</div></section>
-      ${rows}<footer>Ubuntu 24.04 · GNU 9.4 + util-linux hexdump · ${time?'30 pairs, launch included':'shared libraries excluded'}<br>Selected workloads only · incomplete compatibility · GNU sort tests still fail</footer>`)
+      ${rows}<footer>Ubuntu 24.04 · GNU 9.4 + util-linux hexdump · ${large?'10 pairs, launch included':time?'30 pairs, launch included':'shared libraries excluded'}<br>Selected workloads · 27 GNU scripts passed · 8 skipped · partial compatibility</footer>`)
       await page.evaluate(()=>document.fonts.ready)
       assert(await page.evaluate(()=>document.querySelector('footer').getBoundingClientRect().bottom<=900 && document.documentElement.scrollWidth<=1600))
-      await page.screenshot({path:'public/share/batch2-'+(time?'time':'size')+'.png'})
+      await page.screenshot({path:'public/share/batch2-'+kind+'.png'})
     }
   } finally { await browser.close() }
 }
