@@ -1,0 +1,2 @@
+case,metric,baseline_ms,branch_ms,median_paired_delta_pct,slower_pairs,pairs,mad_pp
+safe_vs_jit/startup,wall_ns,24.8537,24.4478,-0.95,54,120,10.85
