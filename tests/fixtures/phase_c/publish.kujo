@@ -1,0 +1,10 @@
+from validation import validated_order
+let argv := args()
+let row := json_file_read(argv[0],4096)
+let result := validated_order(row,"json",1)
+if !result["ok"] {
+    eprint(to_json(result["errors"]))
+    exit(2)
+}
+let order := result["value"]
+json_file_write(argv[1],[order.currency,order.minor,order.paid],1024)

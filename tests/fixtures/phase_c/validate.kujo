@@ -1,0 +1,22 @@
+from validation import validated_order, validate_fields
+let api := parse_json(read_file("tests/fixtures/phase_c/api.json"))
+let csv := parse_csv_rows(read_file("examples/orders-report/orders.csv"))[1]
+let json := jsonl_read_chunk("tests/fixtures/phase_c/orders.jsonl",0,1,4096)["rows"][0]
+for source in [[api["body"],"json"],[csv,"csv"],[json,"json"]] {
+    let result := validated_order(source[0],source[1],1)
+    let order := result["value"]
+    print(to_json([order.currency,order.minor,order.paid]))
+}
+let nested := {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"type":"integer"}}}}
+print(to_json(validate_fields({},nested,1,1)))
+print(to_json(validate_fields({"items":[false,"sensitive",null]},nested,7,2)))
+print(to_json(validate_fields({"items":null},nested,8,2)))
+print(to_json(validate_fields({"sensitive":"sensitive"},nested,9,2)))
+print(to_json(validate_fields({},{"$ref":"#"},1,1)))
+print(to_json(validate_fields({},{"default":3},1,1)))
+mut deep := {"type":"integer"}
+for i in range(20) { deep = {"type":"array","items":deep} }
+print(to_json(validate_fields([],deep,1,2)))
+print(to_json(validated_order({"minor":1.0,"currency":"USD","paid":true},"json",2)))
+print(to_json(validated_order({"paid":"sensitive","currency":"US"},"json",3)))
+print(to_json(validated_order(["usd","1.2","1"],"csv",4)))
