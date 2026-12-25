@@ -449,3 +449,19 @@ test("Pane clips, overlaid labels, pointer projection and zoom bounds", () => {
     assert.deepEqual([...l.room.wallHit({ x: 0.3, y: 0.25 })], [180, 450]);
     assert.equal(l.styles[1].color, "#197fb1");
 });
+test("All twelve authored SVG fixtures retain source geometry and centered standards", () => {
+    const l = lab();
+    const counts = [1, 1, 1, 23, 7, 64, 430, 2, 2, 95, 24, 12];
+    counts.forEach((n, i) => {
+        const file = readFileSync("slides/" + String(i + 1).padStart(2, "0") + ".svg");
+        const { paths, pixels } = l.fixture(i, file);
+        assert.equal(paths.length, 209 * n);
+        assert.ok(paths.every(Number.isFinite));
+        assert.equal(pixels[3], 255);
+        if (i < 3) assert.deepEqual([...paths.slice(4, 6)], [300, 300]);
+    });
+    assert.throws(
+        () => l.fixture(0, Buffer.from('<ellipse transform="translate(4 9)" />')),
+        /Invalid slide/,
+    );
+});

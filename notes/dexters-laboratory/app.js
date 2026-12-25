@@ -60,7 +60,7 @@ async function start() {
     const photos = lab.photos,
         photoFor = (id) => photos[id - 13];
     const [sky, drop] = await Promise.all([bay, window.media.drop].map(load));
-    const { previews: images, image } = specimens(lab.brush, cards, drop);
+    const { previews: images, image } = specimens(lab.fixture, cards, drop);
     const photoImages = await Promise.all(window.media.photos.map(load));
     const [atlas, cases] = await Promise.all([window.media.stains, window.media.cases].map(load));
     for (let i = 0; i < 4; i++) photoImages.push(crop(lab, atlas, 1, i));

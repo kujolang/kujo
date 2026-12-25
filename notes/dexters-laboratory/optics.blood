@@ -87,8 +87,7 @@ fn preview(tool: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 {
 
 // Emit the synthetic perimeter in unit-circle coordinates. A reproducible
 // seed keeps full-size cards and thumbnails registered under magnification.
-@export("lab_grain")
-pub fn grain(mut out: [f64], index: u32) -> u32 {
+fn grain(mut out: [f64], index: u32) -> u32 {
     let seed = 1457 + index.to_u64()
     for i in 0..1000 {
         seed = random_step(seed)
@@ -103,8 +102,7 @@ pub fn grain(mut out: [f64], index: u32) -> u32 {
     seed.to_u32()
 }
 
-@export("lab_perimeter")
-pub fn perimeter(mut out: [f64], index: u32, start: u32, rotation: f64) -> u32 {
+fn perimeter(mut out: [f64], index: u32, start: u32, rotation: f64) -> u32 {
     let seed = start.to_u64()
     let variation = if index < 3 { 0.0 } else if index == 9 { 0.18 } else { 0.045 }
     for k in 0..100 {

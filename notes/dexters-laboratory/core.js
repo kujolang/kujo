@@ -281,10 +281,25 @@ export function laboratory(bytes) {
         restore,
         metrics,
         references,
-        brush: {
-            data: new Float64Array(e.memory.buffer, brushPtr, 4000),
-            grain: (i) => e.lab_grain(brushPtr, 4000, i),
-            shape: (i, seed, deg) => e.lab_perimeter(brushPtr, 4000, i, seed, deg),
+        fixture(index, source) {
+            if (source.length > size * 8) throw Error("Oversized fixture");
+            new Uint8Array(e.memory.buffer, scratch, source.length).set(source);
+            const args = [
+                scratch,
+                source.length,
+                surface,
+                600 * 600 * 4,
+                plot,
+                capacity,
+                brushPtr,
+                4000,
+            ];
+            const count = e.lab_fixture(...args, index);
+            if (!count) throw Error("Invalid slide " + (index + 1));
+            return {
+                pixels: new Uint8ClampedArray(e.memory.buffer, surface, 600 * 600 * 4),
+                paths: new Float64Array(e.memory.buffer, plot, count * 209),
+            };
         },
         touch: {
             contacts() {

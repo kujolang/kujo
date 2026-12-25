@@ -1,0 +1,248 @@
+namespace lab
+
+// Read only the authored ellipse grammar used by the twelve local SVGs.
+// This is not an XML importer. The browser never mounts the source as DOM.
+// Each geometry record is one unit path, its source-to-canvas transform,
+// the independent rotation of the droplet image, extent and opacity.
+const path_size: u64 = 209
+const scratch_count: u64 = 4000
+const fixture_width: u64 = 600
+const fixture_pixels: u64 = 360000
+
+fn matches_at(src: [u8], at: u64, token: str) -> bool {
+    if at + token.len() > src.len() {
+        return false
+    }
+    for i in 0..token.len() {
+        if src[at + i] != token.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+fn token_start(src: [u8], start: u64, token: str) -> u64 {
+    let first = token.byte(0)
+    for i in start..src.len() {
+        if src[i] == first && matches_at(src, i, token) {
+            return i
+        }
+    }
+    src.len()
+}
+
+// The source uses signed fixed-point decimals. Bound the number of digits
+// to keep invalid data out of the transform and avoid partial parses.
+fn number_end(src: [u8], start: u64, mut fields: [f64], slot: u64) -> u64 {
+    if start >= src.len() {
+        return 0
+    }
+    let i = start
+    let negative = src[i] == 45
+    if negative {
+        i = i + 1
+    }
+    let sum: f64 = 0.0
+    let divisor: f64 = 1.0
+    let point_seen = false
+    let count: u64 = 0
+    while i < src.len() {
+        let byte = src[i]
+        if byte == 46 && !point_seen {
+            point_seen = true
+        } else if byte >= 48 && byte <= 57 {
+            sum = sum * 10.0 + byte.to_f64() - 48.0
+            count = count + 1
+            if count > 14 {
+                return 0
+            }
+            if point_seen {
+                divisor = divisor * 10.0
+            }
+        } else {
+            break
+        }
+        i = i + 1
+    }
+    if count == 0 {
+        return 0
+    }
+    let value = sum / divisor
+    fields[slot] = if negative { -value } else { value }
+    i
+}
+
+fn read_ellipse(src: [u8], start: u64, mut fields: [f64]) -> u64 {
+    let prefix = "<ellipse transform=\"translate("
+    if !matches_at(src, start, prefix) {
+        return 0
+    }
+    let end = number_end(src, start + prefix.len(), mut fields, 0)
+    if end == 0 || !matches_at(src, end, " ") {
+        return 0
+    }
+    end = number_end(src, end + 1, mut fields, 1)
+    let rotation = ") rotate("
+    if end == 0 || !matches_at(src, end, rotation) {
+        return 0
+    }
+    end = number_end(src, end + rotation.len(), mut fields, 2)
+    let horizontal_radius = ")\" rx=\""
+    if end == 0 || !matches_at(src, end, horizontal_radius) {
+        return 0
+    }
+    end = number_end(src, end + horizontal_radius.len(), mut fields, 3)
+    let vertical_radius = "\" ry=\""
+    if end == 0 || !matches_at(src, end, vertical_radius) {
+        return 0
+    }
+    end = number_end(src, end + vertical_radius.len(), mut fields, 4)
+    if end == 0 || !matches_at(src, end, "\"") {
+        return 0
+    }
+    if fields[3] <= 0.0 || fields[4] <= 0.0 {
+        return 0
+    }
+    end + 1
+}
+
+fn transform_ellipse(mut paths: [f64], p: u64, params: [f64]) {
+    let angle = params[2] * std.f64.PI / 180.0
+    let cosine = std.f64.cos(angle)
+    let sine = std.f64.sin(angle)
+    let rx = params[3]
+    let ry = params[4]
+    // Scale along the local axes before applying the source orientation.
+    paths[p] = rx * cosine
+    paths[p + 1] = rx * sine
+    paths[p + 2] = -ry * sine
+    paths[p + 3] = ry * cosine
+    paths[p + 4] = params[0]
+    paths[p + 5] = params[1]
+}
+
+fn stain_path(
+    mut paths: [f64], mut scratch: [f64],
+    p: u64, index: u32, seed: u32
+) -> u32 {
+    transform_ellipse(mut paths, p, scratch)
+    let angle = scratch[2]
+    let next = perimeter(mut scratch, index, seed, angle)
+    for j in 0..203 {
+        paths[p + 6 + j] = scratch[j]
+    }
+    next
+}
+
+fn fixture_paths(
+    src: [u8], mut paths: [f64], mut scratch: [f64],
+    index: u32, initial: u32
+) -> u32 {
+    let at: u64 = 0
+    let count: u64 = 0
+    let seed = initial
+    while at < src.len() {
+        let start = token_start(src, at, "<ellipse")
+        if start == src.len() {
+            break
+        }
+        at = read_ellipse(src, start, mut scratch)
+        let p = count * path_size
+        if at == 0 || p + path_size > paths.len() {
+            return 0
+        }
+        seed = stain_path(mut paths, mut scratch, p, index, seed)
+        count = count + 1
+    }
+    count.to_u32()
+}
+
+// The glass is shared between resolutions. Compute the source illumination
+// at pixel centers, then add each slide's deterministic etching separately.
+fn illumination(x: f64, y: f64) -> f64 {
+    // Interpolate between two concentric-looking circles whose centers
+    // shift slightly from the lamp to the center of the light box.
+    let dx = x - 315.0
+    let dy = y - 278.0
+    let falloff = 380.0
+    let a = falloff * falloff - 15.0 * 15.0 - 22.0 * 22.0
+    let b = 40.0 * falloff - 15.0 * dx + 22.0 * dy
+    let c = dx * dx + dy * dy - 40.0 * 40.0
+    let root = std.f64.sqrt(std.f64.max(0.0, b * b + a * c))
+    std.f64.clamp((root - b) / a, 0.0, 1.0)
+}
+
+fn field_pixel(mut rgba: [u8], i: u64, light: f64) {
+    if light <= 0.83 {
+        let t = light / 0.83
+        let red = mix(255.0, 244.0, t)
+        let green = mix(254.0, 241.0, t)
+        let blue = mix(249.0, 234.0, t)
+        rgb(mut rgba, i, red, green, blue)
+    } else {
+        let t = (light - 0.83) / 0.17
+        let red = mix(244.0, 199.0, t)
+        let green = mix(241.0, 200.0, t)
+        let blue = mix(234.0, 196.0, t)
+        rgb(mut rgba, i, red, green, blue)
+    }
+}
+
+fn bevel(mut rgba: [u8], inset: u64, red: f64, green: f64, blue: f64) {
+    let last = fixture_width - inset - 1
+    for i in inset..last + 1 {
+        let top = inset * fixture_width + i
+        let bottom = last * fixture_width + i
+        let left = i * fixture_width + inset
+        let right = i * fixture_width + last
+        rgb(mut rgba, top, red, green, blue)
+        rgb(mut rgba, bottom, red, green, blue)
+        rgb(mut rgba, left, red, green, blue)
+        rgb(mut rgba, right, red, green, blue)
+    }
+}
+
+fn light_box(mut rgba: [u8]) {
+    for j in 0..fixture_width {
+        let y = j.to_f64() + 0.5
+        for i in 0..fixture_width {
+            let x = i.to_f64() + 0.5
+            let level = illumination(x, y)
+            field_pixel(mut rgba, j * fixture_width + i, level)
+        }
+    }
+    bevel(mut rgba, 2, 129.0, 144.0, 142.0)
+    bevel(mut rgba, 4, 255.0, 255.0, 255.0)
+    bevel(mut rgba, 6, 186.0, 197.0, 191.0)
+}
+
+fn etching(mut rgba: [u8], data: [f64]) {
+    for i in 0..1000 {
+        let p = i * 4
+        let opacity = data[p] * 0.5
+        let x = data[p + 1]
+        let y = data[p + 2].to_u64()
+        let width = data[p + 3]
+        let col = x.to_u64()
+        let index = 4 * (y * fixture_width + col)
+        let first = std.f64.min(width, col.to_f64() + 1.0 - x)
+        tint(mut rgba, index, 72.0, 51.0, 33.0, opacity * first)
+        if first < width && col + 1 < fixture_width {
+            let remaining = std.f64.min(1.0, width - first)
+            tint(mut rgba, index + 4, 72.0, 51.0, 33.0, opacity * remaining)
+        }
+    }
+}
+
+@export("lab_fixture")
+pub fn fixture(
+    src: [u8], mut rgba: [u8], mut paths: [f64], mut scratch: [f64], index: u32
+) -> u32 {
+    if rgba.len() < fixture_pixels * 4 || scratch.len() < scratch_count || index >= 12 {
+        return 0
+    }
+    let seed = grain(mut scratch, index)
+    light_box(mut rgba)
+    etching(mut rgba, scratch)
+    fixture_paths(src, mut paths, mut scratch, index, seed)
+}
