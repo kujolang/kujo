@@ -1,5 +1,6 @@
 // Test suite for JIT Direct Recursion (Phase 7 Step 12)
-// Run with: kujo test-run tests/jit_direct_recursion.kujo
+# Inventory: skip (covered by standalone_runtime_fixtures.rs)
+# Run with: kujo run tests/jit_direct_recursion.kujo
 // Tests that direct JIT recursion provides correct results
 // Performance testing should show significant speedup over standard JIT
 

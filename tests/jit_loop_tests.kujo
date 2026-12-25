@@ -1,5 +1,6 @@
 # JIT Loop Tests
-# Run with: kujo test-run tests/jit_loop_tests.kujo
+# Inventory: skip (covered by standalone_runtime_fixtures.rs)
+# Run with: kujo run tests/jit_loop_tests.kujo
 # Tests for Step 11: Loop Back-Edge Fix
 # These should all work once loop JIT is implemented
 

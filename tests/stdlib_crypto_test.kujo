@@ -1,5 +1,6 @@
 # Crypto Module Test Suite
-# Run with: kujo test-run tests/stdlib_crypto_test.kujo
+# Inventory: skip (covered by standalone_runtime_fixtures.rs)
+# Run with: kujo run tests/stdlib_crypto_test.kujo
 # Comprehensive tests for AES and RSA encryption
 
 print("Running Crypto Module Tests...")

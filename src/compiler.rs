@@ -2043,11 +2043,9 @@ impl Compiler {
                 Ok(())
             }
 
-            Pattern::Ignore => {
-                // Just pop the value
-                self.chunk.emit(OpCode::Pop);
-                Ok(())
-            }
+            // Statement lowering drops the initializer once for every binding.
+            // An ignored binding consumes no additional operands.
+            Pattern::Ignore => Ok(()),
 
             Pattern::Array { elements: _, rest: _ } => {
                 self.register_runtime_pattern(pattern, binding_kind);

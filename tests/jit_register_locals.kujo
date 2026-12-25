@@ -1,5 +1,6 @@
 // Test JIT Register-Based Locals Optimization
-// Run with: kujo test-run tests/jit_register_locals.kujo
+# Inventory: skip (covered by standalone_runtime_fixtures.rs)
+# Run with: kujo run tests/jit_register_locals.kujo
 // This test verifies that local variables use fast stack slots
 // instead of runtime function calls for variable access
 
