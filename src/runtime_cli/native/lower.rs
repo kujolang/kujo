@@ -588,6 +588,12 @@ impl Backend<'_> {
             ("http_response", [Int, Text]) if matches!(words[0], Imm(200 | 404)) => {
                 return Ok(Value(Response, words))
             }
+            ("native_spawn", [Text]) | ("native_wait", [Int]) if !self.allow_process_exec => {
+                return Err("native child processes require --allow-process-exec".into())
+            }
+            ("native_spawn", [Text]) | ("native_wait", [Int]) | ("native_pause", []) => {
+                return self.call(true, name, v)
+            }
             ("native_filter", [Text, Text, Text, Bytes]) if !self.allow_process_exec => {
                 return Err("native process filters require --allow-process-exec".into())
             }
@@ -599,6 +605,9 @@ impl Backend<'_> {
             ("native_input", [Int, Int])
             | ("native_open", [Int])
             | ("native_open_path", [Text])
+            | ("native_lstat", [Text, Bytes])
+            | ("native_dir", [Text])
+            | ("native_seek", [Input, Int])
             | ("native_kind", [Text])
             | ("native_fd_limit", [])
             | ("native_ancestor", [Input, Text])
@@ -609,6 +618,9 @@ impl Backend<'_> {
             ("native_input", [Int, Int])
             | ("native_open", [Int])
             | ("native_open_path", [Text])
+            | ("native_lstat", [Text, Bytes])
+            | ("native_dir", [Text])
+            | ("native_seek", [Input, Int])
             | ("native_kind", [Text])
             | ("native_fd_limit", [])
             | ("native_ancestor", [Input, Text])

@@ -875,3 +875,68 @@ func native_numeric_locale() {
     if number != "" { return number }
     return lang
 }
+
+// Linux x86-64 stat record. Inspect the link itself and never follow
+// a final symlink when opening a directory during a physical traversal.
+func native_lstat(path,bytes) {
+    if byte_capacity(bytes) < 144 { terminate(4) }
+    let p := buffer(4096)
+    if !filter_string(path,p) { return -36 }
+    return syscall(6,p,byte_address(bytes))
+}
+func native_dir(path) {
+    let p := buffer(4096)
+    if !filter_string(path,p) { return make_input(-36,1) }
+    return make_input(syscall(2,p,720896,0),1)
+}
+func native_seek(stream,pos) {
+    if pos < 0 { return -1 }
+    return syscall(8,input_fd(stream),pos,0)
+}
+func native_pause() {
+    let ts := buffer(16)
+    store64(ts,0)
+    store64(ts + 8,100000000)
+    return syscall(35,ts,0)
+}
+
+// A bounded NUL-separated argv, including its final terminator.
+// Build pointers only in the child. No shell or command interpolation.
+func native_spawn(args) {
+    let n := byte_count(args)
+    if n < 2 { return -1 }
+    if n > 131072 { return -1 }
+    if load8(pointer(args)) == 0 { return -1 }
+    if load8(pointer(args) + n - 1) != 0 { return -1 }
+    let pid := syscall(57)
+    if pid != 0 { return pid }
+    let space := native_alloc((n + 1) * 8)
+    let argv := byte_address(space)
+    mut p := 0 mut k := 0
+    while p < n {
+        store64(argv + k,pointer(args) + p)
+        k = k + 8
+        p = native_find_byte(args,p,0) + 1
+    }
+    store64(argv + k,0)
+    let dev := buffer(16)
+    if !filter_string("/dev/null",dev) { terminate(126) }
+    let fd := syscall(2,dev,0,0)
+    if fd < 0 { terminate(126) }
+    if fd != 0 {
+        if syscall(33,fd,0) != 0 { terminate(126) }
+        syscall(3,fd)
+    }
+    let end := native_find_byte(args,0,0)
+    filter_exec(slice(pointer(args),end),argv,initial_stack() + 24 + shift_left(native_argc(),3))
+    terminate(127)
+    return -1
+}
+func native_wait(pid) {
+    if pid <= 0 { return -1 }
+    let status := buffer(8)
+    mut r := -4
+    while r == -4 { r = syscall(61,pid,status,0,0) }
+    if r < 0 { return -1 }
+    return load32(status)
+}
