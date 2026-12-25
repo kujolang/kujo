@@ -1,0 +1,7 @@
+mut items := []
+mut sku := 1
+while sku <= 10000 {
+    items = push(items, {"sku": sku, "stock": sku % 37})
+    sku += 1
+}
+write_file("products.json", to_json(items))

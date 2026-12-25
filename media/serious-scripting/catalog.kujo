@@ -1,0 +1,21 @@
+// Numeric sample inventory. Each SKU has one page.
+let demo_stop := file_exists("stop-after-8000")
+mut written := 0
+mut matched := 0
+for item in parse_json(read_file("products.json")) {
+    let sku := to_string(item.sku)
+    let path := "pages/" + sku + ".html"
+    let html := "<!doctype html><title>SKU " + sku + "</title><h1>SKU " + sku + "</h1><p>In stock: " + to_string(item.stock) + "</p>"
+    if file_exists(path) {
+        assert(read_file(path) == html, "Unexpected content at " + path)
+        matched += 1
+    } else {
+        write_file(path, html)
+        assert(read_file(path) == html, "Write failed at " + path)
+        written += 1
+    }
+    if demo_stop && written + matched == 8000 {
+        break
+    }
+}
+print(to_json({"matched": matched, "written": written}))
