@@ -1,0 +1,170 @@
+func badcount(s,bytes,utf) {
+    if bytes { native_warn("tail: invalid number of bytes: ") }
+    else { native_warn("tail: invalid number of lines: ") }
+    if utf { native_warn("‘") native_warn(s) native_warn("’\n") }
+    else { native_warn("'") native_warn(s) native_warn("'\n") }
+    native_exit(1)
+}
+func count(s,bytes) {
+    let utf := native_utf8()
+    mut i := 0
+    let end := native_size(s)
+    if end > 0 { if native_byte(s,0) == 43 { i = 1 } }
+    if i == end { badcount(s,bytes,utf) }
+    mut n := 0
+    while i < end {
+        let c := native_byte(s,i)
+        if c < 48 { badcount(s,bytes,utf) }
+        if c > 57 {
+            if i + 1 == end {
+                if c == 107 { return n * 1024 }
+                if c == 109 { return n * 1048576 }
+                if c == 75 { return n * 1024 }
+                if c == 77 { return n * 1048576 }
+                if c == 98 { return n * 512 }
+            }
+            badcount(s,bytes,utf)
+        }
+        if n > 922337203685477580 { badcount(s,bytes,utf) }
+        if n == 922337203685477580 { if c > 55 { badcount(s,bytes,utf) } }
+        n = n * 10 + (c - 48)
+        i = i + 1
+    }
+    return n
+}
+func output(s) {
+    let e := native_try_write(s)
+    if e != 0 {
+        if e == 28 { native_warn("tail: error writing 'standard output': No space left on device\n") }
+        else { native_warn("tail: write error\n") }
+        native_exit(1)
+    }
+}
+// Search regular files from the end. For streams retain the input until EOF.
+func suffix(data,count,bytes,sep) {
+    let n := native_size(data)
+    if count == 0 { return n }
+    if bytes { if n < count { return -1 } return n - count }
+    mut p := n
+    if p > 0 { if native_byte(data,p - 1) == sep { p = p - 1 } }
+    mut left := count
+    while p > 0 {
+        p = p - 1
+        if native_byte(data,p) == sep {
+            left = left - 1
+            if left == 0 { return p + 1 }
+        }
+    }
+    return -1
+}
+func show(fd,count,bytes,plus,sep,stdin) {
+    mut length := native_length(fd)
+    if stdin { length = -1 }
+    if !plus { if length > 4096 {
+        mut start := length - 65536
+        if bytes { start = length - count }
+        if start < 0 { start = 0 }
+        if native_seek(fd,start) == start {
+            if bytes {
+                while true {
+                    let chunk := native_read(fd)
+                    if native_size(chunk) == 0 { break }
+                    output(chunk)
+                }
+                return
+            }
+            let end := native_read(fd)
+            let pos := suffix(end,count,false,sep)
+            if pos >= 0 { output(native_span(end,pos,native_size(end))) return }
+            if start == 0 { output(end) return }
+            native_seek(fd,0)
+        }
+    } }
+    let data := native_collect(fd)
+    let n := native_size(data)
+    mut p := 0
+    if plus {
+        if bytes { p = count - 1 } else {
+            mut i := 1
+            while i < count {
+                let j := native_find_byte(data,p,sep)
+                if j < 0 { return }
+                p = j + 1 i = i + 1
+            }
+        }
+    } else { p = suffix(data,count,bytes,sep) }
+    if p < 0 { p = 0 }
+    if p < n { output(native_span(data,p,n)) }
+}
+mut limit := 10 mut bytes := false mut plus := false mut follow := false
+mut mode := 0 mut sep := 10 mut i := 1
+while i <= native_argc() {
+    let s := native_arg(i)
+    let n := native_size(s)
+    if n < 2 { break }
+    if native_byte(s,0) != 45 { break }
+    i = i + 1
+    if s == "--" { break }
+    if s == "--help" { output("Usage: tail [-f] [-qv] [-z] [-c N|-n N] [FILE]...\n") native_exit(0) }
+    if s == "--version" { output("tail (Kujo Tiny Builds) experimental\n") native_exit(0) }
+    if s == "-f" { follow = true continue }
+    if s == "--follow" { follow = true continue }
+    if s == "-q" { mode = 1 continue }
+    if s == "-v" { mode = 2 continue }
+    if s == "-z" { sep = 0 continue }
+    if s == "--zero-terminated" { sep = 0 continue }
+    mut p := 2
+    let key := native_byte(s,1)
+    bytes = key == 99
+    if key == 45 {
+        let eq := native_find_byte(s,2,61)
+        mut name := s
+        if eq >= 0 { name = native_span(s,0,eq) p = eq + 1 } else { p = n }
+        bytes = name == "--bytes"
+        if !bytes { if name != "--lines" { native_warn("tail: unsupported option\n") native_exit(1) } }
+    } else { if !bytes { if key != 110 { p = 1 } } }
+    mut a := native_span(s,p,n)
+    if p == n { a = native_arg(i) i = i + 1 }
+    plus = false
+    if native_size(a) > 0 {
+        plus = native_byte(a,0) == 43
+        if native_byte(a,0) == 45 { a = native_span(a,1,native_size(a)) }
+    }
+    limit = count(a,bytes)
+}
+mut last := native_argc()
+if i > last { last = i }
+let many := i < last
+if follow { if many { native_warn("tail: follow supports one file\n") native_exit(1) } }
+mut printed := false mut result := 0
+while i <= last {
+    let fd := native_open(i)
+    mut name := native_arg(i)
+    if name == "-" { name = "standard input" }
+    if i > native_argc() { name = "standard input" }
+    if native_error(fd) != 0 {
+        native_warn("tail: cannot open '") native_warn(name) native_warn("' for reading: No such file or directory\n")
+        result = 1
+    } else {
+        mut header := many
+        if mode == 1 { header = false }
+        if mode == 2 { header = true }
+        if header {
+            if printed { output("\n") }
+            output("==> ") output(name) output(" <==\n") printed = true
+        }
+        show(fd,limit,bytes,plus,sep,name == "standard input")
+        if follow { if native_length(fd) >= 0 {
+            mut size := native_length(fd)
+            while true {
+                let next := native_length(fd)
+                if next < size { native_seek(fd,0) }
+                size = next
+                let more := native_read(fd)
+                if native_size(more) == 0 { native_pause() } else { output(more) }
+            }
+        } }
+    }
+    native_close(fd) i = i + 1
+}
+native_exit(result)

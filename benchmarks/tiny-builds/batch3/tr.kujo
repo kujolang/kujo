@@ -1,0 +1,196 @@
+func fail() { native_warn("tr: invalid set or operands\n") native_exit(1) }
+func member(name,c) {
+    let lower := c >= 97
+    if name == "lower" { if lower { return c <= 122 } return false }
+    if name == "upper" { if c >= 65 { return c <= 90 } return false }
+    mut alpha := false
+    if lower { alpha = c <= 122 } else { if c >= 65 { alpha = c <= 90 } }
+    mut digit := false
+    if c >= 48 { digit = c <= 57 }
+    if name == "digit" { return digit }
+    if name == "alpha" { return alpha }
+    if name == "alnum" { if digit { return true } return alpha }
+    if name == "blank" { if c == 9 { return true } return c == 32 }
+    if name == "space" { if c == 32 { return true } if c >= 9 { return c <= 13 } return false }
+    if name == "cntrl" { if c == 127 { return true } return c < 32 }
+    if name == "print" { if c == 32 { return true } }
+    else { if name == "punct" { if alpha { return false } if digit { return false } }
+        else { if name != "graph" { fail() } } }
+    if c <= 32 { return false }
+    return c < 127
+}
+func expand(s,b,classes,second) {
+    mut n := 0 mut p := 0
+    while p < native_size(s) {
+        let c := native_byte(s,p)
+        p = p + 1
+        if c == 91 { if p + 2 < native_size(s) {
+            if native_byte(s,p) == 58 {
+                let end := native_find_byte(s,p + 1,58)
+                if end < 0 { fail() }
+                if end + 1 >= native_size(s) { fail() }
+                if native_byte(s,end + 1) != 93 { fail() }
+                let name := native_span(s,p + 1,end)
+                if second { if native_byte(classes,n) == 0 { fail() } }
+                if name == "lower" { native_set(b,65536 + n,1) }
+                if name == "upper" { native_set(b,65536 + n,1) }
+                mut v := 0
+                while v < 128 {
+                    if member(name,v) { native_set(b,n,v) n = n + 1 }
+                    v = v + 1
+                }
+                p = end + 2 continue
+            }
+            if native_byte(s,p + 1) == 42 { if native_byte(s,p + 2) == 93 {
+                native_set(b,n,native_byte(s,p)) n = n + 1 p = p + 3 continue
+            } }
+        } }
+        mut lo := c
+        if c == 92 { if p < native_size(s) {
+            lo = native_byte(s,p) p = p + 1
+            if lo == 110 { lo = 10 }
+            if lo == 116 { lo = 9 }
+            if lo == 114 { lo = 13 }
+            if lo >= 48 { if lo <= 55 {
+                lo = lo - 48
+                mut z := 0
+                while z < 2 {
+                    if p >= native_size(s) { break }
+                    let d := native_byte(s,p) - 48
+                    if d < 0 { break }
+                    if d > 7 { break }
+                    lo = lo * 8 + d p = p + 1 z = z + 1
+                }
+            } }
+        } }
+        mut hi := lo
+        if p + 1 < native_size(s) { if native_byte(s,p) == 45 {
+            hi = native_byte(s,p + 1) p = p + 2
+            if hi < lo { fail() }
+        } }
+        while lo <= hi { native_set(b,n,lo) n = n + 1 lo = lo + 1 }
+        if n > 65280 { fail() }
+    }
+    return n
+}
+mut i := 1 mut del := false mut squeeze := false mut inv := false mut trunc := false
+while i <= native_argc() {
+    let s := native_arg(i)
+    if native_size(s) < 2 { break }
+    if native_byte(s,0) != 45 { break }
+    i = i + 1
+    if s == "--" { break }
+    if s == "--help" { native_write("Usage: tr [-cdst] SET1 [SET2]\n",1) native_exit(0) }
+    if s == "--version" { native_write("tr (Kujo Tiny Builds) experimental\n",1) native_exit(0) }
+    if s == "--delete" { del = true continue }
+    if s == "--complement" { inv = true continue }
+    if s == "--squeeze-repeats" { squeeze = true continue }
+    if s == "--truncate-set1" { trunc = true continue }
+    mut j := 1
+    while j < native_size(s) {
+        let f := native_byte(s,j) j = j + 1
+        if f == 100 { del = true continue }
+        if f == 115 { squeeze = true continue }
+        if f == 99 { inv = true continue }
+        if f == 67 { inv = true continue }
+        if f == 116 { trunc = true continue }
+        fail()
+    }
+}
+if i > native_argc() { fail() }
+if i + 1 < native_argc() { fail() }
+let pair := i < native_argc()
+if !squeeze { if del == pair { fail() } }
+let a := native_alloc(131072) let b := native_alloc(131072)
+let classes := native_span(native_view(a,131072),65536,131072)
+mut n := expand(native_arg(i),a,classes,false)
+let m := expand(native_arg(i + 1),b,classes,pair != del)
+let lut := native_alloc(768)
+let table := native_view(lut,768)
+let first := native_view(a,n)
+let second := native_view(b,m)
+mut p := 0
+while p < 256 { native_set(lut,p,p) p = p + 1 }
+if inv {
+    if !del { if m >= 26 { if native_byte(native_view(b,131072),65536) != 0 { fail() } } }
+    p = 0
+    while p < n { native_set(lut,256 + native_byte(first,p),1) p = p + 1 }
+    p = 0 n = 0
+    while p < 256 {
+        if native_byte(table,256 + p) == 0 { native_set(a,n,p) n = n + 1 }
+        native_set(lut,256 + p,0) p = p + 1
+    }
+}
+let source := native_view(a,n)
+if !del { if pair { if !trunc { if n > m {
+    if m == 0 { fail() }
+    if m >= 26 { if native_byte(native_view(b,131072),65536 + m - 26) != 0 {
+        native_warn("tr: when translating with string1 longer than string2,\nthe latter string must not end with a character class\n") native_exit(1)
+    } }
+} } } }
+p = 0
+while p < n {
+    let c := native_byte(source,p)
+    if del { native_set(lut,256 + c,1) }
+    else { if pair {
+        if p < m { native_set(lut,c,native_byte(second,p)) }
+        else { if !trunc { native_set(lut,c,native_byte(second,m - 1)) } }
+    } }
+    if !pair { if squeeze { native_set(lut,512 + c,1) } }
+    p = p + 1
+}
+if squeeze { if pair {
+    p = 0
+    while p < m { native_set(lut,512 + native_byte(second,p),1) p = p + 1 }
+} }
+// Any contiguous ASCII translation with one constant offset can
+// use packed compares and an add. Leave high-bit bytes untouched.
+mut packed := !del
+if squeeze { packed = false }
+mut lo := 0
+while lo < 256 { if native_byte(table,lo) != lo { break } lo = lo + 1 }
+mut hi := lo mut delta := 0
+if lo > 0 { if lo < 127 {
+    delta = native_byte(table,lo) - lo
+    while hi < 127 { if native_byte(table,hi) - hi != delta { break } hi = hi + 1 }
+} }
+if hi == lo { packed = false }
+p = hi
+while p < 256 { if native_byte(table,p) != p { packed = false break } p = p + 1 }
+if packed {
+    let v := native_alloc(48)
+    p = 0
+    while p < 16 {
+        native_set(v,p,lo - 1) native_set(v,p + 16,hi)
+        native_set(v,p + 32,native_and(delta,255)) p = p + 1
+    }
+    let constants := native_view(v,48)
+    native_vec_load(1,constants,0) native_vec_load(2,constants,16) native_vec_load(3,constants,32)
+}
+let input := native_open(native_argc() + 1)
+let out := native_alloc(65536)
+mut prev := -1
+while true {
+    let data := native_read(input)
+    if native_size(data) == 0 { break }
+    mut used := 0 p = 0
+    if packed {
+        while p + 16 <= native_size(data) {
+            native_vec_load(0,data,p)
+            native_vec_copy(4,0) native_vec_gt_i8(4,1)
+            native_vec_copy(5,2) native_vec_gt_i8(5,0)
+            native_vec_and(4,5) native_vec_and(4,3)
+            native_vec_add8(0,4) native_vec_store(0,out,p)
+            p = p + 16
+        }
+        used = p
+    }
+    while p < native_size(data) {
+        let c := native_byte(data,p) p = p + 1
+        if native_byte(table,256 + c) != 0 { continue }
+        let d := native_byte(table,c)
+        if d == prev { if native_byte(table,512 + d) != 0 { continue } }
+        native_set(out,used,d) used = used + 1 prev = d
+    }
+    native_write(native_view(out,used),1)
+}
