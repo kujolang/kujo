@@ -558,6 +558,13 @@ impl Backend<'_> {
             }
             ("native_swap32", [Int]) => return Ok(Value::int(self.ir.emit(Op::Swap32, &words))),
             ("native_set32", [Bytes, Int, Int]) => return self.call(true, name, v),
+            // Within a loop, the call frame for one checked word access
+            // costs more than the access itself. Retain all bounds checks.
+            ("native_get_word", [Bytes, Int]) | ("native_put_word", [Bytes, Int, Int])
+                if self.outline && !f.loops.is_empty() =>
+            {
+                return self.inline(true, name, v)
+            }
             ("native_u32le", [Text, Int]) => return self.call(true, name, v),
             ("native_shr", [Int, Int]) if matches!(words[1], Imm(0..=63)) => {
                 return Ok(Value::int(self.ir.emit(Op::Binary(Bin::Shr), &words)))

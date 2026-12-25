@@ -1065,23 +1065,43 @@ if filter == 0 { if !merge { if mode == 0 { if which == 0 { if !ignore { if !bla
 } } } } } }
 if stride > 0 {
     compact = false
-    let bins := native_bytes(2048)
+    // If three neighboring columns each share a high nibble across
+    // records, a 12-bit rank preserves their combined order. Otherwise
+    // fall back to a single unrestricted byte for this pass.
+    let bins := native_bytes(32768)
     mut digit := stride - 1
     while digit > 0 {
-        digit = digit - 1
+        mut grouped := false
+        if digit >= 3 { if count >= 8192 {
+            let high := native_and(native_u32le(data,digit - 3),15790320)
+            mut pos := digit - 3 + stride
+            grouped = true
+            while pos < n {
+                if native_and(native_u32le(data,pos),15790320) != high {
+                    grouped = false break
+                }
+                pos = pos + stride
+            }
+        } }
+        mut buckets := 256
+        if grouped { digit = digit - 3 buckets = 4096 } else { digit = digit - 1 }
         i = 0
-        while i < 256 { native_put_word(bins,i,0) i = i + 1 }
+        while i < buckets { native_put_word(bins,i,0) i = i + 1 }
         mut atByte := digit
         while atByte < n {
-            let c := native_byte(data,atByte)
+            mut c := 0
+            if grouped {
+                let w := native_u32le(data,atByte)
+                c = native_and(w,15) * 256 + native_and(native_shr(w,4),240) + native_and(native_shr(w,16),15)
+            } else { c = native_byte(data,atByte) }
             native_put_word(bins,c,native_get_word(bins,c) + 1)
             atByte = atByte + stride
         }
         mut total := 0 i = 0
         mut occupied := 0
-        while i < 256 {
+        while i < buckets {
             mut bucket := i
-            if rev { bucket = 255 - i }
+            if rev { bucket = buckets - 1 - i }
             let size := native_get_word(bins,bucket)
             if size > 0 { occupied = occupied + 1 }
             native_put_word(bins,bucket,total)
@@ -1091,7 +1111,12 @@ if stride > 0 {
         i = 0
         while i < count {
             let index := native_get_word(src,i)
-            let c := native_byte(data,index * stride + digit)
+            let pos := index * stride + digit
+            mut c := 0
+            if grouped {
+                let w := native_u32le(data,pos)
+                c = native_and(w,15) * 256 + native_and(native_shr(w,4),240) + native_and(native_shr(w,16),15)
+            } else { c = native_byte(data,pos) }
             let offset := native_get_word(bins,c)
             native_put_word(dest,offset,index)
             native_put_word(bins,c,offset + 1)

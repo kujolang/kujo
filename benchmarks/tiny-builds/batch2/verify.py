@@ -130,6 +130,13 @@ def verify():
     case("sort", ["--files0-from=-"], b"\0")
     case("sort", ["-sV"], b"a-10.tgz\na-2.tgz\na-2.1.tar.gz\n")
     case("sort", ["-r"], b"".join(str((i * 337) % 8191).encode()+b"\n" for i in range(20000)))
+    # Exercise packed ranks across different per-column high nibbles.
+    # One outlier must disable grouping for its pass, including at EOF.
+    grouped = [bytes((0x80+i%13, 0x20+i%5, 0x50+i%7, 0x90+i%11,
+                      0xa0+i%16, 0x60+i%9)) for i in range(9000)]
+    for tail in [grouped[1], b'\x80 P\xff\xa0a']:
+        for flags in [[],['-rs'],['-u'],['-zr']]:
+            case('sort',flags,(b'\0' if '-zr' in flags else b'\n').join(grouped+[tail]))
     for width in (1,2,8,32,33):
         records = [bytes([128 + i%117]) + bytes([1 + i%7])*(width-1) for i in range(579)]
         for delimiter,opts in [(b'\n',[]),(b'\0',['-z'])]:
