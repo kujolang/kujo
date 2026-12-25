@@ -828,3 +828,40 @@ fn upgrade_json_failures_use_stderr() {
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
 }
+
+#[test]
+fn scripting_discovery_reports_effects_and_strict_diagnostics_match_the_editor() {
+    for (name, effect, grant) in [
+        ("read_records", "filesystem-read", "--allow-fs-read"),
+        ("pipe_bytes", "process-exec", "--allow-process-exec"),
+    ] {
+        let output = run_kujo(&["api", name, "--exact", "--json"]);
+        assert!(output.status.success() && output.stderr.is_empty(), "{output:?}");
+        let page = parse_stdout_json(&output);
+        assert_eq!(page["schema"], "kujo.api/v1");
+        assert_eq!(page["total"], 1);
+        assert_eq!(page["items"][0]["name"], name);
+        assert_eq!(page["items"][0]["capabilities"], serde_json::json!([effect]));
+        assert_eq!(page["items"][0]["allow_flags"], serde_json::json!([grant]));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("report.kujo");
+    write_fixture(&path, "let p := spawn_process([\"kujo\",\"--version\"])\nprint(p.sucess)");
+    let file = path.to_str().unwrap();
+    let strict = run_kujo(&["check", "--strict", file, "--json"]);
+    assert_eq!(strict.status.code(), Some(4), "{strict:?}");
+    assert!(strict.stdout.is_empty());
+    let errors: Value = serde_json::from_slice(&strict.stderr).unwrap();
+    assert_eq!(errors[0]["severity"], "error");
+    assert_eq!(errors[0]["code"], "KUJOLSP002");
+    for args in [["lsp-diagnostics", file, "--json"], ["lsp-diagnostics", "--json", file]] {
+        let out = run_kujo(&args);
+        assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+        let warnings = parse_stdout_json(&out);
+        assert_eq!(warnings[0]["severity"], "warning");
+        for field in ["code", "message", "line", "column"] {
+            assert!(!errors[0][field].is_null(), "{field}: {errors}");
+            assert_eq!(warnings[0][field], errors[0][field]);
+        }
+    }
+}
