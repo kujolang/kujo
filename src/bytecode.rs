@@ -508,6 +508,7 @@ struct BytecodeStorage {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct CallMetadata {
     pub(crate) requires_closure_vm: bool,
+    pub(crate) has_call: bool,
     pub(crate) has_loop: bool,
     pub(crate) has_try: bool,
     pub(crate) has_map_fusion: bool,
@@ -665,6 +666,7 @@ impl BytecodeChunk {
             };
             for (pc, instruction) in self.instructions.iter().enumerate() {
                 match instruction {
+                    OpCode::Call(_) => metadata.has_call = true,
                     OpCode::MakeClosure(_) => metadata.requires_closure_vm = true,
                     OpCode::JumpBack(start) => {
                         // Short record loops repeatedly cross the generic callback ABI.
@@ -845,6 +847,7 @@ mod sharing_tests {
         let mut edited = original.clone();
         assert!(std::ptr::eq(original.call_metadata(), edited.call_metadata()));
         edited.instructions.extend([
+            OpCode::Call(1),
             OpCode::MakeClosure(0),
             OpCode::JumpBack(0),
             OpCode::BeginTry(0),
@@ -855,6 +858,7 @@ mod sharing_tests {
             *edited.call_metadata(),
             CallMetadata {
                 requires_closure_vm: true,
+                has_call: true,
                 has_loop: true,
                 has_try: true,
                 has_map_fusion: true,

@@ -38,6 +38,12 @@ impl Backend {
         globals: &Mutex<Environment>,
         depth: usize,
     ) -> Option<i64> {
+        // Recursion requires a call and reductions require a back edge.
+        // Keep ordinary leaves out of the bounded plan cache entirely.
+        let metadata = chunk.call_metadata();
+        if !metadata.has_call && !metadata.has_loop {
+            return None;
+        }
         let id = chunk.code_identity();
         // Bound both positive and negative entries. Mutation issues a fresh identity.
         if self.plans.len() >= 64 && !self.plans.contains_key(&id) {

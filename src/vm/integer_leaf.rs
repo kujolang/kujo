@@ -43,6 +43,18 @@ pub(super) fn evaluate(chunk: &BytecodeChunk, args: &[Value]) -> Option<i64> {
         let Value::Int(n) = args.get(*slot)? else { return None };
         return Some(*n);
     }
+    if let [LoadLocal(slot), LoadConst(index), op] = expr {
+        let Value::Int(x) = args.get(*slot)? else { return None };
+        let Constant::Int(y) = chunk.constants.get(*index)? else { return None };
+        return match op {
+            Add => x.checked_add(*y),
+            Sub => x.checked_sub(*y),
+            Mul => x.checked_mul(*y),
+            Div => x.checked_div(*y),
+            Mod => x.checked_rem(*y),
+            _ => None,
+        };
+    }
     let mut stack = [0i64; 16];
     let mut depth = 0;
     for op in expr {

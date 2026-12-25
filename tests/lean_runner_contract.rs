@@ -150,3 +150,18 @@ fn safe_reductions_preserve_stride_row_guards_and_noninteger_fallback() {
         2,
     );
 }
+
+#[test]
+fn integer_leaves_do_not_exhaust_recursive_plan_capacity() {
+    let mut source = String::new();
+    for n in 0..80 {
+        source.push_str(&format!(
+            "func leaf{n}(x) {{ return x + {n} }} assert_equal(leaf{n}(2), {})\n",
+            n + 2
+        ));
+    }
+    source.push_str(
+        "func fib(n) { if n < 2 { return n } return fib(n - 2) + fib(n - 1) } assert_equal(fib(10), 55)",
+    );
+    compare_safe(&source, 1);
+}
