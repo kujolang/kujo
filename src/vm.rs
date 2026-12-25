@@ -3887,6 +3887,22 @@ impl VM {
                     }
                     continue;
                 }
+                op @ (OpCode::StoreVar(name) | OpCode::StoreGlobal(name))
+                    if self.call_frames.is_empty() && !debug_vm =>
+                {
+                    // Global updates normally replace an existing value. Borrow
+                    // the opcode name until a new binding actually needs it.
+                    self.ip += 1;
+                    let value = self.stack.last().ok_or("Stack underflow")?.clone();
+                    let result =
+                        self.globals.lock().unwrap().assign_name(name.as_str().into(), value);
+                    if matches!(op, OpCode::StoreGlobal(_)) {
+                        result?;
+                    } else if let Err(error) = result {
+                        self.throw_runtime_value(Value::Error(error))?;
+                    }
+                    continue;
+                }
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
                     if !debug_vm
                         && self.interpreter.task_cancellation.is_none()
