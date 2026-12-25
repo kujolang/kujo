@@ -14,7 +14,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
@@ -28,7 +28,9 @@ jobs:
           cargo build --locked --no-default-features --features runtime-network --bin kujo
           cargo test --locked --no-default-features --features runtime-network --test native_elf
           benchmarks/tiny-builds/batch2/build.sh echo yes head uniq base64 hexdump sort
-          if ! test -x /usr/bin/hexdump;then sudo apt-get update && sudo apt-get install -y bsdextrautils;fi
+          sudo apt-get update
+          sudo apt-get install -y bsdextrautils locales valgrind libc6-dbg
+          bash benchmarks/tiny-builds/batch2/prepare-locale.sh
       - name: Compare stdout, stderr, status, size and warm launches
         run: |
           cd target/batch2
@@ -50,4 +52,5 @@ jobs:
             target/batch2/resources.json
             target/batch2/upstream/*.results
             target/batch2/upstream/*.sha
+            target/batch2/upstream/*-stock.log
             target/batch2/upstream/coreutils-9.4/tests/**/*.log
