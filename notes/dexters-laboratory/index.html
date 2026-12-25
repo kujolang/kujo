@@ -1,93 +1,548 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dexter’s Laboratory • Optical bench</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;color:ivory;background:#142627;font:16px system-ui}
-main{min-height:100vh;background:linear-gradient(90deg,#071719f5,transparent 75%),url(room.png) center/cover;display:grid;grid-template-columns:360px 1fr;align-items:center;padding:4vw}
-section{padding:26px;background:#102526ed;border:1px solid #b0d5c859;box-shadow:0 20px 60px #0006}
-small,output{font:13px monospace;letter-spacing:1px;color:#ffbf81}
-h1{font:36px Georgia;margin:12px 0}
-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
-button{cursor:pointer;background:#213b3c;color:inherit;border:1px solid #54706c;padding:6px;font:14px monospace}
-button[aria-pressed=true],button:hover{border-color:#ffba74;color:#ffba74}
-button img{display:block;width:100%;margin-bottom:4px}
-figure{margin:0;perspective:1100px;display:grid;place-items:center}
-#plate{width:min(47vw,62vh);aspect-ratio:1;background:#adc2bb;border:10px ridge #8f9893;box-shadow:0 14px #394849,0 30px 55px #0009,0 0 44px #fff6;transform-style:preserve-3d}
-#plate img,svg{position:absolute;width:100%;height:100%}
-svg{transform:translateZ(2px)}
-p{line-height:1.5;min-height:4.5em}
-label{display:block;margin:15px 0}
-input{vertical-align:middle;accent-color:#ffbd7a}
-@media(max-width:800px){main{display:flex;flex-direction:column-reverse;gap:30px}#plate{width:72vw}section{width:min(100%,400px)}}
-</style>
-<main>
-<section>
-<small>MIAMI &nbsp; / &nbsp; SYNTHETIC STUDY</small>
-<h1>Dexter’s Laboratory</h1>
-<nav aria-label="Specimen drawer"></nav>
-<h2 id="nameplate"></h2>
-<p id="hint"></p>
-<label>Bench tilt <input id="tilt" type="range" min="0" max="65" value="28"></label>
-<button id="check">Check observation</button>
-<p><output id="answer"></output></p>
-</section>
-<figure><div id="plate"><img id="slide" alt="">
-<svg viewBox="0 0 600 600" stroke="#008988" stroke-width="3" fill="none">
-<g id="axes" transform="rotate(-25 300 300)"><ellipse cx="300" cy="300" rx="108" ry="54"/><path d="M192 300H408M300 246V354"/></g>
-<g id="rays"></g>
-</svg></div></figure>
-</main>
-<script>
-const studies=[
-['Oblique','Estimate the short axis as a fraction of the long one. Flatten the bench to check.','108 / 216 source pixels = 0.50. Tilt changes the view. The slide stays the same.'],
-['Round','Which way does its long axis point?','Equal diameters. No unique long axis.'],
-['Needle','Compare this with slide 01.','48 / 320 = 0.15. A much narrower ellipse.'],
-['Satellites','Which marks belong inside the central outline?','The central circle stands alone. Keep the detached dots separate.'],
-['Taper','Follow the row from left to right.','Seven marks decrease in size. Their order in time is unknown.'],
-['Fan','Look for a common orientation.','The axes spread across a range of orientations.'],
-['Mist','Would counting visible shapes recover every dot?','Some overlap. A visible blob can contain multiple dots.'],
-['Overlap','Can you trace two complete boundaries?','Both contours are interrupted. Skip a single ellipse fit.'],
-['Crop','Look at all four edges of the frame.','Both shapes are clipped. Full lengths are unavailable.'],
-['Brush','Try to identify one continuous oval.','The parallel streaks have irregular ends. Reject the ellipse model.'],
-['Arc','Compare the left and right ends.','The long axes turn along the curve. The shape alone gives no time sequence.'],
-['Outlier','One axis misses the center. Find it before revealing the lines.','Upper left, around ten o’clock. The lines show construction geometry only.']
-]
-const $=id=>document.getElementById(id)
-let current
-function reveal(show){
- $('answer').textContent=show?studies[current][2]:''
- $('axes').style.display=show&&current===0?'':'none'
- $('rays').style.display=show&&current===11?'':'none'
- $('check').textContent=show?'Hide observation':'Check observation'
-}
-for(let j=0;j<12;j++){
- const line=document.createElementNS('http://www.w3.org/2000/svg','path')
- line.setAttribute('d','M-240 0H50')
- line.setAttribute('transform','rotate('+j*30+' 300 300) translate(496 300) rotate('+(j===7?-15:0)+')')
- if(j===7)line.setAttribute('stroke','#e48214')
- $('rays').append(line)
-}
-studies.forEach(([name,prompt],i)=>{
- const b=document.createElement('button'),num=String(i+1).padStart(2,'0')
- b.innerHTML='<img alt="" src="slides/'+num+'.svg">'+num
- b.title=name
- b.onclick=()=>{
-  current=i
-  document.querySelectorAll('nav button').forEach(el=>el.setAttribute('aria-pressed',el===b))
-  $('slide').src=b.firstChild.src
-  $('slide').alt=name+' synthetic stain study'
-  $('nameplate').textContent=num+' / '+name
-  $('hint').textContent=prompt
-  reveal(false)
- }
- document.querySelector('nav').append(b)
-})
-$('check').onclick=()=>reveal(!$('answer').textContent)
-$('tilt').oninput=()=>$('plate').style.transform='rotateX('+$('tilt').value+'deg)'
-$('tilt').oninput()
-document.querySelector('nav button').click()
-</script>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>Dexter’s Laboratory · Miami</title>
+        <style>
+            * {
+                box-sizing: border-box;
+            }
+            :root {
+                color-scheme: dark;
+                --paper: #fbf2dd;
+                --mint: #9ce3d5;
+                --ink: #122323;
+                --line: #ffffff30;
+            }
+            body {
+                margin: 0;
+                background: #152422;
+                color: var(--paper);
+                font: 15px/1.45 system-ui;
+                overflow: hidden;
+            }
+            #room,
+            #shade {
+                position: fixed;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                touch-action: none;
+                display: block;
+            }
+            #shade {
+                pointer-events: none;
+                background:
+                    linear-gradient(#160f0980, transparent 24%, transparent 74%, #140e0bc7),
+                    radial-gradient(ellipse at center, transparent 54%, #170b073b);
+            }
+            button,
+            select,
+            input,
+            textarea {
+                font: inherit;
+                color: inherit;
+                border: 1px solid var(--line);
+                background: #162724;
+                border-radius: 6px;
+                padding: 9px 13px;
+                cursor: pointer;
+            }
+            button,
+            select {
+                font-size: 14px;
+                font-weight: 550;
+            }
+            button:hover,
+            select:hover,
+            button.on {
+                background: #365450;
+                border-color: var(--mint);
+            }
+            button:disabled {
+                opacity: 0.45;
+                cursor: auto;
+            }
+            button.primary {
+                background: var(--mint);
+                color: #10211e;
+                border-color: transparent;
+            }
+            button.primary:hover {
+                background: #c5f9ea;
+            }
+            :focus-visible {
+                outline: 3px solid #e9aa63;
+                outline-offset: 2px;
+            }
+            header,
+            footer {
+                position: fixed;
+                left: 3%;
+                right: 3%;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                pointer-events: none;
+            }
+            header {
+                top: 4%;
+            }
+            header > *,
+            footer > * {
+                pointer-events: auto;
+            }
+            h1,
+            h2,
+            h3,
+            p {
+                margin: 0;
+            }
+            h1,
+            h2 {
+                font: normal clamp(26px, 3vw, 52px)/1.12 Georgia;
+                letter-spacing: -0.035em;
+            }
+            h1 {
+                text-shadow: 0 2px 12px #130c09;
+            }
+            small,
+            label,
+            .mono {
+                font:
+                    12px/1.45 ui-monospace,
+                    monospace;
+                letter-spacing: 0.095em;
+                text-transform: uppercase;
+            }
+            small {
+                color: var(--mint);
+            }
+            header small {
+                color: #fff3d6;
+                text-shadow: 0 1px 6px #000;
+            }
+            footer {
+                bottom: 3%;
+                justify-content: center;
+                flex-direction: column;
+            }
+            nav,
+            .strip {
+                display: flex;
+                gap: 6px;
+                align-items: center;
+                flex-wrap: wrap;
+            }
+            nav,
+            .glass {
+                padding: 6px;
+                border: 1px solid #eedcb441;
+                background: #13201fee;
+                box-shadow: 0 7px 25px #10080042;
+                border-radius: 10px;
+            }
+            nav button {
+                background: transparent;
+                border: 1px solid transparent;
+                display: flex;
+                align-items: center;
+                gap: 9px;
+            }
+            nav span {
+                font-size: 20px;
+                color: var(--mint);
+            }
+            #status {
+                font-size: 13px;
+                text-shadow: 0 1px 6px #000;
+                background: #100c0996;
+                padding: 4px 11px;
+                border-radius: 6px;
+            }
+            #loading {
+                position: absolute;
+                top: 46%;
+                width: 100%;
+                text-align: center;
+            }
+            #tray {
+                position: fixed;
+                right: 3%;
+                top: 15%;
+                width: min(345px, 94%);
+                max-height: 65dvh;
+                overflow: auto;
+                padding: 18px;
+            }
+            #slides {
+                display: grid;
+                grid-template-columns: repeat(4, 1fr);
+                gap: 7px;
+                margin: 13px 0;
+            }
+            #slides button {
+                padding: 4px;
+                font: 13px monospace;
+            }
+            #slides img {
+                width: 100%;
+                display: block;
+                margin-bottom: 4px;
+            }
+            #study {
+                position: fixed;
+                inset: 0;
+                display: grid;
+                grid-template-columns: 1fr min(360px, 35vw);
+                background: radial-gradient(#344340, #0b1516);
+                overflow: auto;
+            }
+            #optics {
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                position: relative;
+                min-width: 0;
+                overflow: hidden;
+            }
+            #view {
+                width: 100%;
+                height: 100%;
+                display: block;
+                touch-action: none;
+                cursor: crosshair;
+                position: absolute;
+            }
+            aside,
+            dialog {
+                background: #112120;
+                color: var(--paper);
+                padding: 22px;
+                border: 1px solid var(--line);
+                overflow: auto;
+            }
+            aside > * + *,
+            dialog > * + * {
+                margin-top: 14px;
+            }
+            .between {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+            }
+            aside h2,
+            dialog h2 {
+                font-size: 32px;
+            }
+            #help,
+            #readout,
+            #key,
+            #observations {
+                background: #ffffff09;
+                border-left: 2px solid #80baad;
+                padding: 10px;
+                font-size: 14px;
+            }
+            #readout {
+                font: 13px/1.6 monospace;
+                white-space: pre-line;
+                color: var(--mint);
+            }
+            textarea {
+                width: 100%;
+                resize: vertical;
+                background: #081615;
+                cursor: text;
+            }
+            #tools {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 5px;
+            }
+            input[type="range"] {
+                padding: 0;
+                width: 100%;
+                accent-color: var(--mint);
+            }
+            input[type="checkbox"] {
+                accent-color: var(--mint);
+            }
+            dialog {
+                width: min(690px, 95%);
+                max-height: 90dvh;
+                border-radius: 12px;
+            }
+            dialog::backdrop {
+                background: #040807aa;
+            }
+            #proof {
+                width: min(100%, 36vh);
+                display: block;
+                margin: 15px auto;
+            }
+            #observations {
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+            }
+            [hidden] {
+                display: none !important;
+            }
+            #tip {
+                pointer-events: none;
+                position: fixed;
+                font-size: 13px;
+                color: #fff;
+                z-index: 4;
+                background: #0a1a19eb;
+                padding: 5px 10px;
+                border-radius: 5px;
+            }
+            #alert {
+                position: fixed;
+                left: 50%;
+                top: 10%;
+                transform: translateX(-50%);
+                z-index: 9;
+                background: #ffe5ac;
+                color: #221608;
+                padding: 10px 15px;
+                border-radius: 5px;
+            }
+            aside .between button,
+            aside .between select {
+                white-space: nowrap;
+                padding: 8px;
+            }
+            #choose {
+                min-width: 0;
+                max-width: 145px;
+            }
+            @media (max-aspect-ratio: 4/5) {
+                #room {
+                    height: 125vw;
+                    top: 50%;
+                    transform: translateY(-50%);
+                }
+                body {
+                    background: linear-gradient(#462917, #947353 40%, #312519);
+                }
+            }
+            @media (max-width: 760px) {
+                header {
+                    align-items: flex-start;
+                    flex-wrap: wrap;
+                    top: 2%;
+                }
+                header .strip {
+                    gap: 4px;
+                }
+                header small {
+                    font-size: 10px;
+                }
+                nav {
+                    justify-content: center;
+                    gap: 2px;
+                }
+                button,
+                nav button,
+                select {
+                    font-size: 13px;
+                    padding: 8px;
+                }
+                nav span {
+                    display: none;
+                }
+                #study {
+                    display: block;
+                }
+                #optics {
+                    height: 46dvh;
+                    position: sticky;
+                    top: 0;
+                    background: #192e2b;
+                    z-index: 2;
+                }
+                aside {
+                    padding: 15px;
+                }
+                aside > * + * {
+                    margin-top: 10px;
+                }
+                #tools {
+                    display: flex;
+                    flex-wrap: wrap;
+                }
+                #tray {
+                    top: 16%;
+                    max-height: 60dvh;
+                }
+                #status {
+                    text-align: center;
+                    font-size: 12px;
+                }
+            }
+            @media print {
+                body > *:not(dialog) {
+                    display: none !important;
+                }
+                body,
+                dialog,
+                #observations {
+                    background: white;
+                    color: black;
+                    overflow: visible;
+                }
+                dialog {
+                    position: static;
+                    max-height: none;
+                    width: 100%;
+                }
+                dialog button,
+                dialog .strip {
+                    display: none;
+                }
+                dialog small {
+                    color: #333;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <canvas id="room" aria-label="Miami laboratory. Drag to orbit and scroll to zoom."></canvas>
+        <div id="shade"></div>
+        <header>
+            <div>
+                <small>Miami &nbsp; / &nbsp; Synthetic training study</small>
+                <h1>Dexter’s Laboratory</h1>
+            </div>
+            <div class="strip">
+                <select aria-label="Study mode" id="mode">
+                    <option>Guided shift</option>
+                    <option>Free study</option>
+                    <option>Challenge</option></select
+                ><button id="reset">Reset view</button
+                ><button id="settings" aria-label="Settings and help">?</button>
+            </div>
+        </header>
+        <div id="loading">Open Laboratory.html after running npm run build.</div>
+        <footer>
+            <div id="status">Drag to orbit · Scroll to zoom · Select an instrument</div>
+            <nav>
+                <button data-go="drawer"><span>▥</span>Slides</button>
+                <button data-go="inspect" class="primary" id="inspect">Inspect 01</button>
+                <button data-go="wall"><span>⌖</span>Thread wall</button>
+                <button data-go="report"><span>▤</span>Report</button>
+                <button data-go="bench" id="back" hidden>Bench</button>
+            </nav>
+            <div id="wallTools" class="glass" hidden>
+                <button id="alternate">Alternate threads</button> <button id="wallReveal">Reveal</button>
+                <button id="wallFlag">Flag mark</button>
+            </div>
+        </footer>
+        <div id="tip" hidden></div>
+        <div id="alert" hidden role="status"></div>
+        <section id="tray" class="glass" hidden>
+            <div class="between"><small>Slide archive</small><button data-go="bench">Close</button></div>
+            <div id="slides"></div>
+            <p id="task"></p>
+        </section>
+        <main id="study" hidden>
+            <div id="optics">
+                <canvas
+                    id="view"
+                    tabindex="0"
+                    aria-label="Overhead specimen. Arrow keys move the cursor. Enter starts and finishes a mark."
+                ></canvas>
+            </div>
+            <aside>
+                <div class="between">
+                    <button data-go="bench">← Bench</button
+                    ><button id="prev" aria-label="Previous slide">‹</button
+                    ><select id="choose" aria-label="Select slide"></select
+                    ><button id="next" aria-label="Next slide">›</button>
+                </div>
+                <small id="counter"></small>
+                <h2 id="title"></h2>
+                <p id="question"></p>
+                <div id="tools">
+                    <button data-tool="1">Calipers</button><button data-tool="2">Thread</button
+                    ><button data-tool="3">Flag</button><button data-tool="4">Exclude</button>
+                </div>
+                <p id="help"></p>
+                <div id="widthBox">
+                    <label for="width">Short axis · <b id="amount"></b> px</label
+                    ><input id="width" type="range" min="1" max="600" value="108" step=".5" />
+                </div>
+                <div id="readout"></div>
+                <div class="strip">
+                    <button id="undo">Undo</button><button id="redo">Redo</button
+                    ><button id="clear">Clear</button><button id="reveal">Reveal</button>
+                </div>
+                <div id="key" hidden></div>
+                <div class="strip">
+                    <label for="zoom">Focus</label
+                    ><input type="range" id="zoom" min="1" max="5" step=".1" value="1" />
+                </div>
+                <div class="strip">
+                    <select id="compare" aria-label="Compare slide"></select
+                    ><button id="swap">Swap</button><button id="overlay">Overlay</button>
+                </div>
+                <textarea
+                    id="notes"
+                    rows="2"
+                    maxlength="1600"
+                    aria-label="Observation"
+                    placeholder="Record an observation…"
+                ></textarea>
+                <div class="strip">
+                    <button data-go="wall">Thread wall</button><button data-go="report">Report</button
+                    ><button id="advance" class="primary">Continue</button>
+                </div>
+            </aside>
+        </main>
+        <dialog id="report">
+            <div class="between">
+                <small>Synthetic training study</small><button data-close>Close</button>
+            </div>
+            <h2 id="heading"></h2>
+            <img id="proof" alt="Annotated specimen" />
+            <div id="observations"></div>
+            <div class="strip">
+                <button id="export">Export JSON</button><button id="print">Print report</button
+                ><button id="archive" class="primary">File &amp; return</button>
+            </div>
+        </dialog>
+        <dialog id="options">
+            <div class="between">
+                <h2>Early shift</h2>
+                <button data-close>Close</button>
+            </div>
+            <p>
+                One of twelve marks misses the center. Learn the calipers on 01, decide whether to
+                measure 08, then solve 12 on the thread wall.
+            </p>
+            <p>
+                Drag the room to orbit. In the overhead view drag to measure, then adjust the short axis.
+                Zoom and drag with Shift to pan. Arrow keys move the cursor, Shift moves faster, Enter
+                marks, Escape cancels or returns. Use Tab to reach all stations.
+            </p>
+            <p>
+                Challenge mode requires a mark before reveal. Results describe the synthetic drawings
+                only. They cannot identify a person, event or physical origin.
+            </p>
+            <label><input type="checkbox" id="reduce" /> Reduced motion</label>
+            <p id="saved"></p>
+            <div class="strip">
+                <button id="save">Save study</button><button id="restore">Open JSON</button
+                ><input type="file" id="file" accept=".json" hidden /><button id="fresh">
+                    New study
+                </button>
+            </div>
+        </dialog>
+        <!-- BUNDLE -->
+    </body>
 </html>
