@@ -1,6 +1,6 @@
 //! Optimized-build campaign, independent of the Kujo crate/dependency graph.
 //! rustc -O scripts/runtime_measurement_release_bench.rs -o /tmp/kujo-release-bench
-//! kujo-release-bench BASELINE CANDIDATE > release-overhead.json
+//! kujo-release-bench BASELINE CANDIDATE [--safe-backend] > release-overhead.json
 use std::{env, fs, process::Command, time::Instant};
 
 fn json_string(value: &str) -> String {
@@ -25,7 +25,11 @@ fn json_string(value: &str) -> String {
 
 fn main() {
     let args: Vec<_> = env::args().collect();
-    assert_eq!(args.len(), 3, "provide immutable baseline and candidate binaries");
+    let safe = match args.as_slice() {
+        [_, _, _] => false,
+        [_, _, _, flag] if flag == "--safe-backend" => true,
+        _ => panic!("usage: runner BASELINE CANDIDATE [--safe-backend]"),
+    };
     let root = env::temp_dir().join(format!("kujo-release-bench-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let workloads = [
@@ -66,6 +70,9 @@ fn main() {
                 let report = root.join(format!("{index}-{round}.json"));
                 let mut command = Command::new(if mode == 0 { &args[1] } else { &args[2] });
                 command.arg("run");
+                if safe && mode != 0 {
+                    command.arg("--safe-backend");
+                }
                 if mode == 2 {
                     command.arg("--measurements").arg(&report);
                 }
