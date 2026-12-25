@@ -1,0 +1,15 @@
+{
+  "productVersion": "1.1.0",
+  "reason": "no deterministic leakage checks fired",
+  "remaining_api_key_patterns": 0,
+  "remaining_emails": 0,
+  "remaining_exact_dates": 0,
+  "remaining_money_amounts": 0,
+  "remaining_payment_details": 0,
+  "remaining_phone_numbers": 0,
+  "remaining_urls_or_domains": 0,
+  "risk_score": "low",
+  "schemaVersion": "redact-verifier/v1",
+  "unresolved_configured_terms": 0,
+  "warnings": []
+}

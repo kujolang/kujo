@@ -1,0 +1,23 @@
+{
+  "audit_dir": ".redact/runs/2026-12-25-06-02-15Z-daa0922e7a0a",
+  "categories": {
+    "api_keys": 1,
+    "company_names": 1,
+    "domains": 1,
+    "emails": 1,
+    "exact_dates": 1,
+    "launch_strategy": 1,
+    "money_amounts": 1,
+    "payment_details": 1,
+    "person_names": 3,
+    "phone_numbers": 1,
+    "product_names": 1
+  },
+  "command": "scan",
+  "detections": 13,
+  "input": "fixtures/sample.md",
+  "policy": "fixture-safe",
+  "productVersion": "1.1.0",
+  "schemaVersion": "redact-cli-output/v1",
+  "unsafeOriginalsStored": false
+}
