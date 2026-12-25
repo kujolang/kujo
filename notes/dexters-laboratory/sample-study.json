@@ -1,0 +1,86 @@
+{
+  "label": "Synthetic training study",
+  "slide": 12,
+  "name": "Outlier",
+  "dimensions": [
+    600,
+    600
+  ],
+  "units": "source pixels",
+  "annotations": [
+    {
+      "type": "Flag",
+      "start": [
+        130.00000335358,
+        201.99999128069194
+      ],
+      "observation": "Flag at 130, 202"
+    }
+  ],
+  "note": "Upper left mark misses the guide.",
+  "reference": "Upper left, around ten o’clock. The lines show construction geometry only.",
+  "status": "Within reference tolerance",
+  "study": {
+    "version": 1,
+    "slide": 12,
+    "compare": 0,
+    "entries": [
+      1,
+      1,
+      201.99999128069194,
+      345.999992286766,
+      398.000008719308,
+      254.00000771323403,
+      108,
+      1,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      8,
+      4,
+      300,
+      300,
+      0,
+      0,
+      1,
+      8,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      12,
+      3,
+      130.00000335358,
+      201.99999128069194,
+      0,
+      0,
+      0,
+      12,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      12,
+      7,
+      0,
+      0,
+      0,
+      0,
+      2
+    ],
+    "notes": [
+      "",
+      "Overlapping boundaries",
+      "Upper left mark misses the guide."
+    ],
+    "mode": 0,
+    "reduced": true
+  }
+}
