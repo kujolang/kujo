@@ -1,0 +1,480 @@
+{
+  "kind": "article",
+  "music": "orchestral",
+  "tool": "KUJO",
+  "category": "AI-NATIVE PROGRAMMING LANGUAGE",
+  "hook": [
+    "YOUR AGENT NEEDS ONE LINE.",
+    "WHY SEND ",
+    "THE WHOLE FILE?"
+  ],
+  "intro": "AI built into the runtime.",
+  "detail": "RUNTIME   /   TOOLCHAIN   /   ECOSYSTEM",
+  "closing": "OPEN SOURCE",
+  "action": "Start with kujo check -q.",
+  "url": "kujolang.ai",
+  "chapters": [
+    {
+      "section": "LANGUAGE RUNTIME",
+      "title": "How much fits in one request?",
+      "art": "skill-kujo-core-language.webp",
+      "lines": [
+        "let n := ai_count_tokens(messages)",
+        "let fit := ai_fit_context(messages, 4096)",
+        "if fit[\"fits\"] {",
+        "    print(fit[\"est_tokens\"]) }"
+      ],
+      "note": "Kujo keeps system messages and the latest user turn.",
+      "caption": "Estimate the size before sending. Even the required messages can exceed the budget.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/AI_RUNTIME.md",
+      "references": []
+    },
+    {
+      "section": "LANGUAGE RUNTIME",
+      "title": "Build the request in Kujo.",
+      "art": "ai-sdk-provider-network.webp",
+      "lines": [
+        "ai_text()  +  ai_image_url()",
+        "ai_message()  assembles the parts",
+        "ai_chat()  sends the request",
+        "ai_stream_chat()  delivers chunks"
+      ],
+      "note": "Read usage when the provider reports it.",
+      "caption": "Combine text and images, then choose a single response or a stream.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/AI_RUNTIME.md",
+      "references": []
+    },
+    {
+      "section": "LANGUAGE RUNTIME",
+      "title": "Which passages matter?",
+      "art": "rag-knowledge-retrieval.webp",
+      "lines": [
+        "ai_embedding()  builds a vector",
+        "vec_dot()   vec_norm()   vec_normalize()",
+        "vec_cosine()  scores similarity",
+        "vec_top_k()  ranks the closest matches"
+      ],
+      "note": "Send the selected passages with the question.",
+      "caption": "Rank the passages locally and give the model the ones that match.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/AI_RUNTIME.md",
+      "references": []
+    },
+    {
+      "section": "LANGUAGE RUNTIME",
+      "title": "Keep the tool loop finite.",
+      "art": "skill-kujo-ai-sdk-workflows.webp",
+      "lines": [
+        "ai_tool_loop()    {\"max_steps\": 4}",
+        "json_schema_validate(value, schema)",
+        "secret()   is_secret()   reveal()"
+      ],
+      "note": "Check response structure before using the result.",
+      "caption": "Bound the number of steps. Validate the result and keep secrets wrapped.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/AI_RUNTIME.md",
+      "references": [
+        "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/src/interpreter/native_functions/http.rs"
+      ]
+    },
+    {
+      "section": "LANGUAGE RUNTIME",
+      "title": "Run the same test offline.",
+      "art": "casefile-evidence-bundle.webp",
+      "lines": [
+        "ai_request_hash() identifies the request",
+        "KUJO_AI_REPLAY=tests/fixtures/ai_cassettes",
+        "KUJO_AI_REPLAY_MODE=strict"
+      ],
+      "note": "A missing recording returns an error without a network call.",
+      "caption": "Record a response once. Strict replay keeps the next test off the network.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/AI_RUNTIME.md",
+      "references": []
+    },
+    {
+      "section": "DEVELOPER TOOLS",
+      "title": "What does success sound like?",
+      "art": "skill-kujo-cli-contracts.webp",
+      "lines": [
+        "$ kujo check -q examples/hello.kujo",
+        "Exit 0     /     0 bytes of output",
+        "kujo check --json   compilation summary",
+        "kujo lint --json    lint findings"
+      ],
+      "note": "Quiet checks still report errors.",
+      "caption": "A clean check can return zero bytes. A broken file still gets a diagnostic.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/src/main.rs",
+      "references": []
+    },
+    {
+      "section": "DEVELOPER TOOLS",
+      "title": "Find the file first.",
+      "art": "scout-codebase-map.webp",
+      "lines": [
+        "kujo find --max-depth 3 --max-results 8",
+        "kujo grep -q   test for a match",
+        "kujo grep -l   list matching files",
+        "kujo grep -c   count matching lines"
+      ],
+      "note": "Choose how much the agent sees.",
+      "caption": "Start with a yes or no, a few filenames, or a count.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/search/usage.md",
+      "references": [
+        "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/src/main.rs"
+      ]
+    },
+    {
+      "section": "DEVELOPER TOOLS",
+      "title": "Now pull the line.",
+      "art": "scent-context-fragments.webp",
+      "lines": [
+        "$ kujo grep -m 1 -C 2 \"func\" examples",
+        " -m   limit matches per file",
+        " -C   include nearby lines",
+        " -o   matches only     -M   cap line width"
+      ],
+      "note": "One match per file with two lines on either side.",
+      "caption": "Give the agent enough surrounding code to understand the match.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/search/usage.md",
+      "references": []
+    },
+    {
+      "section": "DEVELOPER TOOLS",
+      "title": "Follow a symbol through the code.",
+      "art": "skill-kujo-docgen-agent-readable.webp",
+      "lines": [
+        "kujo lsp-definition    find its source",
+        "kujo lsp-references    locate its uses",
+        "kujo lsp-hover         inspect it",
+        "kujo lsp-complete      suggest names"
+      ],
+      "note": "Query the language server at a specific position.",
+      "caption": "A symbol lookup can answer a question that would otherwise take several file reads.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/src/main.rs",
+      "references": []
+    },
+    {
+      "section": "DEVELOPER TOOLS",
+      "title": "Turn a finding into an edit.",
+      "art": "patchbrief-diff-handoff.webp",
+      "lines": [
+        "kujo lsp-diagnostics    find issues",
+        "kujo lsp-code-actions   suggest fixes",
+        "kujo lsp-rename         return edits",
+        "kujo docgen             generate docs"
+      ],
+      "note": "Review the edits before applying them.",
+      "caption": "Ask Kujo for specific edits and regenerate the documentation from source.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/src/main.rs",
+      "references": []
+    },
+    {
+      "section": "STANDARD LIBRARY",
+      "title": "Build a search tool in Kujo.",
+      "art": "skill-kujo-scent-workflows.webp",
+      "lines": [
+        "search_compile()   search_walk()",
+        "search_scan()      search_scan_file()",
+        "search_scan_files()",
+        "search_scan_stdin()"
+      ],
+      "note": "A visitor can stop the scan when it has enough.",
+      "caption": "The same search primitives are available to your own Kujo programs.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/NATIVE_SEARCH_API.md",
+      "references": []
+    },
+    {
+      "section": "STANDARD LIBRARY",
+      "title": "Read only the part you need.",
+      "art": "concord-artifact-alignment.webp",
+      "lines": [
+        "list_dir_page()    list_dir_beneath()",
+        "decode_file_range_info()",
+        "decode_text_file_range_info()",
+        "jsonl_query()  filters and limits rows"
+      ],
+      "note": "Page through names. Inspect a range. Select records.",
+      "caption": "A large directory or log can stay on disk while you inspect one part.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/STANDARD_LIBRARY.md",
+      "references": []
+    },
+    {
+      "section": "STANDARD LIBRARY",
+      "title": "Keep the log out of the prompt.",
+      "art": "muzzle-bounded-workflow.webp",
+      "lines": [
+        "spawn_process()   max_output_bytes",
+        "stream_stdout_path   stream_stderr_path",
+        "slice()   truncate()   to_json()"
+      ],
+      "note": "Muzzle saves full logs and returns a short report.",
+      "caption": "Bound command output in Kujo. Muzzle keeps the full log available for debugging.",
+      "seconds": 7,
+      "source": "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/STANDARD_LIBRARY.md",
+      "references": [
+        "muzzle@2d508d338537a25f000170c8bb4dc10ef3d75aeb/README.md"
+      ]
+    },
+    {
+      "section": "ECOSYSTEM",
+      "title": "Give the agent a starting point.",
+      "art": "skill-kujo-mcp-workflows.webp",
+      "lines": [
+        "Scout + RepoMap   map the codebase",
+        "Scent      selects files to a budget",
+        "RAG        retrieves relevant passages",
+        "Kujo MCP   recommends tools for the task"
+      ],
+      "note": "Scent estimates content size from characters.",
+      "caption": "Start with a map, select the files and retrieve the passages that matter.",
+      "seconds": 7,
+      "source": "scout@6c3bcc4efe44f42419ac55259c44b19eabfddf29/README.md",
+      "references": [
+        "scent@d71da6cbb6f4a1fb9d438743a4ad9e00614da266/README.md",
+        "rag@befd4cba7dc3071840a5324b3a6a950583d6f34c/README.md",
+        "kujolang-mcp@606f709e4c97dd2b0d90c4ab3bec43c2fd766def/README.md",
+        "repomap@sha256-3def09d9e4ec6f2b544236dd9931873626eb51a6d51ac338a55542c5b8c783af/repomap.kujo"
+      ]
+    },
+    {
+      "section": "ECOSYSTEM",
+      "title": "Define the job before it runs.",
+      "art": "dispatch-workflow-orchestration.webp",
+      "lines": [
+        "Spec        sets acceptance criteria",
+        "PackWrite   prepares a phased plan",
+        "Dispatch    coordinates agents",
+        "Relay       bounds execution and retries"
+      ],
+      "note": "Each step has a purpose and a stopping point.",
+      "caption": "Give the agent a task it can finish and a way to check the outcome.",
+      "seconds": 7,
+      "source": "spec@cd548f629dfdb59089217955dc0f4fa9ce9abf72/README.md",
+      "references": [
+        "packwrite@b8467535c74263abc59fd3f48028b67d42cd7e68/README.md",
+        "dispatch@a397e6dd21f7db48e81c21afcee55e6a74a66531/README.md",
+        "relay@6ce9d23bda46e28c549ad9523eb12c140e4d7383/README.md"
+      ]
+    },
+    {
+      "section": "ECOSYSTEM",
+      "title": "What stays in the conversation?",
+      "art": "ai-chat-conversation.webp",
+      "lines": [
+        "AI Chat   summarizes older turns",
+        "AI SDK    sets rolling token budgets",
+        "Cinch     lets you select workspace context",
+        "Watchdog  tracks usage and estimated cost"
+      ],
+      "note": "AI Chat keeps the full transcript locally.",
+      "caption": "Keep recent messages in view and save the complete conversation for later.",
+      "seconds": 7,
+      "source": "ai-chat@b59b6e60b912f43c2cfc6a4731052247b7ac1959/README.md",
+      "references": [
+        "ai-sdk@c2d0660d7e81e5389392f255f206c4a23660432a/README.md",
+        "cinch@e1f77eebc0fd8d27d1e02703720a2a26e5a27a6d/README.md",
+        "watchdog@bbc822ab7f084bc8a9562089d348982d045d3cc4/README.md"
+      ]
+    },
+    {
+      "section": "ECOSYSTEM",
+      "title": "What actually changed?",
+      "art": "lens-browser-inspection.webp",
+      "lines": [
+        "Lens           checks a rendered page",
+        "ChangeBucket   measures change scope",
+        "PatchBrief     explains the diff",
+        "ImpactScan     estimates affected code"
+      ],
+      "note": "Review the result before opening the full diff.",
+      "caption": "Inspect the rendered page, then trace the change back to the code.",
+      "seconds": 7,
+      "source": "lens@20071d8e30220d5ddbb8c548a1f3be25695a821f/README.md",
+      "references": [
+        "changebucket@030eea63c60449f82c9ba2680227485d318fdb6d/README.md",
+        "patchbrief@92c5cc833730dc427b54a069e9a275bad5969ddc/README.md",
+        "artifacts@98e65555a5ec03bca9bafa1265ea5ea18b1e67ae/README.md"
+      ]
+    },
+    {
+      "section": "ECOSYSTEM",
+      "title": "Which checks can run locally?",
+      "art": "fence-architecture-boundary.webp",
+      "lines": [
+        "Fence       architecture boundaries",
+        "Concord     drift across artifacts",
+        "APIDrift    OpenAPI changes",
+        "DeadLink    broken Markdown links"
+      ],
+      "note": "Give the agent the failures to investigate.",
+      "caption": "Local checks can catch drift, broken links and changes to an API.",
+      "seconds": 7,
+      "source": "fence@d3173049b5365af975624fddd48e943d39738c75/README.md",
+      "references": [
+        "concord@f8812e7f00f55e4d1d3f46e70d902bce89ec7be7/README.md",
+        "artifacts@98e65555a5ec03bca9bafa1265ea5ea18b1e67ae/README.md"
+      ]
+    },
+    {
+      "section": "ECOSYSTEM",
+      "title": "Is the change ready to ship?",
+      "art": "shipcheck-release-containers.webp",
+      "lines": [
+        "GuardRun    bounds a subprocess",
+        "ToolFence   audits capability combinations",
+        "Eval        tests observable behavior",
+        "ShipCheck   reports release blockers"
+      ],
+      "note": "Keep the evidence behind the decision.",
+      "caption": "Check what tools can do, test the behavior and surface release blockers.",
+      "seconds": 7,
+      "source": "artifacts@98e65555a5ec03bca9bafa1265ea5ea18b1e67ae/README.md",
+      "references": [
+        "eval@80d22bea12a7f437bd42498cb1efced17d877b9f/README.md",
+        "shipcheck@7eedd9e02d8730d65e06e16f4984d909d23539bc/README.md"
+      ]
+    },
+    {
+      "section": "ECOSYSTEM",
+      "title": "Keep a record the next agent can use.",
+      "art": "runledger-run-receipts.webp",
+      "lines": [
+        "LogSift     counts recurring log messages",
+        "CaseFile    bundles debugging evidence",
+        "RunLedger   records agent runs",
+        "TotalRecall imports work into Strata"
+      ],
+      "note": "Strata lets the next session retrieve relevant notes.",
+      "caption": "Save the evidence once. Retrieve the useful parts when the next session starts.",
+      "seconds": 7,
+      "source": "artifacts@98e65555a5ec03bca9bafa1265ea5ea18b1e67ae/README.md",
+      "references": [
+        "casefile@92e1d9bee2faaba322476e82dcea7510850885e0/README.md",
+        "runledger@ab0ec5d2edb7ffd913f48d092aa6fc17cab58d13/README.md",
+        "totalrecall@d79b2b3c25d349a7748f3f519a7818fb748ceccc/README.md",
+        "strata@79d2a7a9b58933a0fb6335aaf5124efad15b06b1/README.md"
+      ]
+    },
+    {
+      "section": "AGENTS SDK   /   OPT-IN",
+      "title": "Load tools as the task demands.",
+      "art": "skill-kujo-agents-sdk-workflows.webp",
+      "lines": [
+        "Scope tools by name and capability.",
+        "Fetch schemas on demand where supported.",
+        "Load skills and shared dependencies once",
+        "per invocation. Keep required safety rules."
+      ],
+      "note": "The context ledger tracks component sizes and hashes.",
+      "caption": "Select the tools first. Load optional references only when a task needs them.",
+      "seconds": 7,
+      "source": "agents-sdk@61e9ad9e9d8a2de6beb14c85496313bd93d61246/docs/CONTEXT_CONTRACTS.md",
+      "references": []
+    },
+    {
+      "section": "AGENTS SDK   /   OPT-IN",
+      "title": "Hand off the work.",
+      "art": "agents-sdk-human-handoff.webp",
+      "lines": [
+        "A manifest identifies source artifacts.",
+        "A typed handoff carries the next action.",
+        "Compact resume checks source hashes.",
+        "Full evidence stays in the artifact store."
+      ],
+      "note": "A stale source forces a fresh look.",
+      "caption": "The next agent can recover the decision and verify the evidence behind it.",
+      "seconds": 7,
+      "source": "agents-sdk@61e9ad9e9d8a2de6beb14c85496313bd93d61246/docs/CONTEXT_CONTRACTS.md",
+      "references": []
+    },
+    {
+      "section": "OFFLINE EVALUATION",
+      "title": "What loads with a skill?",
+      "bars": [
+        [
+          "Full skill",
+          "1100"
+        ],
+        [
+          "Initial load",
+          "34"
+        ]
+      ],
+      "note": "Estimated tokens in one SDK fixture. Optional detail loads later.",
+      "caption": "In one fixture, the initial skill context fell from eleven hundred estimated tokens to thirty-four.",
+      "seconds": 7,
+      "source": "agents-sdk@61e9ad9e9d8a2de6beb14c85496313bd93d61246/tests/fixtures/context/token-baseline.json",
+      "references": [
+        "agents-sdk@61e9ad9e9d8a2de6beb14c85496313bd93d61246/docs/CONTEXT_CONTRACTS.md"
+      ]
+    },
+    {
+      "section": "OFFLINE EVALUATION",
+      "title": "92.2% fewer estimated input tokens",
+      "bars": [
+        [
+          "Full context",
+          "7779"
+        ],
+        [
+          "Compact",
+          "605"
+        ]
+      ],
+      "note": "Seven synthetic SDK tasks. All passed. No live billing data.",
+      "caption": "Seven synthetic tasks passed with smaller inputs. Actual cost depends on the provider and workload.",
+      "seconds": 7,
+      "source": "agents-sdk@61e9ad9e9d8a2de6beb14c85496313bd93d61246/tests/fixtures/context/evaluation.json",
+      "references": [
+        "agents-sdk@61e9ad9e9d8a2de6beb14c85496313bd93d61246/docs/CONTEXT_CONTRACTS.md"
+      ]
+    }
+  ],
+  "sources": [
+    "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/AI_RUNTIME.md",
+    "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/src/interpreter/native_functions/http.rs",
+    "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/src/main.rs",
+    "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/search/usage.md",
+    "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/NATIVE_SEARCH_API.md",
+    "kujo@65e6c51e3ba7d05bd20124671a932d698846a2f3/docs/STANDARD_LIBRARY.md",
+    "muzzle@2d508d338537a25f000170c8bb4dc10ef3d75aeb/README.md",
+    "scout@6c3bcc4efe44f42419ac55259c44b19eabfddf29/README.md",
+    "scent@d71da6cbb6f4a1fb9d438743a4ad9e00614da266/README.md",
+    "rag@befd4cba7dc3071840a5324b3a6a950583d6f34c/README.md",
+    "kujolang-mcp@606f709e4c97dd2b0d90c4ab3bec43c2fd766def/README.md",
+    "repomap@sha256-3def09d9e4ec6f2b544236dd9931873626eb51a6d51ac338a55542c5b8c783af/repomap.kujo",
+    "spec@cd548f629dfdb59089217955dc0f4fa9ce9abf72/README.md",
+    "packwrite@b8467535c74263abc59fd3f48028b67d42cd7e68/README.md",
+    "dispatch@a397e6dd21f7db48e81c21afcee55e6a74a66531/README.md",
+    "relay@6ce9d23bda46e28c549ad9523eb12c140e4d7383/README.md",
+    "ai-chat@b59b6e60b912f43c2cfc6a4731052247b7ac1959/README.md",
+    "ai-sdk@c2d0660d7e81e5389392f255f206c4a23660432a/README.md",
+    "cinch@e1f77eebc0fd8d27d1e02703720a2a26e5a27a6d/README.md",
+    "watchdog@bbc822ab7f084bc8a9562089d348982d045d3cc4/README.md",
+    "lens@20071d8e30220d5ddbb8c548a1f3be25695a821f/README.md",
+    "changebucket@030eea63c60449f82c9ba2680227485d318fdb6d/README.md",
+    "patchbrief@92c5cc833730dc427b54a069e9a275bad5969ddc/README.md",
+    "artifacts@98e65555a5ec03bca9bafa1265ea5ea18b1e67ae/README.md",
+    "fence@d3173049b5365af975624fddd48e943d39738c75/README.md",
+    "concord@f8812e7f00f55e4d1d3f46e70d902bce89ec7be7/README.md",
+    "eval@80d22bea12a7f437bd42498cb1efced17d877b9f/README.md",
+    "shipcheck@7eedd9e02d8730d65e06e16f4984d909d23539bc/README.md",
+    "casefile@92e1d9bee2faaba322476e82dcea7510850885e0/README.md",
+    "runledger@ab0ec5d2edb7ffd913f48d092aa6fc17cab58d13/README.md",
+    "totalrecall@d79b2b3c25d349a7748f3f519a7818fb748ceccc/README.md",
+    "strata@79d2a7a9b58933a0fb6335aaf5124efad15b06b1/README.md",
+    "agents-sdk@61e9ad9e9d8a2de6beb14c85496313bd93d61246/docs/CONTEXT_CONTRACTS.md",
+    "agents-sdk@61e9ad9e9d8a2de6beb14c85496313bd93d61246/tests/fixtures/context/token-baseline.json",
+    "agents-sdk@61e9ad9e9d8a2de6beb14c85496313bd93d61246/tests/fixtures/context/evaluation.json"
+  ]
+}

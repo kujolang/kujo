@@ -1,0 +1,53 @@
+Your agent needs one line. Why send the whole file?
+
+Kujo builds AI into the language runtime.
+
+Estimate the size before sending. Even the required messages can exceed the budget.
+
+Combine text and images, then choose a single response or a stream.
+
+Rank the passages locally and give the model the ones that match.
+
+Bound the number of steps. Validate the result and keep secrets wrapped.
+
+Record a response once. Strict replay keeps the next test off the network.
+
+A clean check can return zero bytes. A broken file still gets a diagnostic.
+
+Start with a yes or no, a few filenames, or a count.
+
+Give the agent enough surrounding code to understand the match.
+
+A symbol lookup can answer a question that would otherwise take several file reads.
+
+Ask Kujo for specific edits and regenerate the documentation from source.
+
+The same search primitives are available to your own Kujo programs.
+
+A large directory or log can stay on disk while you inspect one part.
+
+Bound command output in Kujo. Muzzle keeps the full log available for debugging.
+
+Start with a map, select the files and retrieve the passages that matter.
+
+Give the agent a task it can finish and a way to check the outcome.
+
+Keep recent messages in view and save the complete conversation for later.
+
+Inspect the rendered page, then trace the change back to the code.
+
+Local checks can catch drift, broken links and changes to an API.
+
+Check what tools can do, test the behavior and surface release blockers.
+
+Save the evidence once. Retrieve the useful parts when the next session starts.
+
+Select the tools first. Load optional references only when a task needs them.
+
+The next agent can recover the decision and verify the evidence behind it.
+
+In one fixture, the initial skill context fell from eleven hundred estimated tokens to thirty-four.
+
+Seven synthetic tasks passed with smaller inputs. Actual cost depends on the provider and workload.
+
+Try a quiet check on your own Kujo file.

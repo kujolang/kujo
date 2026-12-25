@@ -1,0 +1,133 @@
+1
+00:00:00,230 --> 00:00:03,200
+Your agent needs one line. Why send the whole
+file?
+
+2
+00:00:03,730 --> 00:00:07,200
+Kujo builds AI into the language runtime.
+
+3
+00:00:07,730 --> 00:00:14,200
+Estimate the size before sending. Even the
+required messages can exceed the budget.
+
+4
+00:00:14,730 --> 00:00:21,200
+Combine text and images, then choose a single
+response or a stream.
+
+5
+00:00:21,730 --> 00:00:28,200
+Rank the passages locally and give the model the
+ones that match.
+
+6
+00:00:28,730 --> 00:00:35,200
+Bound the number of steps. Validate the result
+and keep secrets wrapped.
+
+7
+00:00:35,730 --> 00:00:42,200
+Record a response once. Strict replay keeps the
+next test off the network.
+
+8
+00:00:42,730 --> 00:00:49,200
+A clean check can return zero bytes. A broken
+file still gets a diagnostic.
+
+9
+00:00:49,730 --> 00:00:56,200
+Start with a yes or no, a few filenames, or a
+count.
+
+10
+00:00:56,730 --> 00:01:03,200
+Give the agent enough surrounding code to
+understand the match.
+
+11
+00:01:03,730 --> 00:01:10,200
+A symbol lookup can answer a question that would
+otherwise take several file reads.
+
+12
+00:01:10,730 --> 00:01:17,200
+Ask Kujo for specific edits and regenerate the
+documentation from source.
+
+13
+00:01:17,730 --> 00:01:24,200
+The same search primitives are available to your
+own Kujo programs.
+
+14
+00:01:24,730 --> 00:01:31,200
+A large directory or log can stay on disk while
+you inspect one part.
+
+15
+00:01:31,730 --> 00:01:38,200
+Bound command output in Kujo. Muzzle keeps the
+full log available for debugging.
+
+16
+00:01:38,730 --> 00:01:45,200
+Start with a map, select the files and retrieve
+the passages that matter.
+
+17
+00:01:45,730 --> 00:01:52,200
+Give the agent a task it can finish and a way to
+check the outcome.
+
+18
+00:01:52,730 --> 00:01:59,200
+Keep recent messages in view and save the
+complete conversation for later.
+
+19
+00:01:59,730 --> 00:02:06,200
+Inspect the rendered page, then trace the change
+back to the code.
+
+20
+00:02:06,730 --> 00:02:13,200
+Local checks can catch drift, broken links and
+changes to an API.
+
+21
+00:02:13,730 --> 00:02:20,200
+Check what tools can do, test the behavior and
+surface release blockers.
+
+22
+00:02:20,730 --> 00:02:27,200
+Save the evidence once. Retrieve the useful parts
+when the next session starts.
+
+23
+00:02:27,730 --> 00:02:34,200
+Select the tools first. Load optional references
+only when a task needs them.
+
+24
+00:02:34,730 --> 00:02:41,200
+The next agent can recover the decision and
+verify the evidence behind it.
+
+25
+00:02:41,730 --> 00:02:48,200
+In one fixture, the initial skill context fell
+from eleven hundred estimated tokens to
+thirty-four.
+
+26
+00:02:48,730 --> 00:02:55,200
+Seven synthetic tasks passed with smaller inputs.
+Actual cost depends on the provider and workload.
+
+27
+00:02:55,730 --> 00:02:59,700
+Try a quiet check on your own Kujo file.
