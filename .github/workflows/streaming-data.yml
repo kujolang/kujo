@@ -1,0 +1,27 @@
+name: streaming-data
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/serious-scripting-phase-c]
+    paths: ['.github/workflows/streaming-data.yml', 'scripts/phase-c/data.cjs', 'examples/stream_orders.kujo', 'modules/validation.kujo', 'modules/pipeline_jobs.kujo', 'tests/serious_scripting_phase_c.rs', 'tests/fixtures/phase_c/**']
+  schedule:
+    - cron: '27 5 * * 1'
+permissions:
+  contents: read
+jobs:
+  orders:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --all-features --no-fail-fast --lib --test serious_scripting --test serious_scripting_phase_b --test serious_scripting_phase_c
+      - if: success() || failure()
+        run: target/debug/kujo run scripts/phase-c/compare.kujo -- "$RUNNER_TEMP/sorted.jsonl"
+      - if: success() || failure()
+        run: node scripts/phase-c/data.cjs
