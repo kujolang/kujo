@@ -549,3 +549,23 @@ fn global_sparse_integer_writes_preserve_aliases_and_mixed_keys() {
         "#,
     );
 }
+
+#[test]
+fn global_integer_calls_follow_rebinding_and_local_shadowing() {
+    support::success(
+        r#"
+        func inc(x) { return x + 1 }
+        func twice(x) { return x * 2 }
+        mut step := inc
+        assert_equal(step(10), 11)
+        step = twice
+        assert_equal(step(10), 20)
+        func with_local(step) { return step(10) }
+        assert_equal(with_local(inc), 11)
+        func divide(x) { return x / 0 }
+        mut caught := false
+        try { divide(10) } except error { caught = true }
+        assert(caught)
+        "#,
+    );
+}

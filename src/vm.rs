@@ -3141,8 +3141,58 @@ impl VM {
         Ok(true)
     }
 
+    // At script scope a resolved scalar leaf can consume the live argument
+    // window without cloning its function name, captures or bytecode. Never
+    // execute guest code under this lock. A miss leaves both opcodes intact.
+    fn borrowed_global_leaf(&self, name: &str, argc: usize) -> Option<i64> {
+        if !self.call_frames.is_empty()
+            || self.jit_enabled
+            || self.checked_dispatches.is_some()
+            || self.task_async_entry
+            || self.interpreter.task_cancellation.is_some()
+            || measurement::is_enabled()
+            || self.remaining_native_depth() == 0
+        {
+            return None;
+        }
+        let args = self.stack.get(self.stack.len().checked_sub(argc)?..)?;
+        if args.len() > 4 || !args.iter().all(|arg| matches!(arg, Value::Int(_))) {
+            return None;
+        }
+        let env = self.globals.lock().unwrap();
+        let [globals] = env.scopes.as_slice() else { return None };
+        if env.pending_visible(name) {
+            return None;
+        }
+        let Value::BytecodeFunction { chunk, captured, .. } = globals.get(name)? else {
+            return None;
+        };
+        if !captured.is_empty()
+            || chunk.is_async
+            || chunk.is_generator
+            || chunk.name.as_deref().is_some_and(|name| name.contains('.'))
+            || chunk.call_metadata().has_call
+            || chunk.call_metadata().has_loop
+        {
+            return None;
+        }
+        integer_leaf::evaluate(chunk, args)
+    }
+
     fn execute_named_load(&mut self, debug_vm: bool) -> Result<(), String> {
         let instruction = &self.chunk.instructions[self.ip];
+        if !debug_vm {
+            if let (OpCode::LoadVar(name) | OpCode::LoadGlobal(name), Some(OpCode::Call(argc))) =
+                (instruction, self.chunk.instructions.get(self.ip + 1))
+            {
+                if let Some(n) = self.borrowed_global_leaf(name, *argc) {
+                    self.stack.truncate(self.stack.len() - *argc);
+                    self.stack.push(Value::Int(n));
+                    self.ip += 2;
+                    return Ok(());
+                }
+            }
+        }
         self.ip += 1;
         match instruction {
             OpCode::LoadVar(name) => {
