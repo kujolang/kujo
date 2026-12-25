@@ -92,7 +92,7 @@ th{color:var(--dim);font-weight:400}
 @media(max-width:680px){.cards{grid-template-columns:1fr}nav a[href="#method"]{display:none}}
 @media(min-width:850px){.cards.overview{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
-.datasets{display:flex;gap:6px;margin:0 0 20px;font:14px var(--mono)}
+.datasets{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 20px;font:14px var(--mono)}
 .datasets a{padding:11px 16px;border:1px solid var(--line);border-radius:6px;color:#bec9d5}
 .datasets a:hover,.datasets [aria-current]{color:var(--mint);border-color:#407761;background:#10241f}
 #results h2{margin-top:20px}
