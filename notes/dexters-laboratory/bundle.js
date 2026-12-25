@@ -1,8 +1,10 @@
+import { photos } from "./photos.js";
 import { build } from "esbuild";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const data = (path) => readFileSync(path).toString("base64");
 const assets = {
     wasm: data("lab.wasm"),
+    photos: photos.map((p) => "data:image/jpeg;base64," + data("slides/photos/" + p.file + ".jpg")),
     bay: "data:image/webp;base64," + data("bay.webp"),
     drop: "data:image/webp;base64," + data("slides/drop.webp"),
     cards: Array.from(
