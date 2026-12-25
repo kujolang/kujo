@@ -19,7 +19,7 @@ jobs:
           - {os: ubuntu-24.04, target: linux-x64, package: linux-x64}
           - {os: ubuntu-24.04-arm, target: linux-arm64, package: linux-arm64}
           - {os: macos-15-intel, target: macos-x64, package: darwin-x64}
-          - {os: macos-15, target: macos-arm64, package: darwin-arm64}
+          - {os: macos-26, target: macos-arm64, package: darwin-arm64}
           - {os: windows-latest, target: windows-x64, package: win32-x64}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -47,6 +47,9 @@ jobs:
           for dir in first second; do
             "$runner" run scripts/orders-bundle/build.kujo -- "$TARGET" "$runner" "incoming/$dir"
           done
+      - if: matrix.target == 'linux-x64'
+        name: Reject incompatible runners and unreviewed inputs
+        run: scripts/orders-bundle/rejections.sh "$PWD/package/bin/kujo"
       - if: runner.os != 'Windows'
         run: scripts/orders-bundle/verify.sh incoming/first incoming/second
       - if: runner.os == 'Windows'
