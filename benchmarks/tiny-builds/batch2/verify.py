@@ -130,13 +130,25 @@ def verify():
     case("sort", ["--files0-from=-"], b"\0")
     case("sort", ["-sV"], b"a-10.tgz\na-2.tgz\na-2.1.tar.gz\n")
     case("sort", ["-r"], b"".join(str((i * 337) % 8191).encode()+b"\n" for i in range(20000)))
+    for width in (1,2,8,32,33):
+        records = [bytes([128 + i%117]) + bytes([1 + i%7])*(width-1) for i in range(579)]
+        for delimiter,opts in [(b'\n',[]),(b'\0',['-z'])]:
+            for flags in [[],['-r'],['-su'],['-ru']]:
+                case('sort',opts+flags,delimiter.join(records))
+    case('sort',[],b'a\nbbb\n'*256)
+    case('sort',['--parallel=2','-S','10b','-u'],b'abc\n'*3000)
+    case('sort',['-m','--batch-size=2','a','b'])
+    for arg in ['0','1','-1','a']:
+        case('sort',['--batch-size='+arg])
+    case('sort',['-h'],b'5K\n1M\n-3k\n0\n22\n-2G\n-1\n0T\n')
+    case('sort',['--human-numeric-sort'],b'1T\n3.2G\n-1Y\n2P\n')
     for t,args in [('sort',['-o','result','b']),('uniq',['a','result'])]:
         outputs=[]
         for path in (root/t,refs[t]):
             Path('result').write_bytes(b'old content'*50)
             outputs.append((run(t,path,args),Path('result').read_bytes()))
         assert outputs[0]==outputs[1] and outputs[0][0][0]==0,outputs
-    for n in [*range(20),31,32,33,48,56,57,58,76,255,65535,65536,65537,131073]:
+    for n in [*range(20),31,32,33,48,56,57,58,76,255,4095,4096,4097,65535,65536,65537,131073]:
         data=(bytes(range(256))*(n//256+1))[:n]
         for args in [[],['-w0'],['--wrap=5'],['-w','1']]:
             case('base64',args,data)

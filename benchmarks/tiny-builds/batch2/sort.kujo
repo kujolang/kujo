@@ -230,6 +230,51 @@ func general(a,b) {
     }
     return 0
 }
+func units(s) {
+    mut p := skip(s)
+    mut sign := 1
+    if at(s,p) == 45 { sign = -1 p = p + 1 }
+    let begin := p
+    p = digits(s,p)
+    if at(s,p) == 46 { p = digits(s,p + 1) }
+    mut i := begin
+    while i < p {
+        if at(s,i) > 48 {
+            let suffix := at(s,p)
+            if suffix == 107 { return sign }
+            return sign * (native_find_byte("KMGTPEZYRQ",0,suffix) + 1)
+        }
+        i = i + 1
+    }
+    return 0
+}
+// A fresh seed selects the ordering. Identical keys always compare equal.
+// Keep arithmetic below signed overflow, including the final mixing step.
+func shuffleKey(s,seed) {
+    mut h := seed
+    mut i := 0
+    while i < native_size(s) {
+        h = native_and(h * 65599 + native_byte(s,i),2147483647)
+        i = i + 1
+    }
+    h = native_and((h + native_shr(h,15)) * 1103515245,2147483647)
+    return native_and((h + native_shr(h,11)) * 1103515245,2147483647)
+}
+func hint(s,option) {
+    let n := digits(s,0)
+    if n == 0 { badHint(s,option) }
+    if n != native_size(s) { badHint(s,option) }
+    mut i := 0 mut v := 0
+    while i < n {
+        if v < 2147483648 { v = v * 10 + (native_byte(s,i) - 48) }
+        i = i + 1
+    }
+    return v
+}
+func badHint(s,option) {
+    native_warn("sort: invalid ") native_warn(option) native_warn(" argument '")
+    native_warn(s) native_warn("'\n") native_exit(2)
+}
 func compare(a,b,mode,ignore,blank,stable,which,sep) {
     if a == b { return 0 }
     let x := field(a,which,sep)
@@ -240,6 +285,14 @@ func compare(a,b,mode,ignore,blank,stable,which,sep) {
     if mode == 2 { d = general(x,y) }
     if mode == 3 { d = version(x,y) }
     if mode == 4 { d = month(x) - month(y) }
+    if mode == 5 {
+        d = units(x) - units(y)
+        if d == 0 { d = numeric(x,y) }
+    }
+    if mode >= 6 {
+        d = shuffleKey(x,mode) - shuffleKey(y,mode)
+        if d == 0 { d = lexical(x,y,false,false) }
+    }
     if d == 0 { if !stable { return lexical(a,b,false,false) } }
     return d
 }
@@ -250,6 +303,8 @@ func send(s) {
     if native_try_write(s) != 0 { native_warn("sort: write failed: 'standard output': No space left on device\n") native_exit(2) }
 }
 mut rev := false mut unique := false mut stable := false mut ignore := false
+mut randomSource := "/dev/urandom"
+mut batch := 16 mut temp := "" mut capacity := 1048576
 mut fileList := false mut source := "" mut names := "" mut cursorName := 0
 mut merge := false
 mut mode := 0 mut which := 0 mut separator := -1
@@ -265,7 +320,7 @@ while i <= native_argc() {
     if !option { native_put_word(paths,files,i - 1) files = files + 1 continue }
     if s == "--" { flags = false continue }
     if s == "--version" { send("sort (Kujo Tiny Builds) experimental\n") native_exit(0) }
-    if s == "--help" { send("Usage: sort [-bcCfgmMnrsuVz] [-k KEY] [-t SEP] [-o FILE] [FILE]...\nSort records in memory. Limit 64 MiB, 4194304 records.\n") native_exit(0) }
+    if s == "--help" { send("Usage: sort [-bcCfghmMnrRsuVz] [-S SIZE] [-T DIR] [-k KEY] [-t SEP] [-o FILE] [FILE]...\nSort records in memory. Limit 64 MiB, 4194304 records.\n") native_exit(0) }
     if s == "--reverse" { s = "-r" }
     if s == "--unique" { s = "-u" }
     if s == "--stable" { s = "-s" }
@@ -278,6 +333,30 @@ while i <= native_argc() {
     }
     if native_find(s,0,"--files0-from=") == 0 {
         fileList = true source = native_span(s,14,native_size(s)) continue
+    }
+    if s == "--human-numeric-sort" { s = "-h" }
+    if s == "--random-sort" { s = "-R" }
+    if native_find(s,0,"--random-source=") == 0 { randomSource = native_span(s,16,native_size(s)) continue }
+    if native_find(s,0,"--parallel=") == 0 {
+        // Parallelism is a ceiling. This backend has one worker.
+        let arg := native_span(s,11,native_size(s))
+        if hint(arg,"--parallel") == 0 { native_warn("sort: number in parallel must be nonzero\n") native_exit(2) }
+        continue
+    }
+    if native_find(s,0,"--batch-size=") == 0 {
+        let arg := native_span(s,13,native_size(s))
+        batch = hint(arg,"--batch-size")
+        if batch < 2 {
+            native_warn("sort: invalid --batch-size argument '") native_warn(arg)
+            native_warn("'\nsort: minimum --batch-size argument is '2'\n") native_exit(2)
+        }
+        let maximum := native_fd_limit() - 3
+        if batch > maximum {
+            native_warn("sort: --batch-size argument '") native_warn(arg)
+            native_warn("' too large\nsort: maximum --batch-size argument with current rlimit is ")
+            native_warn(native_number(maximum,0)) native_warn("\n") native_exit(2)
+        }
+        continue
     }
     if s == "--merge" { s = "-m" }
     if s == "--check" { s = "-c" }
@@ -298,16 +377,35 @@ while i <= native_argc() {
         if c == 115 { stable = true continue }
         if c == 102 { ignore = true continue }
         if c == 110 { mode = 1 continue }
+        if c == 104 { mode = 5 continue }
+        if c == 82 { mode = 6 continue }
         if c == 103 { mode = 2 continue }
         if c == 86 { mode = 3 continue }
         if c == 77 { mode = 4 continue }
         if c == 99 { check = true continue }
         if c == 67 { check = true quiet = true continue }
         if c == 109 { merge = true continue }
-        if native_find_byte("kot",0,c) >= 0 {
+        if native_find_byte("kotST",0,c) >= 0 {
             mut arg := native_span(s,j,native_size(s))
             if arg == "" { arg = native_arg(i) i = i + 1 }
             if arg == "" { native_exit(2) }
+            if c == 84 { temp = arg break }
+            if c == 83 {
+                let end := digits(arg,0)
+                mut scale := 1024
+                let suffix := native_span(arg,end,native_size(arg))
+                if suffix == "b" { scale = 1 } else {
+                    if suffix == "M" { scale = 1048576 } else {
+                        if suffix != "" { if suffix != "K" { if suffix != "k" { badHint(arg,"-S") } } }
+                    }
+                }
+                let amount := hint(native_span(arg,0,end),"-S")
+                capacity = 67108864
+                if amount < 67108864 { capacity = amount * scale }
+                if capacity > 67108864 { capacity = 67108864 }
+                if capacity < 4096 { capacity = 4096 }
+                break
+            }
             if c == 111 { destination = arg break }
             if c == 116 {
                 if native_size(arg) != 1 { native_exit(2) }
@@ -374,7 +472,24 @@ if files == 0 { native_put_word(paths,0,native_argc() + 1) files = 1 }
 let delim := native_byte(sep,0)
 let boundaries := native_alloc((files + 1) * 8)
 native_put_word(boundaries,0,0)
-let buffer := native_alloc(67108864)
+if merge { if files > batch { if temp != "" {
+    if native_kind(temp) != 16384 {
+        native_warn("sort: cannot create temporary file in '") native_warn(temp)
+        native_warn("': No such file or directory\n") native_exit(2)
+    }
+} } }
+if mode == 6 {
+    let sourceFd := native_open_path(randomSource)
+    if native_error(sourceFd) != 0 {
+        native_warn("sort: open failed: ") native_warn(randomSource)
+        native_warn(": No such file or directory\n") native_exit(2)
+    }
+    let entropy := native_read(sourceFd)
+    if native_size(entropy) < 4 { native_warn("sort: random source exhausted\n") native_exit(2) }
+    mode = 6 + native_and(native_u32le(entropy,0),1073741823)
+    native_close(sourceFd)
+}
+mut buffer := native_alloc(capacity)
 mut n := 0 mut f := 0
 while f < files {
     mut name := "-"
@@ -403,6 +518,17 @@ while f < files {
         let block := native_read(stream)
         if block == "" { break }
         if n + native_size(block) > 67108864 { too_big() }
+        if n + native_size(block) >= capacity {
+            if capacity < 67108864 {
+                while capacity <= n + native_size(block) {
+                    capacity = capacity * 2
+                    if capacity >= 67108864 { capacity = 67108864 break }
+                }
+                let grown := native_alloc(capacity)
+                native_copy_into(grown,0,native_view(buffer,n))
+                buffer = grown
+            }
+        }
         native_copy_into(buffer,n,block) n = n + native_size(block)
     }
     native_close(stream)
@@ -477,6 +603,62 @@ if ignore { compact = false }
 if blank { compact = false }
 if count < 64 { compact = false }
 mut items := count
+// For fixed-width byte keys, distribute indices by one byte per pass.
+// A stable pass from the last byte to the first gives lexicographic
+// ordering even if keys contain NUL, high bytes or identical prefixes.
+mut stride := 0
+if !merge { if mode == 0 { if which == 0 { if !ignore { if !blank {
+    if count >= 128 {
+        stride = native_get_word(starts,1)
+        if stride > 33 { stride = 0 }
+        if stride * count != n { stride = 0 }
+        if stride != 0 {
+            i = 1
+            while i < count {
+                if native_get_word(starts,i) != i * stride { stride = 0 break }
+                i = i + 1
+            }
+        }
+    }
+} } } } }
+if stride > 0 {
+    compact = false
+    let bins := native_bytes(2048)
+    mut digit := stride - 1
+    while digit > 0 {
+        digit = digit - 1
+        i = 0
+        while i < 256 { native_put_word(bins,i,0) i = i + 1 }
+        mut atByte := digit
+        while atByte < n {
+            let c := native_byte(data,atByte)
+            native_put_word(bins,c,native_get_word(bins,c) + 1)
+            atByte = atByte + stride
+        }
+        mut total := 0 i = 0
+        mut occupied := 0
+        while i < 256 {
+            mut bucket := i
+            if rev { bucket = 255 - i }
+            let size := native_get_word(bins,bucket)
+            if size > 0 { occupied = occupied + 1 }
+            native_put_word(bins,bucket,total)
+            total = total + size i = i + 1
+        }
+        if occupied < 2 { continue }
+        i = 0
+        while i < count {
+            let index := native_get_word(src,i)
+            let c := native_byte(data,index * stride + digit)
+            let offset := native_get_word(bins,c)
+            native_put_word(dest,offset,index)
+            native_put_word(bins,c,offset + 1)
+            i = i + 1
+        }
+        let swap := src src = dest dest = swap
+    }
+    runs = 1
+}
 if compact {
     items = 0 i = 0
     while i < count {

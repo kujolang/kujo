@@ -28,3 +28,16 @@ with tempfile.TemporaryDirectory() as work:
         p = sp.run([root/'sort'], input=block, capture_output=True, timeout=15)
         assert (p.returncode, p.stdout, p.stderr) == (2, b'', b'sort: input exceeds 64 MiB or 4194304 records\n')
     print('sort rejected record and byte overflow before output')
+
+with tempfile.TemporaryDirectory() as work:
+    os.chdir(work)
+    data = b''.join(b'%d\n' % (i%211) for i in range(2000))
+    Path('seed').write_bytes(bytes(range(64)))
+    def shuffle(*opts):
+        return sp.check_output([root/'sort','-R',*opts], input=data, timeout=10)
+    first = shuffle('--random-source=seed')
+    assert first == shuffle('--random-source=seed')
+    assert shuffle() != shuffle()
+    assert sorted(first.splitlines()) == sorted(data.splitlines())
+    assert len(shuffle('-u').splitlines()) == 211
+    print('sort -R permutation, seed reproducibility and equal-key grouping passed')
