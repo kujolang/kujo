@@ -82,10 +82,10 @@ mkdirSync("verification", { recursive: true });
             await p.tap("#reset");
         }
         await p.touchscreen.tap(471, 121);
-        assert.match(await p.innerText("#alert"), /Night shift/);
+        assert.match(await p.innerText("#alert"), /Day shift/);
         await shot("hidden-lamp");
         await p.touchscreen.tap(471, 121);
-        assert.match(await p.innerText("#alert"), /Day shift/);
+        assert.match(await p.innerText("#alert"), /Night shift/);
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

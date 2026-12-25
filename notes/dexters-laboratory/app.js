@@ -1,4 +1,4 @@
-import { fileFor } from "./cases.js";
+import { fileFor, caseGallery, dossier } from "./cases.js";
 import { gestures } from "./gestures.js";
 import { specimens } from "./specimens.js";
 import { laboratory } from "./core.js";
@@ -131,9 +131,16 @@ async function start() {
         alertUser("Saved study unavailable. Autosave paused to preserve the previous file.");
         $("#saved").textContent = "Autosave paused. Download a copy or open a compatible study.";
     }
+    const gallery = caseGallery(cases, photoImages.slice(5));
+    const openCase = dossier(gallery, (slide, showReport) => {
+        select(slide, 0);
+        go(showReport ? "bench" : "inspect");
+        if (showReport) report(true);
+    });
     let room;
     try {
-        room = makeRoom(stage, sky, plate, lab.pose, images, cases);
+        await document.fonts.load("600 24px Caveat");
+        room = makeRoom(stage, sky, plate, lab.pose, images, gallery);
     } catch (error) {
         console.warn(error);
         $("#status").textContent = "WebGL unavailable. Use Inspect for the flat workbench.";
@@ -424,6 +431,10 @@ async function start() {
     }
     function go(name) {
         $("#tip").hidden = true;
+        if (name.startsWith("case:")) {
+            const [, index, n] = name.split(":");
+            return openCase(+index, +n);
+        }
         if (name === "lens") {
             openLens(id());
             return;
@@ -611,20 +622,22 @@ async function start() {
                 tip.hidden = typeof pick !== "string" || !!down;
                 stage.style.cursor = tip.hidden ? "grab" : "pointer";
                 if (tip.hidden) return;
-                tip.textContent = pick.startsWith("slide")
-                    ? "Load " + num(pick.slice(5))
-                    : {
-                          inspect: "Inspect specimen",
-                          drawer: "Slide archive",
-                          wall: "Thread wall",
-                          report: "File report",
-                          clasp: "Brass latch",
-                          coffee: "Coffee break",
-                          lamp: "Desk lamp",
-                          sheet: "Folded report",
-                          lens: "Eyepiece",
-                          spill: "Sample vial",
-                      }[pick];
+                tip.textContent = pick.startsWith("case:")
+                    ? "Open case file"
+                    : pick.startsWith("slide")
+                      ? "Load " + num(pick.slice(5))
+                      : {
+                            inspect: "Inspect specimen",
+                            drawer: "Slide archive",
+                            wall: "Thread wall",
+                            report: "File report",
+                            clasp: "Brass latch",
+                            coffee: "Coffee break",
+                            lamp: "Desk lamp",
+                            sheet: "Folded report",
+                            lens: "Eyepiece",
+                            spill: "Sample vial",
+                        }[pick];
                 tip.style.left = Math.min(innerWidth - 145, x + 14) + "px";
                 tip.style.top = y + 16 + "px";
             });

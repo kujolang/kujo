@@ -841,6 +841,94 @@
                     break-inside: avoid;
                 }
             }
+            @font-face {
+                font-family: Caveat;
+                font-weight: 600;
+                src: url(data:font/woff2;base64,FONT_caveat);
+            }
+            #dossier {
+                width: min(940px, 96vw);
+                padding: 14px;
+                max-height: 95dvh;
+                border-top: 4px solid #ad122a;
+            }
+            #fileNo {
+                font: 600 21px Oswald;
+            }
+            .caseGrid {
+                display: grid;
+                grid-template-columns: 1.25fr 1fr;
+                gap: 14px;
+            }
+            #caseFrame {
+                overflow: hidden;
+                aspect-ratio: 1;
+                touch-action: none;
+                border: 5px solid #fff7e4;
+                cursor: grab;
+            }
+            #casePhoto {
+                width: 100%;
+                display: block;
+                pointer-events: none;
+            }
+            #caseZoom {
+                width: 38%;
+                min-height: 42px;
+            }
+            .record {
+                background: #f2e8d4;
+                color: #251b14;
+                padding: 16px;
+                font: 14px/1.4 monospace;
+            }
+            .record small {
+                color: #83182b;
+            }
+            #fileName {
+                margin: 0 0 6px;
+                font: bold 27px Georgia;
+            }
+            #prints {
+                display: flex;
+                gap: 6px;
+                margin: 16px 0;
+            }
+            #prints button {
+                padding: 2px;
+                width: 23%;
+                border: 2px solid transparent;
+                border-radius: 0;
+            }
+            #prints button[aria-pressed="true"] {
+                border-color: #cb092b;
+            }
+            #prints img {
+                display: block;
+                width: 100%;
+            }
+            .record button {
+                color: white;
+            }
+            #fileNotes {
+                font: 600 23px/1.08 Caveat;
+                margin: 6px 0 14px;
+                background: repeating-linear-gradient(transparent 0 23px, #586a8426 24px 25px);
+            }
+            @media (max-width: 620px) {
+                .caseGrid {
+                    grid-template-columns: 1fr;
+                }
+            }
+            @media (max-height: 520px) and (min-width: 621px) {
+                .caseGrid {
+                    grid-template-columns: min(43%, 67dvh) 1fr;
+                }
+                .record {
+                    max-height: 78dvh;
+                    overflow: auto;
+                }
+            }
         </style>
     </head>
     <body>
@@ -945,6 +1033,39 @@
                 </div>
             </aside>
         </main>
+        <dialog id="dossier" aria-labelledby="fileNo">
+            <div class="between">
+                <strong id="fileNo"></strong><small>Homicide · Open case</small
+                ><button data-close>Close</button>
+            </div>
+            <div class="caseGrid">
+                <div>
+                    <div id="caseFrame"><img id="casePhoto" alt="" /></div>
+                    <div class="between">
+                        <span id="caption"></span
+                        ><input
+                            aria-label="Photo zoom"
+                            id="caseZoom"
+                            type="range"
+                            min="1"
+                            max="5"
+                            step="0.05"
+                            value="1"
+                        />
+                    </div>
+                </div>
+                <div class="record">
+                    <small>Victim identification</small>
+                    <h2 id="fileName"></h2>
+                    <strong id="fileScene"></strong>
+                    <div id="prints"></div>
+                    <small>Detective’s notes</small>
+                    <p id="fileNotes"></p>
+                    <button class="primary" id="studyCase"></button> <button id="fileReport"></button>
+                    <p class="source">Fictional case · AI-generated photographs</p>
+                </div>
+            </div>
+        </dialog>
         <dialog id="report">
             <div class="between">
                 <small id="reportType">Synthetic training study</small><button data-close>Close</button>
@@ -1016,11 +1137,17 @@
         </dialog>
         <dialog id="options">
             <div class="between">
-                <h2>Early shift</h2>
+                <h2>Shift guide</h2>
                 <button data-close>Close</button>
             </div>
             <p>
-                Open Slides for five photographs and twelve synthetic exercises. One of twelve marks on
+                Swipe across the bench to turn toward either case board. Tap a pinned photograph
+                to open the file. Pinch the photo to zoom and drag to pan. Tap the lamp to switch
+                between night and day.
+            </p>
+            <p>
+                Open Slides for four stain patterns, five photographs and twelve exercises.
+                One of twelve marks on
                 slide 12 misses the center. Learn the calipers on 01, decide whether to measure 08, then
                 solve 12 on the thread wall.
             </p>

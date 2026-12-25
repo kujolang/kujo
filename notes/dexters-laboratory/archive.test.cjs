@@ -44,9 +44,33 @@ mkdirSync("verification", { recursive: true });
                 });
             await p.waitForTimeout(500);
             await shot(name);
-            await p.touchscreen.tap(422, 190);
+            await p.touchscreen.tap(name === "victims" ? 451 : 393, 150);
+            await p.waitForSelector("#dossier[open]");
+            assert.match(await p.innerText("#fileName"), /Peter Walsh/i);
+            await shot("file-" + name);
+            const frame = await p.locator("#caseFrame").boundingBox();
+            const points = (d) =>
+                [-d, d].map((dx) => ({
+                    x: frame.x + frame.width / 2 + dx,
+                    y: frame.y + frame.height / 2,
+                }));
+            await client.send("Input.dispatchTouchEvent", {
+                type: "touchStart",
+                touchPoints: points(30),
+            });
+            await client.send("Input.dispatchTouchEvent", {
+                type: "touchMove",
+                touchPoints: points(70),
+            });
+            await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+            assert.ok(Number(await p.inputValue("#caseZoom")) > 1.5);
+            await p.tap("#prints button:nth-child(3)");
+            assert.match(await p.innerText("#caption"), /Pool/i);
+            assert.equal(await p.inputValue("#caseZoom"), "1");
+            await p.tap("#studyCase");
+            await p.tap("aside [data-go=bench]");
             await p.waitForTimeout(500);
-            assert.match(await p.innerText("#benchLabel"), /Pool/);
+            assert.match(await p.innerText("#benchLabel"), /Pool/i);
         }
         await p.waitForTimeout(1000);
         await p.touchscreen.tap(596, 297);

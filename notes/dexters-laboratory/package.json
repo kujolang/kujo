@@ -11,6 +11,7 @@
     },
     "dependencies": {
         "@fontsource/barlow-condensed": "5.3.1",
+        "@fontsource/caveat": "5.3.1",
         "@fontsource/oswald": "5.3.1",
         "esbuild": "0.28.2",
         "three": "0.180.0"

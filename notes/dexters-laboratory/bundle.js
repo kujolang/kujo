@@ -22,7 +22,7 @@ const bundle = await build({
     write: false,
     format: "iife",
 });
-const fonts = ["oswald", "barlow-condensed"];
+const fonts = ["oswald", "barlow-condensed", "caveat"];
 const source = fonts.reduce(
     (html, font) =>
         html.replace(

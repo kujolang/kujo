@@ -1,10 +1,9 @@
-import { files } from "./cases.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-export function makeRoom(canvas, bay, images, pose, slides, cases) {
+export function makeRoom(canvas, bay, images, pose, slides, gallery) {
     const renderer = new T.WebGLRenderer({
         canvas,
         antialias: true,
@@ -148,60 +147,105 @@ export function makeRoom(canvas, bay, images, pose, slides, cases) {
             c.putImageData(pixels, 0, 0);
         }),
     });
-    const pin = flat(0xa41718);
+    const pin = flat(0xb4010f),
+        thread = flat(0xf10e1b),
+        printShadow = flat(0x412516);
+    const printMaps = gallery.map((file) =>
+        file.photos.map(
+            ({ image }) => new T.MeshBasicMaterial({ map: imageMap(image), color: 0xfff6ea }),
+        ),
+    );
     for (const side of [-1, 1]) {
         const board = group(scene, side * 4.76, 1.48, 0);
         board.rotation.y = (-side * Math.PI) / 2;
-        box(board, wood, 0, 0, 0, 4.44, 2.43, 0.105);
-        face(board, cork, 0, 0, 0.055, 4.32, 2.31);
+        box(board, wood, 0, 0, 0, 4.64, 2.46, 0.105);
+        face(board, cork, 0, 0, 0.055, 4.51, 2.34);
+        const thumbtack = (x, y) => {
+            cyl(board, pin, x, y, 0.145, 0.032, 0.05).rotation.x = Math.PI / 2;
+            cyl(board, white, x - 0.008, y + 0.008, 0.172, 0.008, 0.005).rotation.x = Math.PI / 2;
+            return vector(x, y, 0.14);
+        };
+        function tie(a, b) {
+            const mid = a.clone().lerp(b, 0.5);
+            mid.y -= 0.027;
+            const curve = new T.CatmullRomCurve3([a, mid, b]);
+            mesh(board, new T.TubeGeometry(curve, 8, 0.011, 5, false), thread, 0, 0, 0);
+            mesh(
+                board,
+                new T.TubeGeometry(curve, 8, 0.012, 4, false),
+                printShadow,
+                0.008,
+                -0.016,
+                -0.014,
+            );
+        }
         print(
             board,
-            side < 0 ? "HOMICIDE   /   VICTIM INDEX" : "HOMICIDE   /   SCENE LOG",
+            side < 0 ? "HOMICIDE   /   VICTIMS" : "HOMICIDE   /   SCENES",
             0,
-            0.96,
+            1.022,
             0.066,
-            2.18,
-            0.23,
+            1.77,
+            0.177,
             "#321817",
         );
-        for (const [index, file] of files.entries()) {
-            const card = group(board, (index - 1) * 1.38, 0.09, 0.08);
-            card.name = "slide" + (18 + index);
-            card.rotation.z = [-0.058, 0.037, -0.029][index] * side;
-            box(card, cream, 0, 0, 0, 1.16, 1.36, 0.018);
-            const map = texture(512, 512, (c) =>
-                c.drawImage(cases, index * 512 + 4, side < 0 ? 4 : 516, 504, 504, 0, 0, 512, 512),
-            );
-            face(card, new T.MeshBasicMaterial({ map, color: 0xfff5e7 }), 0, 0.078, 0.012, 1.074, 1.074);
-            print(
-                card,
-                side < 0 ? file.name : file.scene,
-                0,
-                -0.556,
-                0.013,
-                1.12,
-                0.165,
-                "#eee5ce",
-                "#271914",
-            );
-            const slip = group(card, 0.05, -0.96, 0.016);
-            slip.rotation.z = -card.rotation.z * 1.8;
-            print(
-                slip,
-                "HC " + file.number + "   /   S" + (index + 1),
-                0,
-                0.096,
-                0,
-                1.12,
-                0.17,
-                "#f1d799",
-                "#781821",
-            );
-            print(slip, file.date + "   " + file.time, 0, -0.066, 0, 1.12, 0.16, "#f1d799", "#281e18");
-            for (const y of [0.635, -0.78]) {
-                cyl(card, pin, 0, y, 0.04, 0.039, 0.055).rotation.x = Math.PI / 2;
-                cyl(card, white, -0.01, y + 0.013, 0.07, 0.009, 0.005).rotation.x = Math.PI / 2;
-            }
+        let previous;
+        for (const [i, file] of gallery.entries()) {
+            const x = (i - 1) * 1.465,
+                flip = (i === 1 ? -1 : 1) * -side;
+            const mount = (n, dx, y, size, angle, main = false) => {
+                const cx = x + dx * flip;
+                const card = group(board, cx, y, 0.086);
+                card.rotation.z = angle * flip;
+                card.name = "case:" + i + ":" + n;
+                face(card, printShadow, 0.023, -0.025, -0.012, size + 0.066, size + 0.15);
+                face(card, white, 0, 0, 0, size + 0.066, size + 0.15);
+                face(card, printMaps[i][n], 0, 0.04, 0.004, size, size);
+                print(
+                    card,
+                    file.photos[n].label,
+                    0,
+                    -size / 2 - 0.015,
+                    0.005,
+                    size,
+                    main ? 0.114 : 0.089,
+                    "#fff6dd",
+                    "#271914",
+                );
+                return thumbtack(
+                    cx + (main ? 0.24 : 0) * flip,
+                    y + (main ? -1 : 1) * (size / 2 + 0.034),
+                );
+            };
+            const main = mount(side < 0 ? 0 : 1, -0.235, 0.34, 0.8, [0.047, -0.055, 0.08][i], true);
+            const scenePin = mount(side < 0 ? 1 : 0, 0.335, -0.644, 0.558, -0.073);
+            const sample = mount(2, -0.366, -0.626, 0.535, 0.057);
+            const note = group(board, x + 0.46 * flip, 0.43, 0.086);
+            note.name = "case:" + i + ":" + (side < 0 ? 0 : 1);
+            note.rotation.z = -0.12 * flip;
+            const paper = texture(360, 390, (c) => {
+                c.fillStyle = ["#ffe390", "#eee8ca", "#ffd19f"][i];
+                c.fillRect(0, 0, 360, 390);
+                c.fillStyle = "#4a2822";
+                c.font = "bold 48px monospace";
+                c.fillText(file.number, 20, 62);
+                c.fillStyle = "#202a49";
+                c.font = "600 65px Caveat";
+                c.fillText(file.log[0], 15, 164, 332);
+                c.fillText(file.log[1], 27, 246, 316);
+                c.fillStyle = "#a51220";
+                c.fillRect(19, 260, 288, 6);
+                c.font = "600 52px Caveat";
+                c.fillText(file.time + "  /  " + file.date.slice(0, 6), 18, 338, 327);
+            });
+            face(note, printShadow, 0.02, -0.023, -0.01, 0.49, 0.55);
+            face(note, new T.MeshBasicMaterial({ map: paper }), 0, 0, 0, 0.49, 0.55);
+            const notePin = thumbtack(note.position.x, 0.18);
+            for (const end of [notePin, scenePin, sample]) tie(main, end);
+            tie(sample, scenePin);
+            if (previous) tie(previous, flip === 1 ? sample : notePin);
+            previous = flip === 1 ? notePin : sample;
+            if (file.photos.length === 4) tie(notePin, mount(3, 0.49, -0.053, 0.291, -0.1));
         }
     }
     // Window wall and corridor
@@ -787,6 +831,7 @@ export function makeRoom(canvas, bay, images, pose, slides, cases) {
         scene.children.find((o) => o.isHemisphereLight).intensity = night ? 0.12 : 0.57;
         return night;
     }
+    switchLight();
     let startMove = -2000,
         yaw = 0,
         pitch = 0,
