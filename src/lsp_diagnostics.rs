@@ -18,23 +18,44 @@ pub fn diagnose_with_analysis(analysis: &AnalyzedProgram) -> Vec<Diagnostic> {
     diagnostics.extend(analysis.parser_diagnostics.iter().map(to_lsp_parse_diagnostic));
     diagnostics.extend(check_delimiter_balance(tokens));
     diagnostics.extend(check_type_annotation_syntax(tokens));
-    diagnostics.extend(analysis.semantic_diagnostics.iter().map(|error| {
-        let (line, column) = semantic_location(error, tokens);
-        let mut diagnostic = Diagnostic::new(
-            "KUJOLSP002",
-            DiagnosticSeverity::Warning,
-            DiagnosticSubsystem::Lsp,
-            error.message.clone(),
-        )
-        .with_location(error.location.file.clone(), line, column);
-        if let Some(help) = &error.help {
-            diagnostic = diagnostic.with_help(help.clone());
-        }
-        diagnostic
-    }));
-
+    diagnostics.extend(semantic_diagnostics(&analysis.semantic_diagnostics, tokens, None));
     diagnostics.sort_by_key(|diagnostic| (diagnostic.line, diagnostic.column));
     diagnostics
+}
+
+pub(crate) fn semantic_diagnostics(
+    errors: &[crate::errors::KujoError],
+    tokens: &[Token],
+    strict_file: Option<&str>,
+) -> Vec<Diagnostic> {
+    let mut results: Vec<_> = errors
+        .iter()
+        .filter(|error| {
+            strict_file.is_none()
+                || (matches!(error.kind, crate::errors::ErrorKind::TypeError)
+                    && error.diagnostic_code != crate::type_checker::ADVISORY)
+        })
+        .map(|error| {
+            let (line, column) = semantic_location(error, tokens);
+            let mut diagnostic = Diagnostic::new(
+                "KUJOLSP002",
+                DiagnosticSeverity::Warning,
+                DiagnosticSubsystem::Lsp,
+                error.message.clone(),
+            )
+            .with_location(error.location.file.clone(), line, column);
+            if let Some(help) = &error.help {
+                diagnostic = diagnostic.with_help(help.clone());
+            }
+            if let Some(file) = strict_file {
+                diagnostic.file = Some(file.to_owned());
+                diagnostic.severity = DiagnosticSeverity::Error;
+            }
+            diagnostic
+        })
+        .collect();
+    results.sort_by_key(|d| (d.line, d.column));
+    results
 }
 
 fn semantic_location(error: &crate::errors::KujoError, tokens: &[Token]) -> (usize, usize) {

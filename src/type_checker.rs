@@ -25,6 +25,9 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+// Runtime resolution and cross-type equality can be valid in gradual code.
+pub(crate) const ADVISORY: &str = "KUJOADVISORY";
+
 /// Represents a function signature with parameter and return types
 #[derive(Debug, Clone)]
 struct FunctionSignature {
@@ -3994,7 +3997,7 @@ impl TypeChecker {
                             ErrorKind::TypeError,
                             format!("Unknown module '{}'", module),
                             SourceLocation::unknown(),
-                        )
+                        ).with_diagnostic_code(ADVISORY)
                         .with_help(
                             "Check the module name or add its root to the module search path"
                                 .to_string(),
@@ -4265,6 +4268,11 @@ impl TypeChecker {
                                 .with_help("Convert one value to match the type of the other".to_string())
                                 .with_note("Comparison operators require both operands to have compatible types".to_string());
 
+                                let error = if matches!(op.as_str(), "==" | "!=") {
+                                    error.with_diagnostic_code(ADVISORY)
+                                } else {
+                                    error
+                                };
                                 self.errors.push(error);
                             }
                         }
@@ -4569,6 +4577,7 @@ impl TypeChecker {
                             format!("Unknown struct '{}'", name),
                             SourceLocation::unknown(),
                         )
+                        .with_diagnostic_code(ADVISORY)
                         .with_help(
                             "Define or import the struct before constructing it".to_string(),
                         ),
@@ -4652,6 +4661,7 @@ impl TypeChecker {
                                 Some(TypeAnnotation::Array(inner_type)) => {
                                     Some((*inner_type).clone())
                                 }
+                                Some(TypeAnnotation::Any) | None => Some(TypeAnnotation::Any),
                                 Some(other) => {
                                     self.errors.push(KujoError::new(
                                         ErrorKind::TypeError,
@@ -4663,7 +4673,6 @@ impl TypeChecker {
                                     ));
                                     Some(TypeAnnotation::Any)
                                 }
-                                None => Some(TypeAnnotation::Any),
                             }
                         }
                     };
@@ -4705,7 +4714,7 @@ impl TypeChecker {
                                         Some((*value).clone()),
                                     );
                                 }
-                                Some(other) => {
+                                Some(other) if other != TypeAnnotation::Any => {
                                     self.errors.push(KujoError::new(
                                         ErrorKind::TypeError,
                                         format!("Dict spread expects Dict value, got {:?}", other),
@@ -4720,7 +4729,7 @@ impl TypeChecker {
                                         Some(TypeAnnotation::Any),
                                     );
                                 }
-                                None => {
+                                _ => {
                                     inferred_key_type = Self::merge_inferred_types(
                                         inferred_key_type,
                                         Some(TypeAnnotation::Any),

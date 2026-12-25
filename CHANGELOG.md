@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add opt-in `kujo check --strict` with editor type diagnostics on stderr and exit 4. Resolve sibling imports in `lsp-diagnostics`.
+
 - Add `native --stats` for experimental ELF size and spill accounting.
   The separate Linux x86-64 preview kit includes a reproducible VM comparison.
 

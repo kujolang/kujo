@@ -532,3 +532,14 @@ describe the full runtime. Use an external timer for the compact path.
 Missing command or unsupported subcommand exits 2. Failure to locate or
 start a required companion or write compact output exits 5.
 See [batch limits and rollback](LIGHT_RUNTIME.md).
+
+## Strict check
+
+`kujo check FILE --strict --json` retains the normal success object. On a
+static type failure it exits 4 with empty stdout and one JSON array on stderr.
+Each entry uses the LSP diagnostic shape with code `KUJOLSP002`, severity
+`error` and the supplied file path. Positions use the editor's best available
+location, falling back to line 1, column 1 when no symbol can be located.
+Earlier usage, input, parsing and compilation failures retain their ordinary
+contracts. Plain check and run do not opt in. The diagnostics CLI resolves
+sibling imports relative to its input just as the editor does.

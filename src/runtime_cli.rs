@@ -246,6 +246,9 @@ enum Commands {
 
     /// Validate Kujo source (lex/parse/compile) without executing the program
     Check {
+        /// Fail on static type mismatches without executing source
+        #[arg(long)]
+        strict: bool,
         /// Path to the .kujo file
         file: PathBuf,
 
@@ -1396,7 +1399,7 @@ fn simple_file_command(args: &[std::ffi::OsString]) -> Option<Cli> {
     let file = PathBuf::from(file);
     let command = match command.to_str()? {
         "run" => Commands::Run(RunCommandArgs { file, ..Default::default() }),
-        "check" => Commands::Check { file, quiet, verbose: false, json: false },
+        "check" => Commands::Check { file, quiet, strict: false, verbose: false, json: false },
         _ => return None,
     };
     Some(Cli { command: Some(command) })
@@ -1979,8 +1982,8 @@ async fn async_main(cli: Cli) {
                 report_cli_error_and_exit(message, code);
             }
         }
-        Commands::Check { file, quiet, verbose, json } => {
-            let (_code, filename, stmts) = parse_kujo_program(&file);
+        Commands::Check { file, quiet, verbose, json, strict } => {
+            let (code, filename, stmts) = parse_kujo_program(&file);
             let mut compiler = compiler::Compiler::new();
             let instruction_count = match compiler.compile(&stmts) {
                 Ok(chunk) => chunk.instructions.len(),
@@ -1994,6 +1997,26 @@ async fn async_main(cli: Cli) {
                     report_diagnostics_and_exit(&[diagnostic], CliExitCode::RuntimeError);
                 }
             };
+
+            if strict {
+                let paths = file.parent().map(Path::to_path_buf);
+                let (_, errors) =
+                    analyzed_program::analyze_statements(&stmts, paths.iter(), Default::default());
+                if !errors.is_empty() {
+                    let tokens = lexer::tokenize_with_diagnostics(&code).tokens;
+                    let diagnostics =
+                        lsp_diagnostics::semantic_diagnostics(&errors, &tokens, Some(&filename));
+                    if !diagnostics.is_empty() {
+                        if json {
+                            let rows: Vec<_> =
+                                diagnostics.iter().map(errors::Diagnostic::to_json_value).collect();
+                            eprintln!("{}", serde_json::Value::Array(rows));
+                            std::process::exit(CliExitCode::RuntimeError.code());
+                        }
+                        report_diagnostics_and_exit(&diagnostics, CliExitCode::RuntimeError);
+                    }
+                }
+            }
 
             if json {
                 let output = serde_json::json!({
@@ -3247,7 +3270,9 @@ async fn async_main(cli: Cli) {
 
         Commands::LspDiagnostics { file, json } => {
             let code = read_kujo_source_for_parse(&file);
-            let diagnostics = lsp_diagnostics::diagnose(&code);
+            let analysis =
+                analyzed_program::AnalyzedProgram::analyze(code, Some(&file), Default::default());
+            let diagnostics = lsp_diagnostics::diagnose_with_analysis(&analysis);
 
             if json {
                 if let Err(error) = cli_output::emit_json_array(&diagnostics, |diagnostic| {
@@ -3616,7 +3641,7 @@ mod simple_cli_tests {
             for quiet in [false, true] {
                 let args = if quiet { vec!["check", "--quiet", path] } else { vec!["check", path] };
                 assert!(
-                    matches!(parse(&args).unwrap().command,Some(Commands::Check{file,quiet:q,verbose:false,json:false}) if q==quiet && file==PathBuf::from(path))
+                    matches!(parse(&args).unwrap().command,Some(Commands::Check{file,strict:false,quiet:q,verbose:false,json:false}) if q==quiet && file==PathBuf::from(path))
                 );
             }
         }

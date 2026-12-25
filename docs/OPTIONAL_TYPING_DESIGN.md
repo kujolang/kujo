@@ -203,3 +203,20 @@ Kujo v1 adopts **optional, incremental typing metadata** with strict backward co
 - defer typed-JIT specialization guarantees to a future release
 
 This policy keeps v1 semantics stable while leaving room for future typed enforcement and optimization work without breaking existing code.
+
+## Opt-in CI check
+
+Use `kujo check --strict path/to/file.kujo` in CI after installing a build
+that supports strict checking. This checks a single entry with its sibling
+module context. Imported signatures inform calls. Check each source file
+separately to diagnose its body. No top-level code runs.
+
+The opt-in policy rejects checker type errors, including incompatible
+annotated assignments, arguments, returns, known fields and checked arities.
+Unknown function names and unresolved module or struct definitions remain
+editor advice. Gradual values can flow through untyped code. Passing does
+not establish runtime validity or completeness of external data. Unannotated
+calls and native APIs with incomplete signatures may escape checking.
+
+Cross-type equality remains advisory because comparing different kinds is
+legal. A spread of a dynamic value stays dynamic until its shape is known.
