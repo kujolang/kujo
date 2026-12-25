@@ -1,6 +1,19 @@
+func usage(message) {
+    native_warn("cut: ") native_warn(message)
+    native_warn("\nTry 'cut --help' for more information.\n")
+    native_exit(1)
+}
+func zero(fields) {
+    if fields { usage("fields are numbered from 1") }
+    usage("byte/character positions are numbered from 1")
+}
+func invalid(fields) {
+    if fields { usage("invalid field range") }
+    usage("invalid byte or character range")
+}
 func fail() { native_warn("cut: invalid selection\n") native_exit(1) }
-func number(s) {
-    if native_size(s) == 0 { fail() }
+func number(s,fields) {
+    if native_size(s) == 0 { zero(fields) }
     mut n := 0 mut i := 0
     while i < native_size(s) { if native_byte(s,i) != 48 { break } i = i + 1 }
     let digits := native_size(s) - i
@@ -16,15 +29,14 @@ func number(s) {
     }
     while i < native_size(s) {
         let d := native_byte(s,i) - 48
-        if d < 0 { fail() }
-        if d > 9 { fail() }
+        if d < 0 { invalid(fields) }
+        if d > 9 { invalid(fields) }
         if n < 1000000000 { n = n * 10 + d }
         i = i + 1
     }
-    if n == 0 { fail() }
     return n
 }
-func ranges(s,r) {
+func ranges(s,r,fields) {
     mut i := 0 mut count := 0
     while true {
         mut j := i mut dash := -1
@@ -33,16 +45,17 @@ func ranges(s,r) {
             if c == 44 { break }
             if c == 32 { break }
             if c == 9 { break }
-            if c == 45 { dash = j }
+            if c == 45 { if dash >= 0 { invalid(fields) } dash = j }
             j = j + 1
         }
         mut a := 1 mut b := 9223372036854775807
-        if dash < 0 { a = number(native_span(s,i,j)) b = a } else {
-            if j == i + 1 { fail() }
-            if dash > i { a = number(native_span(s,i,dash)) }
-            if dash + 1 < j { b = number(native_span(s,dash + 1,j)) }
+        if dash < 0 { a = number(native_span(s,i,j),fields) b = a } else {
+            if j == i + 1 { usage("invalid range with no endpoint: -") }
+            if dash > i { a = number(native_span(s,i,dash),fields) }
+            if dash + 1 < j { b = number(native_span(s,dash + 1,j),fields) }
         }
-        if a > b { fail() }
+        if a == 0 { zero(fields) }
+        if a > b { usage("invalid decreasing range") }
         mut k := count
         while k > 0 {
             if native_get_word(r,k - 2) <= a { break }
@@ -93,16 +106,20 @@ func emit(data,sep,delim,join,fields,silent,inv,r,count,buffer) {
     let n := native_size(data)
     mut out := buffer
     if n >= 262144 { out = native_alloc(n + 1) }
-    if fields { if !inv { if count == 2 {
+    if delim != sep { if fields { if !inv { if count == 2 {
         if native_get_word(r,0) == native_get_word(r,1) {
             column(data,sep,delim,native_get_word(r,0),silent,out)
             return
         }
-    } } }
+    } } } }
     mut p := 0 mut used := 0
     while p < n {
         mut end := native_find_byte(data,p,sep)
         if end < 0 { end = n }
+        if fields { if delim == sep {
+            end = n
+            if native_byte(data,n - 1) == sep { end = n - 1 }
+        } }
         if !fields { if !inv { if count == 2 {
             let lo := p + native_get_word(r,0) - 1
             mut hi := end
@@ -121,6 +138,7 @@ func emit(data,sep,delim,join,fields,silent,inv,r,count,buffer) {
                 }
                 if index == 1 { if j == end {
                     skip = silent
+                    if delim == sep { if end < n { skip = false } }
                     if !silent { native_copy_into(out,used,native_span(data,p,j)) used = used + (j - p) }
                     break
                 } }
@@ -152,6 +170,7 @@ func emit(data,sep,delim,join,fields,silent,inv,r,count,buffer) {
     native_write(native_view(out,used),1)
 }
 mut i := 1 mut list := "" mut fields := false mut silent := false
+mut explicit := false
 mut delimiter := "\t" mut join := "" mut inv := false mut sep := 10
 while i <= native_argc() {
     let s := native_arg(i) let n := native_size(s)
@@ -179,18 +198,23 @@ while i <= native_argc() {
     mut a := native_span(s,p,n)
     if p == n { if native_byte(s,1) != 45 { if i > native_argc() { fail() } a = native_arg(i) i = i + 1 } }
     if a == "" { a = native_hex("00") }
-    if opt == "d" { delimiter = a continue }
-    if opt == "output-delimiter" { join = a continue }
+    if opt == "d" { explicit = true delimiter = a continue }
+    if native_size(opt) >= 2 { if native_find("output-delimiter",0,opt) == 0 { join = a continue } }
     if list != "" { fail() }
     fields = opt == "f"
     if !fields { if opt != "b" { if opt != "c" { fail() } } }
+    if a == native_hex("00") { zero(fields) }
     list = a
 }
 if native_size(delimiter) != 1 { fail() }
-if !fields { if silent { fail() } }
+if list == "" { usage("you must specify a list of bytes, characters, or fields") }
+if !fields {
+    if silent { usage("suppressing non-delimited lines makes sense\n\tonly when operating on fields") }
+    if explicit { usage("an input delimiter may be specified only when operating on fields") }
+}
 if fields { if join == "" { join = delimiter } }
 let r := native_alloc((native_size(list) + 1) * 16)
-let count := ranges(list,r)
+let count := ranges(list,r,fields)
 mut last := native_argc() mut status := 0
 if i > last { last = i }
 let buffer := native_alloc(262144)
@@ -203,7 +227,10 @@ while i <= last {
         mut stop := "\n"
         if sep == 0 { stop = native_hex("00") }
         while true {
-            let block := native_next(reader,stop)
+            mut block := ""
+            mut whole := false
+            if fields { whole = native_byte(delimiter,0) == sep }
+            if whole { block = native_collect(fd) } else { block = native_next(reader,stop) }
             if native_size(block) == 0 { break }
             emit(block,sep,native_byte(delimiter,0),join,fields,silent,inv,r,count,buffer)
         }

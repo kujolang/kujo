@@ -7,6 +7,11 @@ func member(name,c) {
     if lower { alpha = c <= 122 } else { if c >= 65 { alpha = c <= 90 } }
     mut digit := false
     if c >= 48 { digit = c <= 57 }
+    if name == "xdigit" {
+        if digit { return true }
+        if alpha { return native_and(c,31) <= 6 }
+        return false
+    }
     if name == "digit" { return digit }
     if name == "alpha" { return alpha }
     if name == "alnum" { if digit { return true } return alpha }
@@ -19,58 +24,112 @@ func member(name,c) {
     if c <= 32 { return false }
     return c < 127
 }
-func expand(s,b,classes,second) {
-    mut n := 0 mut p := 0
-    while p < native_size(s) {
-        let c := native_byte(s,p)
-        p = p + 1
-        if c == 91 { if p + 2 < native_size(s) {
-            if native_byte(s,p) == 58 {
-                let end := native_find_byte(s,p + 1,58)
-                if end < 0 { fail() }
-                if end + 1 >= native_size(s) { fail() }
-                if native_byte(s,end + 1) != 93 { fail() }
-                let name := native_span(s,p + 1,end)
-                if second { if native_byte(classes,n) == 0 { fail() } }
-                if name == "lower" { native_set(b,65536 + n,1) }
-                if name == "upper" { native_set(b,65536 + n,1) }
-                mut v := 0
-                while v < 128 {
-                    if member(name,v) { native_set(b,n,v) n = n + 1 }
-                    v = v + 1
+func error(msg) { native_warn("tr: ") native_warn(msg) native_warn("\n") native_exit(1) }
+// Encode the length consumed in the high bits so escaped range endpoints
+// and repetition operands use exactly the same scanner.
+func atom(s,i) {
+    let c := native_byte(s,i)
+    if c != 92 { return 256 + c }
+    if i + 1 == native_size(s) {
+        native_warn("tr: warning: an unescaped backslash at end of string is not portable\n")
+        return 348
+    }
+    let k := native_byte(s,i + 1)
+    let esc := native_find_byte("abfnrtv",0,k)
+    if esc >= 0 { return 512 + native_byte(native_hex("07080c0a0d090b"),esc) }
+    mut j := i + 1 mut val := 0
+    while j < native_size(s) {
+        if j == i + 4 { break }
+        let d := native_byte(s,j) - 48
+        if d < 0 { break }
+        if d > 7 { break }
+        if val >= 32 { break }
+        val = val * 8 + d j = j + 1
+    }
+    if j == i + 1 { return 512 + k }
+    return (j - i) * 256 + val
+}
+func expand(s,b,classes,second,target) {
+    mut n := 0 mut p := 0 mut fill := -1 mut pad := 0
+    let len := native_size(s)
+    while p < len {
+        if n > 1048320 { fail() }
+        let token := atom(s,p)
+        mut lo := native_and(token,255)
+        p = p + native_shr(token,8)
+        if token == 347 { if p + 2 < len {
+            let value := atom(s,p)
+            let star := p + native_shr(value,8)
+            if star < len { if native_byte(s,star) == 42 {
+                let end := native_find_byte(s,star + 1,93)
+                if end >= 0 {
+                    mut j := star + 1 mut times := 0 mut radix := 10
+                    if native_byte(s,j) == 48 { radix = 8 }
+                    while j < end {
+                        let d := native_byte(s,j) - 48
+                        if d < 0 { break }
+                        if d > 9 { break }
+                        if d >= radix {
+                            native_warn("tr: invalid repeat count '") native_warn(native_span(s,star + 1,end))
+                            native_warn("' in [c*n] construct\n") native_exit(1)
+                        }
+                        if times > 1048576 { fail() }
+                        times = times * radix + d j = j + 1
+                    }
+                    if j == end {
+                        if times == 0 {
+                            if target < 0 { error("the [c*] repeat construct may not appear in string1") }
+                            if fill >= 0 { error("only one [c*] repeat construct may appear in string2") }
+                            fill = n pad = native_and(value,255)
+                        }
+                        if n + times > 1048576 { fail() }
+                        while times > 0 { native_set(b,n,native_and(value,255)) n = n + 1 times = times - 1 }
+                        p = end + 1 continue
+                    }
                 }
-                p = end + 2 continue
+            } }
+            if native_byte(s,p) == 61 {
+                let close := native_find(s,p + 1,"=]")
+                if close == p + 1 { error("missing equivalence class character '[==]'") }
+                if close > p + 1 {
+                    let k := atom(s,p + 1)
+                    if close != p + 1 + native_shr(k,8) { fail() }
+                    if second { error("[=c=] expressions may not appear in string2 when translating") }
+                    native_set(b,n,native_and(k,255)) n = n + 1 p = close + 2 continue
+                }
             }
-            if native_byte(s,p + 1) == 42 { if native_byte(s,p + 2) == 93 {
-                native_set(b,n,native_byte(s,p)) n = n + 1 p = p + 3 continue
-            } }
-        } }
-        mut lo := c
-        if c == 92 { if p < native_size(s) {
-            lo = native_byte(s,p) p = p + 1
-            if lo == 110 { lo = 10 }
-            if lo == 116 { lo = 9 }
-            if lo == 114 { lo = 13 }
-            if lo >= 48 { if lo <= 55 {
-                lo = lo - 48
-                mut z := 0
-                while z < 2 {
-                    if p >= native_size(s) { break }
-                    let d := native_byte(s,p) - 48
-                    if d < 0 { break }
-                    if d > 7 { break }
-                    lo = lo * 8 + d p = p + 1 z = z + 1
+            if native_byte(s,p) == 58 {
+                let end := native_find(s,p + 1,":]")
+                if end == p + 1 { error("missing character class name '[::]'") }
+                if end > p + 1 {
+                    let name := native_span(s,p + 1,end)
+                    if second { if native_byte(classes,n) == 0 { fail() } }
+                    if name == "lower" { native_set(b,1048576 + n,1) }
+                    if name == "upper" { native_set(b,1048576 + n,1) }
+                    native_set(b,2097152,1)
+                    mut v := 0
+                    while v < 128 {
+                        if member(name,v) { native_set(b,n,v) n = n + 1 }
+                        v = v + 1
+                    }
+                    p = end + 2 continue
                 }
-            } }
+            }
         } }
         mut hi := lo
-        if p + 1 < native_size(s) { if native_byte(s,p) == 45 {
-            hi = native_byte(s,p + 1) p = p + 2
+        if p + 1 < len { if native_byte(s,p) == 45 {
+            let last := atom(s,p + 1)
+            hi = native_and(last,255) p = p + 1 + native_shr(last,8)
             if hi < lo { fail() }
         } }
         while lo <= hi { native_set(b,n,lo) n = n + 1 lo = lo + 1 }
-        if n > 65280 { fail() }
     }
+    if fill >= 0 { if target > n {
+        let data := native_view(b,n)
+        mut j := n
+        while j > fill { j = j - 1 native_set(b,j + target - n,native_byte(data,j)) }
+        while n < target { native_set(b,fill,pad) n = n + 1 fill = fill + 1 }
+    } }
     return n
 }
 mut i := 1 mut del := false mut squeeze := false mut inv := false mut trunc := false
@@ -101,18 +160,16 @@ if i > native_argc() { fail() }
 if i + 1 < native_argc() { fail() }
 let pair := i < native_argc()
 if !squeeze { if del == pair { fail() } }
-let a := native_alloc(131072) let b := native_alloc(131072)
-let classes := native_span(native_view(a,131072),65536,131072)
-mut n := expand(native_arg(i),a,classes,false)
-let m := expand(native_arg(i + 1),b,classes,pair != del)
+let a := native_alloc(2097153) let b := native_alloc(2097153)
+let classes := native_span(native_view(a,2097153),1048576,2097153)
+mut n := expand(native_arg(i),a,classes,false,-1)
 let lut := native_alloc(768)
 let table := native_view(lut,768)
 let first := native_view(a,n)
-let second := native_view(b,m)
+
 mut p := 0
 while p < 256 { native_set(lut,p,p) p = p + 1 }
 if inv {
-    if !del { if m >= 26 { if native_byte(native_view(b,131072),65536) != 0 { fail() } } }
     p = 0
     while p < n { native_set(lut,256 + native_byte(first,p),1) p = p + 1 }
     p = 0 n = 0
@@ -121,10 +178,21 @@ if inv {
         native_set(lut,256 + p,0) p = p + 1
     }
 }
+let m := expand(native_arg(i + 1),b,classes,pair != del,n)
+let second := native_view(b,m)
+if inv { if pair { if !del { if native_byte(native_view(a,2097153),2097152) != 0 {
+    p = 1
+    while p < m {
+        if native_byte(second,p) != native_byte(second,0) {
+            error("when translating with complemented character classes,\nstring2 must map all characters in the domain to one")
+        }
+        p = p + 1
+    }
+} } } }
 let source := native_view(a,n)
 if !del { if pair { if !trunc { if n > m {
-    if m == 0 { fail() }
-    if m >= 26 { if native_byte(native_view(b,131072),65536 + m - 26) != 0 {
+    if m == 0 { error("when not truncating set1, string2 must be non-empty") }
+    if m >= 26 { if native_byte(native_view(b,2097153),1048576 + m - 26) != 0 {
         native_warn("tr: when translating with string1 longer than string2,\nthe latter string must not end with a character class\n") native_exit(1)
     } }
 } } } }
