@@ -146,6 +146,7 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         | "text_file_read"
         | "json_file_read"
         | "jsonl_read_chunk"
+        | "read_records"
         | "read_file"
         | "read_file_sync"
         | "read_file_async"
@@ -246,7 +247,9 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         "delete_file" | "os_rmdir" => Some(NativeCapability::FilesystemDelete),
 
         // Process execution
-        "exec_process" | "spawn_process" | "pipe_commands" => Some(NativeCapability::ProcessExec),
+        "exec_process" | "spawn_process" | "pipe_commands" | "pipe_bytes" => {
+            Some(NativeCapability::ProcessExec)
+        }
 
         // Shell execution
         "execute" | "execute_status" => Some(NativeCapability::ShellExec),

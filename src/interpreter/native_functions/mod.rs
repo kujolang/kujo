@@ -314,6 +314,7 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     // Avoid touching the entire native registry on short CLI runs. These
     // routes share the ordinary capability and arity checks above.
     let io_result = match canonical_name {
+        "pipe_bytes" => Some(system::pipeline::run(interp, arg_values).unwrap_or_else(|e| e)),
         "args" => system::handle(canonical_name, arg_values),
         "read_file" | "read_file_sync" => filesystem::handle(interp, canonical_name, arg_values),
         "print" | "eprint" => io::handle(interp, canonical_name, arg_values),
@@ -724,6 +725,7 @@ mod tests {
             "get_task_pool_size",
             "spawn_process",
             "pipe_commands",
+            "pipe_bytes",
             "load_image",
             "gif_to_webp",
             "zip_create",

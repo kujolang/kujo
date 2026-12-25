@@ -61,3 +61,5 @@ partial	The secret wrapper hides a caller-selected payload type.	secret reveal i
 partial	The zero-parameter or optional scalar registration cannot distinguish fixed zero arity from variadic calls.	now now_unix now_utc now_utc_seconds current_timestamp performance_now time time_ns time_us random uuid_v4
 partial	These helpers accept native cryptographic material, byte buffers or option records without a complete source type.	aes_decrypt_file_stream aes_encrypt_file_stream secure_random_token
 partial	Token claims, authentication configuration and responses have application-defined fields.	jwt_decode jwt_encode oauth2_get_token
+partial	The pipeline returns byte buffers, flags and an array of per-stage status dictionaries.	pipe_bytes
+partial	The cursor combines format-dependent rows, a byte offset and an end marker.	read_records

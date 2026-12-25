@@ -16,6 +16,7 @@ use std::io::{BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod records;
 pub const BUILTINS: &[(&str, usize)] = &[
     ("http_get_file_response", 3),
     ("xml_file_select", 2),
@@ -32,6 +33,7 @@ pub const BUILTINS: &[(&str, usize)] = &[
     ("json_file_read", 2),
     ("json_file_write", 3),
     ("jsonl_read_chunk", 4),
+    ("read_records", 5),
     ("jsonl_write", 4),
     ("jsonl_sort", 4),
     ("create_temp_dir", 2),
@@ -951,6 +953,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, args: &[Value]) -> Option<Va
                 tmp.persist_noclobber(path).map_err(|e| e.to_string())?;
                 Ok(Value::Bool(true))
             }
+            "read_records" => records::read(args),
             "jsonl_read_chunk" => {
                 let path = Path::new(text(&args[0])?);
                 let offset = match args[1] {

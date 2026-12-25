@@ -944,6 +944,7 @@ impl Interpreter {
         "json_file_read",
         "json_file_write",
         "jsonl_read_chunk",
+        "read_records",
         "jsonl_write",
         "jsonl_sort",
         "file_lock",
@@ -1192,6 +1193,7 @@ impl Interpreter {
         // Process management functions
         "spawn_process",
         "pipe_commands",
+        "pipe_bytes",
         // Network functions
         "ip_cidr_contains",
         "ip_classify",
@@ -3773,6 +3775,9 @@ impl Interpreter {
                 CallableArity::exact("repeat", vec!["value".to_string(), "count".to_string()])
             }
             "read_stdin" => CallableArity::exact("read_stdin", vec!["max_bytes".to_string()]),
+            "pipe_bytes" => {
+                CallableArity::range("pipe_bytes", 1, 2, vec!["commands".into(), "options".into()])
+            }
             "input" => CallableArity::range("input", 0, 1, vec!["prompt".to_string()]),
             "exit" => CallableArity::range("exit", 0, 1, vec!["code".to_string()]),
             "type" | "type_of" => CallableArity::exact("type", vec!["value".to_string()]),

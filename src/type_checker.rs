@@ -463,6 +463,7 @@ impl TypeChecker {
         for (name, param_types, ret) in [
             ("execute_status", vec![Some(Text), None], result.clone()),
             ("spawn_process", vec![Some(argv.clone()), None], result),
+            ("pipe_bytes", vec![Some(Array(Box::new(argv.clone()))), None], dict.clone()),
             ("pipe_commands", vec![Some(Array(Box::new(argv))), None], Text),
             ("parse_csv_rows", vec![Some(Text)], Array(Box::new(Array(Box::new(Text))))),
             ("read_file_lossy", vec![Some(Text)], Text),
@@ -472,6 +473,11 @@ impl TypeChecker {
             ("json_file_write", vec![Some(Text), Some(Any), Some(Int)], Bool),
             ("jsonl_query", vec![Some(Text), Some(dict.clone())], Array(Box::new(Any))),
             ("jsonl_read_chunk", vec![Some(Text), Some(Int), Some(Int), Some(Int)], dict.clone()),
+            (
+                "read_records",
+                vec![Some(Text), Some(Text), Some(Int), Some(Int), Some(Int)],
+                dict.clone(),
+            ),
             (
                 "jsonl_write",
                 vec![Some(Text), Some(Array(Box::new(Any))), Some(Bool), Some(Int)],

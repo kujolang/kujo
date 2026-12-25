@@ -31,3 +31,29 @@ absolute peak to 256 MiB. Exclude compiler and child memory. Require exact
 byte counts, bounded completion and the downstream handshake independently.
 The data trial caps records per batch, bytes and distinct currencies
 separately. Generate data locally and exclude generators from timing.
+
+## Pipeline contract
+
+`pipe_bytes(commands, options?)` runs 1–32 argv arrays under process-exec.
+There is no shell expansion. The first input defaults to EOF or accepts
+the existing process stdin text/bytes spool. Each OS pipe carries raw bytes
+directly, including NUL. Child stderr streams and final stdout drain separately.
+Use spawn_process options for cwd, environment and redaction (up to 128
+nonempty strings and 64 KiB total). Redaction applies only at parent drains.
+Captures use max_output_bytes per stream (1 MiB default, 64 MiB aggregate
+limit). Overflow discards excess capture while continuing to drain.
+stream_stdout_path requires filesystem-write and receives the complete redacted
+stream through a same-directory temporary file published only on success,
+without replacing an existing path. Budget disk separately. Other stream
+sinks are rejected.
+
+Check success, timed_out, cancelled, stdout (bytes), stdout_truncated and
+stages in input order. Each stage has success, exitcode (-1 without an exit
+code), stderr (bytes) and stderr_truncated. All stages must succeed. An early
+consumer closes its pipe and the producer decides how to handle broken pipe.
+One timeout_ms (default 30000) covers spooling, startup and draining, checked
+between blocking OS calls. cancel_file requires filesystem-read. Unix also
+observes SIGTERM/SIGINT. On interruption terminate Unix process groups or
+Windows jobs and reap children. Escaped Unix descendants are outside the group.
+Startup interruption and spawn errors raise a runtime error with zero-based
+stage after cleanup. Drain and publication errors also raise runtime errors.

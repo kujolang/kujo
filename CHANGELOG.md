@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add concurrent argv pipelines with bounded byte captures (`pipe_bytes`) and
+  a common bounded CSV and JSONL file cursor (`read_records`).
+
 - Add typed command helpers, generated help and Bash completion to the CLI module.
   Preserve empty script argument lists and literal unit separators when running
   with host flags. Add a relocatable orders report example.

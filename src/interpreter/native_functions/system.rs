@@ -1,6 +1,7 @@
 #[cfg(windows)]
 #[path = "process_job_windows.rs"]
 pub(crate) mod command_job;
+pub(crate) mod pipeline;
 
 // File: src/interpreter/native_functions/system.rs
 //
@@ -563,6 +564,7 @@ fn read_process_pipe(
     reader.read(chunk)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_stream_with_limit(
     mut read: impl FnMut(&mut [u8]) -> std::io::Result<usize>,
     max_output_bytes: usize,
@@ -571,6 +573,7 @@ fn collect_stream_with_limit(
     stream_file_path: Option<String>,
     redact_values: Vec<String>,
     cancel_flag: Arc<AtomicBool>,
+    mut full_output: Option<&mut File>,
 ) -> Result<(Vec<u8>, bool), String> {
     let mut collected = Vec::new();
     let mut truncated = false;
@@ -602,6 +605,9 @@ fn collect_stream_with_limit(
             &redacted
         };
         if !output.is_empty() {
+            if let Some(file) = &mut full_output {
+                file.write_all(output).map_err(|e| e.to_string())?;
+            }
             if let Some(sink) = &mut sink {
                 sink.emit(output)?;
             }
@@ -620,6 +626,9 @@ fn collect_stream_with_limit(
 
     let output = redactor.finish();
     if !output.is_empty() {
+        if let Some(file) = &mut full_output {
+            file.write_all(&output).map_err(|e| e.to_string())?;
+        }
         if let Some(sink) = &mut sink {
             sink.emit(&output)?;
         }
@@ -854,6 +863,7 @@ fn run_command_with_spawn_error(
                 stream_file_path,
                 redact_values,
                 cancel_flag.clone(),
+                None,
             )
         })
     };
@@ -871,6 +881,7 @@ fn run_command_with_spawn_error(
                 stream_file_path,
                 redact_values,
                 cancel_flag.clone(),
+                None,
             )
         })
     };
