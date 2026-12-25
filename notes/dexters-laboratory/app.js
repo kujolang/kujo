@@ -83,8 +83,7 @@ async function start() {
     const ctx = plate.getContext("2d");
     ctx.scale(2, 2);
     const num = (id) => text(4, id, 7);
-    const id = () => lab.a[2],
-        other = () => lab.a[3];
+    const id = () => lab.a[2];
     const stage = $("#room"),
         view = $("#view"),
         v = view.getContext("2d");
@@ -182,50 +181,42 @@ async function start() {
     function paint(c, slide, preview = null, wire = false, alternate = ui.alternate) {
         if (photoFor(slide)) crop(lab, photoImages[slide - 13], 0, 0, c);
         else c.drawImage(image(slide - 1), 0, 0, 600, 600);
-        return raster(c, lab.drawing(slide, alternate, preview), wire);
+        return raster(c, lab.styles, lab.drawing(slide, alternate, preview), wire);
     }
 
     function optics() {
-        const { drag, cursor, overlay } = ui;
-        if (station !== "inspect") return;
-        const w = view.clientWidth,
-            h = view.clientHeight,
-            d = Math.min(devicePixelRatio, 2);
-        view.width = w * d;
-        view.height = h * d;
+        if (station !== "inspect" || !view.clientWidth || !view.clientHeight) return;
+        const zoom = +$("#zoom").value,
+            plan = ui.panes(view.clientWidth, view.clientHeight, devicePixelRatio, zoom);
+        const [count, d, w, h] = plan;
+        view.width = w;
+        view.height = h;
         v.scale(d, d);
-        const pair = !!other() && !overlay;
-        const [x, y, scale] = lab.touch.optics(
-            w,
-            h,
-            pair,
-            Number($("#zoom").value),
-            ui.state.subarray(3, 5),
-        );
-        $("#fit").textContent = Number($("#zoom").value).toFixed(1) + "×  ·  Reset";
-
-        function show(slide, shift, alpha) {
+        $("#fit").textContent = zoom.toFixed(1) + "×  ·  Reset";
+        for (let p = 8; p < 8 + count * 12; p += 12) {
+            const [slide, left, width, height, x, y, scale, alpha, tx, ty, tw, cursor] = plan.subarray(
+                p,
+                p + 12,
+            );
             v.save();
             v.beginPath();
-            v.rect(shift, 0, w / (pair ? 2 : 1), h);
+            v.rect(left, 0, width, height);
             v.clip();
-            v.translate(x + shift, y);
+            v.translate(x, y);
             v.scale(scale, scale);
             v.globalAlpha = alpha;
-            paint(v, slide, slide === id() ? drag : null);
-            if (slide === id() && cursor) {
+            paint(v, slide, slide === id() ? ui.drag : null);
+            if (cursor) {
                 v.strokeStyle = "#0c867f";
-                v.strokeRect(cursor[0] - 5, cursor[1] - 5, 10, 10);
+                v.strokeRect(...plan.subarray(4, 8));
             }
             v.restore();
             v.fillStyle = "#16090d";
-            v.fillRect(shift + 8, 8, 115, 24);
+            v.fillRect(tx, ty, tw, 24);
             v.fillStyle = "white";
-            v.font = "12px monospace";
-            v.fillText(text(9, slide, 2), shift + 15, 24);
+            v.font = "12px 'Departure Mono'";
+            v.fillText(text(9, slide, 2), tx + 7, ty + 16, Math.max(tw - 14, 1));
         }
-        show(id(), 0, 1);
-        if (other()) show(other(), pair ? w / 2 : 0, pair ? 1 : 0.4);
     }
     function display(paper = false) {
         const fields = $("#caseFields");
@@ -407,10 +398,15 @@ async function start() {
         pinch(a, b) {
             const box = view.getBoundingClientRect(),
                 zoom = $("#zoom");
-            const prior = Number(zoom.value);
-            zoom.value = (prior * b.d) / a.d;
-            const ratio = Number(zoom.value) / prior;
-            lab.touch.pinch(box.height, a.x - box.left, a.y - box.top, b.x - a.x, b.y - a.y, ratio);
+            zoom.value = ui.focus(
+                box.height,
+                +zoom.value,
+                a.x - box.left,
+                a.y - box.top,
+                b.x - a.x,
+                b.y - a.y,
+                b.d / a.d,
+            );
             optics();
         },
     });

@@ -9,6 +9,7 @@ export function laboratory(bytes) {
         if (!pointer) throw Error("Cannot allocate the Blood engine");
         return pointer;
     };
+    const panes = allocate(32 * 8);
     const dye = allocate(760 * 256 * 4),
         ink = allocate(129 * 8);
     const contacts = allocate(56 * 8 * 5);
@@ -64,24 +65,14 @@ export function laboratory(bytes) {
     const state = new Float64Array(e.memory.buffer, scope, 32);
     const stations = ["bench", "clasp", "coffee", "wall", "drawer", "inspect"];
     const controls = {
+        panes(w, h, d, zoom) {
+            e.lab_panes(scope, 32, p, size, panes, 32, w, h, d, zoom);
+            return new Float64Array(e.memory.buffer, panes, 32);
+        },
+        focus: (...args) => e.lab_focus(scope, 32, ...args),
         *display(mode, graphics, paper) {
-            const n = e.lab_display(
-                scope,
-                32,
-                p,
-                size,
-                synopsis,
-                14,
-                layout,
-                256,
-                pool,
-                8192,
-                utf8,
-                2048,
-                mode,
-                +graphics,
-                +paper,
-            );
+            const args = [scope, 32, p, size, synopsis, 14, layout, 256, pool, 8192, utf8, 2048];
+            const n = e.lab_display(...args, mode, +graphics, +paper);
             const data = new Float64Array(e.memory.buffer, layout, 256);
             const part = (start, end) =>
                 decoder.decode(new Uint8Array(e.memory.buffer, pool + start, end - start));
@@ -103,15 +94,6 @@ export function laboratory(bytes) {
         get drag() {
             return state[9] === 1 || state[9] === 4 ? state.subarray(10, 16) : null;
         },
-        get cursor() {
-            return state[16] ? state.subarray(17, 19) : null;
-        },
-        get tool() {
-            return state[8];
-        },
-        get overlay() {
-            return !!state[21];
-        },
         get alternate() {
             return !!state[22];
         },
@@ -121,6 +103,15 @@ export function laboratory(bytes) {
     };
     e.lab_materials(materials, 864);
     const room = {
+        density: e.lab_resolution_scale,
+        ray(x, y, b) {
+            if (e.lab_ray(layout, 2, x - b.left, y - b.top, b.width, b.height))
+                return new Float64Array(e.memory.buffer, layout, 2);
+        },
+        wallHit({ x, y }) {
+            e.lab_wall_hit(layout, 2, x, y);
+            return new Float64Array(e.memory.buffer, layout, 2);
+        },
         surfaces: new Float64Array(e.memory.buffer, materials, 864),
         pixels(id, w, h) {
             if (e.lab_texture(surface, 1536 * 768 * 4, id))
@@ -260,6 +251,10 @@ export function laboratory(bytes) {
         select,
         edit,
         text,
+        styles: Array.from({ length: 15 }, (_, i) => {
+            const dash = text(12, i, 1);
+            return { color: text(12, i), dash: dash ? dash.split(" ").map(Number) : [] };
+        }),
         studies,
         photos,
         crop(kind, index, w, h) {

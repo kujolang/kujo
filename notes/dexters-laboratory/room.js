@@ -189,8 +189,7 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         };
     }
 
-    const [top, wall, chart, strings, screen, oldCard, card, ambient, sun, fill, bulb] =
-        handles.slice(18);
+    const [top, , chart, strings, screen, oldCard, card, ambient, sun, fill, bulb] = handles.slice(18);
     top.receiveShadow = true;
     const mirror = add(
         scene,
@@ -278,14 +277,12 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         engine.station(name);
     }
     function pick(x, y) {
-        const b = canvas.getBoundingClientRect();
-        ray.setFromCamera(
-            { x: ((x - b.left) / b.width) * 2 - 1, y: 1 - (2 * (y - b.top)) / b.height },
-            camera,
-        );
+        const point = engine.ray(x, y, canvas.getBoundingClientRect());
+        if (!point) return;
+        ray.setFromCamera({ x: point[0], y: point[1] }, camera);
         for (let hit of ray.intersectObjects(scene.children, true)) {
             let o = hit.object;
-            if (mode === "wall" && o === chart) return [hit.uv.x * 600, (1 - hit.uv.y) * 600];
+            if (mode === "wall" && o === chart) return engine.wallHit(hit.uv);
             let hidden = false;
             for (let parent = o; parent; parent = parent.parent) if (!parent.visible) hidden = true;
             if (hidden) continue;
@@ -297,7 +294,7 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         const w = canvas.clientWidth,
             h = canvas.clientHeight;
         if (!w || !h) return;
-        const ratio = Math.min(devicePixelRatio, 1.6, Math.sqrt(2100000 / (w * h)));
+        const ratio = engine.density(w, h, devicePixelRatio, 1);
         if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio))
             renderer.setSize(w * ratio, h * ratio, false);
         camera.aspect = w / h;

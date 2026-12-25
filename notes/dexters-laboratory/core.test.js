@@ -430,3 +430,22 @@ test("Two or more contacts cancel tools until every contact has lifted", () => {
     assert.equal(track(2, 19, 0, 0), 3);
     assert.equal(track(3, 19, 0, 0), 0);
 });
+test("Pane clips, overlaid labels, pointer projection and zoom bounds", () => {
+    const l = lab(),
+        u = l.controls;
+    l.select(1, 2);
+    u.input(0, 1);
+    const split = u.panes(800, 400, 2, 1);
+    assert.equal(split[10], 400);
+    assert.equal(split[21], 400);
+    assert.equal(u.focus(400, 1, 200, 200, 0, 0, 8), 5);
+    u.input(11);
+    const overlay = u.panes(800, 400, 2, 1);
+    assert.equal(overlay[10], 800);
+    assert.equal(overlay[21], 0);
+    assert.equal(overlay[27], 0.4);
+    assert.ok(overlay[29] > overlay[17]);
+    assert.deepEqual([...l.room.ray(400, 200, { left: 0, top: 0, width: 800, height: 400 })], [0, 0]);
+    assert.deepEqual([...l.room.wallHit({ x: 0.3, y: 0.25 })], [180, 450]);
+    assert.equal(l.styles[1].color, "#197fb1");
+});

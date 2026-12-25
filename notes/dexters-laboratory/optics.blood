@@ -22,6 +22,10 @@ fn constrain_axis(offset: f64, content: f64, pane: f64) -> f64 {
 // The screen-to-study transform always uses the left pane for annotations.
 @export("lab_optics")
 pub fn optics(mut out: [f64], width: f64, height: f64, paired: u32, zoom: f64, dx: f64, dy: f64) {
+    calculate_optics(mut out, width, height, paired, zoom, dx, dy)
+}
+
+fn calculate_optics(mut out: [f64], width: f64, height: f64, paired: u32, zoom: f64, dx: f64, dy: f64) {
     let pane = if paired == 1 { width * 0.5 } else { width }
     let span = std.f64.min(pane, height) * 0.91 * zoom
     let x = constrain_axis(dx, span, pane)
@@ -59,6 +63,10 @@ fn point(mut state: [f64], px: f64, py: f64, clamp: u32) -> u32 {
 // zoom selected by the range control after step rounding.
 @export("lab_pinch")
 pub fn pinch(mut state: [f64], height: f64, x: f64, y: f64, dx: f64, dy: f64, ratio: f64) {
+    adjust_focus(mut state, height, x, y, dx, dy, ratio)
+}
+
+fn adjust_focus(mut state: [f64], height: f64, x: f64, y: f64, dx: f64, dy: f64, ratio: f64) {
     let width = state[5]
     let center = if x > width { width * 1.5 } else { width * 0.5 }
     state[3] = state[3] * ratio + (x - center) * (1.0 - ratio) + dx

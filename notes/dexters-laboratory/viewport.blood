@@ -1,0 +1,181 @@
+namespace lab
+
+// Dashes are defined with the ink so answers and rejected axes have
+// the same visual meaning in Inspect, on the wall and in a printed report.
+fn ink_hex(ink: u32) -> str {
+    if ink == analyst {
+        return "#008278"
+    }
+    if ink == answer {
+        return "#197fb1"
+    }
+    if ink == rejected {
+        return "#dc730a"
+    }
+    if ink == excluded {
+        return "#ce6205"
+    }
+    if ink == center_ink {
+        return "#50615f"
+    }
+    if ink == grid_ink {
+        return "#52333b"
+    }
+    if ink == rail_ink {
+        return "#92626a"
+    }
+    if ink == arc_ink {
+        return "#f14250"
+    }
+    if ink == hot_ink {
+        return "#ffbe68"
+    }
+    if ink == sample_ink {
+        return "#a10e25"
+    }
+    if ink == highlight_ink {
+        return "#ffe3ce"
+    }
+    if ink == release_ink {
+        return "#efb558"
+    }
+    if ink == correct_ink {
+        return "#69efc1"
+    }
+    if ink == trace_ink {
+        return "#92677e"
+    }
+    "#20080a"
+}
+
+fn drawing_style(ink: u32, field: u32) -> str {
+    if field == 0 {
+        return ink_hex(ink)
+    }
+    if ink == answer {
+        return "7 5"
+    }
+    if ink == rejected {
+        return "9 6"
+    }
+    ""
+}
+
+// Scene and drawing surfaces have different memory and fill-rate costs.
+// Return integral backing dimensions without changing the CSS aspect.
+fn device_density(width: f64, height: f64, ratio: f64, perspective: bool) -> f64 {
+    if width <= 0.0 || height <= 0.0 || ratio <= 0.0 {
+        return 1.0
+    }
+    let area = width * height
+    if perspective {
+        let budget = std.f64.sqrt(2100000.0 / area)
+        return std.f64.min(budget, std.f64.min(ratio, 1.6))
+    }
+    let budget = std.f64.sqrt(6400000.0 / area)
+    std.f64.min(budget, std.f64.min(ratio, 2.0))
+}
+
+// Each pane describes clipping, letterboxing, opacity and the associated
+// label. For overlays the second label is stacked below the primary label.
+const pane_start: u64 = 8
+const pane_stride: u64 = 12
+
+fn pane(
+    mut plan: [f64], index: u64, s: [f64], slide: f64,
+    height: f64, overlay: bool, focus: bool
+) {
+    let p = pane_start + index * pane_stride
+    let shift = if overlay { 0.0 } else { s[5] * index.to_f64() }
+    let ghost = overlay && index == 1
+    plan[p] = slide
+    plan[p + 1] = shift
+    plan[p + 2] = s[5]
+    plan[p + 3] = height
+    plan[p + 4] = shift + s[0]
+    plan[p + 5] = s[1]
+    plan[p + 6] = s[2]
+    plan[p + 7] = if ghost { 0.4 } else { 1.0 }
+    plan[p + 8] = shift + 8.0
+    plan[p + 9] = if ghost { 36.0 } else { 8.0 }
+    plan[p + 10] = std.f64.clamp(s[5] - 16.0, 1.0, 208.0)
+    plan[p + 11] = if focus { 1.0 } else { 0.0 }
+}
+
+fn cursor_box(mut plan: [f64], s: [f64]) {
+    let scale = s[2]
+    let radius = std.f64.max(5.0, 3.0 / scale)
+    plan[4] = s[cursor_x] - radius
+    plan[5] = s[cursor_y] - radius
+    plan[6] = radius * 2.0
+    plan[7] = radius * 2.0
+}
+
+@export("lab_panes")
+pub fn panes(
+    mut s: [f64], a: [f64], mut plan: [f64],
+    width: f64, height: f64, ratio: f64, zoom: f64
+) {
+    if plan.len() < 32 || width <= 0.0 || height <= 0.0 {
+        return
+    }
+    let compare = a[3] != 0.0
+    let overlay = compare && s[overlay_on] != 0.0
+    let split: u32 = if compare && !overlay { 1 } else { 0 }
+    let dx = s[3]
+    let dy = s[4]
+    let scale = std.f64.clamp(zoom, 1.0, 5.0)
+    calculate_optics(mut s, width, height, split, scale, dx, dy)
+    let density = device_density(width, height, ratio, false)
+    plan[0] = if compare { 2.0 } else { 1.0 }
+    plan[1] = density
+    plan[2] = width * density
+    plan[3] = height * density
+    let focus = s[keyboard_active] != 0.0
+    if focus {
+        cursor_box(mut plan, s)
+    }
+    pane(mut plan, 0, s, a[2], height, overlay, focus)
+    if compare {
+        pane(mut plan, 1, s, a[3], height, overlay, false)
+    }
+}
+
+@export("lab_focus")
+pub fn focus(
+    mut s: [f64], height: f64, zoom: f64,
+    x: f64, y: f64, dx: f64, dy: f64, ratio: f64
+) -> f64 {
+    // Quantize before adjusting the pan, in the same units as the dial.
+    // Otherwise repeated pinches can cause a stationary target to drift.
+    let previous = std.f64.clamp(zoom, 1.0, 5.0)
+    let target = std.f64.clamp(previous * ratio, 1.0, 5.0)
+    let units = (target * 1000.0 + 0.5).to_u64()
+    let current = units.to_f64() / 1000.0
+    adjust_focus(mut s, height, x, y, dx, dy, current / previous)
+    current
+}
+
+@export("lab_resolution_scale")
+pub fn resolution_scale(width: f64, height: f64, ratio: f64, perspective: u32) -> f64 {
+    device_density(width, height, ratio, perspective == 1)
+}
+
+@export("lab_ray")
+pub fn ray(mut out: [f64], x: f64, y: f64, width: f64, height: f64) -> u32 {
+    if width <= 0.0 || height <= 0.0 || out.len() < 2 {
+        return 0
+    }
+    if x < 0.0 || x > width || y < 0.0 || y > height {
+        return 0
+    }
+    out[0] = 2.0 * x / width - 1.0
+    out[1] = 1.0 - 2.0 * y / height
+    1
+}
+
+@export("lab_wall_hit")
+pub fn wall_hit(mut out: [f64], x: f64, y: f64) {
+    out[0] = std.f64.clamp(x * 600.0, 0.0, 600.0)
+    out[1] = std.f64.clamp((1.0 - y) * 600.0, 0.0, 600.0)
+}

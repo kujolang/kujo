@@ -1,22 +1,6 @@
 import { gestures } from "./gestures.js";
 
-const colors = [
-    "#008278",
-    "#197fb1",
-    "#dc730a",
-    "#ce6205",
-    "#50615f",
-    "#52333b",
-    "#92626a",
-    "#f14250",
-    "#ffbe68",
-    "#a10e25",
-    "#ffe3ce",
-    "#efb558",
-    "#69efc1",
-    "#92677e",
-];
-export function raster(c, data, wire = false) {
+export function raster(c, styles, data, wire = false) {
     const lines = [];
     c.save();
     c.font = "bold 14px monospace";
@@ -30,8 +14,8 @@ export function raster(c, data, wire = false) {
             if (wire) continue;
         }
         c.lineWidth = width;
-        c.strokeStyle = c.fillStyle = colors[ink];
-        c.setLineDash(ink === 2 ? [9, 6] : ink === 1 ? [7, 5] : []);
+        c.strokeStyle = c.fillStyle = styles[ink].color;
+        c.setLineDash(styles[ink].dash);
         c.beginPath();
         if (kind === 1 || kind === 3) {
             c.moveTo(x, y);
@@ -40,7 +24,7 @@ export function raster(c, data, wire = false) {
         if (kind === 4) c.fill();
         else if (kind === 5) {
             c.fill();
-            c.fillStyle = "#20080a";
+            c.fillStyle = styles[14].color;
             c.fillText(angle, x, y + 1);
         } else c.stroke();
     }
@@ -48,7 +32,7 @@ export function raster(c, data, wire = false) {
     return lines;
 }
 
-export function reconstruction({ trial, touch }, save) {
+export function reconstruction({ trial, touch, styles, room }, save) {
     const $ = (id) => document.getElementById(id),
         dialog = $("trial"),
         canvas = $("volume"),
@@ -60,11 +44,11 @@ export function reconstruction({ trial, touch }, save) {
         if (!dialog.open) return;
         const w = canvas.clientWidth,
             h = canvas.clientHeight,
-            d = Math.min(devicePixelRatio, 2);
+            d = room.density(w, h, devicePixelRatio, 0);
         canvas.width = Math.round(w * d);
         canvas.height = Math.round(h * d);
         c.scale(d, d);
-        raster(c, trial.draw(w, h, performance.now()));
+        raster(c, styles, trial.draw(w, h, performance.now()));
         ["round", "mission", "feedback", "reading", "elapsed", "play"].forEach((key, i) => {
             const value = trial.text(i);
             if ($(key).textContent !== value) $(key).textContent = value;
