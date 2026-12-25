@@ -46,7 +46,12 @@ for mode in control kujo; do
   done | tee "../$mode.results"
   sha256sum -c "../$mode.sha"
 done
-grep -q ' PASS$' ../control.results
-if grep -Eq ' (FAIL|ERROR|TIMEOUT)$' ../kujo.results; then
-  echo "::warning::Upstream compatibility incomplete. See kujo.results for failures."
-fi
+# A pass cannot be inferred from an incomplete, skipped or failing run.
+for results in ../control.results ../kujo.results; do
+  test "$(wc -l < "$results")" -eq 35
+  test "$(grep -c ' PASS$' "$results")" -ge 27
+  if grep -Ev ' (PASS|SKIP)$' "$results"; then
+    echo "::error::Upstream regression in $results"
+    exit 1
+  fi
+done

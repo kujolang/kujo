@@ -7,6 +7,7 @@ on:
       - .github/workflows/tiny-batch2.yml
       - benchmarks/tiny-builds/batch2/*.kujo
       - benchmarks/tiny-builds/batch2/*.py
+      - benchmarks/tiny-builds/batch2/tests/*.py
       - benchmarks/tiny-builds/batch2/*.sh
 permissions:
   contents: read
