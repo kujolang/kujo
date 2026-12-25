@@ -1,0 +1,6 @@
+node_modules/
+voice.json
+takes/
+*.wav
+frame*.png
+film.mp4

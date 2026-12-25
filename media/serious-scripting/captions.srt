@@ -1,0 +1,29 @@
+1
+00:00:00,070 --> 00:00:03,163
+Eight thousand pages in, your build stops.
+
+2
+00:00:03,560 --> 00:00:05,898
+How do you finish without starting over?
+
+3
+00:00:07,570 --> 00:00:10,550
+We gave a Kujo script
+ten thousand products,
+
+4
+00:00:10,550 --> 00:00:12,384
+then stopped it at eight thousand.
+
+5
+00:00:13,580 --> 00:00:17,897
+Run it again. It checks every page and
+writes the missing two thousand.
+
+6
+00:00:18,250 --> 00:00:20,456
+One more run. Zero writes.
+
+7
+00:00:21,620 --> 00:00:24,357
+Kujo. Built for serious scripting.

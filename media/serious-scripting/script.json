@@ -1,0 +1,45 @@
+{
+  "model_id": "eleven_v4",
+  "voice_id": "nPczCjzI2devNBz1zQrb",
+  "settings": {
+    "stability": 0.5
+  },
+  "bed_db": -1,
+  "duck_db": 12,
+  "attack_ms": 150,
+  "release_ms": 420,
+  "cues": [
+    {
+      "start": 0.07,
+      "end": 3.44,
+      "text": "Eight thousand pages in, your build stops."
+    },
+    {
+      "start": 3.56,
+      "end": 7.39,
+      "text": "How do you finish without starting over?"
+    },
+    {
+      "start": 7.57,
+      "end": 13.35,
+      "text": "We gave a Kujo script ten thousand products, then stopped it at eight thousand.",
+      "spoken": "We gave a Koo-joe script ten thousand products, then stopped it at eight thousand."
+    },
+    {
+      "start": 13.58,
+      "end": 18.08,
+      "text": "Run it again. It checks every page and writes the missing two thousand."
+    },
+    {
+      "start": 18.25,
+      "end": 21.38,
+      "text": "One more run. Zero writes."
+    },
+    {
+      "start": 21.62,
+      "end": 25.32,
+      "text": "Kujo. Built for serious scripting.",
+      "spoken": "Koo-joe. Built for serious scripting."
+    }
+  ]
+}

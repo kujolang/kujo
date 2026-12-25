@@ -1,0 +1,11 @@
+{
+  "kind":"demo", "music":"action", "tool":"KUJO",
+  "category":"CATALOG BUILD",
+  "hook":["8,000 PAGES IN.","THE BUILD ","STOPS."],
+  "intro":"Finish without starting over.",
+  "detail":"LOCAL FILES   /   NO API KEYS",
+  "closing":"OPEN SOURCE",
+  "action":"Built for serious scripting.",
+  "url":"kujolang.ai",
+  "sources":["catalog.kujo","seed.kujo","results.jsonl"]
+}

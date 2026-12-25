@@ -1,0 +1,11 @@
+Eight thousand pages in, your build stops.
+
+How do you finish without starting over?
+
+We gave a Kujo script ten thousand products, then stopped it at eight thousand.
+
+Run it again. It checks every page and writes the missing two thousand.
+
+One more run. Zero writes.
+
+Kujo. Built for serious scripting.
