@@ -495,6 +495,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
+name = "bcode_confined_fs"
+version = "0.0.1-alpha.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "122768c3da2a44134a9942338ff231f0e40c1eb0fac02bf977864060fc9c0c1f"
+dependencies = [
+ "libc",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "bcrypt"
 version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2703,6 +2714,7 @@ dependencies = [
  "apple-native-keyring-store",
  "arcforge-platform-fs",
  "base64 0.21.7",
+ "bcode_confined_fs",
  "bcrypt",
  "bstr",
  "cap-fs-ext",
@@ -2790,6 +2802,7 @@ dependencies = [
  "uuid",
  "win-custody",
  "windows-native-keyring-store",
+ "windows-permissions",
  "windows-sys 0.61.2",
  "winsafe",
  "winx",
@@ -5864,6 +5877,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d54e417b9761be91da0ab663a5e393e9e54820e55fa9a1d902b978bda3a71ba"
 dependencies = [
  "windows-core 0.101.0",
+]
+
+[[package]]
+name = "windows-permissions"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e2ccdc3c6bf4d4a094e031b63fadd08d8e42abd259940eb8aa5fdc09d4bf9be"
+dependencies = [
+ "bitflags 1.3.2",
+ "winapi",
 ]
 
 [[package]]

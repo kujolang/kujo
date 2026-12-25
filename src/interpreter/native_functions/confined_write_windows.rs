@@ -110,6 +110,142 @@ pub(super) fn write(
     Ok(())
 }
 
+use bcode_confined_fs::{Dir as SnapshotDir, RenameMode};
+use windows_permissions::{
+    constants::{SeObjectType::SE_FILE_OBJECT, SecurityInformation},
+    wrappers::{
+        ConvertSecurityDescriptorToStringSecurityDescriptor as sddl, GetSecurityInfo,
+        SetSecurityInfo,
+    },
+    LocalBox, SecurityDescriptor,
+};
+use windows_sys::Win32::Storage::FileSystem::{READ_CONTROL, WRITE_DAC};
+
+fn private_policy() -> io::Result<LocalBox<SecurityDescriptor>> {
+    "D:P(A;;FA;;;OW)".parse()
+}
+
+fn verify_private(file: &File) -> io::Result<()> {
+    let actual = GetSecurityInfo(file, SE_FILE_OBJECT, SecurityInformation::Dacl)?;
+    if sddl(&actual, SecurityInformation::Dacl)?
+        != sddl(&*private_policy()?, SecurityInformation::Dacl)?
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "expected protected owner-only snapshot",
+        ));
+    }
+    Ok(())
+}
+
+struct RemoveDirectory(File);
+
+impl Drop for RemoveDirectory {
+    fn drop(&mut self) {
+        let _ = arcforge_platform_fs::remove_open_item(&self.0);
+    }
+}
+
+// Keep the source name inside a private directory. Both sides of the POSIX
+// rename stay relative to open directories, even if their parents move.
+pub(super) struct PrivateSnapshot {
+    file: Option<File>,
+    staging: SnapshotDir,
+    _cleanup: RemoveDirectory,
+    parent: SnapshotDir,
+}
+
+impl PrivateSnapshot {
+    pub(super) fn new(directory: &std::path::Path) -> io::Result<Self> {
+        let parent = SnapshotDir::open_following_links(directory)?;
+        let name = format!(".kujo-snapshot-{}", uuid::Uuid::new_v4());
+        let name = OsStr::new(&name);
+        parent.create_private_dir(name)?;
+        let staging = parent.open_dir(name)?;
+        if !staging.is_private()? {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let removal = entry_options(DELETE, FILE_DIRECTORY_FILE).open_at(parent.as_file(), name)?;
+        if arcforge_platform_fs::input_file_identity(&removal)?
+            != arcforge_platform_fs::input_file_identity(staging.as_file())?
+        {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let cleanup = RemoveDirectory(removal);
+        let file = entry_options(
+            GENERIC_WRITE | DELETE | READ_CONTROL | WRITE_DAC,
+            FILE_NON_DIRECTORY_FILE,
+        )
+        .create_new(true)
+        .open_at(staging.as_file(), "snapshot")?;
+        let mut next = Self { file: Some(file), staging, _cleanup: cleanup, parent };
+        let policy = private_policy()?;
+        let acl = policy.dacl().ok_or(io::ErrorKind::PermissionDenied)?;
+        SetSecurityInfo(
+            next.as_file_mut(),
+            SE_FILE_OBJECT,
+            SecurityInformation::Dacl | SecurityInformation::ProtectedDacl,
+            None,
+            None,
+            Some(acl),
+            None,
+        )?;
+        verify_private(next.as_file_mut())?;
+        Ok(next)
+    }
+
+    pub(super) fn as_file_mut(&mut self) -> &mut File {
+        self.file.as_mut().expect("unpublished snapshot")
+    }
+
+    pub(super) fn publish(mut self, name: &OsStr) -> io::Result<()> {
+        self.staging.rename(OsStr::new("snapshot"), &self.parent, name, RenameMode::Replace)?;
+        drop(self.file.take());
+        Ok(())
+    }
+}
+
+impl Drop for PrivateSnapshot {
+    fn drop(&mut self) {
+        if let Some(file) = self.file.take() {
+            let _ = file.delete_by_handle();
+        }
+    }
+}
+
+#[test]
+fn concurrent_snapshots_retain_private_acl_after_every_round() {
+    use std::io::{Read, Write};
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("private.json");
+    for round in 0u8..4 {
+        let barrier = std::sync::Barrier::new(4);
+        std::thread::scope(|scope| {
+            for writer in 0u8..4 {
+                let parent = root.path();
+                let barrier = &barrier;
+                scope.spawn(move || {
+                    // Synchronize before fallible work so an I/O error cannot
+                    // strand another writer behind the barrier.
+                    barrier.wait();
+                    let mut next = PrivateSnapshot::new(parent).unwrap();
+                    next.as_file_mut().write_all(&[4 * round + writer; 1024]).unwrap();
+                    next.publish(OsStr::new("private.json")).unwrap();
+                });
+            }
+        });
+        let mut published = File::open(&path).unwrap();
+        verify_private(&published).expect("the published file must retain its protected DACL");
+        let mut bytes = Vec::new();
+        published.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes.len(), 1024);
+        assert_eq!(bytes[0] / 4, round);
+        assert!(bytes.iter().all(|&byte| byte == bytes[0]));
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+    root.close().unwrap();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
