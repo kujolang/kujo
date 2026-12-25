@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" /><title>Dexter’s Laboratory • Undertow</title>
+    <style>
+        @font-face {
+            font-family: Bodoni;
+            src: url(assets/Bodoni.ttf);
+        }
+        @font-face {
+            font-family: Mono;
+            src: url(assets/mono.woff2);
+        }
+        body {
+            background: #000;
+            margin: 0;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+    </style>
+    <main
+        data-composition-id="undertow"
+        data-width="1920"
+        data-height="1080"
+        data-fps="30"
+        data-duration="35.4"
+        data-start="0"
+    >
+        <canvas width="1920" height="1080"></canvas>
+        <audio
+            id="score"
+            data-start="0"
+            data-track-index="1"
+            data-duration="35.4"
+            src="assets/mix.wav"
+        ></audio>
+    </main>
+    <script src="assets/gsap.min.js"></script>
+    <script src="motion.js"></script>
+</html>
