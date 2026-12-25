@@ -250,6 +250,8 @@ This first-ten-minutes path gives you a normal script, a replay-only AI example,
 and a least-privilege execution example. The longer contributor workflow lives in
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
+[Tiny Builds](benchmarks/tiny-builds/) contains a standalone benchmark compiler, the HTTP pong server and 17 command-line tools with reproducible measurements.
+
 ## Core Reference Links
 
 - [Rust source inventory and remaining unsafe boundaries](docs/audits/ZERO_UNSAFE_MIGRATION.md)

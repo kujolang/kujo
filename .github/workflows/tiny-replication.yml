@@ -1,0 +1,142 @@
+name: Tiny Builds replication
+on:
+  push:
+    branches: [bench/tiny-builds-batch-1]
+    paths:
+      - .github/workflows/tiny-replication.yml
+      - benchmarks/tiny-builds/compiler/**
+      - benchmarks/tiny-builds/compat/*.kujo
+      - benchmarks/tiny-builds/compat/replicate.py
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replicate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2, 3]
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 9961b8dde10364a01a640aefe6eec74a0e189d27
+          path: previous
+          persist-credentials: false
+      - name: Build archived tools and candidate from source
+        run: |
+          lscpu | tee cpu.txt
+          grep -qw avx2 /proc/cpuinfo
+          export CARGO_TARGET_DIR="$PWD/target"
+          (
+            cd previous
+            cargo build --locked --no-default-features --features runtime-network --bin kujo
+            ln -s "$CARGO_TARGET_DIR" target
+            benchmarks/tiny-builds/compat/build.sh target/old
+          )
+          cargo build --locked --target-dir target --manifest-path benchmarks/tiny-builds/compiler/Cargo.toml
+          cargo test --locked --target-dir target --manifest-path benchmarks/tiny-builds/compiler/Cargo.toml
+          benchmarks/tiny-builds/compat/build.sh target/new
+          sha256sum target/{old,new}/{wc,cat,grep}
+      - name: Run independent three-way trials
+        run: |
+          for t in /usr/bin/{cat,wc,grep}; do "$t" --version | head -1; done
+          python3 benchmarks/tiny-builds/compat/replicate.py target/old target/new > replica.json
+          python3 - <<'PY'
+          import json
+          data = json.load(open('replica.json'))
+          for row in data['rows']:
+              print(row['tool'], row['mode'], row['median_ns'])
+          print('::notice title=replica::' + json.dumps(data, separators=(',', ':')))
+          PY
+      - name: Retrieve previous grep and compare directly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51492716963 -n linux-replication-1 -D "$RUNNER_TEMP/pre-size"
+          chmod +x "$RUNNER_TEMP/pre-size/target/new/grep"
+          python3 benchmarks/tiny-builds/compat/replicate.py "$RUNNER_TEMP/pre-size/target/new" target/new --pre-size > pre-size.json
+      - name: Compare forced input strategies with the same scanner
+        run: |
+          set -eu
+          dir=benchmarks/tiny-builds/compat
+          for mode in true false; do
+            mkdir -p target/$mode
+            sed "s/if native_prefer_mapping()/if $mode/" "$dir/grep.kujo" >target/$mode/grep.kujo
+            target/debug/kujo-tiny native --allow-fs-read target/$mode/grep.kujo -o target/$mode/grep
+          done
+          python3 "$dir/replicate.py" target/false target/true --strategies > strategies.json
+      - name: Retrieve pinned pre-optimization cat
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51486986955 -n linux-replication -D "$RUNNER_TEMP/pre-cat"
+          cp "$RUNNER_TEMP/pre-cat/target/new/cat" "$RUNNER_TEMP/cat"
+          echo "3b0ed01aecc467a6888d9974616dae31e4230316857dd0c45e5fe6ac6f42d231  $RUNNER_TEMP/cat" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/cat"
+      - name: Check cat boundaries and run supplemental comparisons
+        run: |
+          python3 benchmarks/tiny-builds/compat/boundaries.py target/new
+          python3 benchmarks/tiny-builds/compat/parity.py target/new grep > grep-parity.jsonl
+          python3 benchmarks/tiny-builds/compat/cat_edges.py target/new
+          python3 benchmarks/tiny-builds/compat/parity.py target/new cat > cat-parity.jsonl
+          python3 benchmarks/tiny-builds/compat/cat_trials.py "$RUNNER_TEMP" target/new > cat-trials.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-replication-${{ matrix.repeat }}
+          path: |
+            cpu.txt
+            strategies.json
+            pre-size.json
+            grep-parity.jsonl
+            cat-parity.jsonl
+            cat-trials.json
+            replica.json
+            target/new/cat
+            target/new/wc
+            target/new/grep
+  upstream:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [coreutils-9.4, grep-3.11]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: bash benchmarks/tiny-builds/compat/hosted_suites.sh ${{ matrix.package }} control
+      - name: Retrieve measured executables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..90}; do
+            if gh run download "$GITHUB_RUN_ID" -n linux-replication-1 -D "$RUNNER_TEMP/measured"; then
+              cp -r "$RUNNER_TEMP/measured/target/new" "$RUNNER_TEMP/audit/runner"
+              chmod +x "$RUNNER_TEMP"/audit/runner/*
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      - run: bash benchmarks/tiny-builds/compat/hosted_suites.sh ${{ matrix.package }} kujo
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: upstream-${{ matrix.package }}
+          path: |
+            ${{ runner.temp }}/build/*.log
+            ${{ runner.temp }}/build/*.hash
+            ${{ runner.temp }}/build/*.results
+            ${{ runner.temp }}/build/*.final
+            ${{ runner.temp }}/build/*.make
+            ${{ runner.temp }}/build/*.configure

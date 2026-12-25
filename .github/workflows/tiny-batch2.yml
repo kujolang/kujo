@@ -1,0 +1,58 @@
+name: Tiny Builds batch 2
+on:
+  workflow_dispatch:
+  push:
+    branches: [bench/tiny-builds-batch-2]
+    paths:
+      - .github/workflows/tiny-batch2.yml
+      - benchmarks/tiny-builds/batch2/*.kujo
+      - benchmarks/tiny-builds/batch2/*.py
+      - benchmarks/tiny-builds/batch2/tests/*.py
+      - benchmarks/tiny-builds/batch2/*.sh
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+      OPENSSL_NO_VENDOR: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Compile twice with identical bytes
+        run: |
+          cargo build --locked --target-dir target --manifest-path benchmarks/tiny-builds/compiler/Cargo.toml
+          cargo test --locked --target-dir target --manifest-path benchmarks/tiny-builds/compiler/Cargo.toml
+          benchmarks/tiny-builds/batch2/build.sh echo yes head uniq base64 hexdump sort
+          sudo apt-get update
+          sudo apt-get install -y bsdextrautils locales valgrind libc6-dbg
+          bash benchmarks/tiny-builds/batch2/prepare-locale.sh
+      - name: Compare stdout, stderr, status, size and warm launches
+        run: |
+          cd target/batch2
+          python3 ../../benchmarks/tiny-builds/batch2/verify.py
+          python3 ../../benchmarks/tiny-builds/batch2/tests/bounds.py
+          bash ../../benchmarks/tiny-builds/batch2/tests/head-offset.sh
+          timeout 60 python3 ../../benchmarks/tiny-builds/batch2/comparison/pipe.py
+          python3 ../../benchmarks/tiny-builds/batch2/tests/resources.py > resources.json
+          sed "s/^/RESOURCES /" resources.json
+      - name: Compare upstream GNU scripts
+        if: always() && hashFiles('target/batch2/sort') != ''
+        run: |
+          cd target/batch2
+          bash ../../benchmarks/tiny-builds/batch2/upstream.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: batch2-ledger
+          path: |
+            target/batch2/run.json
+            target/batch2/resources.json
+            target/batch2/upstream/*.results
+            target/batch2/upstream/*.sha
+            target/batch2/upstream/*-stock.log
+            target/batch2/upstream/coreutils-9.4/tests/**/*.log

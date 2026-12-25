@@ -1,0 +1,4 @@
+{"suite": "bre", "locale": "C", "cases": 55, "passed": 55, "differences": [], "binary": "3d9b4f3d186f60b65f8c7236369ab5e8905f613dd2ef4362472b5889765a1868"}
+{"suite": "bre", "locale": "C.utf8", "cases": 55, "passed": 55, "differences": [], "binary": "3d9b4f3d186f60b65f8c7236369ab5e8905f613dd2ef4362472b5889765a1868"}
+{"suite": "ere", "locale": "C", "cases": 129, "passed": 129, "differences": [], "binary": "3d9b4f3d186f60b65f8c7236369ab5e8905f613dd2ef4362472b5889765a1868"}
+{"suite": "ere", "locale": "C.utf8", "cases": 129, "passed": 129, "differences": [], "binary": "3d9b4f3d186f60b65f8c7236369ab5e8905f613dd2ef4362472b5889765a1868"}

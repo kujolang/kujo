@@ -1,0 +1,7 @@
+cut 48 passed
+tr 60 passed
+tail 120 passed
+diff 36 passed
+find 4 passed
+du 4 passed
+xargs 8 passed

@@ -1,0 +1,5 @@
+walker workspace: 4 GNU comparisons under 64 MiB
+xargs: defer command lookup until dispatch
+find: validate predicates before traversal and preserve file-list filters
+diff: 28 GNU comparisons at bit boundaries
+diff: forward and reverse patches reproduced the targets under 64 MiB

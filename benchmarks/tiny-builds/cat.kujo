@@ -1,0 +1,7 @@
+if native_argc() > 1 { native_exit(1) }
+let input := native_input(1, 1)
+while true {
+    let block := native_read(input)
+    if native_size(block) == 0 { break }
+    native_write(block, 1)
+}

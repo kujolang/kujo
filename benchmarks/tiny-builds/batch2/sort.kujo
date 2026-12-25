@@ -1,0 +1,1244 @@
+// Stable bottom-up merge of record indices. Bound input and index storage.
+func too_big() {
+    native_warn("sort: input exceeds 64 MiB or 4194304 records\n")
+    native_exit(2)
+}
+func fail() {
+    native_warn("'\nTry 'sort --help' for more information.\n")
+    native_exit(2)
+}
+func fold(c,ignore) {
+    if ignore { if c >= 97 { if c <= 122 { return c - 32 } } }
+    return c
+}
+func skip(s) {
+    mut p := 0
+    while p < native_size(s) {
+        let c := native_byte(s,p)
+        if c != 32 { if c != 9 { break } }
+        p = p + 1
+    }
+    return p
+}
+func digits(s,start) {
+    mut p := start
+    while p < native_size(s) {
+        let c := native_byte(s,p)
+        if c < 48 { break }
+        if c > 57 { break }
+        p = p + 1
+    }
+    return p
+}
+func at(s,p) {
+    if p >= native_size(s) { return 0 }
+    return native_byte(s,p)
+}
+// Swedish LC_NUMERIC with a single-byte space separator. Stop at
+// repeated blanks so a unit in a later column cannot change the scale.
+func integerEnd(s,start,grouped) {
+    mut p := digits(s,start)
+    if grouped { if p > start {
+        while at(s,p) == 32 {
+            let end := digits(s,p + 1)
+            if end == p + 1 { break }
+            p = end
+        }
+    } }
+    return p
+}
+func numeric(a,b,grouped) {
+    mut x := skip(a) mut y := skip(b)
+    mut sa := 1 mut sb := 1
+    if at(a,x) == 45 { sa = -1 x = x + 1 }
+    if at(b,y) == 45 { sb = -1 y = y + 1 }
+    let ax := integerEnd(a,x,grouped) let by := integerEnd(b,y,grouped)
+    while x < ax { if at(a,x) > 48 { break } x = x + 1 }
+    while y < by { if at(b,y) > 48 { break } y = y + 1 }
+    mut na := ax - x mut nb := by - y
+    mut decimal := 46
+    if grouped {
+        decimal = 44
+        na = na - native_tally(native_span(a,x,ax),32)
+        nb = nb - native_tally(native_span(b,y,by),32)
+    }
+    if na != nb { if na > nb { return sa } return 0 - sb }
+    while x < ax {
+        if grouped {
+            if at(a,x) == 32 { x = x + 1 }
+            if at(b,y) == 32 { y = y + 1 }
+        }
+        let d := at(a,x) * sa - at(b,y) * sb
+        if d != 0 { return d }
+        x = x + 1 y = y + 1
+    }
+    if at(a,x) == decimal { x = x + 1 }
+    if at(b,y) == decimal { y = y + 1 }
+    let fx := digits(a,x) let fy := digits(b,y)
+    while true {
+        mut d := 0
+        if x < fx { d = (at(a,x) - 48) * sa x = x + 1 }
+        if y < fy { d = d - (at(b,y) - 48) * sb y = y + 1 }
+        if d != 0 { return d }
+        if x == fx { if y == fy { break } }
+    }
+    return 0
+}
+func lexical(a,b,ignore,blank) {
+    mut x := 0 mut y := 0
+    if blank { x = skip(a) y = skip(b) }
+    let n := native_size(a) let m := native_size(b)
+    while x < n {
+        if y == m { return 1 }
+        let d := fold(native_byte(a,x),ignore) - fold(native_byte(b,y),ignore)
+        if d != 0 { return d }
+        x = x + 1 y = y + 1
+    }
+    return y - m
+}
+func whitespace(c) {
+    if c == 32 { return true }
+    if c < 9 { return false }
+    return c <= 13
+}
+func boundary(s,limit,offset,sep,last,trim) {
+    let n := native_size(s)
+    if limit == 0 { return n }
+    mut start := 0 mut end := 0 mut index := 0
+    while index < limit {
+        start = end
+        if sep < 0 {
+            while end < n { if !whitespace(at(s,end)) { break } end = end + 1 }
+            while end < n { if whitespace(at(s,end)) { break } end = end + 1 }
+        } else {
+            if index > 0 { if start < n { start = start + 1 } }
+            end = native_find_byte(s,start,sep)
+            if end < 0 { end = n }
+        }
+        index = index + 1
+        if end == n { if index < limit { return n } }
+    }
+    if last { if offset == 0 { return end } }
+    if trim { while start < n { if !whitespace(at(s,start)) { break } start = start + 1 } }
+    if start + offset > n { return n }
+    return start + offset
+}
+// Each eight-word descriptor stores both field positions and offsets,
+// per-boundary blank rules, ordering mode and case/direction flags.
+func field(s,keys,k,sep,blank) {
+    let start := boundary(s,native_get_word(keys,k),native_get_word(keys,k + 1),sep,false,blank)
+    let end := boundary(s,native_get_word(keys,k + 2),native_get_word(keys,k + 3),sep,true,native_get_word(keys,k + 5) != 0)
+    if end <= start { return "" }
+    return native_span(s,start,end)
+}
+func badField(reason,arg) {
+    native_warn("sort: ") native_warn(reason) native_warn(": invalid field specification '")
+    native_warn(arg) native_warn("'\n") native_exit(2)
+}
+func parseKey(arg,keys,k,legacy) {
+    mut p := 0 mut side := 0 mut mode := -1 mut flags := 0
+    while true {
+        let begin := p
+        p = digits(arg,p)
+        if p == begin {
+            native_warn("sort: invalid number after ',': invalid count at start of '")
+            native_warn(native_span(arg,p,native_size(arg))) native_warn("'\n") native_exit(2)
+        }
+        mut num := hint(native_span(arg,begin,p),"-k")
+        if legacy { num = num + 1 }
+        if num == 0 { badField("field number is zero",arg) }
+        native_put_word(keys,k + side * 2,num)
+        if at(arg,p) == 46 {
+            let first := p + 1
+            p = digits(arg,first)
+            if p == first {
+                native_warn("sort: invalid number after '.': invalid count at start of '")
+                native_warn(native_span(arg,p,native_size(arg))) native_warn("'\n") native_exit(2)
+            }
+            mut off := hint(native_span(arg,first,p),"-k")
+            if side == 0 { if !legacy {
+                if off == 0 { badField("character offset is zero",arg) }
+                off = off - 1
+            } }
+            native_put_word(keys,k + side * 2 + 1,off)
+        }
+        while p < native_size(arg) {
+            let c := at(arg,p)
+            if c == 44 { break }
+            p = p + 1
+            if mode < 0 { mode = 0 }
+            if c == 98 { native_put_word(keys,k + 4 + side,1) continue }
+            if c == 102 { flags = native_and(flags,14) + 1 continue }
+            if c == 114 { flags = native_and(flags,13) + 2 continue }
+            if c == 100 { flags = native_and(flags,11) + 4 continue }
+            if c == 105 { flags = native_and(flags,7) + 8 continue }
+            let kind := native_find_byte("ngVMhR",0,c)
+            if kind < 0 { badField("stray character in field spec",arg) }
+            mode = kind + 1
+        }
+        if p == native_size(arg) { break }
+        if side != 0 { badField("stray character in field spec",arg) }
+        side = 1 p = p + 1
+    }
+    native_put_word(keys,k + 6,mode)
+    native_put_word(keys,k + 7,flags)
+}
+func month(s) {
+    let names := "JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC"
+    let p := skip(s)
+    mut i := 0
+    while i < 36 {
+        if fold(at(s,p),true) == native_byte(names,i) {
+            if fold(at(s,p + 1),true) == native_byte(names,i + 1) {
+                if fold(at(s,p + 2),true) == native_byte(names,i + 2) { return i + 1 }
+            }
+        }
+        i = i + 3
+    }
+    return 0
+}
+func isdigit(c) {
+    if c < 48 { return false }
+    return c <= 57
+}
+func order(s,i) {
+    if i >= native_size(s) { return -1 }
+    let c := native_byte(s,i)
+    if c == 126 { return -2 }
+    if isdigit(c) { return 0 }
+    let upper := fold(c,true)
+    if upper >= 65 { if upper <= 90 { return c } }
+    return c + 256
+}
+// Compare non-suffix components first, then break ties with the full version.
+func stem(s) {
+    mut end := native_size(s)
+    while end > 0 {
+        mut p := end
+        while p > 0 {
+            let c := fold(native_byte(s,p - 1),true)
+            if c != 126 { if !isdigit(c) { if c < 65 { break } if c > 90 { break } } }
+            p = p - 1
+        }
+        if p == 0 { break }
+        if p == end { break }
+        if isdigit(at(s,p)) { break }
+        if at(s,p - 1) != 46 { break }
+        end = p - 1
+    }
+    return native_span(s,0,end)
+}
+func version(a,b) {
+    let diff := versionParts(stem(a),stem(b))
+    if diff != 0 { return diff }
+    return versionParts(a,b)
+}
+func versionParts(a,b) {
+    mut x := 0 mut y := 0
+    while true {
+        let d := order(a,x) - order(b,y)
+        if d != 0 { return d }
+        if x >= native_size(a) { break }
+        if isdigit(at(a,x)) {
+            while at(a,x) == 48 { x = x + 1 }
+            while at(b,y) == 48 { y = y + 1 }
+            let left := digits(a,x) let right := digits(b,y)
+            let diff := (left - x) - (right - y)
+            if diff != 0 { return diff }
+            while x < left {
+                let cmp := at(a,x) - at(b,y)
+                if cmp != 0 { return cmp }
+                x = x + 1 y = y + 1
+            }
+        } else { x = x + 1 y = y + 1 }
+    }
+    return 0
+}
+// Normalize decimal scientific notation to sign, order of magnitude and digits.
+// This avoids conversion to a machine float for large exponents.
+func magnitude(s) {
+    mut p := skip(s)
+    mut sign := 1
+    if at(s,p) == 45 { sign = -1 p = p + 1 } else { if at(s,p) == 43 { p = p + 1 } }
+    let first := p
+    let end := digits(s,p)
+    mut stop := end
+    if at(s,end) == 46 { stop = digits(s,end + 1) }
+    if stop == first {
+        let kind := fold(at(s,p),true)
+        if kind == 78 { return -3000000 }
+        if kind == 73 { return sign * 2000000 }
+        return -4000000
+    }
+    while p < stop {
+        if at(s,p) != 48 { if at(s,p) != 46 { break } }
+        p = p + 1
+    }
+    if p == stop { return 0 }
+    mut power := end - p
+    if p > end { power = power + 1 }
+    if fold(at(s,stop),true) == 69 {
+        mut e := stop + 1 mut dir := 1
+        if at(s,e) == 45 { dir = -1 e = e + 1 } else { if at(s,e) == 43 { e = e + 1 } }
+        mut exp := 0
+        while isdigit(at(s,e)) {
+            if exp < 100000 { exp = exp * 10 + (at(s,e) - 48) }
+            e = e + 1
+        }
+        power = power + exp * dir
+    }
+    if power < -499999 { power = -499999 }
+    if power > 499999 { power = 499999 }
+    return sign * (500000 + power)
+}
+func mantissa(s) {
+    mut p := skip(s)
+    if at(s,p) == 45 { p = p + 1 } else { if at(s,p) == 43 { p = p + 1 } }
+    while p < native_size(s) {
+        if at(s,p) != 48 { if at(s,p) != 46 { break } }
+        p = p + 1
+    }
+    return p
+}
+func general(a,b) {
+    let orderA := magnitude(a)
+    let d := orderA - magnitude(b)
+    if d != 0 { return d }
+    if orderA == 0 { return 0 }
+    mut x := mantissa(a) mut y := mantissa(b)
+    while true {
+        if at(a,x) == 46 { x = x + 1 }
+        if at(b,y) == 46 { y = y + 1 }
+        mut left := 48 mut right := 48
+        mut done := true
+        if isdigit(at(a,x)) { left = at(a,x) x = x + 1 done = false }
+        if isdigit(at(b,y)) { right = at(b,y) y = y + 1 done = false }
+        if done { break }
+        if left != right { if orderA < 0 { return right - left } return left - right }
+    }
+    return 0
+}
+func units(s,grouped) {
+    mut p := skip(s)
+    mut sign := 1
+    if at(s,p) == 45 { sign = -1 p = p + 1 }
+    let begin := p
+    p = integerEnd(s,p,grouped)
+    mut decimal := 46
+    if grouped { decimal = 44 }
+    if at(s,p) == decimal { p = digits(s,p + 1) }
+    mut i := begin
+    while i < p {
+        if at(s,i) > 48 {
+            let suffix := at(s,p)
+            if suffix == 107 { return sign }
+            return sign * (native_find_byte("KMGTPEZYRQ",0,suffix) + 1)
+        }
+        i = i + 1
+    }
+    return 0
+}
+// A fresh seed selects the ordering. Identical keys always compare equal.
+// Keep arithmetic below signed overflow, including the final mixing step.
+func accept(c,filter) {
+    if filter == 0 { return true }
+    if filter == 2 { if c < 32 { return false } return c < 127 }
+    if c == 32 { return true }
+    if c == 9 { return true }
+    if isdigit(c) { return true }
+    let upper := fold(c,true)
+    if upper < 65 { return false }
+    return upper <= 90
+}
+func filtered(a,b,ignore,filter) {
+    mut x := 0 mut y := 0
+    while true {
+        while x < native_size(a) { if accept(native_byte(a,x),filter) { break } x = x + 1 }
+        while y < native_size(b) { if accept(native_byte(b,y),filter) { break } y = y + 1 }
+        if x == native_size(a) { if y == native_size(b) { return 0 } return -1 }
+        if y == native_size(b) { return 1 }
+        let d := fold(native_byte(a,x),ignore) - fold(native_byte(b,y),ignore)
+        if d != 0 { return d }
+        x = x + 1 y = y + 1
+    }
+    return 0
+}
+func shuffleKey(s,seed,ignore,filter) {
+    mut h := seed
+    mut i := 0
+    while i < native_size(s) {
+        let c := native_byte(s,i)
+        if accept(c,filter) { h = native_and(h * 65599 + fold(c,ignore),2147483647) }
+        i = i + 1
+    }
+    h = native_and((h + native_shr(h,15)) * 1103515245,2147483647)
+    return native_and((h + native_shr(h,11)) * 1103515245,2147483647)
+}
+func hint(s,option) {
+    let n := digits(s,0)
+    if n == 0 { badHint(s,option) }
+    if n != native_size(s) { badHint(s,option) }
+    mut i := 0 mut v := 0
+    while i < n {
+        if v < 2147483648 { v = v * 10 + (native_byte(s,i) - 48) }
+        i = i + 1
+    }
+    return v
+}
+func badHint(s,option) {
+    native_warn("sort: invalid ") native_warn(option) native_warn(" argument '")
+    native_warn(s) native_warn("'\n") native_exit(2)
+}
+func keyOrder(x,y,mode,ignore,blank,filter,grouped) {
+    mut d := 0
+    if mode == 0 {
+        if filter == 0 { d = lexical(x,y,ignore,blank) }
+        else { d = filtered(x,y,ignore,filter) }
+    }
+    if mode == 1 { d = numeric(x,y,grouped) }
+    if mode == 2 { d = general(x,y) }
+    if mode == 3 { d = version(x,y) }
+    if mode == 4 { d = month(x) - month(y) }
+    if mode == 5 {
+        d = units(x,grouped) - units(y,grouped)
+        if d == 0 { d = numeric(x,y,grouped) }
+    }
+    if mode >= 6 {
+        d = shuffleKey(x,mode,ignore,filter) - shuffleKey(y,mode,ignore,filter)
+        if d == 0 { d = filtered(x,y,ignore,filter) }
+    }
+    return d
+}
+func compare(a,b,mode,ignore,blank,stable,keys,sep) {
+    if a == b { return 0 }
+    let count := native_get_word(keys,0)
+    mut i := 0
+    while true {
+        mut how := mode mut foldCase := ignore mut trim := blank
+        mut filter := native_get_word(keys,3) mut flip := false
+        mut x := a mut y := b
+        if count > 0 {
+            let k := 8 + i * 8
+            if native_get_word(keys,k + 6) >= 0 {
+                how = native_get_word(keys,k + 6)
+                let flags := native_get_word(keys,k + 7)
+                trim = native_get_word(keys,k + 4) != 0
+                foldCase = native_and(flags,1) != 0
+                filter = native_and(native_shr(flags,2),3)
+                flip = (native_and(flags,2) != 0) != (native_get_word(keys,1) != 0)
+            }
+            if how == 6 { how = native_get_word(keys,2) }
+            x = field(a,keys,k,sep,trim)
+            y = field(b,keys,k,sep,trim)
+            trim = false
+        }
+        let d := keyOrder(x,y,how,foldCase,trim,filter,native_get_word(keys,4) != 0)
+        if d != 0 { if flip { return 0 - d } return d }
+        i = i + 1
+        if i >= count { break }
+    }
+    if stable { return 0 }
+    return lexical(a,b,false,false)
+}
+func record(data,starts,k) {
+    return native_span(data,native_get_word(starts,k),native_get_word(starts,k + 1) - 1)
+}
+func send(s) {
+    if native_try_write(s) != 0 { native_warn("sort: write failed: 'standard output': No space left on device\n") native_exit(2) }
+}
+func numberMode(how) {
+    if how == 1 { return true }
+    if how == 2 { return true }
+    return how == 5
+}
+func numberEnd(line,how) {
+    mut p := 0
+    if at(line,0) == 45 { p = 1 }
+    if how == 2 { if at(line,0) == 43 { p = 1 } }
+    let start := p
+    p = digits(line,p)
+    mut valid := p > start
+    if at(line,p) == 46 {
+        p = p + 1
+        if isdigit(at(line,p)) { valid = true }
+        p = digits(line,p)
+    }
+    if !valid { return 0 }
+    if how == 2 { if fold(at(line,p),true) == 69 {
+        mut e := p + 1
+        if at(line,e) == 43 { e = e + 1 } else { if at(line,e) == 45 { e = e + 1 } }
+        if isdigit(at(line,e)) { p = digits(line,e) }
+    } }
+    if how == 5 { if native_find_byte("kKMGTPEZYRQ",0,at(line,p)) >= 0 { p = p + 1 } }
+    return p
+}
+func debugRecord(line,marks,keys,mode,sep,blank,stable) {
+    let n := native_size(line)
+    mut j := 0
+    while j < n {
+        mut c := native_byte(line,j)
+        if c == 9 { c = 62 }
+        native_set(marks,j,c) j = j + 1
+    }
+    native_set(marks,n,10)
+    send(native_view(marks,n + 1))
+    let count := native_get_word(keys,0)
+    mut i := 0
+    while true {
+        mut start := 0 mut end := n mut how := mode
+        mut trim := blank
+        if i < count {
+            let k := (i + 1) * 8
+            if native_get_word(keys,k + 6) >= 0 {
+                how = native_get_word(keys,k + 6)
+                trim = native_get_word(keys,k + 4) != 0
+            }
+            start = boundary(line,native_get_word(keys,k),native_get_word(keys,k + 1),sep,false,trim)
+            end = boundary(line,native_get_word(keys,k + 2),native_get_word(keys,k + 3),sep,true,native_get_word(keys,k + 5) != 0)
+        } else {
+            if i > 0 { how = 0 trim = false }
+            if trim { start = skip(line) }
+        }
+        if end > start {
+            mut numMatch := numberMode(how)
+            if how == 4 { numMatch = true }
+            if numMatch {
+                while start < end { if !whitespace(at(line,start)) { break } start = start + 1 }
+                let val := native_span(line,start,end)
+                if how == 4 {
+                    end = start
+                    if month(val) != 0 { end = start + 3 }
+                } else { end = start + numberEnd(val,how) }
+            }
+        }
+        // Embedded NUL bytes consume no terminal columns.
+        let before := native_tally(native_span(line,0,start),0)
+        end = end - native_tally(native_span(line,0,end),0)
+        start = start - before
+        j = 0
+        while j < start { native_set(marks,j,32) j = j + 1 }
+        if end <= start {
+            send(native_view(marks,start)) send("^ no match for key\n")
+        } else {
+            while j < end { native_set(marks,j,95) j = j + 1 }
+            native_set(marks,j,10)
+            send(native_view(marks,j + 1))
+        }
+        i = i + 1
+        if i >= count {
+            if stable { break }
+            if count == 0 { if !blank { if mode == 0 { break } } }
+            if i > count {
+                if count > 0 { break }
+                if i > 1 { break }
+            }
+        }
+    }
+    return 0
+}
+func warnings(keys,mode,sep,stable,selected,blank) {
+    let locale := native_ctype()
+    if locale != "" { if locale != "C" { if locale != "POSIX" { if !native_utf8() {
+        native_warn("sort: failed to set locale\n")
+    } } } }
+    native_warn("sort: text ordering performed using simple byte comparison\n")
+    let count := native_get_word(keys,0)
+    mut numerical := false mut generalMode := false mut inherits := false
+    let used := native_bytes(256)
+    mut trimStart := false mut trimEnd := false
+    if count == 0 { numerical = numberMode(mode) inherits = true }
+    mut i := 0
+    while i < count {
+        i = i + 1
+        let k := i * 8
+        let left := native_get_word(keys,k)
+        let right := native_get_word(keys,k + 2)
+        mut how := native_get_word(keys,k + 6)
+        let flags := native_get_word(keys,k + 7)
+        mut trim := native_get_word(keys,k + 4) != 0
+        if how < 0 { how = mode trim = blank inherits = true }
+        if how > 0 { if how <= 6 { native_set(used,native_byte("ngVMhR",how - 1),1) } }
+        if trim { trimStart = true }
+        if native_get_word(keys,k + 5) != 0 { trimEnd = true }
+        if trimStart { if trimEnd { native_set(used,98,1) } }
+        if native_and(flags,1) != 0 { native_set(used,102,1) }
+        if native_and(flags,2) != 0 { native_set(used,114,1) }
+        if native_and(flags,4) != 0 { native_set(used,100,1) }
+        if native_and(flags,8) != 0 { native_set(used,105,1) }
+        if native_get_word(keys,k + 6) >= 0 { if native_and(flags,16) != 0 {
+            native_warn("sort: obsolescent key '+") native_warn(native_number(left - 1,0))
+            native_warn(" -") native_warn(native_number(right,0)) native_warn("' used; consider '-k ")
+            native_warn(native_number(left,0)) native_warn(",") native_warn(native_number(right,0))
+            native_warn("' instead\n")
+        } }
+        let num := numberMode(how)
+        if num { numerical = true }
+        if how == 2 { generalMode = true }
+        if right > 0 { if right < left {
+            native_warn("sort: key ") native_warn(native_number(i,0))
+            native_warn(" has zero width and will be ignored\n")
+            continue
+        } }
+        mut leading := !trim
+        if how != 0 { if native_get_word(keys,k + 1) == 0 { leading = false } }
+        if native_get_word(keys,k + 3) > 0 { if native_get_word(keys,k + 5) == 0 { leading = true } }
+        if sep < 0 { if leading {
+            native_warn("sort: leading blanks are significant in key ") native_warn(native_number(i,0))
+            native_warn("; consider also specifying 'b'\n")
+        } }
+        if num { if right != left {
+            native_warn("sort: key ") native_warn(native_number(i,0))
+            native_warn(" is numeric and spans multiple fields\n")
+        } }
+    }
+    if numerical {
+        if sep == 46 { native_warn("sort: field separator '.' is treated as a decimal point in numbers\n") }
+        else {
+            if sep == 45 { native_warn("sort: field separator '-' is treated as a minus sign in numbers\n") }
+            if sep == 43 { if generalMode { native_warn("sort: field separator '+' is treated as a plus sign in numbers\n") } }
+            native_warn("sort: note numbers use '.' as a decimal point in this locale\n")
+        }
+    }
+    if inherits { return 0 }
+    let opts := "bdfghiMnRrV"
+    let ignored := native_bytes(16)
+    mut last := false mut size := 0
+    i = 0
+    while i < native_size(opts) {
+        let c := at(opts,i) i = i + 1
+        if native_byte(native_view(selected,256),c) == 0 { continue }
+        if native_byte(native_view(used,256),c) != 0 { continue }
+        if c == 114 { if !stable { last = true continue } }
+        native_set(ignored,size,c) size = size + 1
+    }
+    if size > 0 {
+        if size == 1 { native_warn("sort: option '-") } else { native_warn("sort: options '-") }
+        native_warn(native_view(ignored,size))
+        if size == 1 { native_warn("' is ignored\n") } else { native_warn("' are ignored\n") }
+    }
+    if last { native_warn("sort: option '-r' only applies to last-resort comparison\n") }
+    return 0
+}
+
+mut debug := false
+mut rev := false mut unique := false mut stable := false mut ignore := false
+mut compressor := ""
+func filterError() {
+    native_warn("sort: compression filter failed\n") native_exit(2)
+}
+mut randomSource := "/dev/urandom"
+mut batch := 16 mut temp := "" mut capacity := 1048576
+mut fileList := false mut source := "" mut names := "" mut cursorName := 0
+mut merge := false
+let keys := native_alloc((native_argc() + 2) * 64)
+mut randomKey := false
+mut dictionary := false mut printable := false mut loud := false
+let selected := native_bytes(256)
+func incompatible(options) {
+    native_warn("sort: options '-") native_warn(options) native_warn("' are incompatible\n") native_exit(2)
+}
+func redirect(file) {
+    let err := native_redirect(file)
+    if err == 0 { return 0 }
+    native_warn("sort: open failed: ") native_warn(file)
+    if err == 2 { native_warn(": No such file or directory\n") }
+    else { if err == 21 { native_warn(": Is a directory\n") } else { native_warn(": Permission denied\n") } }
+    native_exit(2)
+    return 2
+}
+mut mode := 0 mut which := 0 mut separator := -1
+mut destination := "" mut check := false mut quiet := false
+ mut blank := false mut sep := "\n" mut flags := true
+let paths := native_alloc(8 * (native_argc() + 1))
+mut files := 0 mut i := 1
+while i <= native_argc() {
+    mut s := native_arg(i)
+    i = i + 1
+    mut option := false
+    if flags { if native_size(s) > 1 { option = native_byte(s,0) == 45 } }
+    if flags { if native_size(s) > 1 { if at(s,0) == 43 { if isdigit(at(s,1)) {
+        let k := (which + 1) * 8
+        which = which + 1
+        parseKey(native_span(s,1,native_size(s)),keys,k,true)
+        native_put_word(keys,k + 7,native_get_word(keys,k + 7) + 16)
+        if i <= native_argc() {
+            let arg := native_arg(i)
+            if at(arg,0) == 45 { if isdigit(at(arg,1)) {
+                i = i + 1
+                mut j := digits(arg,1)
+                mut endField := hint(native_span(arg,1,j),"-k")
+                if at(arg,j) == 46 {
+                    let first := j + 1
+                    j = digits(arg,first)
+                    let off := hint(native_span(arg,first,j),"-k")
+                    if off > 0 { endField = endField + 1 }
+                    native_put_word(keys,k + 3,off)
+                }
+                if at(arg,j) == 98 {
+                    native_put_word(keys,k + 5,1)
+                    if native_get_word(keys,k + 6) < 0 { native_put_word(keys,k + 6,0) }
+                    j = j + 1
+                }
+                if j != native_size(arg) { badField("stray character in field spec",arg) }
+                native_put_word(keys,k + 2,endField)
+            } }
+        }
+        continue
+    } } } }
+    if !option { native_put_word(paths,files,i - 1) files = files + 1 continue }
+    if s == "--" { flags = false continue }
+    if s == "--version" { send("sort (Kujo Tiny Builds) experimental\n") native_exit(0) }
+    if s == "--help" { send("Usage: sort [-bcCdfghimMnrRsuVz] [-S SIZE] [-T DIR] [-k KEY] [-t SEP] [-o FILE] [FILE]...\nSort records in memory. Limit 64 MiB, 4194304 records.\n--debug annotates keys. --compress-program=PROG executes a trusted external filter.\n") native_exit(0) }
+    if s == "--debug" { debug = true continue }
+    if s == "--reverse" { s = "-r" }
+    if s == "--unique" { s = "-u" }
+    if s == "--stable" { s = "-s" }
+    if s == "--ignore-case" { s = "-f" }
+    if s == "--ignore-leading-blanks" { s = "-b" }
+    if s == "--numeric-sort" { s = "-n" }
+    if s == "--zero-terminated" { s = "-z" }
+    if s == "--files0-from" {
+        fileList = true source = native_arg(i) i = i + 1 continue
+    }
+    if native_find(s,0,"--files0-from=") == 0 {
+        fileList = true source = native_span(s,14,native_size(s)) continue
+    }
+    if s == "--human-numeric-sort" { s = "-h" }
+    if s == "--dictionary-order" { s = "-d" }
+    if s == "--ignore-nonprinting" { s = "-i" }
+    if s == "--sort=numeric" { s = "-n" }
+    if s == "--sort=general-numeric" { s = "-g" }
+    if s == "--sort=random" { s = "-R" }
+    if s == "--sort=month" { s = "-M" }
+    if s == "--sort=human-numeric" { s = "-h" }
+    if native_find(s,0,"--p=") == 0 {
+        let arg := native_span(s,4,native_size(s))
+        if hint(arg,"--parallel") == 0 { native_warn("sort: number in parallel must be nonzero\n") native_exit(2) }
+        continue
+    }
+    if s == "--random-sort" { s = "-R" }
+    if native_find(s,0,"--random-source=") == 0 { randomSource = native_span(s,16,native_size(s)) continue }
+    if native_find(s,0,"--parallel=") == 0 {
+        // Parallelism is a ceiling. This backend has one worker.
+        let arg := native_span(s,11,native_size(s))
+        if hint(arg,"--parallel") == 0 { native_warn("sort: number in parallel must be nonzero\n") native_exit(2) }
+        continue
+    }
+    if native_find(s,0,"--batch-size=") == 0 {
+        let arg := native_span(s,13,native_size(s))
+        batch = hint(arg,"--batch-size")
+        if batch < 2 {
+            if native_utf8() {
+                native_warn("sort: invalid --batch-size argument ‘") native_warn(arg)
+                native_warn("’\nsort: minimum --batch-size argument is ‘2’\n") native_exit(2)
+            }
+            native_warn("sort: invalid --batch-size argument '") native_warn(arg)
+            native_warn("'\nsort: minimum --batch-size argument is '2'\n") native_exit(2)
+        }
+        let maximum := native_fd_limit() - 3
+        if batch > maximum {
+            native_warn("sort: --batch-size argument '") native_warn(arg)
+            native_warn("' too large\nsort: maximum --batch-size argument with current rlimit is ")
+            native_warn(native_number(maximum,0)) native_warn("\n") native_exit(2)
+        }
+        continue
+    }
+    if s == "--compress-program" { compressor = native_arg(i) i = i + 1 continue }
+    if native_find(s,0,"--compress-program=") == 0 {
+        compressor = native_span(s,19,native_size(s)) continue
+    }
+    if s == "--merge" { s = "-m" }
+    if s == "--check" { s = "-c" }
+    if s == "--check=quiet" { s = "-C" }
+    if s == "--check=silent" { s = "-C" }
+    if s == "--version-sort" { s = "-V" }
+    if s == "--sort=version" { s = "-V" }
+    if s == "--month-sort" { s = "-M" }
+    if s == "--general-numeric-sort" { s = "-g" }
+    if s == "--output" { s = "-o" }
+    if native_find(s,0,"--output=") == 0 { destination = native_span(s,9,native_size(s)) continue }
+    if native_byte(s,1) == 45 { native_warn("sort: unrecognized option '") native_warn(s) fail() }
+    mut j := 1
+    while j < native_size(s) {
+        let c := native_byte(s,j) j = j + 1
+        native_set(selected,c,1)
+        if c == 100 { dictionary = true continue }
+        if c == 105 { printable = true continue }
+        if c == 114 { rev = true continue }
+        if c == 117 { unique = true stable = true continue }
+        if c == 115 { stable = true continue }
+        if c == 102 { ignore = true continue }
+        if c == 110 { mode = 1 continue }
+        if c == 104 { mode = 5 continue }
+        if c == 82 { mode = 6 continue }
+        if c == 103 { mode = 2 continue }
+        if c == 86 { mode = 3 continue }
+        if c == 77 { mode = 4 continue }
+        if c == 99 { loud = true check = true continue }
+        if c == 67 { check = true quiet = true continue }
+        if c == 109 { merge = true continue }
+        if native_find_byte("kotST",0,c) >= 0 {
+            mut arg := native_span(s,j,native_size(s))
+            if arg == "" { arg = native_arg(i) i = i + 1 }
+            if arg == "" { native_exit(2) }
+            if c == 84 { temp = arg break }
+            if c == 83 {
+                let end := digits(arg,0)
+                mut scale := 1024
+                let suffix := native_span(arg,end,native_size(arg))
+                if suffix == "b" { scale = 1 } else {
+                    if suffix == "M" { scale = 1048576 } else {
+                        if suffix != "" { if suffix != "K" { if suffix != "k" { badHint(arg,"-S") } } }
+                    }
+                }
+                let amount := hint(native_span(arg,0,end),"-S")
+                capacity = 67108864
+                if amount < 67108864 { capacity = amount * scale }
+                if capacity > 67108864 { capacity = 67108864 }
+                if capacity < 4096 { capacity = 4096 }
+                break
+            }
+            if c == 111 {
+                if destination != "" { if destination != arg { native_warn("sort: multiple output files specified\n") native_exit(2) } }
+                destination = arg break
+            }
+            if c == 116 {
+                if arg == "\\0" { separator = 0 break }
+                if native_size(arg) != 1 { native_exit(2) }
+                separator = native_byte(arg,0) break
+            }
+            which = which + 1
+            parseKey(arg,keys,which * 8,false)
+            if native_get_word(keys,which * 8 + 6) == 6 { randomKey = true }
+            break
+        }
+        if c == 98 { blank = true continue }
+        if c == 122 { sep = native_hex("00") continue }
+        native_warn("sort: invalid option -- '") native_warn(native_span(s,j - 1,j)) fail()
+    }
+}
+if debug {
+    if check { if quiet { incompatible("C --debug") } incompatible("c --debug") }
+    if destination != "" { incompatible("o --debug") }
+}
+if loud { if quiet { incompatible("cC") } }
+if check { if destination != "" { if quiet { incompatible("Co") } incompatible("co") } }
+mut filter := 0
+if printable { filter = 2 }
+if dictionary { filter = 1 native_set(selected,105,0) }
+native_put_word(keys,3,filter)
+if which == 0 {
+    let orderFlags := "dfghiMnRV"
+    let list := native_bytes(16)
+    mut nflags := 0 mut kinds := 0
+    i = 0
+    while i < native_size(orderFlags) {
+        let option := native_byte(orderFlags,i)
+        if native_byte(native_view(selected,256),option) != 0 {
+            native_set(list,nflags,option) nflags = nflags + 1
+            if native_find_byte("ghMnRV",0,option) >= 0 { kinds = kinds + 1 }
+        }
+        i = i + 1
+    }
+    if filter != 0 { if mode != 6 { kinds = kinds + 1 } }
+    if kinds > 1 { incompatible(native_view(list,nflags)) }
+}
+if fileList {
+    if files > 0 {
+        native_warn("sort: extra operand '") native_warn(native_arg(native_get_word(paths,0)))
+        native_warn("'\nfile operands cannot be combined with --files0-from\nTry 'sort --help' for more information.\n")
+        native_exit(2)
+    }
+    let list := native_open_path(source)
+    if native_error(list) != 0 { native_warn("sort: open failed: ") native_warn(source) native_warn(": No such file or directory\n") native_exit(2) }
+    let storage := native_alloc(1048576)
+    mut size := 0
+    while true {
+        let chunk := native_read(list)
+        if chunk == "" { break }
+        if size + native_size(chunk) > 1048576 { native_warn("sort: file list exceeds 1 MiB\n") native_exit(2) }
+        native_copy_into(storage,size,chunk)
+        size = size + native_size(chunk)
+    }
+    native_close(list)
+    if size == 0 { native_warn("sort: no input from '") native_warn(source) native_warn("'\n") native_exit(2) }
+    names = native_view(storage,size)
+    files = native_tally(names,0)
+    if native_byte(names,size - 1) != 0 { files = files + 1 }
+}
+if check { if files > 1 { if !fileList {
+    native_warn("sort: extra operand '") native_warn(native_arg(native_get_word(paths,1)))
+    if quiet { native_warn("' not allowed with -C\n") } else { native_warn("' not allowed with -c\n") }
+    native_exit(2)
+} } }
+if files == 0 { native_put_word(paths,0,native_argc() + 1) files = 1 }
+let delim := native_byte(sep,0)
+let boundaries := native_alloc((files + 1) * 8)
+native_put_word(boundaries,0,0)
+if merge { if files > batch { if temp != "" {
+    if native_kind(temp) != 16384 {
+        native_warn("sort: cannot create temporary file in '") native_warn(temp)
+        native_warn("': No such file or directory\n") native_exit(2)
+    }
+} } }
+if blank {
+    i = 1
+    while i <= which {
+        if native_get_word(keys,i * 8 + 6) < 0 { native_put_word(keys,i * 8 + 5,1) }
+        i = i + 1
+    }
+}
+native_put_word(keys,0,which)
+if native_numeric_locale() == "sv_SE" { native_put_word(keys,4,1) }
+if rev { native_put_word(keys,1,1) }
+if debug { warnings(keys,mode,separator,stable,selected,blank) }
+if mode == 6 { randomKey = true }
+if randomKey {
+    let sourceFd := native_open_path(randomSource)
+    if native_error(sourceFd) != 0 {
+        native_warn("sort: open failed: ") native_warn(randomSource)
+        native_warn(": No such file or directory\n") native_exit(2)
+    }
+    let entropy := native_read(sourceFd)
+    if native_size(entropy) < 4 { native_warn("sort: random source exhausted\n") native_exit(2) }
+    let seed := 6 + native_and(native_u32le(entropy,0),1073741823)
+    native_put_word(keys,2,seed)
+    if mode == 6 { mode = seed }
+    native_close(sourceFd)
+}
+// Stage full input chunks in compressed form. Keep only a bounded
+// uncompressed tail until all inputs are read, then restore the chunks
+// for record indexing. The ordinary path never runs another process.
+mut packed := native_alloc(1) mut scratch := native_alloc(1)
+mut savedBytes := 0 mut stored := 0
+if compressor != "" {
+    // Amortize subprocess overhead over at least two pages.
+    if capacity < 8192 { capacity = 8192 }
+    if capacity > 1048576 { capacity = 1048576 }
+    scratch = native_alloc(2359296)
+    packed = native_alloc(100663296)
+}
+mut buffer := native_alloc(capacity)
+mut n := 0 mut f := 0
+while f < files {
+    mut name := "-"
+    if fileList {
+        mut end := native_find_byte(names,cursorName,0)
+        if end < 0 { end = native_size(names) }
+        name = native_span(names,cursorName,end)
+        cursorName = end + 1
+        if name == "" {
+            native_warn("sort: ") native_warn(source) native_warn(":")
+            native_warn(native_number(f + 1,0)) native_warn(": invalid zero-length file name\n") native_exit(2)
+        }
+        if name == "-" { if source == "-" {
+            native_warn("sort: when reading file names from stdin, no file name of '-' allowed\n") native_exit(2)
+        } }
+    } else {
+        let idx := native_get_word(paths,f)
+        if idx <= native_argc() { name = native_arg(idx) }
+    }
+    f = f + 1
+    let stream := native_open_path(name)
+    if native_error(stream) != 0 {
+        native_warn("sort: cannot read: ") native_warn(name) native_warn(": No such file or directory\n") native_exit(2)
+    }
+    while true {
+        let readBlock := native_read(stream)
+        if readBlock == "" { break }
+        mut pos := 0
+        while pos < native_size(readBlock) {
+            mut endBlock := native_size(readBlock)
+            if compressor != "" {
+                if endBlock - pos >= capacity { endBlock = pos + capacity - 1 }
+            }
+            let block := native_span(readBlock,pos,endBlock)
+            pos = endBlock
+            if savedBytes + n + native_size(block) > 67108864 { too_big() }
+            if compressor != "" {
+                if n + native_size(block) >= capacity {
+                    if n > 0 {
+                        let length := native_filter(compressor,"",native_view(buffer,n),scratch)
+                        if length <= 0 { filterError() }
+                        if stored + length + 8 > 100663296 { filterError() }
+                        native_set32(packed,stored,length)
+                        native_set32(packed,stored + 4,n)
+                        native_copy_into(packed,stored + 8,native_view(scratch,length))
+                        stored = stored + 8 + length
+                        savedBytes = savedBytes + n
+                        n = 0
+                    }
+                }
+            }
+            if n + native_size(block) >= capacity {
+                if capacity < 67108864 {
+                    while capacity <= n + native_size(block) {
+                        capacity = capacity * 2
+                        if capacity >= 67108864 { capacity = 67108864 break }
+                    }
+                    let grown := native_alloc(capacity)
+                    native_copy_into(grown,0,native_view(buffer,n))
+                    buffer = grown
+                }
+            }
+            native_copy_into(buffer,n,block) n = n + native_size(block)
+        }
+    }
+    native_close(stream)
+    if n > 0 { if native_byte(native_view(buffer,n),n - 1) != delim {
+        if savedBytes + n == 67108864 { too_big() }
+        native_set(buffer,n,delim) n = n + 1
+    } }
+    native_put_word(boundaries,f,savedBytes + n)
+}
+if stored > 0 {
+    let restored := native_alloc(savedBytes + n)
+    let chunks := native_view(packed,stored)
+    mut start := 0 mut written := 0
+    while start < stored {
+        let length := native_u32le(chunks,start)
+        let expected := native_u32le(chunks,start + 4)
+        let payload := native_span(chunks,start + 8,start + 8 + length)
+        let size := native_filter(compressor,"-d",payload,scratch)
+        if size != expected { filterError() }
+        native_copy_into(restored,written,native_view(scratch,size))
+        written = written + size start = start + 8 + length
+    }
+    native_copy_into(restored,written,native_view(buffer,n))
+    n = written + n buffer = restored
+}
+if n == 0 {
+    if destination != "" { if !check { redirect(destination) } }
+    native_exit(0)
+}
+let data := native_view(buffer,n)
+let count := native_tally(data,delim)
+if count > 4194304 { too_big() }
+let starts := native_alloc(8 * (count + 1))
+mut src := native_alloc(8 * count)
+mut dest := native_alloc(8 * count)
+mut p := 0 i = 0
+while i < count {
+    native_put_word(starts,i,p)
+    native_put_word(src,i,i)
+    p = native_find_byte(data,p,delim) + 1
+    i = i + 1
+}
+native_put_word(starts,count,n)
+if check {
+    mut j := 1
+    while j < count {
+        let a := record(data,starts,j - 1) let b := record(data,starts,j)
+        let d := compare(a,b,mode,ignore,blank,stable,keys,separator)
+        mut bad := d > 0
+        if rev { bad = d < 0 }
+        if unique { if d == 0 { bad = true } }
+        if bad {
+            if !quiet {
+                mut file := "-"
+                if !fileList { file = native_arg(native_get_word(paths,0)) }
+                if file == "" { file = "-" }
+                native_warn("sort: ") native_warn(file) native_warn(":")
+                native_warn(native_number(j + 1,0)) native_warn(": disorder: ") native_warn(b) native_warn(sep)
+            }
+            native_exit(1)
+        }
+        j = j + 1
+    }
+    native_exit(0)
+}
+// In merge mode inputs are presorted runs. Preserve the original order
+// within each input even if it was supplied out of order.
+mut runs := count
+if merge {
+    runs = files
+    mut cursor := 0 mut file := 1
+    while file <= files {
+        let end := native_get_word(boundaries,file)
+        while native_get_word(starts,cursor) < end { cursor = cursor + 1 }
+        native_put_word(boundaries,file,cursor)
+        file = file + 1
+    }
+}
+// A bounded direct-mapped cache compresses equal records before sorting.
+// Collisions always fall back to full comparison, never hash-only equality.
+let reps := native_alloc(count * 8)
+let cache := native_bytes(32768)
+mut compact := !merge
+if stable { compact = false }
+if filter != 0 { compact = false }
+if mode != 0 { compact = false }
+if which != 0 { compact = false }
+if ignore { compact = false }
+if blank { compact = false }
+if count < 64 { compact = false }
+mut items := count
+// For fixed-width byte keys, distribute indices by one byte per pass.
+// A stable pass from the last byte to the first gives lexicographic
+// ordering even if keys contain NUL, high bytes or identical prefixes.
+mut stride := 0
+if filter == 0 { if !merge { if mode == 0 { if which == 0 { if !ignore { if !blank {
+    if count >= 128 {
+        stride = native_get_word(starts,1)
+        if stride > 33 { stride = 0 }
+        if stride * count != n { stride = 0 }
+        if stride != 0 {
+            i = 1
+            while i < count {
+                if native_get_word(starts,i) != i * stride { stride = 0 break }
+                i = i + 1
+            }
+        }
+    }
+} } } } } }
+if stride > 0 {
+    compact = false
+    // If three neighboring columns each share a high nibble across
+    // records, a 12-bit rank preserves their combined order. Otherwise
+    // fall back to a single unrestricted byte for this pass.
+    let bins := native_bytes(32768)
+    mut digit := stride - 1
+    while digit > 0 {
+        mut grouped := false
+        if digit >= 3 { if count >= 8192 {
+            let high := native_and(native_u32le(data,digit - 3),15790320)
+            mut pos := digit - 3 + stride
+            grouped = true
+            while pos < n {
+                if native_and(native_u32le(data,pos),15790320) != high {
+                    grouped = false break
+                }
+                pos = pos + stride
+            }
+        } }
+        mut buckets := 256
+        if grouped { digit = digit - 3 buckets = 4096 } else { digit = digit - 1 }
+        i = 0
+        while i < buckets { native_put_word(bins,i,0) i = i + 1 }
+        mut atByte := digit
+        while atByte < n {
+            mut c := 0
+            if grouped {
+                let w := native_u32le(data,atByte)
+                c = native_and(w,15) * 256 + native_and(native_shr(w,4),240) + native_and(native_shr(w,16),15)
+            } else { c = native_byte(data,atByte) }
+            native_put_word(bins,c,native_get_word(bins,c) + 1)
+            atByte = atByte + stride
+        }
+        mut total := 0 i = 0
+        mut occupied := 0
+        while i < buckets {
+            mut bucket := i
+            if rev { bucket = buckets - 1 - i }
+            let size := native_get_word(bins,bucket)
+            if size > 0 { occupied = occupied + 1 }
+            native_put_word(bins,bucket,total)
+            total = total + size i = i + 1
+        }
+        if occupied < 2 { continue }
+        i = 0
+        while i < count {
+            let index := native_get_word(src,i)
+            let pos := index * stride + digit
+            mut c := 0
+            if grouped {
+                let w := native_u32le(data,pos)
+                c = native_and(w,15) * 256 + native_and(native_shr(w,4),240) + native_and(native_shr(w,16),15)
+            } else { c = native_byte(data,pos) }
+            let offset := native_get_word(bins,c)
+            native_put_word(dest,offset,index)
+            native_put_word(bins,c,offset + 1)
+            i = i + 1
+        }
+        let swap := src src = dest dest = swap
+    }
+    runs = 1
+}
+if compact {
+    items = 0 i = 0
+    while i < count {
+        let line := record(data,starts,i)
+        let lenb := native_size(line)
+        mut h := lenb
+        if lenb > 0 {
+            h = h * 31 + native_byte(line,0)
+            h = h * 31 + native_byte(line,native_half(lenb))
+            h = h * 31 + native_byte(line,lenb - 1)
+        }
+        let slot := native_and(h,4095)
+        let old := native_get_word(cache,slot) - 1
+        if old >= 0 {
+            if record(data,starts,old) == line {
+                native_put_word(reps,old,native_get_word(reps,old) + 1)
+                i = i + 1 continue
+            }
+        }
+        native_put_word(cache,slot,i + 1)
+        native_put_word(reps,i,1)
+        native_put_word(src,items,i)
+        items = items + 1 i = i + 1
+    }
+    runs = items
+}
+mut width := 1
+while width < runs {
+    mut r0 := 0
+    while r0 < runs {
+        mut start := r0
+        mut mid := r0 + width
+        mut end := mid + width
+        if mid > runs { mid = runs }
+        if end > runs { end = runs }
+        r0 = end
+        if merge {
+            start = native_get_word(boundaries,start)
+            mid = native_get_word(boundaries,mid)
+            end = native_get_word(boundaries,end)
+        }
+        mut l := start mut r := mid
+        while start < end {
+            mut left := r == end
+            if l < mid { if r < end {
+                let a := record(data,starts,native_get_word(src,l))
+                let b := record(data,starts,native_get_word(src,r))
+                let d := compare(a,b,mode,ignore,blank,stable,keys,separator)
+                if rev { left = d >= 0 } else { left = d <= 0 }
+            } }
+            mut k := r
+            if left { k = l l = l + 1 } else { r = r + 1 }
+            native_put_word(dest,start,native_get_word(src,k))
+            start = start + 1
+        }
+    }
+    let swap := src src = dest dest = swap
+    width = width * 2
+}
+let out := native_alloc(n)
+mut used := 0 mut prev := ""
+i = 0
+while i < items {
+    let index := native_get_word(src,i)
+    let line := record(data,starts,index)
+    i = i + 1
+    if unique { if i > 1 { if compare(line,prev,mode,ignore,blank,true,keys,separator) == 0 { continue } } }
+    mut copies := 1
+    if compact { copies = native_get_word(reps,index) }
+    if debug {
+        while copies > 0 {
+            debugRecord(line,out,keys,mode,separator,blank,stable)
+            copies = copies - 1
+        }
+        prev = line continue
+    }
+    while copies > 0 {
+        native_copy_into(out,used,line)
+        used = used + native_size(line)
+        native_set(out,used,delim)
+        used = used + 1
+        copies = copies - 1
+    }
+    prev = line
+}
+if debug { native_exit(0) }
+if destination != "" { redirect(destination) }
+send(native_view(out,used))

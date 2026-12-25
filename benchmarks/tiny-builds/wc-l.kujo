@@ -1,0 +1,30 @@
+// Dedicated line counter, equivalent to wc -l for a single regular file or stdin.
+if native_argc() > 1 { native_exit(1) }
+let input := native_input(1, 1)
+mut lines := 0
+while true {
+    let block := native_read(input)
+    let n := native_size(block)
+    if n == 0 { break }
+    mut i := 0
+    while i + 16 <= n {
+        lines = lines + native_popcount(native_mask(block, i, 10))
+        i = i + 16
+    }
+    while i < n {
+        if native_byte(block, i) == 10 { lines = lines + 1 }
+        i = i + 1
+    }
+}
+mut field := 0
+while field < 4 {
+    mut text := "\n"
+    if field == 0 { text = native_number(lines, 1) }
+    if field == 1 { text = " " }
+    if field == 2 { text = native_arg(1) }
+    native_write(text, 1)
+    field = field + 1
+    if field == 1 {
+        if native_argc() == 0 { field = 3 }
+    }
+}

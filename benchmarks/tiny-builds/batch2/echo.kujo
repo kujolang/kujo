@@ -1,0 +1,92 @@
+// GNU echo treats unrecognized options as data. Parse a cluster atomically.
+func digit(c) {
+    if c >= 48 { if c <= 57 { return c - 48 } }
+    let x := native_or(c,32)
+    if x >= 97 { if x <= 102 { return x - 87 } }
+    return 16
+}
+func emit(b,n) {
+    let e := native_try_write(native_view(b,n))
+    if e != 0 {
+        native_warn("echo: write error: ")
+        if e == 28 { native_warn("No space left on device\n") } else { native_warn("I/O error\n") }
+        native_exit(1)
+    }
+}
+let count := native_argc()
+let posix := native_posix_mode()
+if !posix { if count == 1 {
+    if native_arg(1) == "--help" { native_write("Usage: echo [-neE] [STRING]...\nPrint arguments separated by spaces. -e enables escapes.\n",1) native_exit(0) }
+    if native_arg(1) == "--version" { native_write("echo (Kujo Tiny Builds) experimental\n",1) native_exit(0) }
+} }
+mut nl := true
+mut esc := false
+mut i := 1
+while i <= count {
+    if posix { if native_arg(1) != "-n" { break } }
+    let s := native_arg(i)
+    if native_size(s) < 2 { break }
+    if native_byte(s,0) != 45 { break }
+    mut next := esc
+    mut line := nl
+    mut j := 1
+    while j < native_size(s) {
+        let c := native_byte(s,j)
+        if c == 110 { line = false } else {
+            if c == 101 { next = true } else { if c != 69 { break } next = false }
+        }
+        j = j + 1
+    }
+    if j < native_size(s) { break }
+    esc = next
+    nl = line
+    i = i + 1
+}
+if posix { esc = true }
+mut size := 1
+mut k := i
+while k <= count { size = size + native_size(native_arg(k)) + 1 k = k + 1 }
+let b := native_alloc(size)
+mut n := 0
+while i <= count {
+    let s := native_arg(i)
+    if !esc { native_copy_into(b,n,s) n = n + native_size(s) } else {
+        mut p := 0
+        while p < native_size(s) {
+            mut c := native_byte(s,p)
+            p = p + 1
+            if c == 92 { if p < native_size(s) {
+                let a := native_byte(s,p)
+                p = p + 1
+                if a == 99 { emit(b,n) native_exit(0) }
+                let idx := native_find_byte("abefnrtv\\",0,a)
+                if idx >= 0 { c = native_byte(native_hex("07081b0c0a0d090b5c"),idx) } else {
+                    mut radix := 0
+                    mut limit := 3
+                    if a == 48 { radix = 8 }
+                    if a >= 49 { if a <= 55 { radix = 8 p = p - 1 } }
+                    if a == 120 { radix = 16 limit = 2 }
+                    mut v := 0
+                    mut taken := 0
+                    while taken < limit {
+                        if p == native_size(s) { break }
+                        let d := digit(native_byte(s,p))
+                        if d >= radix { break }
+                        v = v * radix + d
+                        p = p + 1
+                        taken = taken + 1
+                    }
+                    if a == 48 { c = v } else {
+                        if taken == 0 { p = p - 1 } else { c = v }
+                    }
+                }
+            } }
+            native_set(b,n,c)
+            n = n + 1
+        }
+    }
+    i = i + 1
+    if i <= count { native_set(b,n,32) n = n + 1 }
+}
+if nl { native_set(b,n,10) n = n + 1 }
+emit(b,n)

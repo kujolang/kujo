@@ -1,0 +1,17 @@
+{
+  "cat": {
+    "bytes": 39384,
+    "sha256": "0d5c6788b9e87eb2f6672ae7dd1fb1fc9e4d13b930d988f28e4c040ff5b79c19",
+    "version": "cat (GNU coreutils) 9.4"
+  },
+  "wc": {
+    "bytes": 55824,
+    "sha256": "9005273a966c875547a4317288bdd92e7b2aa49ad86bc9978121242106405e6b",
+    "version": "wc (GNU coreutils) 9.4"
+  },
+  "grep": {
+    "bytes": 186824,
+    "sha256": "20a35a4c18f2fe9e6305c1cbf866b9c0fcc3f957132ae66028c99ec353bb0a80",
+    "version": "grep (GNU grep) 3.11"
+  }
+}

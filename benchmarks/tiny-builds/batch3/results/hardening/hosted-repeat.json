@@ -1,0 +1,863 @@
+{
+  "kernel": "7.0.0-1020-azure",
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "tools": {
+    "cut": {
+      "passed": 114,
+      "failed": 0,
+      "banners": {
+        "--version": [
+          "cut (Kujo Tiny Builds) experimental\n",
+          "cut (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by David M. Ihnat, David MacKenzie, and Jim Meyering.\n"
+        ],
+        "--help": [
+          "Usage: cut -b LIST|-c LIST|-f LIST [-d DELIM] [-sz] [FILE]...\n",
+          "Usage: /usr/bin/cut OPTION... [FILE]...\nPrint selected parts of lines from each FILE to standard output.\n\nWith no FILE, or when FILE is -, read standard input.\n\nMandatory arguments to long options are mandatory for short options too.\n  -b, --bytes=LIST        select only these bytes\n  -c, --characters=LIST   select only these characters\n  -d, --delimiter=DELIM   use DELIM instead of TAB for field delimiter\n  -f, --fields=LIST       select only these fields;  also print any line\n                            that contains no delimiter character, unless\n                            the -s option is specified\n  -n                      (ignored)\n      --complement        complement the set of selected bytes, characters\n                            or fields\n  -s, --only-delimited    do not print lines not containing delimiters\n      --output-delimiter=STRING  use STRING as the output delimiter\n                            the default is to use the input delimiter\n  -z, --zero-terminated   line delimiter is NUL, not newline\n      --help        display this help and exit\n      --version     output version information and exit\n\nUse one, and only one of -b, -c or -f.  Each LIST is made up of one\nrange, or many ranges separated by commas.  Selected input is written\nin the same order that it is read, and is written exactly once.\nEach range is one of:\n\n  N     N'th byte, character or field, counted from 1\n  N-    from N'th byte, character or field, to end of line\n  N-M   from N'th to M'th (included) byte, character or field\n  -M    from first to M'th (included) byte, character or field\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/cut>\nor available locally via: info '(coreutils) cut invocation'\n"
+        ]
+      },
+      "runs": [
+        {
+          "label": "8 rows",
+          "argv": [
+            "-d:",
+            "-f2",
+            "small"
+          ],
+          "stdin": null,
+          "stdout_sha256": "1a9938490c5ef345438fb97c2900874c5b3ffe03b35dbcce50fc6e87195209ed",
+          "samples_ns": [
+            [
+              260537,
+              249566,
+              264755,
+              251981,
+              247754,
+              268412,
+              252412,
+              252452,
+              268111,
+              248795,
+              272039,
+              257542,
+              263282,
+              256038,
+              255658
+            ],
+            [
+              645987,
+              633695,
+              608437,
+              614850,
+              598910,
+              600733,
+              636140,
+              608669,
+              632302,
+              733604,
+              681624,
+              633425,
+              645656,
+              644985,
+              633915
+            ]
+          ],
+          "medians_ns": [
+            256038,
+            633695
+          ]
+        },
+        {
+          "label": "131,072 rows",
+          "argv": [
+            "-d:",
+            "-f2",
+            "large"
+          ],
+          "stdin": null,
+          "stdout_sha256": "6c439fc80c94d52fd657b6d4bb25daddca1076783774a7362f81efe39f9539d2",
+          "samples_ns": [
+            [
+              5149428,
+              5114683,
+              5226973,
+              5140150,
+              5159577,
+              5170978,
+              5240177,
+              5192609,
+              5157844,
+              5113701,
+              5241379,
+              5262269,
+              5230669,
+              5178271,
+              5142896
+            ],
+            [
+              7807217,
+              7966384,
+              7892566,
+              8052415,
+              7913716,
+              8010758,
+              8004566,
+              7936899,
+              7881996,
+              7943502,
+              8025135,
+              7958299,
+              7836922,
+              7886385,
+              7827254
+            ]
+          ],
+          "medians_ns": [
+            5170978,
+            7936899
+          ]
+        }
+      ],
+      "sizes": [
+        10638,
+        39432
+      ],
+      "sha256": [
+        "aad808256e87452b64453eacd8ac5f058a57c300c71098404436fca43a3e1132",
+        "74e458a2da3a338c2b9e9a9180c300ed344f214d5f9de79dc39f7fa050d9c476"
+      ]
+    },
+    "tr": {
+      "passed": 130,
+      "failed": 0,
+      "banners": {
+        "--version": [
+          "tr (Kujo Tiny Builds) experimental\n",
+          "tr (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Jim Meyering.\n"
+        ],
+        "--help": [
+          "Usage: tr [-cdst] SET1 [SET2]\n",
+          "Usage: /usr/bin/tr [OPTION]... STRING1 [STRING2]\nTranslate, squeeze, and/or delete characters from standard input,\nwriting to standard output.  STRING1 and STRING2 specify arrays of\ncharacters ARRAY1 and ARRAY2 that control the action.\n\n  -c, -C, --complement    use the complement of ARRAY1\n  -d, --delete            delete characters in ARRAY1, do not translate\n  -s, --squeeze-repeats   replace each sequence of a repeated character\n                            that is listed in the last specified ARRAY,\n                            with a single occurrence of that character\n  -t, --truncate-set1     first truncate ARRAY1 to length of ARRAY2\n      --help        display this help and exit\n      --version     output version information and exit\n\nARRAYs are specified as strings of characters.  Most represent themselves.\nInterpreted sequences are:\n\n  \\NNN            character with octal value NNN (1 to 3 octal digits)\n  \\\\              backslash\n  \\a              audible BEL\n  \\b              backspace\n  \\f              form feed\n  \\n              new line\n  \\r              return\n  \\t              horizontal tab\n  \\v              vertical tab\n  CHAR1-CHAR2     all characters from CHAR1 to CHAR2 in ascending order\n  [CHAR*]         in ARRAY2, copies of CHAR until length of ARRAY1\n  [CHAR*REPEAT]   REPEAT copies of CHAR, REPEAT octal if starting with 0\n  [:alnum:]       all letters and digits\n  [:alpha:]       all letters\n  [:blank:]       all horizontal whitespace\n  [:cntrl:]       all control characters\n  [:digit:]       all digits\n  [:graph:]       all printable characters, not including space\n  [:lower:]       all lower case letters\n  [:print:]       all printable characters, including space\n  [:punct:]       all punctuation characters\n  [:space:]       all horizontal or vertical whitespace\n  [:upper:]       all upper case letters\n  [:xdigit:]      all hexadecimal digits\n  [=CHAR=]        all characters which are equivalent to CHAR\n\nTranslation occurs if -d is not given and both STRING1 and STRING2 appear.\n-t is only significant when translating.  ARRAY2 is extended to length of\nARRAY1 by repeating its last character as necessary.  Excess characters\nof ARRAY2 are ignored.  Character classes expand in unspecified order;\nwhile translating, [:lower:] and [:upper:] may be used in pairs to\nspecify case conversion.  Squeezing occurs after translation or deletion.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/tr>\nor available locally via: info '(coreutils) tr invocation'\n"
+        ]
+      },
+      "runs": [
+        {
+          "label": "112 bytes",
+          "argv": [
+            "a-z",
+            "A-Z"
+          ],
+          "stdin": "small",
+          "stdout_sha256": "3c0ff3fbd33870bf5e675f949040cb88dd8e36ecce8cc004a7d1a0454a32206b",
+          "samples_ns": [
+            [
+              258704,
+              246792,
+              258734,
+              259194,
+              267501,
+              241422,
+              250679,
+              299971,
+              249787,
+              273691,
+              250829,
+              250278,
+              260407,
+              241742,
+              280755
+            ],
+            [
+              626171,
+              619939,
+              639416,
+              631731,
+              608988,
+              612876,
+              604450,
+              578682,
+              609589,
+              581186,
+              616563,
+              659053,
+              612615,
+              607776,
+              595524
+            ]
+          ],
+          "medians_ns": [
+            258704,
+            612615
+          ]
+        },
+        {
+          "label": "4 MiB",
+          "argv": [
+            "a-z",
+            "A-Z"
+          ],
+          "stdin": "large",
+          "stdout_sha256": "bf4a82ad60fc408fccaa86ef4f4e70d2ea60ef5757ab9ed24a5a4934a4b88c42",
+          "samples_ns": [
+            [
+              1072956,
+              1094416,
+              1036989,
+              1071774,
+              1029686,
+              1023113,
+              1092412,
+              1067716,
+              1074880,
+              1029144,
+              1025617,
+              1037189,
+              1050604,
+              1038752,
+              1026018
+            ],
+            [
+              3234187,
+              3128109,
+              3174595,
+              3131735,
+              3208429,
+              3168414,
+              3201666,
+              3167973,
+              3209511,
+              3143417,
+              3138808,
+              3170337,
+              3272249,
+              3155239,
+              3124452
+            ]
+          ],
+          "medians_ns": [
+            1038752,
+            3168414
+          ]
+        }
+      ],
+      "sizes": [
+        9476,
+        47624
+      ],
+      "sha256": [
+        "00c0119d95b84b8cc8181ff96a322e051904a4ab77e61072a6ec4977b2eca97a",
+        "35ee22fe3bc5387017902f243d19f5d967e74d9f682b10d1c25fe0bce2b03733"
+      ]
+    },
+    "tail": {
+      "passed": 122,
+      "failed": 0,
+      "banners": {
+        "--version": [
+          "tail (Kujo Tiny Builds) experimental\n",
+          "tail (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Paul Rubin, David MacKenzie, Ian Lance Taylor,\nand Jim Meyering.\n"
+        ],
+        "--help": [
+          "Usage: tail [-f] [-qv] [-z] [-c N|-n N] [FILE]...\n",
+          "Usage: /usr/bin/tail [OPTION]... [FILE]...\nPrint the last 10 lines of each FILE to standard output.\nWith more than one FILE, precede each with a header giving the file name.\n\nWith no FILE, or when FILE is -, read standard input.\n\nMandatory arguments to long options are mandatory for short options too.\n  -c, --bytes=[+]NUM       output the last NUM bytes; or use -c +NUM to\n                             output starting with byte NUM of each file\n  -f, --follow[={name|descriptor}]\n                           output appended data as the file grows;\n                             an absent option argument means 'descriptor'\n  -F                       same as --follow=name --retry\n  -n, --lines=[+]NUM       output the last NUM lines, instead of the last 10;\n                             or use -n +NUM to skip NUM-1 lines at the start\n      --max-unchanged-stats=N\n                           with --follow=name, reopen a FILE which has not\n                             changed size after N (default 5) iterations\n                             to see if it has been unlinked or renamed\n                             (this is the usual case of rotated log files);\n                             with inotify, this option is rarely useful\n      --pid=PID            with -f, terminate after process ID, PID dies\n  -q, --quiet, --silent    never output headers giving file names\n      --retry              keep trying to open a file if it is inaccessible\n  -s, --sleep-interval=N   with -f, sleep for approximately N seconds\n                             (default 1.0) between iterations;\n                             with inotify and --pid=P, check process P at\n                             least once every N seconds\n  -v, --verbose            always output headers giving file names\n  -z, --zero-terminated    line delimiter is NUL, not newline\n      --help        display this help and exit\n      --version     output version information and exit\n\nNUM may have a multiplier suffix:\nb 512, kB 1000, K 1024, MB 1000*1000, M 1024*1024,\nGB 1000*1000*1000, G 1024*1024*1024, and so on for T, P, E, Z, Y, R, Q.\nBinary prefixes can be used, too: KiB=K, MiB=M, and so on.\n\nWith --follow (-f), tail defaults to following the file descriptor, which\nmeans that even if a tail'ed file is renamed, tail will continue to track\nits end.  This default behavior is not desirable when you really want to\ntrack the actual name of the file, not the file descriptor (e.g., log\nrotation).  Use --follow=name in that case.  That causes tail to track the\nnamed file in a way that accommodates renaming, removal and creation.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/tail>\nor available locally via: info '(coreutils) tail invocation'\n"
+        ]
+      },
+      "runs": [
+        {
+          "label": "Last 3 lines",
+          "argv": [
+            "-n3",
+            "small"
+          ],
+          "stdin": null,
+          "stdout_sha256": "30f96f5e9dc2b9c20f1b4a136afb9dd0692f8ccc0da2778176c44df4bef047bd",
+          "samples_ns": [
+            [
+              257070,
+              276917,
+              265056,
+              247653,
+              262221,
+              257370,
+              247974,
+              246601,
+              331640,
+              259084,
+              285303,
+              251831,
+              251260,
+              286806,
+              262260
+            ],
+            [
+              647351,
+              619128,
+              666736,
+              643103,
+              650887,
+              624368,
+              635057,
+              651789,
+              611363,
+              630659,
+              607005,
+              637361,
+              613186,
+              626732,
+              744512
+            ]
+          ],
+          "medians_ns": [
+            259084,
+            635057
+          ]
+        },
+        {
+          "label": "Last 100 / 4 MiB",
+          "argv": [
+            "-n100",
+            "large"
+          ],
+          "stdin": null,
+          "stdout_sha256": "d1551895e2653d47639eee28af6936c8d080cd3885542dee3abb10d25e338954",
+          "samples_ns": [
+            [
+              287408,
+              320068,
+              288009,
+              322032,
+              287487,
+              349734,
+              286556,
+              307224,
+              299149,
+              284152,
+              290733,
+              281235,
+              295403,
+              275044,
+              304759
+            ],
+            [
+              649475,
+              611664,
+              628715,
+              608097,
+              649875,
+              608387,
+              635939,
+              605242,
+              621492,
+              627713,
+              614830,
+              637392,
+              631310,
+              629427,
+              604651
+            ]
+          ],
+          "medians_ns": [
+            290733,
+            627713
+          ]
+        }
+      ],
+      "sizes": [
+        18407,
+        64032
+      ],
+      "sha256": [
+        "79fa8bb11b9f4761455c216457fb66123f07e5c553207b0ca4589422a284db99",
+        "03806be6481b4232405b9a16cb6d2a615977f12b2fd49fc6eabcefc6c6abbbdc"
+      ]
+    },
+    "diff": {
+      "passed": 72,
+      "failed": 0,
+      "banners": {
+        "--version": [
+          "diff (Kujo Tiny Builds) experimental\n",
+          "diff (GNU diffutils) 3.10\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Paul Eggert, Mike Haertel, David Hayes,\nRichard Stallman, and Len Tower.\n"
+        ],
+        "--help": [
+          "Usage: diff [-aqsi] FILE1 FILE2\n",
+          "Usage: /usr/bin/diff [OPTION]... FILES\nCompare FILES line by line.\n\nMandatory arguments to long options are mandatory for short options too.\n      --normal                  output a normal diff (the default)\n  -q, --brief                   report only when files differ\n  -s, --report-identical-files  report when two files are the same\n  -c, -C NUM, --context[=NUM]   output NUM (default 3) lines of copied context\n  -u, -U NUM, --unified[=NUM]   output NUM (default 3) lines of unified context\n  -e, --ed                      output an ed script\n  -n, --rcs                     output an RCS format diff\n  -y, --side-by-side            output in two columns\n  -W, --width=NUM               output at most NUM (default 130) print columns\n      --left-column             output only the left column of common lines\n      --suppress-common-lines   do not output common lines\n\n  -p, --show-c-function         show which C function each change is in\n  -F, --show-function-line=RE   show the most recent line matching RE\n      --label LABEL             use LABEL instead of file name and timestamp\n                                  (can be repeated)\n\n  -t, --expand-tabs             expand tabs to spaces in output\n  -T, --initial-tab             make tabs line up by prepending a tab\n      --tabsize=NUM             tab stops every NUM (default 8) print columns\n      --suppress-blank-empty    suppress space or tab before empty output lines\n  -l, --paginate                pass output through 'pr' to paginate it\n\n  -r, --recursive                 recursively compare any subdirectories found\n      --no-dereference            don't follow symbolic links\n  -N, --new-file                  treat absent files as empty\n      --unidirectional-new-file   treat absent first files as empty\n      --ignore-file-name-case     ignore case when comparing file names\n      --no-ignore-file-name-case  consider case when comparing file names\n  -x, --exclude=PAT               exclude files that match PAT\n  -X, --exclude-from=FILE         exclude files that match any pattern in FILE\n  -S, --starting-file=FILE        start with FILE when comparing directories\n      --from-file=FILE1           compare FILE1 to all operands;\n                                    FILE1 can be a directory\n      --to-file=FILE2             compare all operands to FILE2;\n                                    FILE2 can be a directory\n\n  -i, --ignore-case               ignore case differences in file contents\n  -E, --ignore-tab-expansion      ignore changes due to tab expansion\n  -Z, --ignore-trailing-space     ignore white space at line end\n  -b, --ignore-space-change       ignore changes in the amount of white space\n  -w, --ignore-all-space          ignore all white space\n  -B, --ignore-blank-lines        ignore changes where lines are all blank\n  -I, --ignore-matching-lines=RE  ignore changes where all lines match RE\n\n  -a, --text                      treat all files as text\n      --strip-trailing-cr         strip trailing carriage return on input\n\n  -D, --ifdef=NAME                output merged file with '#ifdef NAME' diffs\n      --GTYPE-group-format=GFMT   format GTYPE input groups with GFMT\n      --line-format=LFMT          format all input lines with LFMT\n      --LTYPE-line-format=LFMT    format LTYPE input lines with LFMT\n    These format options provide fine-grained control over the output\n      of diff, generalizing -D/--ifdef.\n    LTYPE is 'old', 'new', or 'unchanged'.  GTYPE is LTYPE or 'changed'.\n    GFMT (only) may contain:\n      %<  lines from FILE1\n      %>  lines from FILE2\n      %=  lines common to FILE1 and FILE2\n      %[-][WIDTH][.[PREC]]{doxX}LETTER  printf-style spec for LETTER\n        LETTERs are as follows for new group, lower case for old group:\n          F  first line number\n          L  last line number\n          N  number of lines = L-F+1\n          E  F-1\n          M  L+1\n      %(A=B?T:E)  if A equals B then T else E\n    LFMT (only) may contain:\n      %L  contents of line\n      %l  contents of line, excluding any trailing newline\n      %[-][WIDTH][.[PREC]]{doxX}n  printf-style spec for input line number\n    Both GFMT and LFMT may contain:\n      %%  %\n      %c'C'  the single character C\n      %c'\\OOO'  the character with octal code OOO\n      C    the character C (other characters represent themselves)\n\n  -d, --minimal            try hard to find a smaller set of changes\n      --horizon-lines=NUM  keep NUM lines of the common prefix and suffix\n      --speed-large-files  assume large files and many scattered small changes\n      --color[=WHEN]       color output; WHEN is 'never', 'always', or 'auto';\n                             plain --color means --color='auto'\n      --palette=PALETTE    the colors to use when --color is active; PALETTE is\n                             a colon-separated list of terminfo capabilities\n\n      --help               display this help and exit\n  -v, --version            output version information and exit\n\nFILES are 'FILE1 FILE2' or 'DIR1 DIR2' or 'DIR FILE' or 'FILE DIR'.\nIf --from-file or --to-file is given, there are no restrictions on FILE(s).\nIf a FILE is '-', read standard input.\nExit status is 0 if inputs are the same, 1 if different, 2 if trouble.\n\nReport bugs to: bug-diffutils@gnu.org\nGNU diffutils home page: <https://www.gnu.org/software/diffutils/>\nGeneral help using GNU software: <https://www.gnu.org/gethelp/>\n"
+        ]
+      },
+      "runs": [
+        {
+          "label": "Equal / 112 B",
+          "argv": [
+            "small",
+            "copy"
+          ],
+          "stdin": null,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "samples_ns": [
+            [
+              261839,
+              249316,
+              256650,
+              257932,
+              265205,
+              249607,
+              260797,
+              249176,
+              253544,
+              243796,
+              253694,
+              249507,
+              254677,
+              246481,
+              256559
+            ],
+            [
+              729283,
+              702974,
+              776622,
+              676675,
+              714005,
+              703075,
+              739963,
+              709296,
+              691002,
+              681083,
+              705038,
+              731438,
+              692635,
+              682947,
+              712222
+            ]
+          ],
+          "medians_ns": [
+            253694,
+            705038
+          ]
+        },
+        {
+          "label": "Equal / 4 MiB",
+          "argv": [
+            "large",
+            "equal"
+          ],
+          "stdin": null,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "samples_ns": [
+            [
+              4377584,
+              4341508,
+              4437346,
+              4376593,
+              4377285,
+              4403403,
+              4382153,
+              4330416,
+              4717611,
+              4441104,
+              4445311,
+              4395559,
+              4426767,
+              4414755,
+              4417990
+            ],
+            [
+              7979259,
+              8695668,
+              8045803,
+              8065249,
+              7958690,
+              8614046,
+              8099313,
+              8639325,
+              8733278,
+              8324464,
+              8346275,
+              8333000,
+              8048879,
+              8364429,
+              8067494
+            ]
+          ],
+          "medians_ns": [
+            4403403,
+            8324464
+          ]
+        }
+      ],
+      "sizes": [
+        26358,
+        137776
+      ],
+      "sha256": [
+        "3f2eae4fbebb37b9dbfd85cde50bc2e01c1cd12f9dcb3aa6ceb916ffdd72e12b",
+        "0c153b6b0a4270d47b0282651202c2fe34d6d8895f478aa383c34a8867c26b04"
+      ]
+    },
+    "find": {
+      "passed": 16,
+      "failed": 0,
+      "banners": {
+        "--version": [
+          "find (Kujo Tiny Builds) experimental\n",
+          "find (GNU findutils) 4.9.0\nCopyright (C) 2022 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Eric B. Decker, James Youngman, and Kevin Dalley.\nFeatures enabled: D_TYPE O_NOFOLLOW(enabled) LEAF_OPTIMISATION FTS(FTS_CWDFD) CBO(level=2) \n"
+        ],
+        "--help": [
+          "Usage: find [PATH...] [-type f|d|l] [-name GLOB] [-mindepth N] [-maxdepth N] [-print0]\n",
+          "Usage: /usr/bin/find [-H] [-L] [-P] [-Olevel] [-D debugopts] [path...] [expression]\n\nDefault path is the current directory; default expression is -print.\nExpression may consist of: operators, options, tests, and actions.\n\nOperators (decreasing precedence; -and is implicit where no others are given):\n      ( EXPR )   ! EXPR   -not EXPR   EXPR1 -a EXPR2   EXPR1 -and EXPR2\n      EXPR1 -o EXPR2   EXPR1 -or EXPR2   EXPR1 , EXPR2\n\nPositional options (always true):\n      -daystart -follow -nowarn -regextype -warn\n\nNormal options (always true, specified before other expressions):\n      -depth -files0-from FILE -maxdepth LEVELS -mindepth LEVELS\n       -mount -noleaf -xdev -ignore_readdir_race -noignore_readdir_race\n\nTests (N can be +N or -N or N):\n      -amin N -anewer FILE -atime N -cmin N -cnewer FILE -context CONTEXT\n      -ctime N -empty -false -fstype TYPE -gid N -group NAME -ilname PATTERN\n      -iname PATTERN -inum N -iwholename PATTERN -iregex PATTERN\n      -links N -lname PATTERN -mmin N -mtime N -name PATTERN -newer FILE\n      -nouser -nogroup -path PATTERN -perm [-/]MODE -regex PATTERN\n      -readable -writable -executable\n      -wholename PATTERN -size N[bcwkMG] -true -type [bcdpflsD] -uid N\n      -used N -user NAME -xtype [bcdpfls]\n\nActions:\n      -delete -print0 -printf FORMAT -fprintf FILE FORMAT -print \n      -fprint0 FILE -fprint FILE -ls -fls FILE -prune -quit\n      -exec COMMAND ; -exec COMMAND {} + -ok COMMAND ;\n      -execdir COMMAND ; -execdir COMMAND {} + -okdir COMMAND ;\n\nOther common options:\n      --help                   display this help and exit\n      --version                output version information and exit\n\nValid arguments for -D:\nexec, opt, rates, search, stat, time, tree, all, help\nUse '-D help' for a description of the options, or see find(1)\n\nPlease see also the documentation at https://www.gnu.org/software/findutils/.\nYou can report (and track progress on fixing) bugs in the \"/usr/bin/find\"\nprogram via the GNU findutils bug-reporting page at\nhttps://savannah.gnu.org/bugs/?group=findutils or, if\nyou have no web access, by sending email to <bug-findutils@gnu.org>.\n"
+        ]
+      },
+      "runs": [
+        {
+          "label": "Small tree",
+          "argv": [
+            "tree",
+            "-type",
+            "f"
+          ],
+          "stdin": null,
+          "stdout_sha256": "1d06d154438f4b21bb64c0f3ef9a6f89a4d3abb06c3997887daf49679e9c5254",
+          "samples_ns": [
+            [
+              287407,
+              298569,
+              285854,
+              289491,
+              283721,
+              307134,
+              364108,
+              325679,
+              290533,
+              311091,
+              305391,
+              291736,
+              285714,
+              284783,
+              289822
+            ],
+            [
+              883131,
+              921603,
+              887600,
+              921894,
+              867552,
+              848526,
+              878322,
+              935198,
+              908599,
+              856853,
+              898170,
+              875808,
+              880376,
+              885887,
+              871539
+            ]
+          ],
+          "medians_ns": [
+            290533,
+            883131
+          ]
+        },
+        {
+          "label": "1,024 files",
+          "argv": [
+            "wide",
+            "-type",
+            "f"
+          ],
+          "stdin": null,
+          "stdout_sha256": "799e325e33e795297036e838aa5b0fb5f548a349133084215f5c4312b62192c7",
+          "samples_ns": [
+            [
+              748469,
+              737699,
+              726388,
+              736747,
+              895364,
+              755643,
+              757677,
+              724294,
+              730886,
+              719124,
+              744191,
+              709386,
+              721629,
+              722261,
+              746275
+            ],
+            [
+              1472844,
+              1504553,
+              1493933,
+              1528698,
+              1482361,
+              1514061,
+              1470169,
+              1465870,
+              1466101,
+              1464218,
+              1505915,
+              1474557,
+              1500986,
+              1466773,
+              1536222
+            ]
+          ],
+          "medians_ns": [
+            736747,
+            1482361
+          ]
+        }
+      ],
+      "sizes": [
+        41637,
+        204264
+      ],
+      "sha256": [
+        "10b55b82dcaa91197f653ed9c42a7000cc6e1a1d5ded6934f25a69b344955f09",
+        "ac1ea1c5391de921aca1572f1bf25d03707beb3887b27c16a5b4948fd553941b"
+      ]
+    },
+    "du": {
+      "passed": 20,
+      "failed": 0,
+      "banners": {
+        "--version": [
+          "du (Kujo Tiny Builds) experimental\n",
+          "du (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Torbjorn Granlund, David MacKenzie, Paul Eggert,\nand Jim Meyering.\n"
+        ],
+        "--help": [
+          "Usage: du [-abcklms0] [-d N] --inodes [PATH]...\n",
+          "Usage: /usr/bin/du [OPTION]... [FILE]...\n  or:  /usr/bin/du [OPTION]... --files0-from=F\nSummarize device usage of the set of FILEs, recursively for directories.\n\nMandatory arguments to long options are mandatory for short options too.\n  -0, --null            end each output line with NUL, not newline\n  -a, --all             write counts for all files, not just directories\n      --apparent-size   print apparent sizes rather than device usage; although\n                          the apparent size is usually smaller, it may be\n                          larger due to holes in ('sparse') files, internal\n                          fragmentation, indirect blocks, and the like\n  -B, --block-size=SIZE  scale sizes by SIZE before printing them; e.g.,\n                           '-BM' prints sizes in units of 1,048,576 bytes;\n                           see SIZE format below\n  -b, --bytes           equivalent to '--apparent-size --block-size=1'\n  -c, --total           produce a grand total\n  -D, --dereference-args  dereference only symlinks that are listed on the\n                          command line\n  -d, --max-depth=N     print the total for a directory (or file, with --all)\n                          only if it is N or fewer levels below the command\n                          line argument;  --max-depth=0 is the same as\n                          --summarize\n      --files0-from=F   summarize device usage of the\n                          NUL-terminated file names specified in file F;\n                          if F is -, then read names from standard input\n  -H                    equivalent to --dereference-args (-D)\n  -h, --human-readable  print sizes in human readable format (e.g., 1K 234M 2G)\n      --inodes          list inode usage information instead of block usage\n  -k                    like --block-size=1K\n  -L, --dereference     dereference all symbolic links\n  -l, --count-links     count sizes many times if hard linked\n  -m                    like --block-size=1M\n  -P, --no-dereference  don't follow any symbolic links (this is the default)\n  -S, --separate-dirs   for directories do not include size of subdirectories\n      --si              like -h, but use powers of 1000 not 1024\n  -s, --summarize       display only a total for each argument\n  -t, --threshold=SIZE  exclude entries smaller than SIZE if positive,\n                          or entries greater than SIZE if negative\n      --time            show time of the last modification of any file in the\n                          directory, or any of its subdirectories\n      --time=WORD       show time as WORD instead of modification time:\n                          atime, access, use, ctime or status\n      --time-style=STYLE  show times using STYLE, which can be:\n                            full-iso, long-iso, iso, or +FORMAT;\n                            FORMAT is interpreted like in 'date'\n  -X, --exclude-from=FILE  exclude files that match any pattern in FILE\n      --exclude=PATTERN    exclude files that match PATTERN\n  -x, --one-file-system    skip directories on different file systems\n      --help        display this help and exit\n      --version     output version information and exit\n\nDisplay values are in units of the first available SIZE from --block-size,\nand the DU_BLOCK_SIZE, BLOCK_SIZE and BLOCKSIZE environment variables.\nOtherwise, units default to 1024 bytes (or 512 if POSIXLY_CORRECT is set).\n\nThe SIZE argument is an integer and optional unit (example: 10K is 10*1024).\nUnits are K,M,G,T,P,E,Z,Y,R,Q (powers of 1024) or KB,MB,... (powers of 1000).\nBinary prefixes can be used, too: KiB=K, MiB=M, and so on.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/du>\nor available locally via: info '(coreutils) du invocation'\n"
+        ]
+      },
+      "runs": [
+        {
+          "label": "Small tree",
+          "argv": [
+            "-s",
+            "tree"
+          ],
+          "stdin": null,
+          "stdout_sha256": "cea223816d08e09af61c3f169716d7179e59a627c8018b49b5008a3a2d01250a",
+          "samples_ns": [
+            [
+              301404,
+              285094,
+              323505,
+              296174,
+              303287,
+              299450,
+              309990,
+              285995,
+              303267,
+              310741,
+              305832,
+              322573,
+              298548,
+              298568,
+              302686
+            ],
+            [
+              716780,
+              675823,
+              699378,
+              679271,
+              718193,
+              686293,
+              692925,
+              676755,
+              770310,
+              653843,
+              724134,
+              650045,
+              752297,
+              658602,
+              687836
+            ]
+          ],
+          "medians_ns": [
+            302686,
+            687836
+          ]
+        },
+        {
+          "label": "1,024 files",
+          "argv": [
+            "-s",
+            "wide"
+          ],
+          "stdin": null,
+          "stdout_sha256": "a03ce7ba0b772fa2663caa02c4d51c423507f72434c00dd52f1a02b04cccce80",
+          "samples_ns": [
+            [
+              2065722,
+              2045875,
+              2103012,
+              2042027,
+              2093543,
+              2063408,
+              2074829,
+              2079338,
+              2089557,
+              2030887,
+              2090348,
+              2046426,
+              2059231,
+              2090509,
+              2101873
+            ],
+            [
+              2508440,
+              2515152,
+              2482331,
+              2544467,
+              2490296,
+              2462805,
+              2523869,
+              2504032,
+              2502539,
+              2524610,
+              2474436,
+              2488633,
+              2495426,
+              2517417,
+              2472713
+            ]
+          ],
+          "medians_ns": [
+            2074829,
+            2502539
+          ]
+        }
+      ],
+      "sizes": [
+        21895,
+        100872
+      ],
+      "sha256": [
+        "b73469c02bc6dd3ea59dfcec5abac3e1ee03051038203b5c136eab8f837298b0",
+        "872ef616defa9ecfc93c50a8da5d6144b4dfc93378882ad82198369433bd16c1"
+      ]
+    },
+    "xargs": {
+      "passed": 50,
+      "failed": 0,
+      "banners": {
+        "--version": [
+          "xargs (Kujo Tiny Builds) experimental\n",
+          "xargs (GNU findutils) 4.9.0\nCopyright (C) 2022 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Eric B. Decker, James Youngman, and Kevin Dalley.\n"
+        ],
+        "--help": [
+          "Usage: xargs [-0rt] [-n N] [-P N] [-I TOKEN] [-d CHAR] [COMMAND ...]\n",
+          "Usage: /usr/bin/xargs [OPTION]... COMMAND [INITIAL-ARGS]...\nRun COMMAND with arguments INITIAL-ARGS and more arguments read from input.\n\nMandatory and optional arguments to long options are also\nmandatory or optional for the corresponding short option.\n  -0, --null                   items are separated by a null, not whitespace;\n                                 disables quote and backslash processing and\n                                 logical EOF processing\n  -a, --arg-file=FILE          read arguments from FILE, not standard input\n  -d, --delimiter=CHARACTER    items in input stream are separated by CHARACTER,\n                                 not by whitespace; disables quote and backslash\n                                 processing and logical EOF processing\n  -E END                       set logical EOF string; if END occurs as a line\n                                 of input, the rest of the input is ignored\n                                 (ignored if -0 or -d was specified)\n  -e, --eof[=END]              equivalent to -E END if END is specified;\n                                 otherwise, there is no end-of-file string\n  -I R                         same as --replace=R\n  -i, --replace[=R]            replace R in INITIAL-ARGS with names read\n                                 from standard input, split at newlines;\n                                 if R is unspecified, assume {}\n  -L, --max-lines=MAX-LINES    use at most MAX-LINES non-blank input lines per\n                                 command line\n  -l[MAX-LINES]                similar to -L but defaults to at most one non-\n                                 blank input line if MAX-LINES is not specified\n  -n, --max-args=MAX-ARGS      use at most MAX-ARGS arguments per command line\n  -o, --open-tty               Reopen stdin as /dev/tty in the child process\n                                 before executing the command; useful to run an\n                                 interactive application.\n  -P, --max-procs=MAX-PROCS    run at most MAX-PROCS processes at a time\n  -p, --interactive            prompt before running commands\n      --process-slot-var=VAR   set environment variable VAR in child processes\n  -r, --no-run-if-empty        if there are no arguments, then do not run COMMAND;\n                                 if this option is not given, COMMAND will be\n                                 run at least once\n  -s, --max-chars=MAX-CHARS    limit length of command line to MAX-CHARS\n      --show-limits            show limits on command-line length\n  -t, --verbose                print commands before executing them\n  -x, --exit                   exit if the size (see -s) is exceeded\n      --help                   display this help and exit\n      --version                output version information and exit\n\nPlease see also the documentation at https://www.gnu.org/software/findutils/.\nYou can report (and track progress on fixing) bugs in the \"/usr/bin/xargs\"\nprogram via the GNU findutils bug-reporting page at\nhttps://savannah.gnu.org/bugs/?group=findutils or, if\nyou have no web access, by sending email to <bug-findutils@gnu.org>.\n"
+        ]
+      },
+      "runs": [
+        {
+          "label": "8 arguments",
+          "argv": [
+            "/bin/echo"
+          ],
+          "stdin": "small",
+          "stdout_sha256": "c016b2fecc48613b21c9937445d63033fd9e6f0cd464b17e0433c93370d706fb",
+          "samples_ns": [
+            [
+              838458,
+              880907,
+              872000,
+              818680,
+              845892,
+              832126,
+              839479,
+              826746,
+              822047,
+              828960,
+              848656,
+              809153,
+              839019,
+              857643,
+              858605
+            ],
+            [
+              1347780,
+              1375682,
+              1418483,
+              1344384,
+              1341759,
+              1364291,
+              1424894,
+              1371765,
+              1381383,
+              1341949,
+              1377375,
+              1429653,
+              1325679,
+              1386893,
+              1375110
+            ]
+          ],
+          "medians_ns": [
+            839019,
+            1375110
+          ]
+        },
+        {
+          "label": "3,072 arguments",
+          "argv": [
+            "-0",
+            "/bin/echo"
+          ],
+          "stdin": "items",
+          "stdout_sha256": "51ae6fd3e96b4f634f1c3431b8d1bc7b9736e4256349372c634093e38db2aa15",
+          "samples_ns": [
+            [
+              1602887,
+              1638654,
+              1616502,
+              1685351,
+              1620821,
+              1621422,
+              1599020,
+              1614108,
+              1597527,
+              1641288,
+              1619729,
+              1655405,
+              1609319,
+              1646699,
+              1621742
+            ],
+            [
+              2220151,
+              2233796,
+              2243764,
+              2244697,
+              2255307,
+              2210673,
+              2229979,
+              2227555,
+              2226914,
+              2255497,
+              2268150,
+              2241822,
+              2270105,
+              2231692,
+              2259985
+            ]
+          ],
+          "medians_ns": [
+            1620821,
+            2241822
+          ]
+        }
+      ],
+      "sizes": [
+        16363,
+        63912
+      ],
+      "sha256": [
+        "ef6b49a25b60af8295d4575c8306606e5e5eb84e29343a7ee74ecdf0b8cccad9",
+        "fa3818410ee7be85ca1484ce44e7c3043fb2d0b8402b42dcd9c3ffca78eb02fa"
+      ]
+    }
+  }
+}
