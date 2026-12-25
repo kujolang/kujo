@@ -41,6 +41,7 @@ const assert = require("node:assert/strict");
             return [ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "WebGL 2", times];
         });
         console.log("Renderer and six synchronized zoom frames in ms", profile);
+        await p.selectOption("#mode", { label: "Guided shift" });
         await p.mouse.click(654, 544);
         await p.waitForSelector("#study");
         const box = await p.locator("#view").boundingBox();
