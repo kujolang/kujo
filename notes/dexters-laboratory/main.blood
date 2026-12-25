@@ -1,0 +1,148 @@
+namespace lab
+
+pub fn main() {}
+
+// Browser-owned storage, Blood-owned journal. Header: cursor, end, slide, comparison.
+// Each record: slide, operation, start U/V, end U/V, width or note key.
+fn distance(x: f64, y: f64) -> f64 {
+    std.f64.sqrt(x*x + y*y)
+}
+
+fn inside(v: f64) -> bool {
+    v >= 0.0 && v <= 600.0
+}
+
+@export("lab_select")
+pub fn select_slide(mut a: [f64], id: u32, compare: u32) {
+    if id >= 1 && id <= 12 && compare <= 12 {
+        a[2] = id.to_f64()
+        a[3] = if compare == id { 0.0 } else { compare.to_f64() }
+    }
+}
+
+// Commands 1 caliper, 2 thread, 3 flag, 4 exclusion, 5 clear,
+// 6 reveal, 7 note, 8 conceal, 9 undo, 10 redo.
+@export("lab_edit")
+pub fn edit(mut a: [f64], op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 {
+    if op == 9 {
+        if a[0] > 0.0 {
+            a[0] = a[0] - 1.0
+            a[2] = a[4 + a[0].to_u64()*7]
+        }
+        return 0
+    }
+    if op == 10 {
+        if a[0] < a[1] {
+            a[2] = a[4 + a[0].to_u64()*7]
+            a[0] = a[0] + 1.0
+        }
+        return 0
+    }
+    if op < 1 || op > 8 || !inside(x) || !inside(y) || !inside(u) || !inside(v) { return 1 }
+    let len = distance(u-x, v-y)
+    if op <= 2 && len < 1.0 { return 2 }
+    if op == 1 {
+        if !(width > 0.0 && width <= len) { return 3 }
+        let dx = (v-y)*width/len
+        let dy = (u-x)*width/len
+        if !inside((x+u+dx)/2.0) || !inside((x+u-dx)/2.0) || !inside((y+v+dy)/2.0) || !inside((y+v-dy)/2.0) { return 1 }
+    }
+    let base = 4 + a[0].to_u64()*7
+    if base + 6 >= a.len() { return 4 }
+    a[base] = a[2]
+    a[base+1] = op.to_f64()
+    a[base+2] = x
+    a[base+3] = y
+    a[base+4] = u
+    a[base+5] = v
+    a[base+6] = width
+    a[0] = a[0] + 1.0
+    a[1] = a[0]
+    0
+}
+
+// Derive the report from source pixels, independent of camera and display resolution.
+@export("lab_metric")
+pub fn metric(kind: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 {
+    let dx = u-x
+    let dy = v-y
+    let len = distance(dx, dy)
+    if len < 1.0 { return -1.0 }
+    if kind == 0 { return len }
+    if kind == 1 { return width/len }
+    if kind == 2 {
+        if std.f64.abs(width-len) < 0.01 { return -1.0 }
+        let deg = std.f64.atan2(dy, dx)*180.0/std.f64.PI
+        if deg < 0.0 { return deg + 180.0 }
+        if deg >= 180.0 { return deg - 180.0 }
+        return deg
+    }
+    std.f64.abs((300.0-x)*dy - (300.0-y)*dx)/len
+}
+
+// Reference threads exist only on the synthetic outlier card.
+@export("lab_ref")
+pub fn reference(i: u32, field: u32) -> f64 {
+    let angle = i.to_f64()*std.f64.PI/6.0
+    let axis = if i == 7 { std.f64.PI/12.0 } else { angle }
+    let x = 300.0 + 196.0*std.f64.cos(angle)
+    let y = 300.0 + 196.0*std.f64.sin(angle)
+    let dx = 44.0*std.f64.cos(axis)
+    let dy = 44.0*std.f64.sin(axis)
+    if field == 0 { return x-dx }
+    if field == 1 { return y-dy }
+    if field == 2 { return x+dx }
+    y+dy
+}
+
+@export("lab_grade")
+pub fn grade(id: u32, op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 {
+    if id == 8 || id == 9 || id == 10 { return if op == 4 { 1 } else { 0 } }
+    if id == 12 { return if op == 3 && distance(x-130.0,y-202.0) <= 44.0 { 1 } else { 0 } }
+    if id > 3 { return if op == 2 || op == 3 { 1 } else { 0 } }
+    if op != 1 { return 0 }
+    let length = if id == 1 { 216.0 } else if id == 2 { 200.0 } else { 320.0 }
+    let short = if id == 1 { 108.0 } else if id == 2 { 200.0 } else { 48.0 }
+    if distance((x+u)/2.0-300.0,(y+v)/2.0-300.0) > 8.0 { return 0 }
+    if std.f64.abs(metric(0,x,y,u,v,width)-length) > 8.0 || std.f64.abs(width-short) > 8.0 { return 0 }
+    if id == 2 { return 1 }
+    let expected = if id == 1 { 155.0 } else { 45.0 }
+    if std.f64.abs(metric(2,x,y,u,v,width)-expected) <= 5.0 { 1 } else { 0 }
+}
+
+// Return the latest applicable journal offset, or zero. Clear is a barrier.
+// Group calipers, flags and exclusion decisions separately from reveal state.
+@export("lab_last")
+pub fn last(a: [f64], id: u32, kind: u32) -> u32 {
+    let count = a[0].to_u64()
+    for i in 0..count {
+        let p = 4 + 7*(count-i-1)
+        if a[p] != id.to_f64() { continue }
+        let op = a[p+1].to_u32()
+        if op == 5 { return if kind == 5 { p.to_u32() } else { 0 } }
+        if op == kind || (kind == 6 && op == 8) || (kind == 0 && op <= 4) { return p.to_u32() }
+    }
+    0
+}
+
+// Report outcome: 0 pending, 1 recorded, 2 within reference,
+// 3 review, 4 excluded with reason. Never grade free observations as facts.
+@export("lab_outcome")
+pub fn outcome(a: [f64], id: u32) -> u32 {
+    let p = last(a,id,0).to_u64()
+    if p == 0 { return 0 }
+    let op = a[p+1].to_u32()
+    if op == 4 && a[p+6] > 0.0 { return 4 }
+    if id >= 4 && id <= 7 || id == 11 { return 1 }
+    if grade(id,op,a[p+2],a[p+3],a[p+4],a[p+5],a[p+6]) == 1 { 2 } else { 3 }
+}
+
+// Slide transfer in three phases. Lift vertically before traversing the box rim.
+@export("lab_pose")
+pub fn pose(t: f64, axis: u32) -> f64 {
+    let travel = std.f64.clamp((t-0.22)/0.56,0.0,1.0)
+    let smooth = travel*travel*(3.0-2.0*travel)
+    if axis == 0 { return smooth }
+    let lift = std.f64.clamp(std.f64.min(t,1.0-t)/0.22,0.0,1.0)
+    lift*lift*(3.0-2.0*lift)
+}

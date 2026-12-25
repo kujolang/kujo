@@ -1,0 +1,13 @@
+{
+    "name": "dexters-laboratory",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "node bundle.js",
+        "test": "node --test core.test.js"
+    },
+    "dependencies": {
+        "three": "0.180.0",
+        "esbuild": "0.28.2"
+    }
+}

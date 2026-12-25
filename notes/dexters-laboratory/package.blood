@@ -1,0 +1,6 @@
+Package {
+    name: "lab"
+    version: "0.1.0"
+    entry: "lab.main"
+    ffi: Ffi { symbols: ["lab_*"] }
+}

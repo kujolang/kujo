@@ -1,0 +1,46 @@
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { laboratory } from "./core.js";
+const lab = () => laboratory(readFileSync("lab.wasm"));
+test("calipers, edges, circle and center distances", () => {
+    const l = lab();
+    assert.throws(() => l.edit(1, 0, 0, 0, 0, 1));
+    assert.throws(() => l.edit(1, 0, 0, 200, 0, 10));
+    assert.throws(() => l.edit(1, 20, 20, 30, 20, 11));
+    assert.deepEqual(l.metrics([1, 200, 300, 400, 300, 200]), [200, 1, -1, 0]);
+    assert.equal(l.metrics([1, 192, 300, 408, 300, 108])[1], 0.5);
+    assert.deepEqual(
+        l.references.map((r) => l.metrics(r)[3] > 3),
+        Array.from({ length: 12 }, (_, i) => i === 7),
+    );
+    l.select(12);
+    l.edit(3, 130, 202);
+    assert.equal(l.outcome(12), 2);
+});
+test("undo across stations, branch, save, restore and rollback", () => {
+    const l = lab();
+    l.edit(6);
+    l.select(8);
+    l.edit(4, 10, 10, 0, 0, 1);
+    assert.equal(l.outcome(8), 4);
+    l.edit(5);
+    assert.equal(l.rows(8).length, 0);
+    l.select(2);
+    l.edit(9);
+    assert.equal(l.a[2], 8);
+    assert.equal(l.rows(8).length, 1);
+    l.edit(10);
+    l.edit(9);
+    l.edit(3, 10, 20);
+    l.edit(10);
+    const data = l.snapshot(),
+        other = lab();
+    other.restore(data);
+    assert.deepEqual(other.snapshot(), data);
+    assert.ok(other.revealed(1));
+    assert.throws(() =>
+        other.restore({ ...data, entries: [1, 1, 0, 0, 0, 0, 2] }),
+    );
+    assert.deepEqual(other.snapshot(), data);
+});
