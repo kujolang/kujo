@@ -837,6 +837,7 @@ fn prepare_output_dir(path: &Path) -> Result<PathBuf, DocgenError> {
 }
 
 fn add_kujo_builtins(symbols: &mut Vec<DocSymbol>) {
+    let facts = crate::type_checker::TypeChecker::new().analysis_snapshot();
     let mut names: Vec<&str> = Interpreter::get_builtin_names().to_vec();
     names.sort_unstable();
     for name in names {
@@ -846,7 +847,7 @@ fn add_kujo_builtins(symbols: &mut Vec<DocSymbol>) {
             kind: DocSymbolKind::Builtin,
             name: name.to_string(),
             qualified_name: format!("builtin::{}", name),
-            signature: None,
+            signature: crate::native_api::process_signature(name, &facts),
             visibility: DocVisibility::Public,
             source_path: PathBuf::from("<builtins>"),
             line: 0,

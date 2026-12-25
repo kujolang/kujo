@@ -244,6 +244,21 @@ enum Commands {
         effects: native::EffectArgs,
     },
 
+    /// Search the installed builtin API offline
+    Api {
+        /// Name fragment (empty lists the inventory)
+        #[arg(default_value = "")]
+        query: String,
+        #[arg(long)]
+        exact: bool,
+        #[arg(long,default_value_t=20,value_parser=clap::value_parser!(u32).range(1..=100))]
+        limit: u32,
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Validate Kujo source (lex/parse/compile) without executing the program
     Check {
         /// Fail on static type mismatches without executing source
@@ -1312,6 +1327,7 @@ fn is_known_cli_subcommand(name: &str) -> bool {
             | "upgrade"
             | "mcp"
             | "check"
+            | "api"
             | "serve"
             | "repl"
             | "test"
@@ -1354,7 +1370,7 @@ fn reserved_external_alias_error(name: &str) -> Option<String> {
 }
 
 fn needs_async_runtime(cli: &Cli) -> bool {
-    !matches!(cli.command, Some(Commands::Check { .. } | Commands::Run(_)))
+    !matches!(cli.command, Some(Commands::Check { .. } | Commands::Run(_) | Commands::Api { .. }))
 }
 
 fn run_cli(cli: Cli) {
@@ -1980,6 +1996,28 @@ async fn async_main(cli: Cli) {
                 native::compile(&parsed, &filename, &output, batch, effects, stats)
             {
                 report_cli_error_and_exit(message, code);
+            }
+        }
+        Commands::Api { query, exact, offset, limit, json } => {
+            if query.len() > 256 || (exact && query.is_empty()) {
+                report_cli_error_and_exit(
+                    "API query must be at most 256 bytes and nonempty for exact lookup",
+                    CliExitCode::UsageError,
+                );
+            }
+            let page = crate::native_api::search(&query, exact, offset, limit as usize);
+            if json {
+                emit_json_or_internal_error(&page, "API page");
+            } else if let Some(items) = page["items"].as_array() {
+                for row in items {
+                    println!(
+                        "{}  {}",
+                        row["signature"]
+                            .as_str()
+                            .unwrap_or_else(|| row["name"].as_str().unwrap_or_default()),
+                        row["allow_flags"]
+                    );
+                }
             }
         }
         Commands::Check { file, quiet, verbose, json, strict } => {

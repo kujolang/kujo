@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add `kujo api` for offline builtin lookup, including JSON inventory and capability filters. Share process signatures with docgen and the editor.
+
 - Add opt-in `kujo check --strict` with editor type diagnostics on stderr and exit 4. Resolve sibling imports in `lsp-diagnostics`.
 
 - Add `native --stats` for experimental ELF size and spill accounting.

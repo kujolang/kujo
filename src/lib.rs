@@ -41,6 +41,7 @@ pub mod lsp_server;
 #[cfg(feature = "runtime-network")]
 mod mcp_make;
 pub mod module;
+mod native_api;
 #[cfg(feature = "runtime-jit")]
 mod native_owned;
 mod native_scalar;

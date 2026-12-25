@@ -3,6 +3,7 @@ core_commands = [
   "grep",
   "find",
   "check",
+  "api",
   "serve",
   "repl",
   "test",

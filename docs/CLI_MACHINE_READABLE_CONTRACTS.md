@@ -543,3 +543,35 @@ location, falling back to line 1, column 1 when no symbol can be located.
 Earlier usage, input, parsing and compilation failures retain their ordinary
 contracts. Plain check and run do not opt in. The diagnostics CLI resolves
 sibling imports relative to its input just as the editor does.
+
+## Offline builtin discovery
+
+Use `kujo api spawn_process --exact --json` to look up a registered name,
+`kujo api process-exec --json` to search by capability, or
+`kujo api --limit 100 --offset 0 --json` to page through the local inventory.
+Search is case sensitive. Rank by exact name, prefix, substring, canonical
+name substring, then capability substring. Ties use ascending name order.
+The limit defaults to 20 and accepts 1 through 100. Offset counts matching
+names from zero. Queries longer than 256 bytes and empty exact queries are
+usage errors. No matches and past-end offsets succeed with an empty items array.
+
+The `kujo.api/v1` object contains runtime version, query, exact, limit,
+offset, total matches, global coverage counts and items. Item names are
+unique. Canonical names and aliases come from runtime registration. Capability
+and allow-flag arrays list static gates. Additional effects may depend on
+options or external commands. A null feature or feature_enabled means no
+feature mapping is supplied. False means that feature is disabled in this
+build. A registered name alone does not guarantee availability on this host.
+
+Coverage measures checker information. A precise entry has concrete argument
+and return types. Partial includes optional or unknown types and known returns
+with no recorded parameters. Dynamic has no parameter detail and an unknown
+return. Missing means no checker entry, including after gradual fallback.
+Counts do not measure runtime correctness. Null signature, result_type, fields,
+arity, errors or example means unspecified. An arity object has min and max,
+with null max for unbounded calls. Consumers must ignore new fields.
+
+Process signatures and field descriptions are also available through hover
+and completion. Docgen now includes the three process signatures in builtin
+records. The discovery examples use a Kujo executable on PATH. Review any
+example before running it with the indicated permissions.

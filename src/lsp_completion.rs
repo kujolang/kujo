@@ -121,7 +121,7 @@ pub fn complete_with_analysis(
             &mut by_label,
             builtin.to_string(),
             CompletionItemKind::Builtin,
-            None,
+            crate::native_api::process_signature(builtin, &analysis.facts),
         );
     }
 

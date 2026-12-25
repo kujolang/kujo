@@ -105,7 +105,8 @@ pub fn hover_with_analysis(
         return Some(HoverInfo {
             symbol: symbol.clone(),
             kind: "builtin".to_string(),
-            detail: format!("Built-in symbol: {}", symbol),
+            detail: crate::native_api::process_signature(&symbol, &analysis.facts)
+                .unwrap_or_else(|| format!("Built-in symbol: {}", symbol)),
             line,
             column: start_column,
         });
