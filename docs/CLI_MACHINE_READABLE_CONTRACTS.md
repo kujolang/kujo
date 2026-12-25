@@ -545,6 +545,10 @@ location, falling back to line 1, column 1 when no symbol can be located.
 Earlier usage, input, parsing and compilation failures retain their ordinary
 contracts. Plain check and run do not opt in. The diagnostics CLI resolves
 sibling imports relative to its input just as the editor does.
+When supplied, the second argument of `spawn_process`, `execute`,
+`execute_status`, `pipe_commands` and `pipe_bytes` must be a dictionary.
+Strict checks and editor diagnostics flag known incompatible types.
+Option names and individual values still undergo runtime checks.
 
 ## Offline builtin discovery
 

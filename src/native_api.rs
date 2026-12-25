@@ -106,8 +106,12 @@ pub(crate) fn search(query: &str, exact: bool, offset: usize, limit: usize) -> V
     let mut counts =
         BTreeMap::from([("precise", 0), ("partial", 0), ("dynamic", 0), ("missing", 0)]);
     let mut matches = Vec::new();
+    let mut aliases = BTreeMap::<_, Vec<_>>::new();
     for &name in &names {
         let canonical = Interpreter::canonical_native_function_name(name);
+        if name != canonical {
+            aliases.entry(canonical).or_default().push(name);
+        }
         let sig = facts.functions.get(name);
         let coverage = match sig {
             None => "missing",
@@ -145,7 +149,15 @@ pub(crate) fn search(query: &str, exact: bool, offset: usize, limit: usize) -> V
         .iter()
         .skip(offset)
         .take(limit)
-        .map(|&(_, name, canonical, coverage)| describe(&facts, &names, name, canonical, coverage))
+        .map(|&(_, name, canonical, coverage)| {
+            describe(
+                &facts,
+                aliases.get(canonical).map(Vec::as_slice).unwrap_or_default(),
+                name,
+                canonical,
+                coverage,
+            )
+        })
         .collect();
     json!({"schema":"kujo.api/v1","runtime":env!("CARGO_PKG_VERSION"),"query":query,"exact":exact,
         "coverage":counts,"total":matches.len(),"offset":offset,"limit":limit,"items":rows})
@@ -153,17 +165,12 @@ pub(crate) fn search(query: &str, exact: bool, offset: usize, limit: usize) -> V
 
 fn describe(
     facts: &AnalysisSnapshot,
-    names: &[&str],
+    aliases: &[&str],
     name: &str,
     canonical: &str,
     coverage: &str,
 ) -> Value {
     let caps = Interpreter::native_function_capabilities(name);
-    let aliases: Vec<_> = names
-        .iter()
-        .copied()
-        .filter(|&n| n != canonical && Interpreter::canonical_native_function_name(n) == canonical)
-        .collect();
     let sig = facts.functions.get(name);
     let process = process_signature(name, facts);
     let arity = Interpreter::native_function_arity(name)

@@ -181,6 +181,15 @@ fn catalog_pagination_tracks_runtime_names_and_capabilities() {
         for item in p["items"].as_array().unwrap() {
             let name = item["name"].as_str().unwrap();
             seen.push(name.to_owned());
+            let canonical = Interpreter::canonical_native_function_name(name);
+            let aliases: Vec<_> = expected
+                .iter()
+                .copied()
+                .filter(|&n| {
+                    n != canonical && Interpreter::canonical_native_function_name(n) == canonical
+                })
+                .collect();
+            assert_eq!(item["aliases"], serde_json::json!(aliases), "{name}");
             let (baseline, reason) = gradual.remove(name).unwrap_or(("precise", None));
             assert_eq!(item["coverage_reason"], serde_json::json!(reason), "{name}");
             assert_eq!(
@@ -509,4 +518,35 @@ fn precise_signatures_match_the_reviewed_contract() {
         }
     }
     assert!(expected.is_empty(), "{expected:?}");
+}
+
+#[test]
+fn optional_process_options_are_checked_only_on_builtin_calls() {
+    let tmp = tempfile::tempdir().unwrap();
+    let script = tmp.path().join("opts.kujo");
+    let run = |body: &str| {
+        fs::write(&script, body).unwrap();
+        cli(tmp.path(), &["check", "--strict", "opts.kujo", "--json"])
+    };
+    let bad = run(r#"execute("x",1)
+execute_status("x",false)
+spawn_process(["x"],"label")
+pipe_commands([["x"]],2)
+pipe_bytes([["x"]],"bad")"#);
+    assert_eq!(bad.status.code(), Some(4), "{bad:?}");
+    let errors: Vec<serde_json::Value> = serde_json::from_slice(&bad.stderr).unwrap();
+    assert_eq!(errors.len(), 5, "{errors:?}");
+    for (i, error) in errors.iter().enumerate() {
+        assert_eq!(error["line"], i + 1);
+        assert!(error["message"].as_str().unwrap().contains("parameter 2"));
+    }
+    for body in [
+        r#"spawn_process(["x"])
+spawn_process(["x"],{"timeout_ms":5,"stdin":"text"})"#,
+        r#"func spawn_process(argv,label) { return label }
+spawn_process(["x"],"label")"#,
+    ] {
+        let out = run(body);
+        assert!(out.status.success(), "{out:?}");
+    }
 }

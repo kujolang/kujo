@@ -28,6 +28,7 @@ pub(crate) fn semantic_diagnostics(
     tokens: &[Token],
     strict_file: Option<&str>,
 ) -> Vec<Diagnostic> {
+    let positions = std::cell::OnceCell::new();
     let mut results: Vec<_> = errors
         .iter()
         .filter(|error| {
@@ -36,7 +37,7 @@ pub(crate) fn semantic_diagnostics(
                     && error.diagnostic_code != crate::type_checker::ADVISORY)
         })
         .map(|error| {
-            let (line, column) = semantic_location(error, tokens);
+            let (line, column) = semantic_location(error, tokens, &positions);
             let mut diagnostic = Diagnostic::new(
                 "KUJOLSP002",
                 DiagnosticSeverity::Warning,
@@ -58,7 +59,12 @@ pub(crate) fn semantic_diagnostics(
     results
 }
 
-fn semantic_location(error: &crate::errors::KujoError, tokens: &[Token]) -> (usize, usize) {
+type IdentifierPositions<'a> = std::cell::OnceCell<std::collections::HashMap<&'a str, &'a Token>>;
+fn semantic_location<'a>(
+    error: &crate::errors::KujoError,
+    tokens: &'a [Token],
+    positions: &IdentifierPositions<'a>,
+) -> (usize, usize) {
     if error.location.line > 0 && error.location.column > 0 {
         return (error.location.line, error.location.column);
     }
@@ -69,11 +75,17 @@ fn semantic_location(error: &crate::errors::KujoError, tokens: &[Token]) -> (usi
         .filter_map(|(index, value)| (index % 2 == 1).then_some(value))
         .collect::<Vec<_>>();
     for name in quoted.into_iter().rev() {
-        if let Some(token) = tokens
-            .iter()
-            .rev()
-            .find(|token| matches!(&token.kind, TokenKind::Identifier(value) if value == name))
-        {
+        // Preserve the last occurrence used by the previous reverse scan.
+        let index = positions.get_or_init(|| {
+            tokens
+                .iter()
+                .filter_map(|token| match &token.kind {
+                    TokenKind::Identifier(value) => Some((value.as_str(), token)),
+                    _ => None,
+                })
+                .collect()
+        });
+        if let Some(token) = index.get(name) {
             return (token.line.max(1), token.column.saturating_sub(name.chars().count()).max(1));
         }
     }

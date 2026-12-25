@@ -4394,7 +4394,7 @@ impl TypeChecker {
                         self.functions.get(func_name).cloned()
                     };
 
-                    if let Some(sig) = sig {
+                    if let Some(mut sig) = sig {
                         // Skip type checking for variadic functions (empty param_types means variadic)
                         let is_variadic = sig.param_types.is_empty();
 
@@ -4417,6 +4417,25 @@ impl TypeChecker {
                                     SourceLocation::unknown(),
                                 ));
                             }
+                        }
+
+                        // Arity uses None for optional slots. Refine only the local
+                        // call signature afterwards. User parameters (even Any)
+                        // are required, so a shadow keeps its declared type.
+                        if matches!(sig.param_types.get(1), Some(None))
+                            && matches!(
+                                func_name.as_str(),
+                                "execute"
+                                    | "execute_status"
+                                    | "spawn_process"
+                                    | "pipe_commands"
+                                    | "pipe_bytes"
+                            )
+                        {
+                            sig.param_types[1] = Some(TypeAnnotation::Dict {
+                                key: Box::new(TypeAnnotation::String),
+                                value: Box::new(TypeAnnotation::Any),
+                            });
                         }
 
                         // Check argument types
