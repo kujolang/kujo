@@ -3,9 +3,10 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "node bundle.js",
-        "measure": "node bundle.js --measure",
-        "test": "node --test core.test.js",
+        "compile": "node tools/compile.mjs",
+        "build": "node tools/bundle.mjs",
+        "measure": "node tools/bundle.mjs --measure",
+        "test": "node --test core.test.js browser-build.test.mjs",
         "test:browser": "node browser.test.cjs",
         "test:mobile": "node mobile.test.cjs",
         "test:archive": "node archive.test.cjs",

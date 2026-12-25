@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { laboratory } from "./core.js";
+import { emitModules, generatedModule, verifyPackages } from "./tools/generate.mjs";
+verifyPackages();
+const { laboratory } = await generatedModule(emitModules(), "core.js");
 // Direct probes for isolated native exports. No diagnostic wrappers or
 // reference tables are instantiated by the shipping browser.
 function probes(
