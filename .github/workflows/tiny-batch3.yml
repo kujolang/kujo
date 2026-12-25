@@ -39,6 +39,14 @@ jobs:
           cd target/batch3
           set -o pipefail
           python3 ../../benchmarks/tiny-builds/batch3/tests/stress.py | tee stress.log
+      - name: Inventory GNU command suites
+        if: always() && hashFiles('target/batch3/xargs') != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dejagnu
+          cd target/batch3
+          set -o pipefail
+          bash ../../benchmarks/tiny-builds/batch3/full.sh | tee full.log
       - name: Run selected upstream scripts
         if: always() && hashFiles('target/batch3/xargs') != ''
         run: |
@@ -50,6 +58,7 @@ jobs:
         with:
           name: batch3-ledger
           path: |
+            target/batch3/ledger
             target/batch3/report.json
             target/batch3/*.log
             target/batch3/*.log.stock
