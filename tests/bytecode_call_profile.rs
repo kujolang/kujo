@@ -29,11 +29,11 @@ fn call_allocation_budget_excludes_per_call_placeholder_chunks() {
     measure(1);
     let (small_count, small_bytes) = measure(100);
     let (large_count, large_bytes) = measure(1000);
-    // The checked integer leaf consumes neither an argument Vec nor a new
-    // frame. Allow one allocation for each additional global name load.
-    assert!(large_count - small_count <= 900);
-    // Byte size is diagnostic only: Rust layouts may differ by target/toolchain.
-    assert!(large_bytes > small_bytes);
+    // Checked leaves borrow their arguments and top-level stores borrow
+    // their opcode names. Neither operation should allocate per call.
+    assert!(small_count > 0 && small_bytes > 0, "VM setup must be measured");
+    assert_eq!(large_count, small_count, "extra calls allocated");
+    assert_eq!(large_bytes, small_bytes, "extra calls increased requested storage");
 }
 
 #[test]
