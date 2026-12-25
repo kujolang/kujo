@@ -41,3 +41,18 @@ with tempfile.TemporaryDirectory() as work:
     assert sorted(first.splitlines()) == sorted(data.splitlines())
     assert len(shuffle('-u').splitlines()) == 211
     print('sort -R permutation, seed reproducibility and equal-key grouping passed')
+
+with tempfile.TemporaryDirectory() as work:
+    os.chdir(work)
+    data = bytes(range(256))*1024
+    Path('existing').write_bytes(b'keep')
+    for program in ('false', 'missing-program', 'gzip;echo unsafe'):
+        result = sp.run([root/'sort','-S4K','--compress-program='+program,'-o','existing'],
+                        input=data, capture_output=True, env=env, timeout=10)
+        assert result.returncode == 2 and result.stderr and not result.stdout
+        assert Path('existing').read_bytes() == b'keep'
+    for args in (['-rz'], ['-u'], ['-n']):
+        actual = sp.check_output([root/'sort','-S32K','--compress-program=gzip',*args],
+                                 input=data,env=env,timeout=15)
+        assert actual == sp.check_output([gnu/'sort',*args],input=data,env=env,timeout=15)
+    print('sort gzip staging, binary round trips and output preservation on filter failure passed')

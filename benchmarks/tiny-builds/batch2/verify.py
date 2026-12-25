@@ -142,6 +142,18 @@ def verify():
         case('sort',['--batch-size='+arg])
     case('sort',['-h'],b'5K\n1M\n-3k\n0\n22\n-2G\n-1\n0T\n')
     case('sort',['--human-numeric-sort'],b'1T\n3.2G\n-1Y\n2P\n')
+    for args in [['-k2,2h','-k1,1r'], ['-k1.2,2.1'], ['-b','-k2.2,2.2'],
+                 ['-dfu'], ['-iu'], ['-s','+0','-1'], ['--sort=numeric'],
+                 ['--sort=general-numeric'], ['-k1,1','-k2nr'], ['-k2,2d','-k1,1r']]:
+        case('sort',args,b'b 22M\na 1G\nc 22M\nc! 22M\nc 22M\nc 1K\na 2M\n')
+    case('sort',['-t',r'\0','-k2,2'],b'x\x00b\ny\x00a\n')
+    case('sort',['--compress-program=gzip','-S','16K'],b'a 2\nb 3\na 0\n'*4096)
+    if env['LC_ALL']=='C':
+        for args in [['-k0'],['-k1.0'],['-k2,'],['-hn'],['-cC'],['-c','a','b'],
+                     ['-c','-o','dest'],['-nR'],['-o','x','-o','y'],['--debug','-c']]:
+            case('sort',args)
+        for args in [['-s','-k2g'], ['-s','-k1M'],['-b'],['-s','-n'],['-k1,1r']]:
+            case('sort',['--debug',*args],b'1\t22\n2\t1\n3\t33\n')
     for t,args in [('sort',['-o','result','b']),('uniq',['a','result'])]:
         outputs=[]
         for path in (root/t,refs[t]):
