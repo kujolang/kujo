@@ -1,10 +1,12 @@
+from cli import command_tokens, command_values, command_help, bash_completion
+
 # Amounts are unsigned minor units. Never combine different currencies.
 func fail(message) {
     eprint(message)
     exit(2)
 }
 
-func report(path, json) {
+func report(path, json, minimum) {
     let rows := parse_csv_rows(read_file(path))
     if len(rows) == 0 || join(rows[0], ",") != "currency,minor,paid" || len(rows[0]) != 3 {
         fail("Expected currency,minor,paid")
@@ -20,6 +22,7 @@ func report(path, json) {
         }
         if row[2] == "true" {
             let amount := parse_int(row[1])
+            if amount < minimum { continue }
             let previous := get_default(totals, currency, 0)
             if previous > 9223372036854775807 - amount { fail("Currency total overflow") }
             totals[currency] = previous + amount
@@ -34,9 +37,48 @@ func report(path, json) {
     }
 }
 
-let argv := args()
-if len(argv) == 0 {
-    print("Usage: orders-report FILE [--json]")
-} else {
-    report(argv[0], len(argv) == 2 && argv[1] == "--json")
+let description := {
+    "name":"orders-report", "usage":"[OPTIONS] FILE",
+    "options":[
+        {"name":"json","kind":"bool","short":"-j","help":"Write JSON"},
+        {"name":"minimum","kind":"value","type":"int","min":0,"default":0,"short":"-m","env":"ORDERS_MINIMUM","help":"Minimum paid amount in minor units"},
+        {"name":"use-env","kind":"bool","help":"Read ORDERS_MINIMUM"},
+        {"name":"config","kind":"value","help":"Read a JSON options file"}
+    ],
+    "examples":["orders-report -j orders.csv"]
 }
+
+func main(argv) {
+    let tokens := command_tokens(argv, description)
+    if !tokens["ok"] { fail(tokens["error"]["message"]) }
+    let value := tokens["value"]
+    let flags := value["options"]
+    if flags["help"] || len(argv) == 0 {
+        print(command_help(description))
+        return
+    }
+    if flags["completion"] {
+        print(bash_completion(description))
+        return
+    }
+    if value["command"] == null || len(value["positionals"]) != 0 { fail("Expected one CSV file") }
+    mut config := {}
+    if has_key(flags,"config") {
+        config = json_file_read(flags["config"], 65536)
+        if type(config) != "dict" { fail("Expected a JSON object") }
+        for key in keys(config) {
+            if key != "minimum" && key != "json" { fail("Unknown config option " + key) }
+        }
+    }
+    mut environment := {}
+    if flags["use-env"] {
+        let minimum := env("ORDERS_MINIMUM")
+        if minimum != "" { environment["ORDERS_MINIMUM"] = minimum }
+    }
+    let parsed := command_values(tokens, description, config, environment)
+    if !parsed["ok"] { fail(parsed["error"]["message"]) }
+    let options := parsed["value"]["options"]
+    report(value["command"], options["json"], options["minimum"])
+}
+
+main(args())

@@ -41,3 +41,31 @@ legacy_args := parse_args(["--json", "input.txt", "--output", "report.json"], ["
 assert(legacy_args["flags"]["json"] == true, "legacy parse_args should preserve boolean flags")
 assert(legacy_args["flags"]["output"] == "report.json", "legacy parse_args should parse value flags")
 assert(legacy_args["positionals"][0] == "input.txt", "legacy parse_args should preserve positionals")
+
+from cli import command_tokens, command_values, command_help, bash_completion
+let description := {
+    "name":"demo", "usage":"run [OPTIONS]", "commands":{"run":"Run a job"},
+    "options":[
+        {"name":"count","kind":"value","type":"int","min":1,"env":"COUNT","default":1,"short":"-c","help":"Count"},
+        {"name":"mode","kind":"value","choices":["fast","safe"],"required":true,"help":"Mode"},
+        {"name":"label","kind":"value","allow_empty":true,"help":"Label"},
+        {"name":"verbose","kind":"bool","default":true,"help":"Verbose"}
+    ]
+}
+let command := command_tokens(["run","-c","3","--count=4","--mode","fast","--label=","--verbose=false","--","-x"], description)
+let result := command_values(command, description, {"count":2}, {"COUNT":"9"})
+assert(result["ok"], "command parse")
+assert(result["value"]["options"]["count"] == 4, "last occurrence wins")
+assert(result["value"]["options"]["verbose"] == false, "explicit false overrides default")
+assert(result["value"]["options"]["label"] == "", "explicit empty allowed")
+assert(len(result["value"]["occurrences"]) == 5, "preserve repeated flags")
+assert(result["value"]["positionals"][0] == "-x", "terminator")
+let simple := command_tokens(["run","--mode=safe"], description)
+assert(command_values(simple,description,{}, {})["value"]["options"]["count"] == 1, "default")
+assert(command_values(simple,description,{"count":2}, {})["value"]["options"]["count"] == 2, "config")
+assert(command_values(simple,description,{"count":2}, {"COUNT":"3"})["value"]["options"]["count"] == 3, "environment")
+assert(!command_tokens(["other"],description)["ok"], "unknown subcommand")
+assert(!command_values(command_tokens(["run"],description),description,{}, {})["ok"], "required")
+assert(!command_values(command_tokens(["run","--mode=bad"],description),description,{}, {})["ok"], "choice")
+assert(contains(command_help(description),"Run a job"), "command help")
+assert(contains(bash_completion(description),"run --count -c"), "Bash completion")

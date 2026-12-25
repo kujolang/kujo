@@ -126,10 +126,10 @@ Owner — first-party Kujo module maintainers. Starts with S2. Extend the
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 04a | Active | Inventory two existing Kujo CLIs for duplicated parsing and rendering. Define a reusable command description for subcommands, option types, defaults, examples and help. |
-| 04b | Open | Layer conversion, validation and explicit precedence for flags, allowed environment values, config and defaults above parsing. Keep config and environment reads opt-in. |
-| 04c | Open | Generate help and one shell completion from the same description. Route progress and diagnostics separately from JSON. Disable prompts and color for noninteractive tests. |
-| 04d | Open | Convert the report and trial a second existing tool. Test aliases, repeated flags, empty values, spaces, Unicode paths, the option terminator, invalid input, exit codes and redirected streams. |
+| 04a | Verified | Inventory two existing Kujo CLIs for duplicated parsing and rendering. Define a reusable command description for subcommands, option types, defaults, examples and help. |
+| 04b | Active | Layer conversion, validation and explicit precedence for flags, allowed environment values, config and defaults above parsing. Keep config and environment reads opt-in. |
+| 04c | Active | Generate help and one shell completion from the same description. Route progress and diagnostics separately from JSON. Disable prompts and color for noninteractive tests. |
+| 04d | Active | Convert the report and trial a second existing tool. Test aliases, repeated flags, empty values, spaces, Unicode paths, the option terminator, invalid input, exit codes and redirected streams. |
 
 **Pass** when both consumers share the parser and help logic, existing syntax
 still works and a caller can parse successful JSON without filtering output.
@@ -141,7 +141,7 @@ contract from 04. Coordinate with the [native compiler checklist](NATIVE_COMPILA
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 03a | Open | Compare source plus runtime, [explicit bytecode plus matching runner](BYTECODE_ARTIFACTS.md) and the experimental AOT subset against the same report. Record supported imports, assets, external tools, size, startup and restrictions. |
+| 03a | Active | Compare source plus runtime, [explicit bytecode plus matching runner](BYTECODE_ARTIFACTS.md) and the experimental AOT subset against the same report. Record supported imports, assets, external tools, size, startup and restrictions. |
 | 03b | Open | Assemble a relocatable directory for one target. Pin the runner, entry, dependency closure, lock provenance, asset paths and checksums. Reject unsupported imports, missing files, path collisions and incompatible runners before launch. |
 | 03c | Open | Define read-only asset lookup relative to the application, separate writable user data and preserve capability controls. Test an unrelated working directory, moved bundle, denied read and modified asset. Exclude credentials and review captured module text. |
 | 03d | Open | Build twice from pinned inputs and compare manifests and payloads. Test on a clean Linux x64 host offline with no Kujo, Kennel, project tree or warm cache. Verify stdout, stderr, exit status and rollback to the previous bundle. |

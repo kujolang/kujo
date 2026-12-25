@@ -1,3 +1,5 @@
+from cli import command_tokens, command_values, command_help, bash_completion
+
 # Summarize alternating paired measurements. A row covers one workload and sink.
 func median(values) {
     let ordered := sort(values)
@@ -34,4 +36,35 @@ func summarize(file) {
         print(join([key,ms(median(c["a"])),ms(t),ms(pct95(c["b"])),ratio(median(r)),ratio(r[5]),ratio(r[14]),to_string(rate),join(c["rss"],",")],","))
     }
 }
-summarize(args()[0])
+
+let description := {
+    "name":"utility-summary", "usage":"[--input FILE | FILE]",
+    "options":[{"name":"input","short":"-i","kind":"value","help":"Paired measurement CSV"}],
+    "examples":["utility-summary timings.csv"]
+}
+
+func main(argv) {
+    let parsed := command_values(command_tokens(argv,description), description, {}, {})
+    if !parsed["ok"] {
+        eprint(parsed["error"]["message"])
+        exit(2)
+    }
+    let value := parsed["value"]
+    let options := value["options"]
+    if get_default(options, "help", false) {
+        print(command_help(description))
+        return
+    }
+    if get_default(options, "completion", false) {
+        print(bash_completion(description))
+        return
+    }
+    let file := get_default(options, "input", value["command"])
+    if file == null || file == "" || len(value["positionals"]) > 0 || (has_key(options,"input") && value["command"] != null) {
+        eprint("Expected one measurement file")
+        exit(2)
+    }
+    summarize(file)
+}
+
+main(args())

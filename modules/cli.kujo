@@ -1,6 +1,6 @@
-# First-party CLI token parser spike.
+# First-party CLI token parser and pure command helpers.
 #
-# The module owns token semantics only. Help rendering, exit codes, and
+# The parse function owns token semantics only. IO, exit codes, and
 # application-specific validation stay with the caller.
 
 func cli_error(index, token, code, message) {
@@ -297,4 +297,133 @@ export func print_lines(lines) {
     for line in lines {
         print(to_string(line))
     }
+}
+
+# Command descriptions share options across their subcommands. The caller
+# supplies config and explicitly selected environment values, never ambient IO.
+func command_options(description) {
+    return [...description["options"],
+        {"name":"help","short":"-h","kind":"bool","help":"Show help"},
+        {"name":"completion","kind":"bool","help":"Print Bash completion"}]
+}
+
+export func command_help(description) {
+    mut lines := ["Usage: " + description["name"] + " " + description["usage"]]
+    let commands := get_default(description, "commands", {})
+    for name in sort(keys(commands)) {
+        lines = push(lines, "  " + name + "  " + commands[name])
+    }
+    for option in command_options(description) {
+        mut label := "--" + option["name"]
+        if has_key(option, "short") { label = option["short"] + ", " + label }
+        if option["kind"] != "bool" { label += " <" + get_default(option, "type", "string") + ">" }
+        if has_key(option, "default") { label += " (default " + to_string(option["default"]) + ")" }
+        if get_default(option, "required", false) { label += " (required)" }
+        lines = push(lines, "  " + label + "  " + option["help"])
+    }
+    for example in get_default(description, "examples", []) {
+        lines = push(lines, "  " + example)
+    }
+    return join(lines, "\n")
+}
+
+export func bash_completion(description) {
+    let name := description["name"]
+    mut words := sort(keys(get_default(description, "commands", {})))
+    for option in command_options(description) {
+        words = push(words, "--" + option["name"])
+        if has_key(option, "short") { words = push(words, option["short"]) }
+    }
+    for word in [name, ...words] {
+        if !regex_match(word, "^[a-zA-Z0-9_-]+$") { throw("Invalid completion word") }
+    }
+    return "complete -W '" + join(words, " ") + "' -- " + name
+}
+
+# Defer required/default checks until all four sources can be compared.
+export func command_tokens(argv, description) {
+    mut spec := []
+    for item in command_options(description) {
+        spec = push(spec, {"name":item["name"], "kind":item["kind"],
+            "short":get_default(item,"short",""), "allow_empty":get_default(item,"allow_empty",false)})
+    }
+    let parsed := parse(argv, spec)
+    if !parsed["ok"] { return parsed }
+    let value := parsed["value"]
+    if value["options"]["help"] || value["options"]["completion"] { return parsed }
+    let commands := get_default(description, "commands", {})
+    if len(keys(commands)) > 0 {
+        if value["command"] == null || has_key(commands, value["command"]) == 0 {
+            return cli_error(0, "", "invalid_command", "Expected a valid subcommand")
+        }
+    }
+    return parsed
+}
+
+func convert_option(option, raw) {
+    let kind := get_default(option, "type", "string")
+    if option["kind"] == "bool" {
+        if type(raw) == "bool" { return raw }
+        if raw == "true" { return true }
+        if raw == "false" { return false }
+        return null
+    }
+    if kind == "int" {
+        if type(raw) == "int" { return raw }
+        if type(raw) == "string" && regex_match(raw, "^-?[0-9]{1,18}$") { return parse_int(raw) }
+    }
+    if kind == "string" && type(raw) == "string" {
+        if len(raw) > 0 || get_default(option, "allow_empty", false) { return raw }
+    }
+    return null
+}
+
+export func command_values(tokens, description, config, environment) {
+    if !tokens["ok"] { return tokens }
+    let value := tokens["value"]
+    if value["options"]["help"] || value["options"]["completion"] { return tokens }
+    if type(config) != "dict" || type(environment) != "dict" {
+        return cli_error(0, "", "invalid_source", "Expected option dictionaries")
+    }
+    mut options := {}
+    for option in description["options"] {
+        let name := option["name"]
+        mut raw := get_default(option, "default", null)
+        mut supplied := has_key(option, "default")
+        if option["kind"] == "bool" && raw == null { raw = false }
+        if has_key(config, name) {
+            raw = config[name]
+            supplied = 1
+        }
+        if has_key(option, "env") && has_key(environment, option["env"]) {
+            raw = environment[option["env"]]
+            supplied = 1
+        }
+        mut index := 0
+        for occurrence in value["occurrences"] {
+            if occurrence["name"] == name {
+                raw = occurrence["value"]
+                index = occurrence["index"]
+                supplied = 1
+            }
+        }
+        if supplied == 0 && get_default(option, "required", false) {
+            return cli_error(index, name, "missing_required", "Missing --" + name)
+        }
+        if supplied == 1 || option["kind"] == "bool" {
+            let converted := convert_option(option, raw)
+            if converted == null {
+                return cli_error(index, name, "invalid_value", "Invalid value for --" + name)
+            }
+            if has_key(option, "min") && converted < option["min"] {
+                return cli_error(index, name, "out_of_range", "Value too small for --" + name)
+            }
+            if has_key(option, "choices") && !compat_includes(option["choices"], converted) {
+                return cli_error(index, name, "invalid_choice", "Invalid choice for --" + name)
+            }
+            options[name] = converted
+        }
+    }
+    return {"ok":true, "value":{"options":options, "command":value["command"],
+        "positionals":value["positionals"], "occurrences":value["occurrences"]}}
 }
