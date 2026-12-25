@@ -1,0 +1,224 @@
+namespace lab
+
+// A view update is a list of typed assignments and a UTF-8 string pool.
+// All selectors come from the application. User notes stay outside this
+// buffer and are resolved as text by index, never parsed as HTML.
+const content: u32 = 0
+const hidden: u32 = 1
+const disabled: u32 = 2
+const active: u32 = 3
+const value: u32 = 4
+const maximum: u32 = 5
+const selected: u32 = 6
+const note_value: u32 = 7
+const tool_selection: u32 = 8
+const plate_selection: u32 = 9
+const comparison_choices: u32 = 10
+const field_pair: u32 = 11
+
+// Header holds the assignment count and byte offset. Each assignment
+// holds the property, numeric value and three string boundaries.
+fn binding(
+    mut list: [f64], mut pool: [u8], selector: str,
+    property: u32, number: f64
+) -> u64 {
+    let p = 2 + list[0].to_u64() * 5
+    let start = list[1].to_u64()
+    let end = append(mut pool, start, selector)
+    list[p] = property.to_f64()
+    list[p + 1] = number
+    list[p + 2] = start.to_f64()
+    list[p + 3] = end.to_f64()
+    list[p + 4] = end.to_f64()
+    list[0] = list[0] + 1.0
+    list[1] = end.to_f64()
+    p
+}
+
+fn finish_binding(mut list: [f64], p: u64, end: u64) {
+    list[1] = end.to_f64()
+    list[p + 4] = end.to_f64()
+}
+
+fn assign_text(mut list: [f64], mut pool: [u8], selector: str, text: str) {
+    let p = binding(mut list, mut pool, selector, content, 0.0)
+    let end = append(mut pool, list[1].to_u64(), text)
+    finish_binding(mut list, p, end)
+}
+
+fn assign_buffer(
+    mut list: [f64], mut pool: [u8], selector: str,
+    property: u32, buffer: [u8], size: u64
+) {
+    let p = binding(mut list, mut pool, selector, property, 0.0)
+    let start = list[1].to_u64()
+    if start + size > pool.len() {
+        return
+    }
+    for i in 0..size {
+        pool[start + i] = buffer[i]
+    }
+    finish_binding(mut list, p, start + size)
+}
+
+fn switch_state(mut list: [f64], mut pool: [u8], selector: str, property: u32, on: bool) {
+    let n = if on { 1.0 } else { 0.0 }
+    let _ = binding(mut list, mut pool, selector, property, n)
+}
+
+fn station_display(mut list: [f64], mut pool: [u8], s: [f64], graphics: bool) {
+    let mode = s[current_station].to_u32()
+    let bench = mode == bench_mode
+    let inspecting = mode == inspect_mode
+    switch_state(mut list, mut pool, "#tray", hidden, mode != drawer_mode)
+    switch_state(mut list, mut pool, "#back", hidden, bench)
+    switch_state(mut list, mut pool, "#wallTools", hidden, mode != wall_mode)
+    switch_state(mut list, mut pool, "#study", hidden, !inspecting)
+    switch_state(mut list, mut pool, "header,footer,#room,#shade", hidden, inspecting)
+    switch_state(mut list, mut pool, "#wallFlag", active, s[flag_on] != 0.0)
+    switch_state(mut list, mut pool, "#alternate", active, s[alternate_on] != 0.0)
+    if !graphics {
+        assign_text(mut list, mut pool, "#status", "WebGL unavailable. Use Inspect for the flat workbench.")
+    }
+}
+
+fn study_display(
+    mut list: [f64], mut pool: [u8], s: [f64], a: [f64], info: [f64]
+) {
+    let id = a[2].to_u32()
+    let photo = category(id) != 0
+    let tool = s[current_tool].to_u32()
+    let revealed = info[4] == 1.0
+    let has_pair = a[3] > 0.0
+    let p = binding(mut list, mut pool, "#inspect", content, 0.0)
+    let at = append(mut pool, list[1].to_u64(), "Inspect ")
+    let end = plate_name(mut pool, at, id)
+    finish_binding(mut list, p, end)
+    assign_text(mut list, mut pool, "#title", study_text(id, 0))
+    assign_text(mut list, mut pool, "#question", study_text(id, 1))
+    assign_text(mut list, mut pool, "#help", tool_text(tool, 1))
+    binding(mut list, mut pool, "#choose", value, a[2])
+    binding(mut list, mut pool, "#compare", value, a[3])
+    binding(mut list, mut pool, "#mode", selected, info[3])
+    binding(mut list, mut pool, "#notes", note_value, info[7])
+    binding(mut list, mut pool, "#width", maximum, info[9])
+    binding(mut list, mut pool, "#width", value, info[10])
+    switch_state(mut list, mut pool, "#widthBox", hidden, tool != 1)
+    switch_state(mut list, mut pool, "#reveal,#wallReveal", hidden, photo)
+    switch_state(mut list, mut pool, "#advance", hidden, photo || info[3] != 0.0)
+    switch_state(mut list, mut pool, "#key", hidden, !revealed)
+    switch_state(mut list, mut pool, "#undo", disabled, info[11] == 0.0)
+    switch_state(mut list, mut pool, "#redo", disabled, info[12] == 0.0)
+    switch_state(mut list, mut pool, "#overlay,#swap", disabled, !has_pair)
+    switch_state(mut list, mut pool, "#overlay", active, has_pair && s[overlay_on] != 0.0)
+    binding(mut list, mut pool, "[data-tool]", tool_selection, s[current_tool])
+    binding(mut list, mut pool, "#slides button,#photos button,#patterns button", plate_selection, a[2])
+    let _ = binding(mut list, mut pool, "#compare option", comparison_choices, a[2])
+}
+
+fn label_selector(field: u32) -> str {
+    if field == 0 {
+        return "#status"
+    }
+    if field == 1 {
+        return "#benchLabel"
+    }
+    if field == 2 {
+        return "#counter"
+    }
+    if field == 3 {
+        return "#task"
+    }
+    if field == 4 {
+        return "#advance"
+    }
+    if field == 5 {
+        return "#reveal,#wallReveal"
+    }
+    "#key"
+}
+
+fn report_field_title(field: u32) -> str {
+    if field == 0 {
+        return "Case no."
+    }
+    if field == 1 {
+        return "Exhibit ID"
+    }
+    if field == 2 {
+        return "Requesting unit"
+    }
+    if field == 3 {
+        return "Victim"
+    }
+    if field == 4 {
+        return "Scene"
+    }
+    "Scene log"
+}
+
+fn report_field(mut buffer: [u8], id: u32, field: u32) -> u64 {
+    if field == 0 {
+        return report_text(mut buffer, id, 2)
+    }
+    if field == 1 {
+        return plate_name(mut buffer, 0, id)
+    }
+    if field == 2 {
+        return append(mut buffer, 0, "Homicide / 04")
+    }
+    report_text(mut buffer, id, field)
+}
+
+fn report_display(mut list: [f64], mut pool: [u8], mut buffer: [u8], a: [f64]) {
+    let id = a[2].to_u32()
+    assign_text(mut list, mut pool, "#heading", "Blood report · Laboratory examination")
+    let size = report_text(mut buffer, id, 0)
+    assign_buffer(mut list, mut pool, "#reportType", content, buffer, size)
+    size = case_review(a, id, mut buffer).to_u64()
+    switch_state(mut list, mut pool, "#review", hidden, size == 0)
+    assign_buffer(mut list, mut pool, "#review", content, buffer, size)
+    for i in 0..6 {
+        let field = i.to_u32()
+        let name = report_field_title(field)
+        size = report_field(mut buffer, id, field)
+        assign_buffer(mut list, mut pool, name, field_pair, buffer, size)
+    }
+    size = plate_name(mut buffer, 0, id)
+    size = append(mut buffer, size, "  /  ")
+    size = append(mut buffer, size, study_text(id, 0))
+    assign_buffer(mut list, mut pool, "#exhibitName", content, buffer, size)
+    size = report_text(mut buffer, id, 6)
+    assign_buffer(mut list, mut pool, "#method", content, buffer, size)
+}
+
+@export("lab_display")
+pub fn display(
+    mut s: [f64], a: [f64], mut info: [f64],
+    mut list: [f64], mut pool: [u8], mut buffer: [u8],
+    mode: u32, graphics: u32, paper: u32
+) -> u32 {
+    if list.len() < 256 || pool.len() < 8192 || buffer.len() < 2048 {
+        return 0
+    }
+    list[0] = 0.0
+    list[1] = 0.0
+    if paper == 1 {
+        report_display(mut list, mut pool, mut buffer, a)
+        return list[0].to_u32()
+    }
+    summarize(a, mut info, a[2].to_u32(), mode)
+    s[25] = info[3]
+    station_display(mut list, mut pool, s, graphics != 0)
+    study_display(mut list, mut pool, s, a, info)
+    for i in 0..7 {
+        if i == 0 && graphics == 0 {
+            continue
+        }
+        let field = i.to_u32()
+        let target = label_selector(field)
+        let n = ui_caption(s, a, mut buffer, field)
+        assign_buffer(mut list, mut pool, target, content, buffer, n.to_u64())
+    }
+    list[0].to_u32()
+}

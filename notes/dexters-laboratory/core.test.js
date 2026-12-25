@@ -353,3 +353,24 @@ test("Blood catalog retains credits and preserves photographic aspect ratios", (
     assert.deepEqual([...l.crop(0, 0, 400, 300)], [0, 0, 400, 300, 0, 75, 600, 450]);
     assert.deepEqual([...l.crop(2, 5, 1536, 1024)], [1028, 516, 504, 504, 0, 0, 504, 504]);
 });
+test("Native display projects photo and challenge states and report fields", () => {
+    const l = lab(),
+        u = l.controls;
+    l.select(18);
+    u.input(0, 1);
+    const table = (paper) =>
+        Object.fromEntries(
+            [...u.display(0, true, paper)].map(([key, kind, n, line]) => [
+                key,
+                kind === 0 || kind === 11 ? line : n,
+            ]),
+        );
+    assert.equal(table(false)["#mode"], 4);
+    assert.equal(table(true)["Exhibit ID"], "S1");
+    assert.equal(table(true)["Case no."], "HC 06-04182");
+    assert.equal(table(true)["Victim"], "Elena Ríos");
+    u.command(29, 2, true);
+    const items = [...u.display(2, true, false)];
+    assert.ok(items.some(([key, kind, n]) => key === "#key" && kind === 1 && n === 1));
+    assert.equal(u.command(24, 0, true), -5);
+});

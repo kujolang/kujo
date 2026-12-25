@@ -11,7 +11,8 @@ export function laboratory(bytes) {
     };
     const dye = allocate(760 * 256 * 4),
         ink = allocate(129 * 8);
-    const views = allocate(80);
+    const views = allocate(80),
+        pool = allocate(8192);
     let viewId = 0;
     const simulation = allocate(192 * 8),
         candidate = allocate(192 * 8),
@@ -59,6 +60,32 @@ export function laboratory(bytes) {
     const state = new Float64Array(e.memory.buffer, scope, 32);
     const stations = ["bench", "clasp", "coffee", "wall", "drawer", "inspect"];
     const controls = {
+        *display(mode, graphics, paper) {
+            const n = e.lab_display(
+                scope,
+                32,
+                p,
+                size,
+                synopsis,
+                14,
+                layout,
+                256,
+                pool,
+                8192,
+                utf8,
+                2048,
+                mode,
+                +graphics,
+                +paper,
+            );
+            const data = new Float64Array(e.memory.buffer, layout, 256);
+            const part = (start, end) =>
+                decoder.decode(new Uint8Array(e.memory.buffer, pool + start, end - start));
+            for (let i = 2; i < 2 + 5 * n; i += 5) {
+                const [property, number, start, middle, end] = data.subarray(i, i + 5);
+                yield [part(start, middle), property, number, part(middle, end)];
+            }
+        },
         command: (action, value, graphics) =>
             e.lab_command(scope, 32, p, size, action, value, +graphics),
         get station() {

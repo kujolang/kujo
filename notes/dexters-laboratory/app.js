@@ -89,7 +89,7 @@ async function start() {
         view = $("#view"),
         v = view.getContext("2d");
     const storage = "miami.lab.v1";
-    let priorMode = 0;
+
     let station = "bench",
         notes = [""],
         locked = false;
@@ -227,56 +227,39 @@ async function start() {
         show(id(), 0, 1);
         if (other()) show(other(), pair ? w / 2 : 0, pair ? 1 : 0.4);
     }
+    function display(paper = false) {
+        const fields = $("#caseFields");
+        if (paper) fields.replaceChildren();
+        for (const [selector, prop, n, line] of ui.display($("#mode").selectedIndex, !!room, paper)) {
+            if (prop === 11) {
+                const cell = document.createElement("div");
+                for (const [tag, text] of [
+                    ["dt", selector],
+                    ["dd", line],
+                ])
+                    cell.append(Object.assign(document.createElement(tag), { textContent: text }));
+                fields.append(cell);
+                continue;
+            }
+            for (const el of document.querySelectorAll(selector)) {
+                if (prop === 0) el.textContent = line;
+                else if (prop === 3) el.classList.toggle("on", !!n);
+                else if (prop === 7) el.value = notes[n];
+                else if (prop === 8 || prop === 9)
+                    el.classList.toggle("on", +(el.dataset.tool ?? el.value) === n);
+                else if (prop === 10) el.disabled = +el.value === n;
+                else el[["", "hidden", "disabled", "", "value", "max", "selectedIndex"][prop]] = n;
+            }
+        }
+    }
     function update() {
-        const { tool, overlay, alternate, flag } = ui;
         document.body.dataset.station = station;
-        const i = id(),
-            [name, q] = studies[i - 1],
-            info = lab.summary(i, $("#mode").selectedIndex),
-            revealed = !!info.revealed;
-        $("#tray").hidden = station !== "drawer";
-        $("#back").hidden = station === "bench";
-        $("#wallTools").hidden = station !== "wall";
-        $("#study").hidden = station !== "inspect";
-        for (const el of document.querySelectorAll("header,footer,#room,#shade"))
-            el.hidden = station === "inspect";
-        $("#inspect").textContent = "Inspect " + num(i);
-        $("#task").textContent = ui.label(3);
-        $("#choose").value = i;
-        $("#compare").value = other();
-        const photo = photoFor(i);
-        $("#benchLabel").textContent = ui.label(1);
-        $("#counter").textContent = ui.label(2);
-        credit($("#photoCredit"), photo);
-        $("#reveal").hidden = $("#wallReveal").hidden = !!photo;
-        $("#mode").selectedIndex = priorMode = ui.state[25] = info.selected;
-        $("#title").textContent = name;
-        $("#question").textContent = q;
-        $("#help").textContent = text(2, tool, 1);
-        $("#widthBox").hidden = tool !== 1;
-        $("#width").max = info.max;
-        $("#width").value = info.width;
+        const i = id();
+        display();
+        credit($("#photoCredit"), photoFor(i));
         $("#amount").textContent = $("#width").value;
-        $("#readout").textContent = describe(info.mark);
-        $("#notes").value = notes[info.note];
-        $("#undo").disabled = !info.undo;
-        $("#redo").disabled = !info.redo;
-        $("#overlay").disabled = $("#swap").disabled = !other();
-        $("#overlay").classList.toggle("on", overlay);
-        $("#advance").hidden = !!photo || $("#mode").selectedIndex !== 0;
-        $("#advance").textContent = ui.label(4);
-        $("#reveal").textContent = $("#wallReveal").textContent = ui.label(5);
-        $("#key").hidden = !revealed;
-        $("#key").textContent = ui.label(6);
-        $("#wallFlag").classList.toggle("on", flag);
-        $("#alternate").classList.toggle("on", alternate);
-        for (const b of document.querySelectorAll("[data-tool]"))
-            b.classList.toggle("on", Number(b.dataset.tool) === tool);
-        for (const b of document.querySelectorAll("#slides button,#photos button,#patterns button"))
-            b.classList.toggle("on", Number(b.value) === i);
-        for (const option of $("#compare").options) option.disabled = Number(option.value) === i;
+        $("#readout").textContent = describe(lab.summary(i).mark);
         if (room) {
-            $("#status").textContent = ui.label(0);
             room.threads(paint(ctx, i, null, station === "wall"));
             room.refresh();
         }
@@ -300,7 +283,7 @@ async function start() {
             return draw();
         }
         if (result === 9) {
-            $("#mode").selectedIndex = priorMode;
+            $("#mode").selectedIndex = ui.state[25];
             return openTrial();
         }
         if (result === 10) return openCase(ui.state[26], ui.state[27]);
@@ -486,37 +469,9 @@ async function start() {
         const c = proof.getContext("2d");
         c.scale(2, 2);
         paint(c, id(), null, false, false);
-        $("#review").hidden = !r.caseReview;
-        $("#review").textContent = r.caseReview;
         $("#proof").src = proof.toDataURL();
-
-        $("#heading").textContent = "Blood report · Laboratory examination";
-        $("#reportType").textContent = r.label;
         $("#report").classList.toggle("paper", paper);
-        const fields = {
-            "Case no.": text(4, id(), 2),
-            "Exhibit ID": num(id()),
-            "Requesting unit": "Homicide / 04",
-            Victim: text(4, id(), 3),
-            Scene: text(4, id(), 4),
-            "Scene log": text(4, id(), 5),
-        };
-        $("#caseFields").replaceChildren(
-            ...Object.entries(fields).map(([name, value]) => {
-                const cell = document.createElement("div");
-                for (const [tag, text] of [
-                    ["dt", name],
-                    ["dd", value],
-                ]) {
-                    const item = document.createElement(tag);
-                    item.textContent = text;
-                    cell.append(item);
-                }
-                return cell;
-            }),
-        );
-        $("#exhibitName").textContent = num(id()) + "  /  " + r.name;
-        $("#method").textContent = text(4, id(), 6);
+        display(true);
         $("#observations").textContent = [
             r.annotations.length
                 ? "Recorded marks (" + r.annotations.length + ")"
