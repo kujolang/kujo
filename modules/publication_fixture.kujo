@@ -1,0 +1,26 @@
+# One cooperative destination per dedicated run directory. Caller holds the run lock.
+export func initialize_store(root) {
+    write_file_atomic_beneath(root,"destination.json",to_json({"counter":0,"key":"","report":{},"revision":1}))
+}
+
+export func lookup_publication(root, key, report) {
+    let raw := read_file_beneath(root,"destination.json",4096)
+    if raw == to_json({"counter":0,"key":"","report":{},"revision":1}) { return "absent" }
+    if raw == to_json({"counter":1,"key":key,"report":report,"revision":1}) { return "present" }
+    return "conflict"
+}
+
+export func checkpoint_pause(root, requested, boundary) {
+    if requested == boundary {
+        write_file_atomic_beneath(root,"paused.json",to_json({"boundary":boundary}),true)
+        while true { sleep(100) }
+    }
+}
+
+export func submit_publication(root, key, report, fault) {
+    # No retries hidden in this function. Refuse to replace a committed slot.
+    if lookup_publication(root,key,report) != "absent" { throw("slot occupied") }
+    write_file_atomic_beneath(root,"destination.json",to_json({"counter":1,"key":key,"report":report,"revision":1}),true)
+    checkpoint_pause(root,fault,"committed")
+    return fault != "drop"
+}

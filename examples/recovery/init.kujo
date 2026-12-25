@@ -1,0 +1,8 @@
+from publication_fixture import initialize_store
+let argv := args()
+if len(argv) == 1 {
+    let lock := file_lock(argv[0] + "/run.lock",0)
+    initialize_store(argv[0])
+    file_unlock(lock)
+    print("initialized")
+} else { print("init ROOT") }
