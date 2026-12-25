@@ -681,6 +681,26 @@ fn render_command_for_error(program: &str, args: &[String]) -> String {
 #[cfg(unix)]
 type Child = Box<dyn ChildWrapper>;
 
+#[cfg(unix)]
+fn spawn_session(command: Command) -> std::io::Result<Child> {
+    // Keep setsid isolation, but poll the leader and pipe drains independently.
+    // Waiting on the entire group here would prevent the deadline loop running.
+    Ok(CommandWrap::from(command).wrap(ProcessSession).spawn()?.into_inner())
+}
+
+fn take_output(
+    child: &mut Child,
+) -> (Option<std::process::ChildStdout>, Option<std::process::ChildStderr>) {
+    #[cfg(unix)]
+    {
+        (child.stdout().take(), child.stderr().take())
+    }
+    #[cfg(not(unix))]
+    {
+        (child.stdout.take(), child.stderr.take())
+    }
+}
+
 #[cfg(not(windows))]
 fn terminate_process_tree(child: &mut Child) {
     #[cfg(unix)]
@@ -818,12 +838,7 @@ fn run_command_with_spawn_error(
     #[cfg(windows)]
     let (mut child, job) = command_job::CommandJob::spawn(&mut command).map_err(spawn_error)?;
     #[cfg(unix)]
-    let mut child = {
-        // setsid creates a new process group and detaches the controlling terminal.
-        // Kujo polls the leader and pipe readers independently, so keep the
-        // session but leave group-wide waits to our existing deadline loop.
-        CommandWrap::from(command).wrap(ProcessSession).spawn().map_err(spawn_error)?.into_inner()
-    };
+    let mut child = spawn_session(command).map_err(spawn_error)?;
     #[cfg(not(any(windows, unix)))]
     let mut child = command.spawn().map_err(spawn_error)?;
 
@@ -843,10 +858,7 @@ fn run_command_with_spawn_error(
         Ok(())
     };
 
-    #[cfg(unix)]
-    let (stdout, stderr) = (child.stdout().take(), child.stderr().take());
-    #[cfg(not(unix))]
-    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+    let (stdout, stderr) = take_output(&mut child);
     let Some(mut stdout_reader) = stdout else {
         return Err(error_object(format!(
             "Failed to capture stdout for process '{}'",

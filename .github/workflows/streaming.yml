@@ -2,7 +2,7 @@ name: streaming
 on:
   workflow_dispatch:
   push:
-    branches: [feat/serious-scripting-phase-c]
+    branches: [feat/serious-scripting-phase-c, feat/serious-scripting-qualification]
     paths: ['src/**', 'scripts/phase-c/pipeline.cjs', '.github/workflows/streaming.yml']
   schedule:
     - cron: '17 4 * * 1'

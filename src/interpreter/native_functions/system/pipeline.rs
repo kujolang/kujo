@@ -164,21 +164,24 @@ pub(crate) fn run(interp: &Interpreter, args: &[Value]) -> Result<Value, Value> 
         if let Some(cwd) = &options.cwd {
             command.current_dir(cwd);
         }
-        start_process_group(&mut command);
         let spawn_error =
             |e: std::io::Error| error_object(format!("pipeline stage {i} failed to start: {e}"));
         #[cfg(windows)]
         let (child, job) = command_job::CommandJob::spawn(&mut command).map_err(spawn_error)?;
-        #[cfg(not(windows))]
+        #[cfg(unix)]
+        let child = spawn_session(command).map_err(spawn_error)?;
+        #[cfg(not(any(unix, windows)))]
         let child = command.spawn().map_err(spawn_error)?;
         pipeline.stages.push(Stage {
             child,
             #[cfg(windows)]
             job,
         });
-        let stderr = pipeline.stages[i].child.stderr.take().unwrap();
+        let (stdout, stderr) = take_output(&mut pipeline.stages[i].child);
+        let (Some(stdout), Some(stderr)) = (stdout, stderr) else {
+            return Err(error_object(format!("pipeline stage {i} missing output pipes")));
+        };
         pipeline.drain(stderr, &options, None)?;
-        let stdout = pipeline.stages[i].child.stdout.take().unwrap();
         if i + 1 == commands.len() {
             let writer = sink
                 .as_mut()

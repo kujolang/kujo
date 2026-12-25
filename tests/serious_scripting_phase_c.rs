@@ -215,3 +215,45 @@ print(byte_length(p["stdout"]))"#
         );
     }
 }
+
+#[test]
+fn record_grants_and_redacted_pipeline_outputs_in_restricted_mode() {
+    for mode in MODES {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let main = root.join("main.kujo");
+        let call = |source: &str, grants: &[&str]| {
+            fs::write(&main, source).unwrap();
+            Command::new(BIN)
+                .current_dir(root)
+                .args(["run", mode, "--untrusted", "--isolated-imports"])
+                .args(grants)
+                .args(["main.kujo", "--", BIN])
+                .output()
+                .unwrap()
+        };
+        fs::write(root.join("orders"), "USD,125,true\n").unwrap();
+        let read = r#"print(to_json(read_records("orders","csv",0,1,13)))"#;
+        fail(call(read, &[]), "allow-fs-read");
+        let rows: Value = serde_json::from_str(&pass(call(read, &["--allow-fs-read"]))).unwrap();
+        assert_eq!(rows, json!({"rows":[["USD","125","true"]],"offset":13,"eof":true}));
+        fs::write(root.join("echo.kujo"), "print(\"out-sentinel\")\neprint(\"err-sentinel\")")
+            .unwrap();
+        let pipeline = r#"
+let p := pipe_bytes([[args()[0],"run","--untrusted","echo.kujo"]],
+    {"stream_stdout_path":"result","inherit_env":false,"redact_values":["sentinel"]})
+print(utf8_decode(p["stdout"]))
+print(utf8_decode(p["stages"][0]["stderr"]))
+"#;
+        fail(call(pipeline, &["--allow-process-exec"]), "allow-fs-write");
+        assert!(!root.join("result").exists());
+        let output = call(pipeline, &["--allow-process-exec", "--allow-fs-write"]);
+        assert!(output.stderr.is_empty(), "{output:?}");
+        let text = pass(output);
+        assert_eq!(
+            text.lines().filter(|s| !s.is_empty()).collect::<Vec<_>>(),
+            ["out-[REDACTED]", "err-[REDACTED]"]
+        );
+        assert_eq!(fs::read_to_string(root.join("result")).unwrap().trim_end(), "out-[REDACTED]");
+    }
+}
