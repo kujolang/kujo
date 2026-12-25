@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kujo Tiny Builds · Phase 5 · Standalone Linux executables</title>
+<meta name="description" content="Three experimental Kujo programs compiled directly to Linux x86-64. Compare executable size and process launches against the Kujo VM.">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:title" content="Tiny Builds · A 902-byte Kujo executable">
+<meta property="og:image" content="https://kujo-tiny-builds.devio-digital.workers.dev/share/phase5-overview.png">
+<meta property="og:image:alt" content="Kujo message pricing compiles to a 902-byte Linux executable, including headers and data.">
+<link rel="icon" href="k.svg">
+<link rel="preload" href="DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script defer src="phase5.js"></script>
+</head>
+<body>
+<header><div class="wrap nav">
+<a class="brand" href="https://kujolang.ai"><img src="k.svg" width="34" height="34" alt="">Kujo</a><span class="slash">/</span><span class="section">Benchmarks</span>
+<nav><a href="#share">Charts</a><a href="#method">Method</a><a class="source" href="https://github.com/kujolang/kujo/tree/65e6c51e3ba7d05bd20124671a932d698846a2f3/benchmarks/aot-preview">Source ↗</a></nav>
+</div></header>
+<main class="wrap">
+<section class="hero"><div class="intro">
+<div class="label"><i></i>Experimental <b>/</b> Phase 05</div>
+<h1>Tiny Builds<span>.</span></h1>
+<p>Three standalone Linux programs. The smallest prices a message in 902 bytes, including the ELF headers.</p>
+<div class="spec"><span>x86-64 ELF</span><span>No libc</span><span>No Kujo runtime</span></div>
+</div><div class="chip" aria-hidden="true"></div></section>
+<div class="datasets"><a href="/">GNU tools</a><a href="/phase-5" aria-current="page">Phase 5 · Native vs VM</a></div>
+<section class="panel" aria-label="Native compiler results">
+<div class="switch" id="metrics" role="group" aria-label="Metric">
+<button aria-pressed="true">Binary size</button><button aria-pressed="false">Launch rate</button><button aria-pressed="false">Cold start</button><button aria-pressed="false">Compile</button><button aria-pressed="false">Memory</button>
+</div>
+<div class="inside">
+<div class="label">Linux x86-64 <b>/</b> 3 of 3 budgets met</div>
+<div id="results" aria-live="polite">Loading measurements…</div>
+<div class="links"><a href="https://github.com/kujolang/kujo/actions/runs/51655571732">Verified run ↗</a><a href="phase5.tsv" download>Results ↓</a><a href="phase5-timing.tsv" download>Timing &amp; variance ↓</a></div>
+</div></section>
+<section class="method" id="share"><h2>Share Phase 5 on X</h2>
+<p>1600 × 900 PNGs · <a class="accent" href="share/phase5.zip" download>Download all three ↓</a></p>
+<div class="cards overview">
+<a href="share/phase5-overview.png" download><img alt="Message pricing in 902 bytes" src="share/phase5-overview.png">Overview ↓</a>
+<a href="share/phase5-size.png" download><img alt="Complete file sizes for the three Linux programs" src="share/phase5-size.png">Binary size ↓</a>
+<a href="share/phase5-speed.png" download><img alt="Warm process throughput for native programs compared with the Kujo VM" src="share/phase5-speed.png">Launch rate ↓</a>
+</div></section>
+<section class="method" id="method"><h2>How we measured</h2>
+<p>GitHub Actions · Ubuntu 24.04.5 · Intel Xeon 6975P-C · Rust 1.96.0 · December 24, 2026</p>
+<p>Each program ran with the same input through the Kujo VM and as a standalone executable. All outputs matched the fixtures. A second runner rebuilt byte-identical files and a third ran them without Kujo installed.</p>
+<p>Each launch includes process startup, execution and I/O. Startup dominates these short jobs. Compilation is measured separately. The ratios compare two ways to run Kujo. They do not measure sustained computation, GNU utilities or gains over Phase 4.</p>
+<p>The experimental compiler supports a limited subset. Only the generated programs run without libc and the Kujo runtime. The host compiler uses dynamic libraries.</p>
+<div class="links"><a href="https://github.com/kujolang/kujo/tree/65e6c51e3ba7d05bd20124671a932d698846a2f3/benchmarks/aot-preview">Examples &amp; budgets ↗</a><a href="https://github.com/kujolang/kujo/actions/runs/51655571732/job/159671968364">Measurements · 65e6c51e ↗</a></div></section>
+<footer><a href="https://kujolang.ai">kujolang.ai ↗</a><a href="/">GNU comparisons →</a></footer>
+</main></body></html>

@@ -37,9 +37,31 @@ With Playwright on the Node module path, run `node share.cjs`. Set
 CHROME_BIN for a system Chromium executable. The renderer embeds the site's
 Departure Mono font and the K mark from https://kujolang.ai/assets/images/kujo-logomark.svg.
 Each PNG is a 1080 × 1350 chart of pooled raw medians on the indicated
-runner group. Repack from public/share with `zip -X kujo-charts.zip *.png`.
+runner group. Repack from public/share with `zip -X kujo-charts.zip *.png -x "phase5-*.png"`.
 
 Run `node share.cjs overview` to render just the combined, time, grep size and overall size
 PNGs. These use GNU as the denominator and check executable hashes against
 all three hosted runs. Times pool the 54 file-input observations for each
 binary. The combined chart uses cat, default wc and fixed-string grep.
+
+## Phase 5 standalone compiler
+
+The /phase-5 page separates native versus VM process measurements from
+the historical GNU comparisons. The two public phase5 TSVs reproduce the
+results and timing summaries from [the final Linux job](https://github.com/kujolang/kujo/actions/runs/51655571732/job/159671968364)
+at 65e6c51e3ba7d05bd20124671a932d698846a2f3. Launch throughput includes
+startup, execution and I/O. Use the unrounded ratio of the reported rates
+and round once for display.
+
+With Playwright and Chrome configured as for share.cjs, run from this directory.
+
+```sh
+node prepare.mjs
+node phase5-cards.cjs
+(cd public/share && zip -X phase5.zip phase5-*.png)
+node verify-phase5.cjs
+wrangler deploy
+node verify-phase5.cjs https://kujo-tiny-builds.devio-digital.workers.dev
+```
+
+Keep the Phase 5 ZIP separate from the original GNU chart archive.

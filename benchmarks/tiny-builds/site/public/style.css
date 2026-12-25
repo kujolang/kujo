@@ -91,3 +91,27 @@ th{color:var(--dim);font-weight:400}
 .cards .links{margin-top:12px}
 @media(max-width:680px){.cards{grid-template-columns:1fr}nav a[href="#method"]{display:none}}
 @media(min-width:850px){.cards.overview{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.datasets{display:flex;gap:6px;margin:0 0 20px;font:14px var(--mono)}
+.datasets a{padding:11px 16px;border:1px solid var(--line);border-radius:6px;color:#bec9d5}
+.datasets a:hover,.datasets [aria-current]{color:var(--mint);border-color:#407761;background:#10241f}
+#results h2{margin-top:20px}
+#results section{border-bottom:1px solid var(--line);padding:22px 0}
+#results h3{display:flex;align-items:center;justify-content:space-between;font:18px var(--mono);margin:0 0 14px}
+#results small{color:var(--dim);font-size:13px}
+.measure{display:grid;grid-template-columns:85px 1fr 160px;align-items:center;gap:10px;color:var(--mint);font:15px var(--mono);text-align:right}
+.measure span:first-child{text-align:left}
+.measure div{background:#22282e;border-radius:2px}
+.measure i{display:block;height:14px;background:currentColor;border-radius:2px}
+.measure+.measure{color:var(--blue);margin-top:10px}
+#method p+p{margin-top:14px}
+.accent,.overview>a{font:14px var(--mono);color:var(--mint)}
+.overview>a img{margin-bottom:12px}
+@media(max-width:680px){
+.datasets a{padding:10px 8px;font-size:clamp(11px,3.2vw,14px)}
+#metrics{flex-wrap:wrap;gap:0 16px;padding:6px 14px}
+#metrics button{font-size:12px;padding:12px 0}
+#results h3{display:block;font-size:16px}
+#results small{display:block;font-size:11px;line-height:1.6;margin-top:8px}
+.measure{grid-template-columns:54px 1fr 107px;gap:5px;font-size:11px}
+}

@@ -22,6 +22,7 @@
 <p>Compare three experimental native Kujo tools with GNU on two Linux hosts.</p>
 <div class="spec"><span>x86-64 ELF</span><span>No libc</span><span>No runtime</span></div>
 </div><div class="chip" aria-hidden="true"></div></section>
+<div class="datasets"><a href="/" aria-current="page">GNU tools</a><a href="/phase-5">Phase 5 · Native vs VM</a></div>
 <section class="panel" aria-label="Benchmark explorer">
 <div class="switch" role="group" aria-label="Metric">
 <button data-view="size" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m12 3 9 5v9l-9 5-9-5V8zM3 8l9 5 9-5m-9 5v9M8 5l9 5"/></svg>Binary size</button>
@@ -42,6 +43,7 @@
 </div>
 </section>
 <section class="method" id="share"><h2>Share the charts</h2>
+<p><a class="accent" href="/phase-5#share">Phase 5 graphics for X →</a></p>
 <p>1080 × 1350 PNGs. The overview compares Kujo with GNU on GitHub Actions using file input and 54 trials per command. The grep size chart also compares the previous Kujo build. Bars scale separately for each pair. Sizes exclude shared libraries.</p>
 <div class="cards"><div><a href="share/grep-size.png"><img src="share/grep-size.png" loading="lazy" alt="Previous and current Kujo grep sizes compared with GNU"></a><div class="links"><a href="share/grep-size.png" download>Smaller grep ↓</a></div></div><div><a href="share/combined.png"><img src="share/combined.png" loading="lazy" alt="Speed + size comparison of Kujo and GNU tools"></a><div class="links"><a href="share/combined.png" download>Speed + size ↓</a></div></div><div><a href="share/speed.png"><img src="share/speed.png" loading="lazy" alt="Run time comparison of Kujo and GNU tools"></a><div class="links"><a href="share/speed.png" download>Run time ↓</a></div></div><div><a href="share/size.png"><img src="share/size.png" loading="lazy" alt="Binary size comparison of Kujo and GNU tools"></a><div class="links"><a href="share/size.png" download>Binary size ↓</a></div></div></div>
 <h3>Individual tools</h3><p>Each tool chart pools 54 trials per command. Percentages show time saved relative to the slower median.</p>
