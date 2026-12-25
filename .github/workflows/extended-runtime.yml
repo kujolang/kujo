@@ -1,0 +1,78 @@
+name: Extended runtime contracts
+on:
+  pull_request:
+  push:
+    branches: [main, release/zero-unsafe]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: '3'
+  CARGO_PROFILE_RELEASE_LTO: 'false'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+  OPENSSL_NO_VENDOR: '1'
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/dispatch
+          ref: a397e6dd21f7db48e81c21afcee55e6a74a66531
+          path: .extended/dispatch
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/workcell
+          ref: bc3f47afe54977fe4b4f8a00fd499c138f20779b
+          path: .extended/workcell
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/eval
+          ref: 80d22bea12a7f437bd42498cb1efced17d877b9f
+          path: .extended/eval
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/casefile
+          ref: 92e1d9bee2faaba322476e82dcea7510850885e0
+          path: .extended/casefile
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/runledger
+          ref: ab0ec5d2edb7ffd913f48d092aa6fc17cab58d13
+          path: .extended/runledger
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y webp
+      - run: bash scripts/extended_runtime_tests.sh
+  native-control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run the same checksum corpus with real Cranelift support
+        shell: bash
+        run: |
+          control=b0c586048411ab3c9ee702ff0aab8677a9c2d1fe
+          git worktree add --detach "$RUNNER_TEMP/native" "$control"
+          export KUJO_LANGARENA_BINARY="$RUNNER_TEMP/native/target/release/kujo"
+          cargo build --manifest-path "$RUNNER_TEMP/native/Cargo.toml" --locked --release --bin kujo --features runtime-jit
+          cp tests/langarena_port_contracts.rs "$RUNNER_TEMP/native/tests/"
+          rm -r "$RUNNER_TEMP/native/benchmarks/langarena"
+          cp -R benchmarks/langarena "$RUNNER_TEMP/native/benchmarks/"
+          cd "$RUNNER_TEMP/native"
+          cargo test --release --locked --features runtime-jit --test langarena_port_contracts -- \
+            --ignored --exact all_fifty_upstream_checksums_in_all_runtimes --nocapture | tee "$RUNNER_TEMP/native.log"
+          grep -q 'test result: ok. 1 passed' "$RUNNER_TEMP/native.log"
+          grep -q '^Runtime: jit' "$RUNNER_TEMP/native.log"

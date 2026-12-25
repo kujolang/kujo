@@ -759,7 +759,7 @@ fn refill_binding_map(target: &mut BindingMap, source: &BindingMap) {
 ///
 /// # Examples
 ///
-/// ```ignore
+/// ```rust
 /// use kujo::interpreter::{Environment, Value};
 ///
 /// let mut env = Environment::new();
