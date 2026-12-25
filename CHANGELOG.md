@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add typed command helpers, generated help and Bash completion to the CLI module.
+  Preserve empty script argument lists and literal unit separators when running
+  with host flags. Add a relocatable orders report example.
+
 - Expand native checking for files, JSON, HTTP, databases and AI. Include
   `coverage_reason` in offline API results and report network feature
   availability for HTTP and model helpers. Accept optional environment

@@ -90,3 +90,25 @@ fn shared_parser_and_existing_measurement_cli() {
         assert!(bad.stdout.is_empty() && !bad.stderr.is_empty());
     }
 }
+
+#[test]
+fn host_flags_never_become_script_arguments() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("argv.kujo");
+    fs::write(&file, "print(to_json(args()))").unwrap();
+    for mode in ["--vm", "--interpreter"] {
+        for args in [vec![], vec!["--"], vec!["--", "", "left\u{1f}right", "--help"]] {
+            let output = Command::new(env!("CARGO_BIN_EXE_kujo"))
+                .env_remove("KUJO_SCRIPT_ARGS")
+                .env_remove("KUJO_ISOLATED_IMPORTS")
+                .env("KUJO_SCRIPT_ARGS_JSON", "[\"stale\"]")
+                .args(["run", mode, "--untrusted"])
+                .arg(&file)
+                .args(&args)
+                .output()
+                .unwrap();
+            let value: Vec<String> = serde_json::from_str(&success(output)).unwrap();
+            assert_eq!(value, args.get(1..).unwrap_or_default());
+        }
+    }
+}

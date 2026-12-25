@@ -128,12 +128,12 @@ jobs:
         run: bash scripts/repo_hygiene_audit.sh
 
       - name: Run VM/interpreter parity suite
-        run: cargo test --test vm_interpreter_parity_surfaces --test native_representation_matrix --test native_representation_parity --test token_estimation_release_contract --test serious_scripting
+        run: cargo test --test vm_interpreter_parity_surfaces --test native_representation_matrix --test native_representation_parity --test token_estimation_release_contract --test serious_scripting --test serious_scripting_phase_b
 
       - name: Run parity without JIT
         run: |
           cargo build --no-default-features --features runtime-network,runtime-archive,runtime-image --bin kujo
-          cargo test --no-default-features --features runtime-network,runtime-archive,runtime-image --test vm_interpreter_parity_surfaces --test native_representation_matrix --test native_representation_parity --test token_estimation_release_contract --test serious_scripting
+          cargo test --no-default-features --features runtime-network,runtime-archive,runtime-image --test vm_interpreter_parity_surfaces --test native_representation_matrix --test native_representation_parity --test token_estimation_release_contract --test serious_scripting --test serious_scripting_phase_b
 
   release-gate:
     needs: [release-gate-minimal-smoke, fmt-check, clippy, msrv, vm-interpreter-parity]

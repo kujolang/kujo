@@ -1554,8 +1554,15 @@ pub fn env_list() -> HashMap<String, String> {
     env::vars().collect()
 }
 
+// The CLI launches one script per process. Keep its exact arguments across
+// VM and interpreter worker threads, including an explicitly empty argv.
+pub(crate) static SCRIPT_ARGV: OnceLock<Vec<String>> = OnceLock::new();
+
 /// Get command-line arguments
 pub fn get_args() -> Vec<String> {
+    if let Some(args) = SCRIPT_ARGV.get() {
+        return args.clone();
+    }
     if cfg!(kujo_data) || crate::module::isolated_imports_enabled() {
         if let Ok(json) = env::var("KUJO_SCRIPT_ARGS_JSON") {
             if let Ok(args) = serde_json::from_str::<Vec<String>>(&json) {

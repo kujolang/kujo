@@ -1568,6 +1568,16 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
         std::env::set_var("KUJO_SCRIPT_ARGS", script_args.join("\x1f"));
     }
 
+    // Preserve the legacy source override when no arguments were supplied.
+    // Otherwise never reconstruct an empty argv from host flags or split a
+    // literal unit separator in an explicitly supplied argument.
+    if !script_args.is_empty()
+        || module::isolated_imports_enabled()
+        || std::env::var_os("KUJO_SCRIPT_ARGS").is_none()
+    {
+        let _ = crate::builtins::SCRIPT_ARGV.set(script_args);
+    }
+
     let source_parse_started = std::time::Instant::now();
     let code = if ARTIFACT { String::new() } else { read_kujo_source_for_parse(&file) };
     let filename = file.to_string_lossy().into_owned();

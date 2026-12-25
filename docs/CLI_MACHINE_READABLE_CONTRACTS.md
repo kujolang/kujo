@@ -581,3 +581,12 @@ Process signatures and field descriptions are also available through hover
 and completion. Docgen now includes the three process signatures in builtin
 records. The discovery examples use a Kujo executable on PATH. Review any
 example before running it with the indicated permissions.
+
+### Source script arguments
+
+`kujo run [HOST OPTIONS] FILE -- ARGS...` gives `args()` the parsed script
+arguments, including empty strings and literal unit separators. A source
+invocation without script arguments yields an empty array even with host flags
+such as `--interpreter`. A non-isolated invocation with no supplied arguments
+still honors the legacy `KUJO_SCRIPT_ARGS` environment override. See the
+[CLI module](CLI_PARSER_PACKAGE.md) for typed conversion.
