@@ -1,0 +1,39 @@
+//! Opt-in typed execution. A rejected plan never mutates the VM's argument window.
+#![forbid(unsafe_code)]
+use super::{BytecodeChunk, Constant, Environment, Mutex, OpCode, Value};
+use std::collections::HashMap;
+
+mod frontend;
+#[cfg(feature = "runtime-jit")]
+pub(crate) use frontend::analyze;
+pub(crate) use frontend::{private_steps, same_binding, IntCC, Step};
+pub(crate) mod recursion;
+
+#[derive(Default)]
+pub(super) struct Backend {
+    plans: HashMap<u64, Option<recursion::Plan>>,
+    pub(super) calls: u64,
+}
+
+impl Backend {
+    pub(super) fn execute(
+        &mut self,
+        chunk: &BytecodeChunk,
+        args: &[Value],
+        globals: &Mutex<Environment>,
+        depth: usize,
+    ) -> Option<i64> {
+        let id = chunk.code_identity();
+        // Bound both positive and negative entries. Mutation issues a fresh identity.
+        if self.plans.len() >= 64 && !self.plans.contains_key(&id) {
+            return None;
+        }
+        let plan = self.plans.entry(id).or_insert_with(|| recursion::plan(chunk)).as_ref()?;
+        if !same_binding(chunk, globals) {
+            return None;
+        }
+        let result = recursion::run(plan, args, depth, None)?;
+        self.calls = self.calls.saturating_add(1);
+        Some(result)
+    }
+}

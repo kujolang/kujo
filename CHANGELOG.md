@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add experimental `kujo-run --safe-backend` for guarded Rust execution with bytecode fallback. VM and native JIT selection are unchanged.
+
 - Fix native pop ownership, detached local writes and cancellation of VM-backed native loops. Port selected 1.11 VM and JIT optimizations. `kujo run --vm` selects bytecode explicitly and `--auto-jit` opts into automatic promotion of hot code. The default remains the VM.
 
 - Windows builds now require Rust 1.100.1 for handle-relative file publication with arcforge-platform-fs. Linux and macOS retain the Rust 1.89 minimum.

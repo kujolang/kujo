@@ -4,6 +4,7 @@
 // Handles command-line argument parsing and dispatches to the appropriate
 // subcommand (run, repl, or test).
 #![allow(clippy::all)]
+#![cfg_attr(not(feature = "runtime-jit"), forbid(unsafe_code))]
 
 mod agent_project;
 mod analyzed_program;

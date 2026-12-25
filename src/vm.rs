@@ -8,6 +8,7 @@ mod borrowed_fold;
 mod integer_leaf;
 mod integer_sort;
 pub(crate) mod local_ops;
+pub(crate) mod safe_backend;
 mod string_map;
 use crate::ast::Pattern;
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constant, OpCode};
@@ -106,6 +107,7 @@ pub struct VM {
 
     /// JIT enabled flag (can be disabled for debugging)
     jit_enabled: bool,
+    safe_backend: Option<Box<safe_backend::Backend>>,
     warmup: Option<Box<tiering::Warmup>>,
     grouped_indices: Mutex<borrowed_fold::IndexView>,
     text_columns: Mutex<borrowed_fold::Columns>,
@@ -734,6 +736,7 @@ impl VM {
             exception_handlers: Vec::new(),
             jit_compiler: None,
             jit_enabled: false,
+            safe_backend: None,
             warmup: None,
             grouped_indices: Default::default(),
             text_columns: Default::default(),
@@ -963,8 +966,20 @@ impl VM {
         vm
     }
 
+    /// Select guarded Rust plans with ordinary bytecode fallback. No native entry is used.
+    pub fn enable_safe_backend(&mut self) {
+        self.set_jit_enabled(false);
+        self.safe_backend = Some(Box::default());
+    }
+
+    /// Number of function calls completed by the current safe backend.
+    pub fn safe_backend_calls(&self) -> u64 {
+        self.safe_backend.as_ref().map_or(0, |backend| backend.calls)
+    }
+
     /// Enable or disable JIT compilation
     pub fn set_jit_enabled(&mut self, enabled: bool) {
+        self.safe_backend = None;
         self.warmup = None;
         self.jit_enabled = enabled;
         self.interpreter.vm_jit_requested = enabled;
@@ -4989,8 +5004,17 @@ impl VM {
                         {
                             if let Value::BytecodeFunction { chunk, captured, .. } = &function {
                                 if captured.is_empty() {
+                                    let args = &self.stack[start..];
+                                    let result = if self.safe_backend.is_some() {
+                                        let depth = self.remaining_native_depth();
+                                        self.safe_backend.as_mut().and_then(|backend| {
+                                            backend.execute(chunk, args, &self.globals, depth)
+                                        })
+                                    } else {
+                                        None
+                                    };
                                     if let Some(n) =
-                                        integer_leaf::evaluate(chunk, &self.stack[start..])
+                                        result.or_else(|| integer_leaf::evaluate(chunk, args))
                                     {
                                         self.stack.truncate(start);
                                         self.stack.push(Value::Int(n));

@@ -15,11 +15,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const EXECUTION_STACK_SIZE: usize = 64 * 1024 * 1024;
-const USAGE: &str = "Usage: kujo-run [--jit] FILE";
+const USAGE: &str = "Usage: kujo-run [--jit | --safe-backend] FILE";
 
 struct RunArgs {
     file: PathBuf,
     jit: bool,
+    safe: bool,
 }
 
 fn parse_args() -> Result<Option<RunArgs>, String> {
@@ -39,9 +40,10 @@ fn parse_args() -> Result<Option<RunArgs>, String> {
         return Ok(None);
     }
 
-    let (jit, file) = if first == OsStr::new("--jit") {
+    let safe = first == OsStr::new("--safe-backend");
+    let (jit, file) = if safe || first == OsStr::new("--jit") {
         let file = args.next().ok_or_else(|| USAGE.to_string())?;
-        (true, PathBuf::from(file))
+        (!safe, PathBuf::from(file))
     } else {
         (false, PathBuf::from(first))
     };
@@ -49,7 +51,7 @@ fn parse_args() -> Result<Option<RunArgs>, String> {
         return Err(USAGE.to_string());
     }
 
-    Ok(Some(RunArgs { file, jit }))
+    Ok(Some(RunArgs { file, jit, safe }))
 }
 
 fn entry_script_search_paths(entry_file: &Path) -> Vec<PathBuf> {
@@ -89,12 +91,20 @@ fn run(args: RunArgs) -> Result<(), String> {
             for search_path in entry_script_search_paths(&args.file) {
                 vm.add_module_search_path(search_path);
             }
-            vm.set_jit_enabled(args.jit && std::env::var("DISABLE_JIT").is_err());
+            if args.safe {
+                vm.enable_safe_backend();
+            } else {
+                vm.set_jit_enabled(args.jit && std::env::var("DISABLE_JIT").is_err());
+            }
 
-            match vm.execute_until_suspend(chunk)? {
+            let result = match vm.execute_until_suspend(chunk)? {
                 VmExecutionResult::Completed => Ok(()),
                 VmExecutionResult::Suspended { .. } => vm.run_scheduler_until_complete_unbounded(),
+            };
+            if args.safe && std::env::var_os("KUJO_TRACE_SAFE_BACKEND").is_some() {
+                eprintln!("safe_backend_calls={}", vm.safe_backend_calls());
             }
+            result
         })
         .map_err(|error| format!("Failed to start runtime worker: {error}"))?;
 

@@ -5,7 +5,7 @@ use super::{private_steps, BytecodeChunk, IntCC, Step, Value};
 use std::sync::atomic::AtomicBool;
 
 #[derive(Clone, Copy)]
-pub(in crate::jit) struct Plan {
+pub(crate) struct Plan {
     // Nonterminal arguments are at least this large.
     start: i64,
     left: i64,
@@ -23,7 +23,7 @@ enum Leaf {
     Accumulator(i64, i64),
 }
 
-pub(in crate::jit) fn plan(chunk: &BytecodeChunk) -> Option<Plan> {
+pub(crate) fn plan(chunk: &BytecodeChunk) -> Option<Plan> {
     let steps = private_steps(chunk, chunk.name.as_deref()?)?;
     recognize(&steps, chunk.params.len())
 }
@@ -79,7 +79,7 @@ fn recognize(steps: &[Step], arity: usize) -> Option<Plan> {
     Some(Plan { start, left, right, leaf })
 }
 
-pub(in crate::jit) fn run(
+pub(crate) fn run(
     plan: &Plan,
     args: &[Value],
     remaining: usize,

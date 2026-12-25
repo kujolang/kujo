@@ -3,6 +3,7 @@
 // Library interface for the Kujo interpreter.
 // Exposes modules for integration testing and external use.
 #![allow(clippy::all)]
+#![cfg_attr(not(feature = "runtime-jit"), forbid(unsafe_code))]
 
 pub mod agent_project;
 pub mod analyzed_program;

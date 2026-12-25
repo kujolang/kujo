@@ -1,5 +1,5 @@
 // Release comparison harness. Node observes wall time outside both Kujo builds.
-// Usage: node paired.cjs BASELINE_DIR CANDIDATE_DIR OUTPUT.json [pairs] [--launcher-only|--runtime-cli|--startup-cli]
+// Usage: node paired.cjs BASELINE_DIR CANDIDATE_DIR OUTPUT.json [pairs] [--launcher-only|--runtime-cli|--startup-cli|--safe-backend]
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
@@ -8,7 +8,8 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const [base, candidate, output, count = '20'] = process.argv.slice(2);
 const pairs = Number(count);
-const launcherOnly = process.argv[6] === '--launcher-only';
+const compareSafe = process.argv[6] === '--safe-backend';
+const launcherOnly = compareSafe || process.argv[6] === '--launcher-only';
 const runtimeCli = process.argv[6] === '--runtime-cli';
 const startupCli = process.argv[6] === '--startup-cli';
 const binaries = runtimeCli || startupCli ? ['kujo'] : launcherOnly ? ['kujo-run'] : ['kujo-run', 'kujo', 'codec'];
@@ -17,12 +18,14 @@ if (fs.existsSync(output)) throw Error('choose a fresh output file');
 const env = { ...process.env, RAYON_NUM_THREADS: '4' };
 delete env.DISABLE_JIT;
 delete env.DEBUG_JIT;
+delete env.KUJO_TRACE_SAFE_BACKEND;
 const builds = [base, candidate].map(dir => Object.fromEntries(binaries.map(name =>
     [name, path.resolve(dir, name)])));
 const hashes = builds.map(build => Object.fromEntries(Object.entries(build).map(([name, file]) =>
     [name, crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')])));
 const report = { hashes, pairs, os: [os.platform(), os.arch(), os.release()], cpu: os.cpus()[0].model,
     load: [os.loadavg()], workloads: {}, failures: [] };
+if (compareSafe) report.backends = ['--jit', '--safe-backend'];
 const cases = [['cli', 'version'], ['cli', 'calls_sustained'], ['cli', 'startup'], ['vm', 'startup'], ['jit', 'startup']];
 for (const input of ['scalar', 'owned', 'callback', 'integer_keys', 'checked']) {
     for (const mode of ['vm', 'jit']) cases.push([mode, input]);
@@ -30,7 +33,7 @@ for (const input of ['scalar', 'owned', 'callback', 'integer_keys', 'checked']) 
 cases.push(['codec', 'roundtrip']);
 function measure(build, mode, input) {
     const program = runtimeCli ? 'kujo' : mode === 'codec' ? 'codec' : mode === 'cli' ? 'kujo' : 'kujo-run';
-    const args = input === 'version' ? ['--version'] : mode === 'codec' ? [] : [...(runtimeCli || mode === 'cli' ? ['run'] : []), ...(mode === 'jit' ? ['--jit'] : []),
+    const args = input === 'version' ? ['--version'] : mode === 'codec' ? [] : [...(runtimeCli || mode === 'cli' ? ['run'] : []), ...(mode === 'jit' ? [compareSafe && build === builds[1] ? '--safe-backend' : '--jit'] : []),
         path.join(__dirname, input + '.kujo')];
     const begin = process.hrtime.bigint();
     const r = spawnSync(build[program], args, { encoding: 'utf8', env, timeout: 60000 });
@@ -65,7 +68,8 @@ for (const [mode, input] of cases) {
     if (startupCli && (mode !== 'cli' || input === 'calls_sustained')) continue;
     if (runtimeCli && (mode === 'codec' || mode === 'cli' || input === 'startup')) continue;
     if (launcherOnly && mode !== 'vm' && mode !== 'jit') continue;
-    const name = mode + '/' + input;
+    if (compareSafe && mode !== 'jit') continue;
+    const name = (compareSafe ? 'safe_vs_jit' : mode) + '/' + input;
     const results = [];
     for (let i = -2; i < pairs; i++) {
         const row = [];

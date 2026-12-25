@@ -40,7 +40,7 @@ CLI command router and can omit optional database, image, PDF, and archive
 features. The reduced build above also omits network transports and the OS
 credential-store adapter; network natives fail with an explicit feature-disabled
 error, while local URL parsing helpers remain available. It accepts only
-`kujo-run [--jit] FILE`; use the full CLI whenever a program needs network or
+`kujo-run [--jit | --safe-backend] FILE`; use the full CLI whenever a program needs network or
 credential APIs, capability flags, script arguments, runtime measurements,
 interpreter fallback, process-lifetime controls, or scheduler deadlines.
 

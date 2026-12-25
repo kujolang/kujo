@@ -30,7 +30,7 @@ path,line,kind,classification,text
 "src/upgrade.rs",288,"non_executable","src_comment_or_string","                return Err(""unsafe, duplicate, or oversized TAR entry"".into());"
 "src/upgrade.rs",504,"non_executable","src_comment_or_string","        return Err(""unsafe upgrade lock path"".into());"
 "src/upgrade/tests.rs",499,"non_executable","src_comment_or_string","    archive.extend(tar_bytes(&[(""../unsafe"", b""evil"", b'0')]));"
-"src/vm.rs",487,"executable","vm_executable","            unsafe { module.free_memory() };"
+"src/vm.rs",489,"executable","vm_executable","            unsafe { module.free_memory() };"
 "tests/benchmark_publication_policy_contract.rs",58,"non_executable","tests_comment_or_string","            ""retired launch-unsafe artifact should stay removed: {path}"""
 "tests/generated_artifact_freshness_contract.rs",150,"non_executable","tests_comment_or_string","    let output_md = temp_dir.join(""unsafe.md"");"
 "tests/generated_artifact_freshness_contract.rs",151,"non_executable","tests_comment_or_string","    let output_csv = temp_dir.join(""unsafe.csv"");"
