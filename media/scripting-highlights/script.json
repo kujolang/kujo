@@ -1,0 +1,54 @@
+{
+  "model_id": "eleven_v4",
+  "voice_id": "nPczCjzI2devNBz1zQrb",
+  "settings": {
+    "stability": 0.5
+  },
+  "bed_db": -1,
+  "duck_db": 12,
+  "attack_ms": 150,
+  "release_ms": 420,
+  "cues": [
+    {
+      "start": 0.05,
+      "end": 3.56,
+      "text": "Six scripts. One language. All offline."
+    },
+    {
+      "start": 3.65,
+      "end": 5.96,
+      "text": "Spot failures in your logs."
+    },
+    {
+      "start": 6.05,
+      "end": 9.11,
+      "text": "Turn CSV rows into sales totals."
+    },
+    {
+      "start": 9.2,
+      "end": 11.76,
+      "text": "Catch bad data before it ships."
+    },
+    {
+      "start": 11.85,
+      "end": 14.76,
+      "text": "Back up files and restore them."
+    },
+    {
+      "start": 14.85,
+      "end": 18.46,
+      "text": "Replay an AI response without calling the model."
+    },
+    {
+      "start": 18.55,
+      "end": 21.96,
+      "text": "Restart a build. Write only what's missing."
+    },
+    {
+      "start": 22.05,
+      "end": 25.46,
+      "text": "Kujo. Built for serious scripting.",
+      "spoken": "Koo-joe. Built for serious scripting."
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+1
+00:00:00,050 --> 00:00:03,540
+Six scripts. One language. All offline.
+
+2
+00:00:03,650 --> 00:00:05,639
+Spot failures in your logs.
+
+3
+00:00:06,050 --> 00:00:09,013
+Turn CSV rows into sales totals.
+
+4
+00:00:09,200 --> 00:00:11,516
+Catch bad data before it ships.
+
+5
+00:00:11,850 --> 00:00:13,882
+Back up files and restore them.
+
+6
+00:00:14,850 --> 00:00:18,016
+Replay an AI response
+without calling the model.
+
+7
+00:00:18,550 --> 00:00:21,698
+Restart a build.
+Write only what's missing.
+
+8
+00:00:22,050 --> 00:00:24,808
+Kujo. Built for serious scripting.

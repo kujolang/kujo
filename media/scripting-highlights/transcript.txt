@@ -1,0 +1,15 @@
+Six scripts. One language. All offline.
+
+Spot failures in your logs.
+
+Turn CSV rows into sales totals.
+
+Catch bad data before it ships.
+
+Back up files and restore them.
+
+Replay an AI response without calling the model.
+
+Restart a build. Write only what's missing.
+
+Kujo. Built for serious scripting.
