@@ -29,7 +29,7 @@ cp docs/SERIOUS_SCRIPTING_TRIAL.md "$trial/"
 Stop if any check fails. Record the checkout SHA, runner SHA-256 and OS.
 Transfer the entire authenticated folder, preserving executable permissions.
 The directories are independent builds of the same fixture. This tests
-restoration, not compatibility between versions. Keep the developer
+restoration within one version. Keep the developer
 checkout separate until the recipient finishes. The Windows delivery path
 has its own [PowerShell verification](../scripts/orders-bundle/verify-windows.ps1).
 This POSIX trial supplies no Windows user evidence.

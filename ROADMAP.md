@@ -28,6 +28,9 @@ cover concurrent byte pipelines, bounded reporting and typed input.
 and recovery of a local publication after a dropped reply. [Phase E](docs/audits/serious-scripting-phase-e.md)
 verifies four [report callers](docs/HOST_REPORT.md). The measured process path
 met both budgets, so public embedding remains deferred.
+[Qualification gates V1–V4](docs/audits/serious-scripting-qualification.md)
+passed on the integrated candidate. The [independent user trial](docs/SERIOUS_SCRIPTING_TRIAL.md)
+is prepared and remains open.
 
 ## Where Kujo stands
 
