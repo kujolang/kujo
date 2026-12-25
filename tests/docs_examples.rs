@@ -120,6 +120,7 @@ fn run_examples() -> HashSet<&'static str> {
         "examples/hello.kujo",
         "examples/orders-report/report.kujo",
         "examples/stream_orders.kujo",
+        "examples/recovery/replay.kujo",
         "examples/http_streaming.kujo",
         "examples/io_module_demo.kujo",
         "examples/arrays.kujo",

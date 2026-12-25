@@ -54,7 +54,7 @@ currencies. Keep human output, JSON and the expected file independently checked.
 | S1 | Verified | Capture the [typing probe](audits/serious-scripting.md#reproducible-typing-baseline), a valid call and a dynamic call as CLI and editor regression tests. Assert existing behavior before adding options. |
 | S2 | Verified | Implement the tiny report in ordinary Kujo with current APIs. Commit inputs, expected outputs and a failing row. Register example behavior in `tests/docs_examples.rs` and the examples index. |
 | S3 | Verified | Record baseline runtime revision, fixture hashes, OS, architecture, command, elapsed time and peak memory when measurable. Keep large inputs generated locally from a fixed seed. |
-| S4 | Active | Add a separate local publish fixture with a durable operation counter, lookup by key and a mode that commits then drops the reply. Use it for D only. Keep the basic report free of workflow dependencies. |
+| S4 | Verified | Add a separate local publish fixture with a durable operation counter, lookup by key and a mode that commits then drops the reply. Use it for D only. Keep the basic report free of workflow dependencies. |
 
 ## Phase A
 
@@ -230,10 +230,10 @@ Use [strict AI replay](AI_RUNTIME.md) as a compatibility control.
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 11a | Active | Pick one read-only HTTP request. Define canonical request identity, selected headers, response size, fixture version, repeated-call order and deterministic miss behavior. Keep live recording explicit. |
-| 11b | Active | Use synthetic inputs and allowlisted fields. Strip credentials, cookies and private payloads before persistence. Reject unapproved content and test sentinel absence in fixtures, diagnostics and logs. |
-| 11c | Active | Implement strict lookup before transport creation. Test hits, missing and corrupt fixtures, changed inputs and sequence exhaustion with networking denied. Verify zero live attempts and unchanged AI cassettes. |
-| 11d | Active | Package a minimal reproduction with versions, input hashes, required permissions and approved fixtures. Reproduce on a second machine. Evaluate file snapshots, process output, database reads and injected time separately. |
+| 11a | Verified | Pick one read-only HTTP request. Define canonical request identity, selected headers, response size, fixture version, repeated-call order and deterministic miss behavior. Keep live recording explicit. |
+| 11b | Verified | Use synthetic inputs and allowlisted fields. Strip credentials, cookies and private payloads before persistence. Reject unapproved content and test sentinel absence in fixtures, diagnostics and logs. |
+| 11c | Verified | Implement strict lookup before transport creation. Test hits, missing and corrupt fixtures, changed inputs and sequence exhaustion with networking denied. Verify zero live attempts and unchanged AI cassettes. |
+| 11d | Verified | Package a minimal reproduction with versions, input hashes, required permissions and approved fixtures. Reproduce on a second machine. Evaluate file snapshots, process output, database reads and injected time separately. |
 
 **Pass** when a second user can reproduce the same report and failure offline.
 Keep write simulation confined to fakes. A recorded success cannot prove a

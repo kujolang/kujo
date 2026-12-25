@@ -10,15 +10,31 @@ jobs:
   sender:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: kujo
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
+          path: kujo
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/eval
+          ref: 80d22bea12a7f437bd42498cb1efced17d877b9f
+          path: eval
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/runledger
+          ref: ab0ec5d2edb7ffd913f48d092aa6fc17cab58d13
+          path: runledger
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --locked --all-features --bin kujo
+      - run: cargo test --locked --all-features --test serious_scripting_phase_d --test ai_replay_hermeticity_contract -- --include-ignored
       - run: |
           mkdir -p bundle/modules
           target/debug/kujo run --allow-fs-read --allow-fs-write scripts/recovery/bundle.kujo -- bundle
@@ -26,7 +42,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: offline-orders
-          path: bundle/
+          path: kujo/bundle/
   recipient:
     needs: sender
     runs-on: macos-26
