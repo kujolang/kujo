@@ -1,0 +1,33 @@
+# Phase C verification
+
+[Checklist](../SERIOUS_SCRIPTING_ROADMAP.md#phase-c) · 2026-12-25
+
+## Audit before implementation
+
+Checked db7369d0 against origin/main 3abd1362. Existing process and web data
+handlers agree across those revisions. Keep the Phase B fixtures independent.
+
+* 05. [system.rs](../../src/interpreter/native_functions/system.rs) buffers each
+  pipe_commands stage and decodes final UTF-8. Reuse its command settings,
+  spool, redaction, group termination and Windows jobs. Use OS pipes for the
+  missing concurrent path. Dispatch a397e6d and Workcell bc3f47a use process
+  execution for orchestration and evidence. Keep job policy in Kujo.
+* 06. parse_csv_rows checks quotes and widths but needs a complete bounded
+  string. jsonl_read_chunk and jsonl_sort cap the file at 512 MiB. Reuse
+  regular file checks, CSV conversion, JSON nesting checks and atomic
+  json_file_write. The awk and jq modules have separate visitor contracts.
+  Add one byte cursor for stable regular files, including larger files.
+* 08. [Validator](../STANDARD_LIBRARY.md) already supports properties, required,
+  array items, bounds, patterns and local schemas. Ability 1310603 uses
+  json_schema_validate in its pack contracts. Spec cd548f6 owns spec tooling.
+  Neither provides a typed order constructor. Keep conversion and field
+  policy in Kujo and share the validator across input representations.
+
+## Budgets declared before trials
+
+For each platform run the same pipeline at 4 MiB and 40 MiB with 4096
+bytes captured per stream. Limit parent peak RSS growth to 32 MiB and
+absolute peak to 256 MiB. Exclude compiler and child memory. Require exact
+byte counts, bounded completion and the downstream handshake independently.
+The data trial caps records per batch, bytes and distinct currencies
+separately. Generate data locally and exclude generators from timing.
