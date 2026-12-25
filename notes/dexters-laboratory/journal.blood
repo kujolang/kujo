@@ -144,8 +144,7 @@ fn integer_in(value: f64, lo: f64, hi: f64) -> bool {
     value >= lo && value <= hi && value.to_u32().to_f64() == value
 }
 
-@export("lab_restore")
-pub fn restore(
+fn restore(
     mut a: [f64],
     mut scratch: [f64],
     count: u32,

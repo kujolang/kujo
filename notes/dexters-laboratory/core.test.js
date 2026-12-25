@@ -500,3 +500,21 @@ test("Trial drag moves the camera without saving it or selecting a mark", () => 
     assert.equal(t.command(5, 0, 0, 22), 1);
     assert.equal(t.state[129], 1);
 });
+
+test("A failed combined restore preserves the journal and current exercise", () => {
+    const l = lab();
+    l.trial.command(0, 15);
+    l.edit(3, 5, 6);
+    const original = l.snapshot();
+    assert.throws(
+        () => l.restore({ ...original, entries: [], reconstruction: [1, 1, 0, 0, 0, 1] }),
+        /Invalid exercise/,
+    );
+    assert.deepEqual(l.snapshot(), original);
+    const other = lab();
+    other.trial.command(0, 94);
+    assert.throws(() => l.restore({ ...other.snapshot(), entries: [1, 1, 0, 0, 0, 0, 2] }));
+    assert.deepEqual(l.snapshot(), original);
+    l.restore({ version: 1, entries: [], slide: 1, compare: 0 });
+    assert.equal(l.snapshot().reconstruction, undefined);
+});

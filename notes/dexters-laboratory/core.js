@@ -198,50 +198,38 @@ export function laboratory(bytes) {
         result.mark = k ? a.slice(k + 1, k + 7) : null;
         return result;
     }
+    const session = [p, size, simulation, 192];
     function snapshot() {
-        return {
-            version: 1,
-            ...(trial.state[0] ? { reconstruction: Array.from(trial.state.slice(0, 6)) } : {}),
-            slide: a[2],
-            compare: a[3],
-            entries: Array.from(a.slice(4, 4 + a[0] * 7)),
-        };
+        if (!e.lab_snapshot(...session, layout, 5)) throw Error("Invalid journal");
+        const [version, slide, compare, end, n] = new Float64Array(e.memory.buffer, layout, 5);
+        const data = { version, slide, compare, entries: Array.from(a.subarray(4, end)) };
+        if (n) data.reconstruction = Array.from(trial.state.subarray(0, n));
+        return data;
     }
-    function restore(data) {
-        const { entries, slide, compare } = data;
-        if (
-            data.version !== 1 ||
-            !Number.isFinite(slide) ||
-            !Number.isFinite(compare) ||
-            !Array.isArray(entries) ||
-            entries.length % 7 ||
-            entries.length > size - 4 ||
-            !entries.every(Number.isFinite)
-        )
-            throw Error("Incompatible study");
-        const staged = new Float64Array(e.memory.buffer, candidate, 192);
-        staged.fill(0);
-        if (data.reconstruction !== undefined) {
-            const r = data.reconstruction;
-            if (!Array.isArray(r) || r.length !== 6 || !r.every(Number.isFinite))
-                throw Error("Invalid exercise");
-            new Float64Array(e.memory.buffer, scratch, 6).set(r);
-            if (!e.lab_trial_import(candidate, 192, scratch, 6)) throw Error("Invalid exercise");
+    function stage(ptr, limit, array, error) {
+        if (!Array.isArray(array) || array.length > limit || !array.every(Number.isFinite))
+            throw Error(text(7, error));
+        new Float64Array(e.memory.buffer, ptr, array.length).set(array);
+    }
+    function restore({ entries, slide, compare, version, notes, reconstruction }) {
+        if (![slide, compare, version].every(Number.isFinite)) throw Error(text(7, 8));
+        stage(scratch + 32, size - 4, entries, 8);
+        if (reconstruction !== undefined) {
+            if (!reconstruction?.length) throw Error(text(7, 10));
+            stage(layout, 6, reconstruction, 10);
         }
-        new Float64Array(e.memory.buffer, scratch, size).set(entries, 4);
-        const code = e.lab_restore(
-            p,
-            size,
-            scratch,
-            size,
-            entries.length / 7,
+        const record = [
+            layout,
+            reconstruction?.length ?? 0,
+            version,
+            entries.length,
             slide,
             compare,
-            data.notes?.length ?? 4294967295,
-        );
-        if (code)
-            throw Error(["", "Incompatible study", "Invalid journal entry", "Invalid notes"][code]);
-        trial.state.set(staged);
+            notes?.length ?? 4294967295,
+        ];
+        const args = [p, size, scratch, size, simulation, 192, candidate, 192];
+        const code = e.lab_session(...args, ...record);
+        if (code) throw Error(text(7, code));
     }
     const metrics = ([op, ...points]) => [0, 1, 2, 3].map((k) => e.lab_metric(k, ...points));
     const references = Array.from({ length: 12 }, (_, i) => [

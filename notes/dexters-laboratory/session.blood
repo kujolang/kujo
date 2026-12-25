@@ -1,0 +1,115 @@
+namespace lab
+
+// Session format v1. The host handles JSON types and string storage.
+// These limits apply to the numeric journal and exercise independently.
+const session_version: u32 = 1
+const header_cells: u64 = 4
+const entry_cells: u64 = 7
+const maximum_entries: u64 = 4096
+const saved_trial_cells: u64 = 6
+const trial_cells: u64 = 192
+
+// Serialize only committed records. A redo tail may contain annotations
+// which have since been removed from the visible case.
+@export("lab_snapshot")
+pub fn snapshot(a: [f64], trial_state: [f64], mut out: [f64]) -> u32 {
+    if a.len() < header_cells || trial_state.len() < trial_cells || out.len() < 5 {
+        return 0
+    }
+    let count = a[0].to_u64()
+    if count > maximum_entries || count > a[1].to_u64() {
+        return 0
+    }
+    let end = header_cells + count * entry_cells
+    if end > a.len() {
+        return 0
+    }
+    out[0] = session_version.to_f64()
+    out[1] = a[2]
+    out[2] = a[3]
+    out[3] = end.to_f64()
+    out[4] = if trial_state[trial_seed] > 0.0 { saved_trial_cells.to_f64() } else { 0.0 }
+    1
+}
+
+fn clear_candidate(mut candidate: [f64]) {
+    for i in 0..trial_cells {
+        candidate[i] = 0.0
+    }
+}
+
+fn stage_trial(mut candidate: [f64], record: [f64]) -> bool {
+    clear_candidate(mut candidate)
+    if record.len() == 0 {
+        return true
+    }
+    if record.len() != saved_trial_cells {
+        return false
+    }
+    if trial_import(mut candidate, record) == 0 {
+        return false
+    }
+    // A round has at most one submission. An unanswered current exercise
+    // cannot already have as many attempts as the total number of rounds.
+    let attempts = candidate[trial_attempts]
+    let wins = candidate[trial_wins]
+    let result = candidate[trial_result]
+    if result == 0.0 && attempts >= candidate[trial_round] {
+        return false
+    }
+    if result == 1.0 && wins == 0.0 {
+        return false
+    }
+    if result == 2.0 && wins >= attempts {
+        return false
+    }
+    update_toolbar(mut candidate)
+    true
+}
+
+fn session_error(code: u32) -> u32 {
+    if code == 1 {
+        return 8
+    }
+    if code == 2 {
+        return 9
+    }
+    if code == 3 {
+        return 7
+    }
+    0
+}
+
+// Restore is atomic across both engines. Replay the journal only after
+// staging a complete trial. No fallible steps remain after the journal
+// swaps in its staged data, so errors preserve both live states.
+@export("lab_session")
+pub fn session(
+    mut a: [f64], mut scratch: [f64],
+    mut simulation: [f64], mut candidate: [f64],
+    record: [f64], version: f64, length: u32, selected: f64,
+    other: f64, notes: u32
+) -> u32 {
+    if version != session_version.to_f64() {
+        return 8
+    }
+    let cells = length.to_u64()
+    if cells % entry_cells != 0 || cells > maximum_entries * entry_cells {
+        return 8
+    }
+    if simulation.len() != trial_cells || candidate.len() != trial_cells {
+        return 8
+    }
+    if !stage_trial(mut candidate, record) {
+        return 10
+    }
+    let count = (cells / entry_cells).to_u32()
+    let code = restore(mut a, mut scratch, count, selected, other, notes)
+    if code != 0 {
+        return session_error(code)
+    }
+    for i in 0..trial_cells {
+        simulation[i] = candidate[i]
+    }
+    0
+}

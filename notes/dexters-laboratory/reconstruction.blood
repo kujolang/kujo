@@ -135,8 +135,7 @@ fn trial_generate(mut s: [f64]) {
 
 // Never accept a restored answer key or coordinates from an exported file.
 // Validate before changing the live exercise. The legacy format has no trial.
-@export("lab_trial_import")
-pub fn trial_import(mut s: [f64], record: [f64]) -> u32 {
+fn trial_import(mut s: [f64], record: [f64]) -> u32 {
     if record.len() != 6 {
         return 0
     }
