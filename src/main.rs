@@ -1404,9 +1404,36 @@ fn parse_fast_run_cli() -> Option<RunCommandArgs> {
     )
 }
 
+// Only complete check invocations can skip clap and the asynchronous worker pool.
+fn plain_check(args: &[std::ffi::OsString]) -> Option<Cli> {
+    let (file, quiet) = match args {
+        [file] => (file, false),
+        [flag, file] if flag == "--quiet" => (file, true),
+        _ => return None,
+    };
+    if file.is_empty() || file.as_encoded_bytes().first() == Some(&b'-') {
+        return None;
+    }
+    Some(Cli {
+        command: Some(Commands::Check { file: file.into(), quiet, verbose: false, json: false }),
+    })
+}
+
 fn main() -> std::process::ExitCode {
     let mut args = std::env::args_os().skip(1);
     match args.next().as_deref() {
+        #[cfg(all(
+            any(target_os = "linux", target_os = "macos"),
+            any(target_arch = "x86_64", target_arch = "aarch64")
+        ))]
+        Some(command) if command == "check" => {
+            if let Some(cli) = plain_check(&args.take(3).collect::<Vec<_>>()) {
+                stacker::grow(VM_EXECUTION_STACK_SIZE, || {
+                    futures::executor::block_on(async_main(Some(cli)))
+                });
+                return std::process::ExitCode::SUCCESS;
+            }
+        }
         Some(command) if command == "grep" => return search::cli(args, "kujo grep"),
         Some(flag) if (flag == "--version" || flag == "-V") && args.next().is_none() => {
             use std::io::Write;
@@ -3205,6 +3232,33 @@ mod tests {
         DEFAULT_COOPERATIVE_SCHEDULER_TIMEOUT_MS,
     };
     use std::time::Duration;
+
+    #[test]
+    fn plain_check_defers_options_and_unexpected_arguments() {
+        use super::{plain_check, Cli, Commands};
+        for (args, expected) in [(vec!["a.kujo"], false), (vec!["--quiet", "a.kujo"], true)] {
+            let values = args.into_iter().map(Into::into).collect::<Vec<_>>();
+            let Some(Cli { command: Some(Commands::Check { file, quiet, verbose, json }) }) =
+                plain_check(&values)
+            else {
+                panic!("missing check")
+            };
+            assert_eq!(file, std::path::Path::new("a.kujo"));
+            assert_eq!(quiet, expected);
+            assert!(!verbose && !json);
+        }
+        for args in [
+            vec![],
+            vec![""],
+            vec!["--help"],
+            vec!["--quiet", "-"],
+            vec!["--json", "file"],
+            vec!["a", "b"],
+            vec!["--quiet", "a", "b"],
+        ] {
+            assert!(plain_check(&args.into_iter().map(Into::into).collect::<Vec<_>>()).is_none());
+        }
+    }
 
     #[test]
     fn plain_script_matches_clap_and_defers_options() {
