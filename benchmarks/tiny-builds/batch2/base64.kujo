@@ -54,51 +54,59 @@ func decode(input,alphabet,ignore) {
 }
 func encode(input,alphabet,width) {
     let out := native_alloc(196608)
-    // Map any two sextets to a little-endian pair. Construct once, only
-    // for a full block. Small inputs keep the scalar path.
-    let pairs := native_bytes(16384)
-    mut ready := false
+    native_vec_load(4,native_hex("0100020104030504070608070a090b0a"),0)
+    native_vec_load(5,native_hex("00fcc00f00fcc00f00fcc00f00fcc00f"),0)
+    native_vec_load(6,native_hex("40000004400000044000000440000004"),0)
+    native_vec_load(7,native_hex("f0033f00f0033f00f0033f00f0033f00"),0)
     mut col := 0
     mut pending := 0
     mut carry := 0
     while true {
         let block := native_read(input)
         let lenb := native_size(block)
-        if !ready { if width == 0 { if lenb >= 4096 {
-            mut k := 0
-            while k < 4096 {
-                let lo := native_byte(alphabet,native_shr(k,6))
-                let hi := native_byte(alphabet,native_and(k,63))
-                native_set32(pairs,k * 4,lo + hi * 256)
-                k = k + 1
-            }
-            ready = true
-        } } }
-        let table := native_view(pairs,16384)
         mut i := 0
         mut n := 0
         while true {
             // Encode complete triples directly when line wrapping is disabled.
             // Require one extra byte before the bounded little-endian load.
             if width == 0 { if pending == 0 {
-                if ready {
-                    while i + 4 <= lenb {
-                        let w := native_swap32(native_u32le(block,i))
-                        let a := native_u32le(table,native_shr(w,20) * 4)
-                        let b := native_u32le(table,native_and(native_shr(w,8),4095) * 4)
-                        native_set32(out,n,a + b * 65536)
-                        n = n + 4 i = i + 3
-                    }
+                // Four triples at a time. Duplicate each middle byte
+                // into adjacent 16-bit lanes, then isolate alternate
+                // groups of six bits with masks and power-of-two scales.
+                while i + 16 <= lenb {
+                    native_vec_load(0,block,i)
+                    native_vec_shuffle8(0,4)
+                    native_vec_copy(1,0)
+                    native_vec_and(0,5)
+                    native_vec_mulhi_u16(0,6)
+                    native_vec_and(1,7)
+                    native_vec_load(3,native_hex("10000001100000011000000110000001"),0)
+                    native_vec_mullo16(1,3)
+                    native_vec_or(0,1)
+                    // Map sextets to offsets for A-Z, a-z, 0-9, + and /.
+                    native_vec_copy(1,0)
+                    native_vec_copy(2,0)
+                    native_vec_load(3,native_hex("33333333333333333333333333333333"),0)
+                    native_vec_sub_sat_u8(1,3)
+                    native_vec_load(3,native_hex("19191919191919191919191919191919"),0)
+                    native_vec_gt_i8(2,3)
+                    native_vec_sub8(1,2)
+                    native_vec_load(3,native_hex("4147fcfcfcfcfcfcfcfcfcfcedf00000"),0)
+                    native_vec_shuffle8(3,1)
+                    native_vec_add8(0,3)
+                    native_vec_store(0,out,n)
+                    i = i + 12 n = n + 16
                 }
                 while i + 4 <= lenb {
-                    let word := native_u32le(block,i)
-                    let a := native_and(word,255)
-                    let b := native_and(native_shr(word,8),255)
-                    let c := native_and(native_shr(word,16),255)
-                    native_set(out,n,native_byte(alphabet,native_shr(a,2)))
-                    native_set(out,n + 1,native_byte(alphabet,native_and(a,3) * 16 + native_shr(b,4)))
-                    native_set(out,n + 2,native_byte(alphabet,native_and(b,15) * 4 + native_shr(c,6)))
-                    native_set(out,n + 3,native_byte(alphabet,native_and(c,63)))
+                    let word := native_swap32(native_u32le(block,i))
+                    let a := native_shr(word,24)
+                    let b := native_and(native_shr(word,16),255)
+                    let c := native_and(native_shr(word,8),255)
+                    let first := native_byte(alphabet,native_shr(a,2))
+                    let second := native_byte(alphabet,native_and(a,3) * 16 + native_shr(b,4))
+                    let third := native_byte(alphabet,native_and(b,15) * 4 + native_shr(c,6))
+                    let last := native_byte(alphabet,native_and(c,63))
+                    native_set32(out,n,first + second * 256 + third * 65536 + last * 16777216)
                     n = n + 4 i = i + 3
                 }
             } }
