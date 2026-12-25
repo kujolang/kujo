@@ -28,6 +28,27 @@ mkdirSync("verification", { recursive: true });
         });
         await p.waitForSelector("#loading", { state: "hidden", timeout: 60000 });
         await shot("bench");
+        const client = await p.context().newCDPSession(p);
+        for (const [name, from, to] of [
+            ["victims", 680, 175],
+            ["scenes", 175, 680],
+        ]) {
+            for (const [type, x] of [
+                ["touchStart", from],
+                ["touchMove", to],
+                ["touchEnd", null],
+            ])
+                await client.send("Input.dispatchTouchEvent", {
+                    type,
+                    touchPoints: x ? [{ x, y: 180 }] : [],
+                });
+            await p.waitForTimeout(500);
+            await shot(name);
+            await p.touchscreen.tap(422, 190);
+            await p.waitForTimeout(500);
+            assert.match(await p.innerText("#benchLabel"), /Pool/);
+        }
+        await p.waitForTimeout(1000);
         await p.touchscreen.tap(596, 297);
         await p.waitForSelector("#report.paper[open]");
         await p.waitForTimeout(520);

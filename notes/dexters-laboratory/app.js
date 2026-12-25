@@ -3,10 +3,13 @@ import { specimens } from "./specimens.js";
 import { laboratory } from "./core.js";
 import { makeRoom } from "./room.js";
 import { studies as diagrams } from "./studies.js";
-import { photos, photoFor, credit } from "./photos.js";
+import { photos, patterns, photoFor, credit } from "./photos.js";
 import { microscope } from "./microscope.js";
 import { spill } from "./film.js";
-const studies = [...diagrams, ...photos.map((p) => [p.title, p.prompt, p.work + " · " + p.author])];
+const studies = [
+    ...diagrams,
+    ...[...photos, ...patterns].map((p) => [p.title, p.prompt, p.work + " · " + p.author]),
+];
 const $ = (s) => document.querySelector(s);
 async function load(src) {
     const i = new Image();
@@ -20,6 +23,14 @@ async function start() {
     const [sky, drop] = await Promise.all([bay, window.media.drop].map(load));
     const { previews: images, image } = specimens(cards, drop);
     const photoImages = await Promise.all(window.media.photos.map(load));
+    const [atlas, cases] = await Promise.all([window.media.stains, window.media.cases].map(load));
+    const size = Math.floor(atlas.width / 2);
+    for (let i = 0; i < patterns.length; i++) {
+        const tile = document.createElement("canvas");
+        tile.width = tile.height = size;
+        tile.getContext("2d").drawImage(atlas, -(i % 2) * size, -Math.floor(i / 2) * size);
+        photoImages.push(tile);
+    }
     // Preserve the entire frame and aspect ratio on the square measurement grid.
     function paintPhoto(c, photo) {
         const scale = 600 / Math.max(photo.width, photo.height),
@@ -41,12 +52,13 @@ async function start() {
         select(n, 0);
         go("bench");
     });
-    lab.select(15);
+    lab.select(18);
     const plate = document.createElement("canvas");
     plate.width = plate.height = 1200;
     const ctx = plate.getContext("2d");
     ctx.scale(2, 2);
-    const num = (id) => (id > 12 ? "P" + (id - 12) : String(id).padStart(2, "0"));
+    const num = (id) =>
+        id >= 18 ? "S" + (id - 17) : id > 12 ? "P" + (id - 12) : String(id).padStart(2, "0");
     const id = () => lab.a[2],
         other = () => lab.a[3];
     const a = lab.a,
@@ -120,7 +132,7 @@ async function start() {
     }
     let room;
     try {
-        room = makeRoom(stage, sky, plate, lab.pose, images);
+        room = makeRoom(stage, sky, plate, lab.pose, images, cases);
     } catch (error) {
         console.warn(error);
         $("#status").textContent = "WebGL unavailable. Use Inspect for the flat workbench.";
@@ -320,16 +332,20 @@ async function start() {
         $("#compare").value = other();
         const photo = photoFor(i);
         $("#benchLabel").textContent = photo
-            ? "Miami · Photo " + num(i) + " / " + photo.title
+            ? (i >= 18 ? "Miami · Pattern " : "Miami · Photo ") + num(i) + " / " + photo.title
             : "Miami · Synthetic training study";
         $("#counter").textContent = photo
-            ? "Photograph " + (i - 12) + " of 5 · 600 × 600 grid"
+            ? i >= 18
+                ? "Pattern " + (i - 17) + " of 4 · 600 × 600 grid"
+                : "Photograph " + (i - 12) + " of 5 · 600 × 600 grid"
             : "Synthetic study  /  " + num(i) + " of 12";
         credit($("#photoCredit"), photo);
         $("#reveal").hidden = $("#wallReveal").hidden = !!photo;
         $("#mode").value = photo
-            ? "Photo archive"
-            : $("#mode").value === "Photo archive"
+            ? i >= 18
+                ? "Stain patterns"
+                : "Photo archive"
+            : $("#mode").selectedIndex >= 3
               ? "Guided shift"
               : $("#mode").value;
         $("#title").textContent = name;
@@ -356,7 +372,7 @@ async function start() {
         $("#alternate").classList.toggle("on", alternate);
         for (const b of document.querySelectorAll("[data-tool]"))
             b.classList.toggle("on", Number(b.dataset.tool) === tool);
-        for (const b of document.querySelectorAll("#slides button,#photos button"))
+        for (const b of document.querySelectorAll("#slides button,#photos button,#patterns button"))
             b.classList.toggle("on", Number(b.value) === i);
         for (const option of $("#compare").options) option.disabled = Number(option.value) === i;
         if (room) {
@@ -462,7 +478,7 @@ async function start() {
             select(n);
             go("bench");
         };
-        $(photoFor(n) ? "#photos" : "#slides").append(b);
+        $(n >= 18 ? "#patterns" : photoFor(n) ? "#photos" : "#slides").append(b);
         $("#choose").add(new Option(num(n) + " · " + name, n));
         $("#compare").add(new Option(num(n) + " · " + name, n));
     });
@@ -477,7 +493,7 @@ async function start() {
     );
     $("#choose").onchange = (e) => select(Number(e.target.value));
     $("#prev").onclick = () =>
-        select(id() > 12 ? (id() === 13 ? 17 : id() - 1) : ((id() + 10) % 12) + 1);
+        select(id() === 18 ? 21 : id() > 12 ? (id() === 13 ? 17 : id() - 1) : ((id() + 10) % 12) + 1);
     $("#next").onclick = () => select(lab.next(id(), 0));
     $("#advance").onclick = () => (lab.next(id(), 1) ? select(lab.next(id(), 1)) : report());
     $("#compare").onchange = (e) => select(id(), Number(e.target.value));
@@ -526,6 +542,7 @@ async function start() {
         edit(7, 0, 0, 0, 0, notes.length - 1);
     };
     $("#mode").onchange = () => {
+        if ($("#mode").selectedIndex === 4) return select(18, 0);
         if ($("#mode").selectedIndex === 3) {
             select(15, 0);
             return;
@@ -772,7 +789,12 @@ async function start() {
             .filter((r) => r[0] <= 4)
             .filter((r, i, all) => r[0] !== 1 || i === all.findLastIndex((mark) => mark[0] === 1));
         return {
-            label: photoFor(id()) ? "Photographic reference" : "Synthetic training study",
+            label:
+                id() >= 18
+                    ? "AI-generated training reconstruction"
+                    : photoFor(id())
+                      ? "Photographic reference"
+                      : "Synthetic training study",
             source: photoFor(id()),
             slide: id(),
             name: studies[id() - 1][0],

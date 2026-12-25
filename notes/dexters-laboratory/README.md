@@ -15,7 +15,7 @@ The browser tests use locally installed Google Chrome. The mobile test sends two
 
 ## Photo archive
 
-The bench starts with P3, a photographed blood smear. Existing sessions resume on the saved slide. Select **Photo archive** or **Slides** to use P1–P5. These are full-frame photographs, letterboxed to preserve aspect ratio. Annotations use a 600 × 600 display grid. Values are not physical measurements. Each photograph includes attribution in Inspect and in its report. No answer key applies.
+The bench starts with S1. **Stain patterns** includes droplets, pooling, a trail and a partial footwear transfer (S1–S4). The four views in slides/stains.webp and six prints in slides/cases.webp are AI-generated training artwork. All case identities and scenes are fictional. Swipe horizontally across the bench to turn toward either board, then tap a portrait or location to load its associated pattern. S3 and S4 share the rear lot file. Existing sessions resume on the saved slide. Select **Photo archive** or **Slides** to use P1–P5. These are full-frame photographs, letterboxed to preserve aspect ratio. Annotations use a 600 × 600 display grid. Values are not physical measurements. Each photograph includes attribution in Inspect and in its report. No answer key applies.
 
 On a phone, turn to landscape and reset the view. Tap the sheet beside the keyboard for a paper report, the red-capped vial for a 3.8-second simulated spill, or a black microscope eyepiece to explore the three photomicrographs. Tap the spill to clear it early. Reduced motion uses a brief stationary tint. Try the box latch, coffee cup and desk lamp too.
 

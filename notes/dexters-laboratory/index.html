@@ -550,22 +550,25 @@
                 }
             }
 
-            #photos {
+            :is(#photos, #patterns) {
                 display: grid;
                 grid-template-columns: repeat(5, minmax(0, 1fr));
                 gap: 4px;
                 margin: 7px 0 10px;
             }
-            #photos button {
+            :is(#photos, #patterns) button {
                 padding: 3px;
                 font: 12px monospace;
             }
-            #photos img {
+            :is(#photos, #patterns) img {
                 display: block;
                 width: 100%;
                 aspect-ratio: 1;
                 object-fit: cover;
                 margin-bottom: 4px;
+            }
+            #patterns {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
             }
             .source {
                 font-size: 12px;
@@ -696,7 +699,8 @@
                     <option>Guided shift</option>
                     <option>Free study</option>
                     <option>Challenge</option>
-                    <option>Photo archive</option></select
+                    <option>Photo archive</option>
+                    <option>Stain patterns</option></select
                 ><button id="reset">Reset view</button
                 ><button id="settings" aria-label="Settings and help">?</button>
             </div>
@@ -720,6 +724,8 @@
         <div id="alert" hidden role="status"></div>
         <section id="tray" class="glass" hidden>
             <div class="between"><small>Slide archive</small><button data-go="bench">Close</button></div>
+            <small>Stain patterns</small>
+            <div id="patterns"></div>
             <small>Photographs</small>
             <div id="photos"></div>
             <small>Training diagrams</small>

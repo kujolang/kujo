@@ -51,7 +51,7 @@ export function microscope(images, place) {
         },
     });
     return (id) => {
-        change(id >= 15 ? id - 13 : 2);
+        change(id >= 15 && id <= 17 ? id - 13 : 2);
         dialog.showModal();
     };
 }

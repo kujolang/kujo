@@ -1,9 +1,10 @@
+import { files } from "./cases.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-export function makeRoom(canvas, bay, images, pose, slides) {
+export function makeRoom(canvas, bay, images, pose, slides, cases) {
     const renderer = new T.WebGLRenderer({
         canvas,
         antialias: true,
@@ -132,6 +133,76 @@ export function makeRoom(canvas, bay, images, pose, slides) {
  #include <opaque_fragment>`,
                 );
         };
+    }
+    // Photographs sit proud of the cork so the pins and prints have parallax.
+    box(scene, dark, -5, 1, 0.65, 0.15, 5, 6.4);
+    const cork = new T.MeshBasicMaterial({
+        map: texture(1024, 512, (c, w, h) => {
+            const pixels = c.createImageData(w, h);
+            let seed = 43;
+            for (let i = 0; i < pixels.data.length; i += 4) {
+                seed = (seed * 16807) % 2147483647;
+                const grain = seed % 50;
+                pixels.data.set([86 + grain, 51 + grain, 27 + grain, 255], i);
+            }
+            c.putImageData(pixels, 0, 0);
+        }),
+    });
+    const pin = flat(0xa41718);
+    for (const side of [-1, 1]) {
+        const board = group(scene, side * 4.76, 1.48, 0);
+        board.rotation.y = (-side * Math.PI) / 2;
+        box(board, wood, 0, 0, 0, 4.44, 2.43, 0.105);
+        face(board, cork, 0, 0, 0.055, 4.32, 2.31);
+        print(
+            board,
+            side < 0 ? "HOMICIDE   /   VICTIM INDEX" : "HOMICIDE   /   SCENE LOG",
+            0,
+            0.96,
+            0.066,
+            2.18,
+            0.23,
+            "#321817",
+        );
+        for (const [index, file] of files.entries()) {
+            const card = group(board, (index - 1) * 1.38, 0.09, 0.08);
+            card.name = "slide" + (18 + index);
+            card.rotation.z = [-0.058, 0.037, -0.029][index] * side;
+            box(card, cream, 0, 0, 0, 1.16, 1.36, 0.018);
+            const map = texture(512, 512, (c) =>
+                c.drawImage(cases, index * 512 + 4, side < 0 ? 4 : 516, 504, 504, 0, 0, 512, 512),
+            );
+            face(card, new T.MeshBasicMaterial({ map, color: 0xfff5e7 }), 0, 0.078, 0.012, 1.074, 1.074);
+            print(
+                card,
+                side < 0 ? file.name : file.scene,
+                0,
+                -0.556,
+                0.013,
+                1.12,
+                0.165,
+                "#eee5ce",
+                "#271914",
+            );
+            const slip = group(card, 0.05, -0.96, 0.016);
+            slip.rotation.z = -card.rotation.z * 1.8;
+            print(
+                slip,
+                "HC " + file.number + "   /   S" + (index + 1),
+                0,
+                0.096,
+                0,
+                1.12,
+                0.17,
+                "#f1d799",
+                "#781821",
+            );
+            print(slip, file.date + "   " + file.time, 0, -0.066, 0, 1.12, 0.16, "#f1d799", "#281e18");
+            for (const y of [0.635, -0.78]) {
+                cyl(card, pin, 0, y, 0.04, 0.039, 0.055).rotation.x = Math.PI / 2;
+                cyl(card, white, -0.01, y + 0.013, 0.07, 0.009, 0.005).rotation.x = Math.PI / 2;
+            }
+        }
     }
     // Window wall and corridor
     const sky = new T.MeshBasicMaterial({ map: imageMap(bay), fog: false });
@@ -750,7 +821,8 @@ export function makeRoom(canvas, bay, images, pose, slides) {
         }
     }
     function orbit(x, y, z) {
-        yaw = T.MathUtils.clamp(yaw + x, -0.85, 0.85);
+        const limit = mode === "bench" ? Math.PI / 2 : 0.85;
+        yaw = T.MathUtils.clamp(yaw + x, -limit, limit);
         pitch = T.MathUtils.clamp(pitch + y, -0.1, 1.02);
         zoom = T.MathUtils.clamp(zoom * z, 0.44, 1.35);
     }
@@ -830,7 +902,17 @@ export function makeRoom(canvas, bay, images, pose, slides) {
             ? Number(mode === "clasp")
             : T.MathUtils.lerp(extension, Number(mode === "clasp"), Math.min(1, dt * 6));
         secret.position.z = 0.323 + extension * 0.56;
-        camera.position.setFromSphericalCoords(distance, Math.PI / 2 - theta, yaw).add(target);
+        // Turn toward the side walls, moving past the equipment at the end of the arc.
+        const turn = mode === "bench" ? T.MathUtils.smoothstep(Math.abs(yaw), 0.38, Math.PI / 2) : 0;
+        target.lerp(vector(-Math.sign(yaw) * 4.62, 1.48, 0), turn);
+        const sideDistance = Math.min(8.5, Math.max(3.74, 6.45 / camera.aspect) * zoom);
+        camera.position
+            .setFromSphericalCoords(
+                T.MathUtils.lerp(distance, sideDistance, turn),
+                Math.PI / 2 - theta + turn * 0.036,
+                yaw,
+            )
+            .add(target);
         camera.position.y = Math.min(camera.position.y, 2.69);
         camera.lookAt(target);
         camera.clearViewOffset();

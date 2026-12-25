@@ -41,8 +41,8 @@ export function laboratory(bytes) {
         const valid = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
         if (
             data.version !== 1 ||
-            !valid(slide, 1, 17) ||
-            !valid(compare, 0, 17) ||
+            !valid(slide, 1, 21) ||
+            !valid(compare, 0, 21) ||
             !Array.isArray(entries) ||
             entries.length % 7 ||
             entries.length > size - 4 ||
@@ -54,7 +54,7 @@ export function laboratory(bytes) {
             a.fill(0);
             for (let j = 0; j < entries.length; j += 7) {
                 const [id, op, ...args] = entries.slice(j, j + 7);
-                if (!valid(id, 1, 17) || !valid(op, 1, 8)) throw Error("Invalid journal entry");
+                if (!valid(id, 1, 21) || !valid(op, 1, 8)) throw Error("Invalid journal entry");
                 select(id);
                 edit(op, ...args);
             }

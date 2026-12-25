@@ -14,7 +14,7 @@ fn inside(v: f64) -> bool {
 
 @export("lab_select")
 pub fn select_slide(mut a: [f64], id: u32, compare: u32) {
-    if id >= 1 && id <= 17 && compare <= 17 {
+    if id >= 1 && id <= 21 && compare <= 21 {
         a[2] = id.to_f64()
         a[3] = if compare == id { 0.0 } else { compare.to_f64() }
     }
@@ -175,6 +175,7 @@ pub fn clip(field: u32, x: f64, y: f64, u: f64, v: f64) -> f64 {
 
 @export("lab_next")
 pub fn next(id: u32, guided: u32) -> u32 {
+    if id >= 18 { return if id == 21 { 18 } else { id+1 } }
     if id >= 13 { return if id == 17 { 13 } else { id+1 } }
     if guided == 1 {
         if id == 1 { return 8 }

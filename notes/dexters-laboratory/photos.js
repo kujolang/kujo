@@ -52,11 +52,27 @@ export const photos = [
         prompt: "Red cell membranes stained with a fluorescent dye on glass. Inspect the bright rims and the original 20 µm scale bar.",
     },
 ];
-export const photoFor = (id) => photos[id - 13];
+export const patterns = [
+    ["Droplets", "A cluster of round deposits and fine satellite spots on glazed tile."],
+    ["Pool", "A continuous dark deposit with an irregular margin on concrete."],
+    ["Drip trail", "A diagonal sequence of separate drops on a pale floor."],
+    ["Tread transfer", "A partial tread pattern with gaps and a smeared edge."],
+].map(([title, description]) => ({
+    title,
+    description,
+    work: "Generated reconstruction",
+    author: "Laboratory",
+    prompt: description + " Flag a detail for the report.",
+}));
+export const photoFor = (id) => photos[id - 13] ?? patterns[id - 18];
 export function credit(element, photo) {
     element.replaceChildren();
     element.hidden = !photo;
     if (!photo) return;
+    if (photo.description) {
+        element.textContent = "AI-generated training reconstruction";
+        return;
+    }
     const link = (text, href) =>
         Object.assign(document.createElement("a"), {
             textContent: text,
