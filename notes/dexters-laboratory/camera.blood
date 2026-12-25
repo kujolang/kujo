@@ -2,13 +2,13 @@ namespace lab
 
 // Room state is independent of the journal. Stations are bench, clasp,
 // coffee, wall, drawer and inspection. The host supplies time in milliseconds.
-fn mix(a: f64,b: f64,t: f64) -> f64 {
-    a+(b-a)*t
+fn mix(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
 }
 
 fn ease(t: f64) -> f64 {
-    let k = std.f64.clamp(t,0.0,1.0)
-    k*k*(3.0-2.0*k)
+    let k = std.f64.clamp(t, 0.0, 1.0)
+    k * k * (3.0 - 2.0 * k)
 }
 
 // Slots 0..3 hold station, yaw, elevation and zoom. Switching stations
@@ -23,10 +23,10 @@ pub fn station(mut s: [f64], mode: u32) {
 
 @export("lab_orbit")
 pub fn orbit(mut s: [f64], dx: f64, dy: f64, scale: f64) {
-    let limit = if s[0] == 0.0 { std.f64.PI/2.0 } else { 0.85 }
-    s[1] = std.f64.clamp(s[1]+dx,-limit,limit)
-    s[2] = std.f64.clamp(s[2]+dy,-0.1,1.02)
-    s[3] = std.f64.clamp(s[3]*scale,0.44,1.35)
+    let limit = if s[0] == 0.0 { std.f64.PI / 2.0 } else { 0.85 }
+    s[1] = std.f64.clamp(s[1] + dx, -limit, limit)
+    s[2] = std.f64.clamp(s[2] + dy, -0.1, 1.02)
+    s[3] = std.f64.clamp(s[3] * scale, 0.44, 1.35)
 }
 
 // Compute the target and eye in world coordinates, including the ceiling
@@ -69,24 +69,24 @@ fn camera(mut s: [f64], aspect: f64) {
         elevation = 0.52
     }
     let framing = if mode == 0 { 1.41 } else { 1.0 }
-    radius = radius*std.f64.max(1.0,framing/aspect)*zoom
+    radius = radius * std.f64.max(1.0, framing / aspect) * zoom
     if mode == 0 {
-        let turn = ease((std.f64.abs(yaw)-0.38)/(std.f64.PI/2.0-0.38))
+        let turn = ease((std.f64.abs(yaw) - 0.38) / (std.f64.PI / 2.0 - 0.38))
         let side = if yaw > 0.0 { -4.62 } else { 4.62 }
-        let board = std.f64.min(8.5,std.f64.max(3.74,6.45/aspect)*zoom)
-        radius = mix(radius,board,turn)
-        elevation = elevation-0.036*turn
-        x = mix(x,side,turn)
-        y = mix(y,1.48,turn)
+        let board = std.f64.min(8.5, std.f64.max(3.74, 6.45 / aspect) * zoom)
+        radius = mix(radius, board, turn)
+        elevation = elevation - 0.036 * turn
+        x = mix(x, side, turn)
+        y = mix(y, 1.48, turn)
     }
-    let theta = elevation+s[2]
-    let horizontal = radius*std.f64.cos(theta)
+    let theta = elevation + s[2]
+    let horizontal = radius * std.f64.cos(theta)
     s[4] = x
     s[5] = y
     s[6] = z
-    s[7] = x+horizontal*std.f64.sin(yaw)
-    s[8] = std.f64.min(2.69,y+radius*std.f64.sin(theta))
-    s[9] = z+horizontal*std.f64.cos(yaw)
+    s[7] = x + horizontal * std.f64.sin(yaw)
+    s[8] = std.f64.min(2.69, y + radius * std.f64.sin(theta))
+    s[9] = z + horizontal * std.f64.cos(yaw)
 }
 
 @export("lab_light")
@@ -121,24 +121,26 @@ fn carrier(mut s: [f64], now: f64, id: u32, reduced: bool) {
         s[20] = id.to_f64()
         s[22] = now
     }
-    let progress = if reduced { 0.0 } else { std.f64.max(0.0,1.0-(now-s[22])/1050.0) }
-    let phase = std.f64.abs(progress*2.0-1.0)
-    let travel = pose(phase,0)
+    let progress = if reduced { 0.0 } else { std.f64.max(0.0, 1.0 - (now - s[22]) / 1050.0) }
+    let phase = std.f64.abs(progress * 2.0 - 1.0)
+    let travel = pose(phase, 0)
     let plate = if progress > 0.5 { s[21] } else { s[20] }
     s[23] = progress
     s[24] = travel
-    s[25] = pose(phase,1)*0.67
-    s[26] = 0.36+0.64*travel
-    s[27] = (1.0-travel)*std.f64.PI/2.0
-    s[28] = ((plate.to_u32()-1)%12).to_f64()
+    s[25] = pose(phase, 1) * 0.67
+    s[26] = 0.36 + 0.64 * travel
+    s[27] = (1.0 - travel) * std.f64.PI / 2.0
+    s[28] = ((plate.to_u32() - 1)%12).to_f64()
 }
 
 @export("lab_frame")
 pub fn room_frame(mut s: [f64], now: f64, aspect: f64, id: u32, reduced: u32) {
-    if aspect <= 0.0 || id < 1 || id > 21 { return }
-    camera(mut s,aspect)
-    carrier(mut s,now,id,reduced == 1)
-    let dt = std.f64.clamp((now-s[29])/1000.0,0.0,0.35)
+    if aspect <= 0.0 || id < 1 || id > 21 {
+        return
+    }
+    camera(mut s, aspect)
+    carrier(mut s, now, id, reduced == 1)
+    let dt = std.f64.clamp((now - s[29]) / 1000.0, 0.0, 0.35)
     s[29] = now
     let secret = if s[0] == 1.0 { 1.0 } else { 0.0 }
     let drawer = if s[0] == 4.0 { 1.0 } else { 0.0 }
@@ -146,16 +148,16 @@ pub fn room_frame(mut s: [f64], now: f64, aspect: f64, id: u32, reduced: u32) {
         s[30] = secret
         s[31] = drawer
     } else {
-        s[30] = mix(s[30],secret,std.f64.min(1.0,dt*6.0))
-        s[31] = mix(s[31],drawer,std.f64.min(1.0,dt*7.0))
-        s[32] = now*0.003
+        s[30] = mix(s[30], secret, std.f64.min(1.0, dt * 6.0))
+        s[31] = mix(s[31], drawer, std.f64.min(1.0, dt * 7.0))
+        s[32] = now * 0.003
     }
-    s[33] = 0.323+s[30]*0.56
-    s[34] = -1.87-s[31]*0.29
-    let paper = if s[19] > 0.0 { std.f64.clamp((now-s[19])/900.0,0.0,1.0) } else { 0.0 }
-    s[35] = 0.35+0.3*paper
+    s[33] = 0.323 + s[30] * 0.56
+    s[34] = -1.87 - s[31] * 0.29
+    let paper = if s[19] > 0.0 { std.f64.clamp((now - s[19]) / 900.0, 0.0, 1.0) } else { 0.0 }
+    s[35] = 0.35 + 0.3 * paper
     for i in 0..12 {
-        s[36+i] = 0.325+s[31]*(0.042+0.022*(i%2).to_f64())
-        s[48+i] = (5.5-i.to_f64())*s[31]*0.046
+        s[36 + i] = 0.325 + s[31] * (0.042 + 0.022 * (i%2).to_f64())
+        s[48 + i] = (5.5 - i.to_f64()) * s[31] * 0.046
     }
 }

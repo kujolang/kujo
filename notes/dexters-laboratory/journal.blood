@@ -3,53 +3,85 @@ namespace lab
 // One source of truth for navigation, case membership and board actions.
 // Archive categories: 0 diagram, 1 licensed photograph, 2 fictional exhibit.
 fn category(id: u32) -> u32 {
-    if id >= 18 { return 2 }
-    if id >= 13 { return 1 }
+    if id >= 18 {
+        return 2
+    }
+    if id >= 13 {
+        return 1
+    }
     0
 }
 
 fn case_number(id: u32) -> u32 {
-    if id == 18 { return 1 }
-    if id == 19 { return 2 }
-    if id == 20 || id == 21 { return 3 }
+    if id == 18 {
+        return 1
+    }
+    if id == 19 {
+        return 2
+    }
+    if id == 20 || id == 21 {
+        return 3
+    }
     0
 }
 
 @export("lab_case")
-pub fn case_id(id: u32) -> u32 { case_number(id) }
+pub fn case_id(id: u32) -> u32 {
+    case_number(id)
+}
 
 @export("lab_exhibit")
 pub fn exhibit(file: u32, photo: u32) -> u32 {
-    if file == 0 || file > 3 { return 0 }
-    if photo < 2 { return 17+file }
+    if file == 0 || file > 3 {
+        return 0
+    }
+    if photo < 2 {
+        return 17 + file
+    }
     let n = 2
     for i in 18..22 {
-        if case_number(i.to_u32()) != file { continue }
-        if n == photo { return i.to_u32() }
-        n = n+1
+        if case_number(i.to_u32()) != file {
+            continue
+        }
+        if n == photo {
+            return i.to_u32()
+        }
+        n = n + 1
     }
     0
 }
 
 @export("lab_prev")
 pub fn previous(id: u32) -> u32 {
-    if id == 1 { return 12 }
-    if id == 13 { return 17 }
-    if id == 18 { return 21 }
-    id-1
+    if id == 1 {
+        return 12
+    }
+    if id == 13 {
+        return 17
+    }
+    if id == 18 {
+        return 21
+    }
+    id - 1
 }
 
 fn shown(a: [f64], id: u32) -> bool {
-    let p = last(a,id,6).to_u64()
-    p != 0 && a[p+1] == 6.0
+    let p = last(a, id, 6).to_u64()
+    p != 0 && a[p + 1] == 6.0
 }
 
 @export("lab_reveal")
 pub fn reveal_action(a: [f64], challenge: u32) -> u32 {
     let id = a[2].to_u32()
-    if category(id) != 0 { return 0 }
-    if shown(a,id) { return 8 }
-    if challenge == 1 && outcome(a,id) == 0 { return 0 }
+    if category(id) != 0 {
+        return 0
+    }
+    if shown(a, id) {
+        return 8
+    }
+    if challenge == 1 && outcome(a, id) == 0 {
+        return 0
+    }
     6
 }
 
@@ -57,19 +89,27 @@ pub fn reveal_action(a: [f64], challenge: u32) -> u32 {
 // the available space before making any writes, including after an undo.
 @export("lab_mode")
 pub fn mode_change(mut a: [f64], mode: u32) -> u32 {
-    if mode == 4 { return 18 }
-    if mode == 3 { return 15 }
+    if mode == 4 {
+        return 18
+    }
+    if mode == 3 {
+        return 15
+    }
     let id = a[2].to_u32()
     if mode == 2 {
         let count: u64 = 0
         for i in 1..13 {
-            if shown(a,i.to_u32()) { count = count+1 }
+            if shown(a, i.to_u32()) {
+                count = count + 1
+            }
         }
-        if 4+7*(a[0].to_u64()+count) > a.len() { return 0 }
+        if 4 + 7 * (a[0].to_u64() + count) > a.len() {
+            return 0
+        }
         for i in 1..13 {
-            if shown(a,i.to_u32()) {
+            if shown(a, i.to_u32()) {
                 a[2] = i.to_f64()
-                let result = edit(mut a,8,0.0,0.0,0.0,0.0,0.0)
+                let result = edit(mut a, 8, 0.0, 0.0, 0.0, 0.0, 0.0)
                 if result != 0 {
                     a[2] = id.to_f64()
                     return 0
@@ -89,32 +129,53 @@ fn integer_in(value: f64, lo: f64, hi: f64) -> bool {
 }
 
 @export("lab_restore")
-pub fn restore(mut a: [f64], mut scratch: [f64], count: u32, selected: f64, other: f64, notes: u32) -> u32 {
-    if !integer_in(selected,1.0,21.0) || !integer_in(other,0.0,21.0) { return 1 }
-    let length = 4+7*count.to_u64()
-    if length > a.len() || length > scratch.len() { return 1 }
+pub fn restore(
+    mut a: [f64],
+    mut scratch: [f64],
+    count: u32,
+    selected: f64,
+    other: f64,
+    notes: u32
+) -> u32 {
+    if !integer_in(selected, 1.0, 21.0) || !integer_in(other, 0.0, 21.0) {
+        return 1
+    }
+    let length = 4 + 7 * count.to_u64()
+    if length > a.len() || length > scratch.len() {
+        return 1
+    }
     scratch[0] = 0.0
     scratch[1] = 0.0
     scratch[3] = 0.0
     for i in 0..count.to_u64() {
-        let p = 4+7*i
-        if !integer_in(scratch[p],1.0,21.0) { return 2 }
-        if !integer_in(scratch[p+1],1.0,8.0) { return 2 }
-        let op = scratch[p+1].to_u32()
-        let width = scratch[p+6]
+        let p = 4 + 7 * i
+        if !integer_in(scratch[p], 1.0, 21.0) {
+            return 2
+        }
+        if !integer_in(scratch[p + 1], 1.0, 8.0) {
+            return 2
+        }
+        let op = scratch[p + 1].to_u32()
+        let width = scratch[p + 6]
         if op == 4 || op == 7 {
-            if !integer_in(width,0.0,notes.to_f64()-1.0) { return 3 }
+            if !integer_in(width, 0.0, notes.to_f64() - 1.0) {
+                return 3
+            }
         }
         scratch[2] = scratch[p]
-        let x = scratch[p+2]
-        let y = scratch[p+3]
-        let u = scratch[p+4]
-        let v = scratch[p+5]
-        let error = edit(mut scratch,op,x,y,u,v,width)
-        if error != 0 { return 2 }
+        let x = scratch[p + 2]
+        let y = scratch[p + 3]
+        let u = scratch[p + 4]
+        let v = scratch[p + 5]
+        let error = edit(mut scratch, op, x, y, u, v, width)
+        if error != 0 {
+            return 2
+        }
     }
-    select_slide(mut scratch,selected.to_u32(),other.to_u32())
-    for i in 0..length { a[i] = scratch[i] }
+    select_slide(mut scratch, selected.to_u32(), other.to_u32())
+    for i in 0..length {
+        a[i] = scratch[i]
+    }
     0
 }
 
@@ -123,25 +184,33 @@ pub fn restore(mut a: [f64], mut scratch: [f64], count: u32, selected: f64, othe
 // Cleared and superseded entries remain visible in history only.
 @export("lab_records")
 pub fn records(a: [f64], mut offsets: [u32], id: u32, mode: u32) -> u32 {
-    let barrier = last(a,id,5)
-    let caliper = last(a,id,1)
+    let barrier = last(a, id, 5)
+    let caliper = last(a, id, 1)
     let file = case_number(id)
     let used: u64 = 0
     for i in 0..a[0].to_u64() {
-        let p = 4+7*i
+        let p = 4 + 7 * i
         let slide = a[p].to_u32()
-        let op = a[p+1].to_u32()
+        let op = a[p + 1].to_u32()
         if mode == 2 {
-            if file == 0 || case_number(slide) != file { continue }
+            if file == 0 || case_number(slide) != file {
+                continue
+            }
         } else {
-            if id != slide || p.to_u32() <= barrier { continue }
+            if id != slide || p.to_u32() <= barrier {
+                continue
+            }
             if mode == 1 {
-                if !included_mark(op,p.to_u32(),caliper) { continue }
+                if !included_mark(op, p.to_u32(), caliper) {
+                    continue
+                }
             }
         }
-        if used == offsets.len() { break }
+        if used == offsets.len() {
+            break
+        }
         offsets[used] = p.to_u32()
-        used = used+1
+        used = used + 1
     }
     used.to_u32()
 }
@@ -150,13 +219,13 @@ pub fn records(a: [f64], mut offsets: [u32], id: u32, mode: u32) -> u32 {
 @export("lab_summary")
 pub fn summary(a: [f64], mut out: [f64], id: u32, mode: u32) {
     let group = category(id)
-    let number = if group == 2 { id-17 } else if group == 1 { id-12 } else { id }
+    let number = if group == 2 { id - 17 } else if group == 1 { id - 12 } else { id }
     let count = if group == 2 { 4.0 } else if group == 1 { 5.0 } else { 12.0 }
-    let revealed = shown(a,id)
-    let score = outcome(a,id)
-    let note = last(a,id,7).to_u64()
-    let readout = last(a,id,0)
-    let caliper = last(a,id,1).to_u64()
+    let revealed = shown(a, id)
+    let score = outcome(a, id)
+    let note = last(a, id, 7).to_u64()
+    let readout = last(a, id, 0)
+    let caliper = last(a, id, 1).to_u64()
     out[0] = group.to_f64()
     out[1] = number.to_f64()
     out[2] = count
@@ -164,13 +233,13 @@ pub fn summary(a: [f64], mut out: [f64], id: u32, mode: u32) {
     out[4] = if revealed { 1.0 } else { 0.0 }
     out[5] = score.to_f64()
     out[6] = if revealed { score.to_f64() } else if readout > 0 { 1.0 } else { 0.0 }
-    out[7] = if note > 0 { a[note+6] } else { 0.0 }
+    out[7] = if note > 0 { a[note + 6] } else { 0.0 }
     out[8] = readout.to_f64()
     if caliper > 0 {
-        let dx = a[caliper+4]-a[caliper+2]
-        let dy = a[caliper+5]-a[caliper+3]
-        out[9] = distance(dx,dy)
-        out[10] = a[caliper+6]
+        let dx = a[caliper + 4] - a[caliper + 2]
+        let dy = a[caliper + 5] - a[caliper + 3]
+        out[9] = distance(dx, dy)
+        out[10] = a[caliper + 6]
     } else {
         out[9] = 600.0
         out[10] = 108.0
@@ -184,7 +253,9 @@ pub fn summary(a: [f64], mut out: [f64], id: u32, mode: u32) {
 @export("lab_companion")
 pub fn companion(id: u32) -> u32 {
     let file = case_number(id)
-    if file == 0 { return 0 }
+    if file == 0 {
+        return 0
+    }
     for i in 18..22 {
         let candidate = i.to_u32()
         if candidate != id && case_number(candidate) == file {
@@ -201,36 +272,40 @@ fn included_mark(op: u32, position: u32, caliper: u32) -> bool {
 // Use the same journal cursor, clear barrier and latest caliper as the report.
 // Count exclusions separately so an excluded region never reads as a finding.
 fn exhibit_summary(a: [f64], id: u32, mut out: [u8], start: u64) -> u64 {
-    let barrier = last(a,id,5)
-    let caliper = last(a,id,1)
+    let barrier = last(a, id, 5)
+    let caliper = last(a, id, 1)
     let marks: u64 = 0
     let exclusions: u64 = 0
     for i in 0..a[0].to_u64() {
-        let p = 4+7*i
-        if p.to_u32() <= barrier || a[p] != id.to_f64() { continue }
-        let op = a[p+1].to_u32()
-        if !included_mark(op,p.to_u32(),caliper) { continue }
+        let p = 4 + 7 * i
+        if p.to_u32() <= barrier || a[p] != id.to_f64() {
+            continue
+        }
+        let op = a[p + 1].to_u32()
+        if !included_mark(op, p.to_u32(), caliper) {
+            continue
+        }
         if op == 4 {
-            exclusions = exclusions+1
+            exclusions = exclusions + 1
         } else {
-            marks = marks+1
+            marks = marks + 1
         }
     }
-    let at = plate_name(mut out,start,id)
-    at = append(mut out,at," · ")
-    at = integer(mut out,at,marks)
+    let at = plate_name(mut out, start, id)
+    at = append(mut out, at, " · ")
+    at = integer(mut out, at, marks)
     if marks == 1 {
-        at = append(mut out,at," mark")
+        at = append(mut out, at, " mark")
     } else {
-        at = append(mut out,at," marks")
+        at = append(mut out, at, " marks")
     }
     if exclusions > 0 {
-        at = append(mut out,at,", ")
-        at = integer(mut out,at,exclusions)
+        at = append(mut out, at, ", ")
+        at = integer(mut out, at, exclusions)
         if exclusions == 1 {
-            at = append(mut out,at," exclusion")
+            at = append(mut out, at, " exclusion")
         } else {
-            at = append(mut out,at," exclusions")
+            at = append(mut out, at, " exclusions")
         }
     }
     at
@@ -239,13 +314,19 @@ fn exhibit_summary(a: [f64], id: u32, mut out: [u8], start: u64) -> u64 {
 @export("lab_review")
 pub fn review(a: [f64], id: u32, mut out: [u8]) -> u32 {
     let file = case_number(id)
-    if file == 0 { return 0 }
+    if file == 0 {
+        return 0
+    }
     let at: u64 = 0
     for i in 18..22 {
         let slide = i.to_u32()
-        if case_number(slide) != file { continue }
-        if at > 0 { at = append(mut out,at,"  /  ") }
-        at = exhibit_summary(a,slide,mut out,at)
+        if case_number(slide) != file {
+            continue
+        }
+        if at > 0 {
+            at = append(mut out, at, "  /  ")
+        }
+        at = exhibit_summary(a, slide, mut out, at)
     }
     at.to_u32()
 }

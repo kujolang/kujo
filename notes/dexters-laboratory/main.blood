@@ -5,7 +5,7 @@ pub fn main() {}
 // Browser-owned storage, Blood-owned journal. Header: cursor, end, slide, comparison.
 // Each record: slide, operation, start U/V, end U/V, width or note key.
 fn distance(x: f64, y: f64) -> f64 {
-    std.f64.sqrt(x*x + y*y)
+    std.f64.sqrt(x * x + y * y)
 }
 
 fn inside(v: f64) -> bool {
@@ -13,7 +13,9 @@ fn inside(v: f64) -> bool {
 }
 
 @export("lab_select")
-pub fn api_select_slide(mut a: [f64], id: u32, compare: u32) { select_slide(mut a,id,compare) }
+pub fn api_select_slide(mut a: [f64], id: u32, compare: u32) {
+    select_slide(mut a, id, compare)
+}
 
 fn select_slide(mut a: [f64], id: u32, compare: u32) {
     if id >= 1 && id <= 21 && compare <= 21 {
@@ -25,41 +27,53 @@ fn select_slide(mut a: [f64], id: u32, compare: u32) {
 // Commands 1 caliper, 2 thread, 3 flag, 4 exclusion, 5 clear,
 // 6 reveal, 7 note, 8 conceal, 9 undo, 10 redo.
 @export("lab_edit")
-pub fn api_edit(mut a: [f64], op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 { edit(mut a,op,x,y,u,v,width) }
+pub fn api_edit(mut a: [f64], op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 {
+    edit(mut a, op, x, y, u, v, width)
+}
 
 fn edit(mut a: [f64], op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 {
     if op == 9 {
         if a[0] > 0.0 {
             a[0] = a[0] - 1.0
-            a[2] = a[4 + a[0].to_u64()*7]
+            a[2] = a[4 + a[0].to_u64() * 7]
         }
         return 0
     }
     if op == 10 {
         if a[0] < a[1] {
-            a[2] = a[4 + a[0].to_u64()*7]
+            a[2] = a[4 + a[0].to_u64() * 7]
             a[0] = a[0] + 1.0
         }
         return 0
     }
-    if op < 1 || op > 8 || !inside(x) || !inside(y) || !inside(u) || !inside(v) { return 1 }
-    let len = distance(u-x, v-y)
-    if op <= 2 && len < 1.0 { return 2 }
-    if op == 1 {
-        if !(width > 0.0 && width <= len) { return 3 }
-        let dx = (v-y)*width/len
-        let dy = (u-x)*width/len
-        if !inside((x+u+dx)/2.0) || !inside((x+u-dx)/2.0) || !inside((y+v+dy)/2.0) || !inside((y+v-dy)/2.0) { return 1 }
+    if op < 1 || op > 8 || !inside(x) || !inside(y) || !inside(u) || !inside(v) {
+        return 1
     }
-    let base = 4 + a[0].to_u64()*7
-    if base + 6 >= a.len() { return 4 }
+    let len = distance(u - x, v - y)
+    if op <= 2 && len < 1.0 {
+        return 2
+    }
+    if op == 1 {
+        if !(width > 0.0 && width <= len) {
+            return 3
+        }
+        let dx = (v - y) * width / len
+        let dy = (u - x) * width / len
+        if !inside((x + u + dx) / 2.0) || !inside((x + u - dx) / 2.0) || !inside((y + v + dy) / 2.0) || !inside((y + v - dy) / 2.0) {
+            return 1
+        }
+    }
+    let base = 4 + a[0].to_u64() * 7
+    if base + 6 >= a.len() {
+        return 4
+    }
     a[base] = a[2]
-    a[base+1] = op.to_f64()
-    a[base+2] = x
-    a[base+3] = y
-    a[base+4] = u
-    a[base+5] = v
-    a[base+6] = width
+    a[base + 1] = op.to_f64()
+    a[base + 2] = x
+    a[base + 3] = y
+    a[base + 4] = u
+    a[base + 5] = v
+    a[base + 6] = width
     a[0] = a[0] + 1.0
     a[1] = a[0]
     0
@@ -67,73 +81,113 @@ fn edit(mut a: [f64], op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i3
 
 // Derive the report from source pixels, independent of camera and display resolution.
 @export("lab_metric")
-pub fn api_metric(kind: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 { metric(kind,x,y,u,v,width) }
+pub fn api_metric(kind: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 {
+    metric(kind, x, y, u, v, width)
+}
 
 fn metric(kind: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 {
-    let dx = u-x
-    let dy = v-y
+    let dx = u - x
+    let dy = v - y
     let len = distance(dx, dy)
-    if len < 1.0 { return -1.0 }
-    if kind == 0 { return len }
-    if kind == 1 { return width/len }
+    if len < 1.0 {
+        return -1.0
+    }
+    if kind == 0 {
+        return len
+    }
+    if kind == 1 {
+        return width / len
+    }
     if kind == 2 {
-        if std.f64.abs(width-len) < 0.01 { return -1.0 }
-        let deg = std.f64.atan2(dy, dx)*180.0/std.f64.PI
-        if deg < 0.0 { return deg + 180.0 }
-        if deg >= 180.0 { return deg - 180.0 }
+        if std.f64.abs(width - len) < 0.01 {
+            return -1.0
+        }
+        let deg = std.f64.atan2(dy, dx) * 180.0 / std.f64.PI
+        if deg < 0.0 {
+            return deg + 180.0
+        }
+        if deg >= 180.0 {
+            return deg - 180.0
+        }
         return deg
     }
-    std.f64.abs((300.0-x)*dy - (300.0-y)*dx)/len
+    std.f64.abs((300.0 - x) * dy - (300.0 - y) * dx) / len
 }
 
 // Reference threads exist only on the synthetic outlier card.
 @export("lab_ref")
-pub fn api_reference(i: u32, field: u32) -> f64 { reference(i,field) }
+pub fn api_reference(i: u32, field: u32) -> f64 {
+    reference(i, field)
+}
 
 fn reference(i: u32, field: u32) -> f64 {
-    let angle = i.to_f64()*std.f64.PI/6.0
-    let axis = if i == 7 { std.f64.PI/12.0 } else { angle }
-    let x = 300.0 + 196.0*std.f64.cos(angle)
-    let y = 300.0 + 196.0*std.f64.sin(angle)
-    let dx = 44.0*std.f64.cos(axis)
-    let dy = 44.0*std.f64.sin(axis)
-    if field == 0 { return x-dx }
-    if field == 1 { return y-dy }
-    if field == 2 { return x+dx }
-    y+dy
+    let angle = i.to_f64() * std.f64.PI / 6.0
+    let axis = if i == 7 { std.f64.PI / 12.0 } else { angle }
+    let x = 300.0 + 196.0 * std.f64.cos(angle)
+    let y = 300.0 + 196.0 * std.f64.sin(angle)
+    let dx = 44.0 * std.f64.cos(axis)
+    let dy = 44.0 * std.f64.sin(axis)
+    if field == 0 {
+        return x - dx
+    }
+    if field == 1 {
+        return y - dy
+    }
+    if field == 2 {
+        return x + dx
+    }
+    y + dy
 }
 
 @export("lab_grade")
-pub fn api_grade(id: u32, op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 { grade(id,op,x,y,u,v,width) }
+pub fn api_grade(id: u32, op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 {
+    grade(id, op, x, y, u, v, width)
+}
 
 fn grade(id: u32, op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 {
-    if id > 12 { return 0 }
+    if id > 12 {
+        return 0
+    }
     if id == 8 || id == 9 || id == 10 { return if op == 4 { 1 } else { 0 } }
-    if id == 12 { return if op == 3 && distance(x-130.0,y-202.0) <= 44.0 { 1 } else { 0 } }
+    if id == 12 { return if op == 3 && distance(x - 130.0, y - 202.0) <= 44.0 { 1 } else { 0 } }
     if id > 3 { return if op == 2 || op == 3 { 1 } else { 0 } }
-    if op != 1 { return 0 }
+    if op != 1 {
+        return 0
+    }
     let length = if id == 1 { 216.0 } else if id == 2 { 200.0 } else { 320.0 }
     let short = if id == 1 { 108.0 } else if id == 2 { 200.0 } else { 48.0 }
-    if distance((x+u)/2.0-300.0,(y+v)/2.0-300.0) > 8.0 { return 0 }
-    if std.f64.abs(metric(0,x,y,u,v,width)-length) > 8.0 || std.f64.abs(width-short) > 8.0 { return 0 }
-    if id == 2 { return 1 }
+    if distance((x + u) / 2.0 - 300.0, (y + v) / 2.0 - 300.0) > 8.0 {
+        return 0
+    }
+    if std.f64.abs(metric(0, x, y, u, v, width) - length) > 8.0 || std.f64.abs(width - short) > 8.0 {
+        return 0
+    }
+    if id == 2 {
+        return 1
+    }
     let expected = if id == 1 { 155.0 } else { 45.0 }
-    if std.f64.abs(metric(2,x,y,u,v,width)-expected) <= 5.0 { 1 } else { 0 }
+    if std.f64.abs(metric(2, x, y, u, v, width) - expected) <= 5.0 { 1 } else { 0 }
 }
 
 // Return the latest applicable journal offset, or zero. Clear is a barrier.
 // Group calipers, flags and exclusion decisions separately from reveal state.
 @export("lab_last")
-pub fn api_last(a: [f64], id: u32, kind: u32) -> u32 { last(a,id,kind) }
+pub fn api_last(a: [f64], id: u32, kind: u32) -> u32 {
+    last(a, id, kind)
+}
 
 fn last(a: [f64], id: u32, kind: u32) -> u32 {
     let count = a[0].to_u64()
     for i in 0..count {
-        let p = 4 + 7*(count-i-1)
-        if a[p] != id.to_f64() { continue }
-        let op = a[p+1].to_u32()
+        let p = 4 + 7 * (count - i - 1)
+        if a[p] != id.to_f64() {
+            continue
+        }
+        let op = a[p + 1].to_u32()
         if op == 5 { return if kind == 5 { p.to_u32() } else { 0 } }
-        if op == kind || (kind == 6 && op == 8) || (kind == 0 && op <= 4) { return p.to_u32() }
+        if op == kind || (kind == 6 && op == 8) || (kind == 0 && op <= 4) {
+            return p.to_u32()
+        }
     }
     0
 }
@@ -141,88 +195,122 @@ fn last(a: [f64], id: u32, kind: u32) -> u32 {
 // Report outcome: 0 pending, 1 recorded, 2 within reference,
 // 3 review, 4 excluded with reason. Never grade free observations as facts.
 @export("lab_outcome")
-pub fn api_outcome(a: [f64], id: u32) -> u32 { outcome(a,id) }
+pub fn api_outcome(a: [f64], id: u32) -> u32 {
+    outcome(a, id)
+}
 
 fn outcome(a: [f64], id: u32) -> u32 {
-    let p = last(a,id,0).to_u64()
-    if p == 0 { return 0 }
-    let op = a[p+1].to_u32()
-    if op == 4 && a[p+6] > 0.0 { return 4 }
-    if id >= 4 && id <= 7 || id == 11 || id > 12 { return 1 }
-    if grade(id,op,a[p+2],a[p+3],a[p+4],a[p+5],a[p+6]) == 1 { 2 } else { 3 }
+    let p = last(a, id, 0).to_u64()
+    if p == 0 {
+        return 0
+    }
+    let op = a[p + 1].to_u32()
+    if op == 4 && a[p + 6] > 0.0 {
+        return 4
+    }
+    if id >= 4 && id <= 7 || id == 11 || id > 12 {
+        return 1
+    }
+    if grade(id, op, a[p + 2], a[p + 3], a[p + 4], a[p + 5], a[p + 6]) == 1 { 2 } else { 3 }
 }
 
 // Slide transfer in three phases. Lift vertically before traversing the box rim.
 @export("lab_pose")
-pub fn read_pose(t: f64, axis: u32) -> f64 { pose(t,axis) }
+pub fn read_pose(t: f64, axis: u32) -> f64 {
+    pose(t, axis)
+}
 
 fn pose(t: f64, axis: u32) -> f64 {
-    let travel = std.f64.clamp((t-0.22)/0.56,0.0,1.0)
-    let smooth = travel*travel*(3.0-2.0*travel)
-    if axis == 0 { return smooth }
-    let lift = std.f64.clamp(std.f64.min(t,1.0-t)/0.22,0.0,1.0)
-    lift*lift*(3.0-2.0*lift)
+    let travel = std.f64.clamp((t - 0.22) / 0.56, 0.0, 1.0)
+    let smooth = travel * travel * (3.0 - 2.0 * travel)
+    if axis == 0 {
+        return smooth
+    }
+    let lift = std.f64.clamp(std.f64.min(t, 1.0 - t) / 0.22, 0.0, 1.0)
+    lift * lift * (3.0 - 2.0 * lift)
 }
 
 // Clip the infinite axis to the four edges of the source plane. Choose the
 // nearest intersection in each direction to avoid camera-dependent endpoints.
 @export("lab_clip")
-pub fn api_clip(field: u32, x: f64, y: f64, u: f64, v: f64) -> f64 { clip(field,x,y,u,v) }
+pub fn api_clip(field: u32, x: f64, y: f64, u: f64, v: f64) -> f64 {
+    clip(field, x, y, u, v)
+}
 
 fn clip(field: u32, x: f64, y: f64, u: f64, v: f64) -> f64 {
-    let dx = u-x
-    let dy = v-y
+    let dx = u - x
+    let dy = v - y
     let lo = -std.f64.INFINITY
     let hi = std.f64.INFINITY
     if dx != 0.0 {
-        let a = (0.0-x)/dx
-        let b = (600.0-x)/dx
-        lo = std.f64.min(a,b)
-        hi = std.f64.max(a,b)
+        let a = (0.0 - x) / dx
+        let b = (600.0 - x) / dx
+        lo = std.f64.min(a, b)
+        hi = std.f64.max(a, b)
     }
     if dy != 0.0 {
-        let a = (0.0-y)/dy
-        let b = (600.0-y)/dy
-        lo = std.f64.max(lo,std.f64.min(a,b))
-        hi = std.f64.min(hi,std.f64.max(a,b))
+        let a = (0.0 - y) / dy
+        let b = (600.0 - y) / dy
+        lo = std.f64.max(lo, std.f64.min(a, b))
+        hi = std.f64.min(hi, std.f64.max(a, b))
     }
-    if dx == 0.0 && dy == 0.0 { return -1.0 }
+    if dx == 0.0 && dy == 0.0 {
+        return -1.0
+    }
     let t = if field < 2 { lo } else { hi }
-    if field == 0 || field == 2 { x+t*dx } else { y+t*dy }
+    if field == 0 || field == 2 { x + t * dx } else { y + t * dy }
 }
 
 @export("lab_next")
-pub fn api_next(id: u32, guided: u32) -> u32 { next(id,guided) }
+pub fn api_next(id: u32, guided: u32) -> u32 {
+    next(id, guided)
+}
 
 fn next(id: u32, guided: u32) -> u32 {
-    if id >= 18 { return if id == 21 { 18 } else { id+1 } }
-    if id >= 13 { return if id == 17 { 13 } else { id+1 } }
+    if id >= 18 { return if id == 21 { 18 } else { id + 1 } }
+    if id >= 13 { return if id == 17 { 13 } else { id + 1 } }
     if guided == 1 {
-        if id == 1 { return 8 }
-        if id == 8 { return 12 }
-        if id == 12 { return 0 }
+        if id == 1 {
+            return 8
+        }
+        if id == 8 {
+            return 12
+        }
+        if id == 12 {
+            return 0
+        }
     }
-    if id == 12 { 1 } else { id+1 }
+    if id == 12 { 1 } else { id + 1 }
 }
 
 @export("lab_tool")
-pub fn api_tool(id: u32) -> u32 { tool(id) }
+pub fn api_tool(id: u32) -> u32 {
+    tool(id)
+}
 
 fn tool(id: u32) -> u32 {
-    if id == 12 { return 2 }
-    if id >= 8 && id <= 10 { return 4 }
-    if id >= 4 { return 3 }
+    if id == 12 {
+        return 2
+    }
+    if id >= 8 && id <= 10 {
+        return 4
+    }
+    if id >= 4 {
+        return 3
+    }
     1
 }
 
 // Fraction of the screen traversed by the leading and trailing liquid fronts.
 // The last front clears the glass by 3.8 seconds.
 @export("lab_flow")
-pub fn read_flow(seconds: f64, trailing: u32) -> f64 { flow(seconds,trailing) }
+pub fn read_flow(seconds: f64, trailing: u32) -> f64 {
+    flow(seconds, trailing)
+}
 
 fn flow(seconds: f64, trailing: u32) -> f64 {
     let start = if trailing == 1 { 2.18 } else { 0.0 }
     let duration = if trailing == 1 { 1.62 } else { 1.45 }
-    let progress = std.f64.clamp((seconds-start)/duration,0.0,1.0)
-    progress*(0.48+0.52*progress)
+    let progress = std.f64.clamp((seconds - start) / duration, 0.0, 1.0)
+    progress * (0.48 + 0.52 * progress)
 }
