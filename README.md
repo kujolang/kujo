@@ -234,7 +234,8 @@ Release boundary: Kujo `v1.11.0` is the current stable release; explicit deferra
 
 ## Build and test from source
 
-Kujo requires Rust 1.100.1 or newer on Windows for handle-relative file replacement. Linux and macOS require Rust 1.89 or newer.
+Kujo requires Rust 1.89 or newer on Linux and macOS. Windows requires Rust
+1.100.1 or newer for handle-relative file replacement.
 
 ```bash
 git clone https://github.com/kujolang/kujo.git

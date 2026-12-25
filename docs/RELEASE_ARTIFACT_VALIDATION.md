@@ -4,7 +4,7 @@ This document defines reproducible artifact validation steps for Kujo release ca
 
 ## Minimum Supported Toolchain And Platform Assumptions
 
-- Rust toolchain: stable Rust `1.89+`
+- Rust toolchain: stable Rust `1.89+` on Linux and macOS, `1.100.1+` on Windows
 - Supported release validation OS targets:
   - Linux x64: `ubuntu-22.04` (tagged build and glibc compatibility baseline)
   - Linux arm64: `ubuntu-24.04-arm` (GitHub Actions baseline)
