@@ -537,3 +537,34 @@ test("Blood projects the selected case, partner and exercise controls", () => {
     assert.equal(panel()["#check"], 0);
     assert.equal(panel()["#choices button"], 3);
 });
+
+test("Paper, JSON and history share exclusions without rounding saved coordinates", () => {
+    const l = lab(),
+        notes = ["", "tape 🔍", "line\ntwo"];
+    l.select(20);
+    assert.equal(l.document(3, notes), "No marks recorded.");
+    l.edit(4, 1.125, 5, 0, 0, 1);
+    l.edit(7, 0, 0, 0, 0, 2);
+    const r = l.document(1, notes);
+    assert.deepEqual(r.dimensions, [600, 600]);
+    assert.equal(r.trainingCase.name, l.files[2].name);
+    assert.equal(r.source.title, l.photos[7].title);
+    assert.equal(r.note, notes[2]);
+    assert.equal(r.annotations.length, 1);
+    assert.deepEqual(r.annotations[0].start, [1.125, 5]);
+    assert.equal(r.annotations[0].width, undefined);
+    assert.equal(
+        l.document(3, notes),
+        "Recorded marks (1)\n1. " + r.annotations[0].observation + "\nExaminer note — " + notes[2],
+    );
+    const history = l.document(2, notes, 21);
+    assert.match(history[0], /^#2 .*line\ntwo$/);
+    assert.match(history[1], /^#1 .*tape 🔍$/);
+    l.select(1);
+    l.edit(1, 50, 50, 150, 150, 20);
+    const standard = l.document(1, notes);
+    assert.deepEqual(standard.annotations[0].end, [150, 150]);
+    assert.equal(standard.annotations[0].width, 20);
+    assert.equal(standard.trainingCase, null);
+    assert.equal(standard.source, undefined);
+});

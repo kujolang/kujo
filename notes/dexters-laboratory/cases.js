@@ -13,14 +13,14 @@ export function caseGallery(lab, atlas, plates) {
     });
 }
 
-export function dossier(lab, gallery, assign, historyLine, load) {
+export function dossier(lab, gallery, assign, historyFor, load) {
     const $ = (id) => document.getElementById(id),
         dialog = $("dossier");
     const reset = bindZoom(lab.touch, $("caseFrame"), $("casePhoto"), $("caseZoom"));
     return (index, initial) => {
         const file = gallery[index];
-        const events = lab.rows(lab.exhibit(index + 1, 0), 2);
-        $("history").textContent = events.map(historyLine).reverse().join("\n");
+        const events = historyFor(lab.exhibit(index + 1, 0));
+        $("history").textContent = events.join("\n");
         const prints = file.photos.map(({ image, label }, n) => {
             const b = document.createElement("button");
             const img = new Image();

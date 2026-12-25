@@ -1,0 +1,128 @@
+namespace lab
+
+// Project one record at a time. All numeric fields stay as doubles until
+// JSON serialization. Strings authored by the examiner stay in the host
+// string table so they never pass through a fixed-size UTF-8 buffer.
+const real_field: u32 = 1
+const point_field: u32 = 2
+const note_field: u32 = 3
+const photo_field_ref: u32 = 4
+const case_field_ref: u32 = 5
+const null_field: u32 = 6
+const annotated_text: u32 = 7
+const optional_line: u32 = 8
+
+fn report_header(
+    a: [f64], mut info: [f64], mut list: [f64], mut pool: [u8], mut buffer: [u8]
+) {
+    let id = a[2].to_u32()
+    summarize(a, mut info, id, 0)
+    let n = report_text(mut buffer, id, 0)
+    assign_buffer(mut list, mut pool, "label", content, buffer, n)
+    if category(id) != 0 {
+        let _ = binding(mut list, mut pool, "source", photo_field_ref, (id - 13).to_f64())
+    }
+    n = case_review(a, id, mut buffer).to_u64()
+    assign_buffer(mut list, mut pool, "caseReview", content, buffer, n)
+    let _ = binding(mut list, mut pool, "trainingCase", case_field_ref, info[13] - 1.0)
+    let _ = binding(mut list, mut pool, "slide", real_field, a[2])
+    assign_text(mut list, mut pool, "name", study_text(id, 0))
+    info[0] = 600.0
+    info[1] = 600.0
+    let _ = binding(mut list, mut pool, "dimensions", point_field, 0.0)
+    n = report_text(mut buffer, id, 1)
+    assign_buffer(mut list, mut pool, "units", content, buffer, n)
+    let _ = binding(mut list, mut pool, "note", note_field, info[7])
+    if shown(a, id) {
+        assign_text(mut list, mut pool, "reference", study_text(id, 2))
+    } else {
+        let _ = binding(mut list, mut pool, "reference", null_field, 0.0)
+    }
+    assign_text(mut list, mut pool, "status", status_text(info[6].to_u32(), 0))
+}
+
+// A note or exclusion uses the last cell as a string reference. For a
+// measurement it is the width. No other operation may expose that cell.
+fn describe_record(
+    a: [f64], p: u64, history: bool, mut list: [f64], mut pool: [u8], mut buffer: [u8]
+) {
+    let op = a[p + 1].to_u32()
+    let seq = if history { 1 + ((p - header_cells) / entry_cells).to_u32() } else { 0 }
+    let n = observation(mut buffer, seq, a[p].to_u32(), op,
+        a[p + 2], a[p + 3], a[p + 4], a[p + 5], a[p + 6])
+    let with_note = op == 4 || op == 7
+    let prop = if with_note { annotated_text } else { content }
+    let at = 2 + list[0].to_u64() * 5
+    assign_buffer(mut list, mut pool, "observation", prop, buffer, n.to_u64())
+    if with_note {
+        list[at + 1] = a[p + 6]
+    }
+}
+
+fn mark_fields(a: [f64], p: u64, mut info: [f64], mut list: [f64], mut pool: [u8]) {
+    let op = a[p + 1].to_u32()
+    assign_text(mut list, mut pool, "type", tool_text(op, 0))
+    for i in 0..4 {
+        info[i] = a[p + 2 + i]
+    }
+    let _ = binding(mut list, mut pool, "start", point_field, 0.0)
+    if op <= 2 {
+        let _ = binding(mut list, mut pool, "end", point_field, 2.0)
+        let _ = binding(mut list, mut pool, "width", real_field, a[p + 6])
+    }
+}
+
+// A paper report has a heading, numbered findings and optional addenda.
+// History is newest first and retains the original journal sequence.
+@export("lab_document")
+pub fn document_row(
+    a: [f64], offsets: [u32], mut info: [f64], mut list: [f64],
+    mut pool: [u8], mut buffer: [u8], mode: u32, row: u32
+) -> u32 {
+    if list.len() < 256 || pool.len() < 8192 || buffer.len() < 2048 || info.len() < 14 {
+        return 0
+    }
+    list[0] = 0.0
+    list[1] = 0.0
+    let count = offsets.len()
+    let id = a[2].to_u32()
+    if row == 0 {
+        if mode == 1 {
+            report_header(a, mut info, mut list, mut pool, mut buffer)
+        } else if mode == 3 {
+            if count == 0 {
+                assign_text(mut list, mut pool, "heading", "No marks recorded.")
+            } else {
+                let n = append(mut buffer, 0, "Recorded marks (")
+                n = integer(mut buffer, n, count)
+                n = append(mut buffer, n, ")")
+                assign_buffer(mut list, mut pool, "heading", content, buffer, n)
+            }
+            let note = last(a, id, 7).to_u64()
+            if note > 0 {
+                let b = binding(mut list, mut pool, "note", optional_line, a[note + 6])
+                let end = append(mut pool, list[1].to_u64(), "Examiner note — ")
+                finish_binding(mut list, b, end)
+            }
+            if shown(a, id) {
+                let n = append(mut buffer, 0, "Training reference — ")
+                n = append(mut buffer, n, study_text(id, 2))
+                assign_buffer(mut list, mut pool, "reference", content, buffer, n)
+            }
+        }
+    } else if row.to_u64() <= count {
+        let index = if mode == 2 { count - row.to_u64() } else { row.to_u64() - 1 }
+        let p = offsets[index].to_u64()
+        if p < header_cells || p + entry_cells > a.len() { return 0 }
+        if mode == 1 {
+            mark_fields(a, p, mut info, mut list, mut pool)
+        }
+        if mode == 3 {
+            let n = integer(mut buffer, 0, row.to_u64())
+            n = append(mut buffer, n, ". ")
+            assign_buffer(mut list, mut pool, "prefix", content, buffer, n)
+        }
+        describe_record(a, p, mode == 2, mut list, mut pool, mut buffer)
+    }
+    list[0].to_u32()
+}

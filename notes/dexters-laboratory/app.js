@@ -58,7 +58,7 @@ async function lettering(title, reduced) {
 async function start() {
     const { wasm, bay, cards } = window.media;
     const lab = laboratory(Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0)));
-    const { files, studies, text } = lab;
+    const { studies, text } = lab;
     const photos = lab.photos,
         photoFor = (id) => photos[id - 13];
     const [sky, drop] = await Promise.all([bay, window.media.drop].map(load));
@@ -103,7 +103,7 @@ async function start() {
         if (row?.[0] === 4 || row?.[0] === 7) line += notes[row[5]] || "removed";
         return line;
     }
-    const historyLine = ({ sequence, slide, row }) => describe(row, sequence, slide);
+    const historyFor = (slide) => lab.document(2, notes, slide);
     let timeout;
     function alertUser(message) {
         $("#alert").hidden = false;
@@ -148,7 +148,7 @@ async function start() {
         $("#saved").textContent = "Autosave paused. Download a copy or open a compatible study.";
     }
     const gallery = caseGallery(lab, cases, photoImages.slice(5));
-    const openCase = dossier(lab, gallery, assign, historyLine, (slide, showReport, compare = 0) => {
+    const openCase = dossier(lab, gallery, assign, historyFor, (slide, showReport, compare = 0) => {
         lab.select(slide, compare);
         ui.input(0, 1);
         run(showReport ? 11 : 1);
@@ -436,33 +436,8 @@ async function start() {
         if (ui.drag) input(6);
         else run(11);
     };
-    function result() {
-        const rows = lab.rows(id(), 1),
-            info = lab.summary(id());
-        return {
-            label: text(4, id(), 0),
-            source: photoFor(id()),
-            caseReview: lab.review(id()),
-            trainingCase: files[info.file - 1] ?? null,
-            slide: id(),
-            name: studies[id() - 1][0],
-            dimensions: [600, 600],
-            units: text(4, id(), 1),
-            annotations: rows.map((r) => ({
-                type: text(2, r[0]),
-                start: r.slice(1, 3),
-                ...(r[0] <= 2 ? { end: r.slice(3, 5), width: r[5] } : {}),
-                observation: describe(r),
-            })),
-            note: notes[info.note],
-            reference: lab.revealed(id()) ? studies[id() - 1][2] : null,
-            status: text(3, info.status),
-            study: snapshot(),
-        };
-    }
     function report(paper = false) {
-        const r = result(),
-            proof = document.createElement("canvas");
+        const proof = document.createElement("canvas");
         proof.width = proof.height = 1200;
         const c = proof.getContext("2d");
         c.scale(2, 2);
@@ -470,24 +445,17 @@ async function start() {
         $("#proof").src = proof.toDataURL();
         $("#report").classList.toggle("paper", paper);
         display(true);
-        $("#observations").textContent = [
-            r.annotations.length
-                ? "Recorded marks (" + r.annotations.length + ")"
-                : "No marks recorded.",
-            ...r.annotations.map((a, i) => i + 1 + ". " + a.observation),
-            r.note && "Examiner note — " + r.note,
-            r.reference && "Training reference — " + r.reference,
-        ]
-            .filter(Boolean)
-            .join("\n");
-        credit($("#reportCredit"), r.source);
+        $("#observations").textContent = lab.document(3, notes);
+        credit($("#reportCredit"), photoFor(id()));
         $("#report").showModal();
         $("#report").scrollTop = 0;
     }
     function download() {
         const link = document.createElement("a");
         link.href = URL.createObjectURL(
-            new Blob([JSON.stringify(result(), null, 2)], { type: "application/json" }),
+            new Blob([JSON.stringify({ ...lab.document(1, notes), study: snapshot() }, null, 2)], {
+                type: "application/json",
+            }),
         );
         link.download = "Miami-study-" + num(id()) + ".json";
         link.click();

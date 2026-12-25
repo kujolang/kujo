@@ -267,6 +267,54 @@ export function laboratory(bytes) {
             return new Float64Array(e.memory.buffer, plot, capacity);
         },
         rows,
+        document(mode, notes, id = a[2]) {
+            const count = e.lab_records(p, size, offsets, 4096, id, mode === 2 ? 2 : 1);
+            const info = new Float64Array(e.memory.buffer, synopsis, 14);
+            const args = [p, size, offsets, count, synopsis, 14, ...output, mode];
+            function read(index) {
+                const item = {};
+                for (const [key, type, n, line] of controls.assignments(
+                    e.lab_document(...args, index),
+                )) {
+                    switch (type) {
+                        case 0:
+                            item[key] = line;
+                            break;
+                        case 1:
+                            item[key] = n;
+                            break;
+                        case 2:
+                            item[key] = Array.from(info.subarray(n, n + 2));
+                            break;
+                        case 3:
+                            item[key] = notes[n];
+                            break;
+                        case 4:
+                            item[key] = photos[n];
+                            break;
+                        case 5:
+                            item[key] = files[n] ?? null;
+                            break;
+                        case 6:
+                            item[key] = null;
+                            break;
+                        case 7:
+                            item[key] = line + (notes[n] || "removed");
+                            break;
+                        case 8:
+                            if (notes[n]) item[key] = line + notes[n];
+                            break;
+                    }
+                }
+                return item;
+            }
+            const header = read(0);
+            const rows = Array.from({ length: count }, (_, i) => read(i + 1));
+            if (mode === 1) return { ...header, annotations: rows };
+            const lines = rows.map((r) => (r.prefix ?? "") + r.observation);
+            if (mode === 2) return lines;
+            return [header.heading, ...lines, header.note, header.reference].filter(Boolean).join("\n");
+        },
         summary,
         prev: e.lab_prev,
         caseId: e.lab_case,
