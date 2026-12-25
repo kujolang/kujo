@@ -1,5 +1,4 @@
-// Render a translucent sheet with gravity-driven fronts, narrow runs and a
-// specular meniscus. Only the two front positions come from the Blood clock.
+import { liquid } from "./liquid.js";
 export function spill(canvas, flow, reduced) {
     if (!canvas.hidden) return;
     const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: false, antialias: false });
@@ -48,50 +47,47 @@ export function spill(canvas, flow, reduced) {
  return mix(mix(hash(a),hash(a+vec2(1,0)),b.x),
  mix(hash(a+vec2(0,1)),hash(a+1.),b.x),b.y);
  }
- // Distance to the liquid, positive inside. Vary the neck independently
- // of the bead, so the film can spread around the rounded end of a run.
- float joinFilm(float a,float b,float k){
- float h=max(k-abs(a-b),0.)/k;
- return max(a,b)+h*h*k*.25;
- }
- float run(vec2 p,float freq,float seed,float t){
- float id=floor(p.x*freq);
- float r=hash(vec2(id,seed));
- float rad=(.056+.114*hash(vec2(id,seed+2.)))/freq;
- float fall=.024+.31*r*r+.025*r*sin(t*5.+id);
- float x=(fract(p.x*freq)-.5-.17*sin(id*37.+seed))/freq;
- x+=.004*sin(p.y*29.+id)+.002*sin(p.y*61.+t);
- float y=p.y-fall;
- float neck=rad*(.46+.19*sin(17.*p.y+id)+.35*smoothstep(-.04,.0,y));
- float tube=neck-length(vec2(x,max(0.,y)));
- float bead=rad*1.38-length(vec2(x,y*.83));
- return joinFilm(tube,bead,.009);
- }
- float front(vec2 p,float lead,float seed,float t){
- p.y-=lead*1.58-.53;
- float edge=.125*noise(vec2(p.x*5.,seed))+.028*noise(vec2(p.x*17.,seed+t*.65))-p.y;
- edge=joinFilm(edge,run(p,6.,seed,t),.046);
- return joinFilm(edge,run(p,13.,seed+5.,t),.014);
- }
+ uniform sampler2D thickness;
+ uniform vec2 texel;
+ float layer(vec2 p){return texture2D(thickness,p).r;}
  void main(){
  float t=state.z;
  vec2 p=uv*vec2(state.w,1.);
- float d=min(front(p,state.x,5.,t),-front(p,state.y,12.,t));
- if(d<-.003)discard;
- vec2 q=p-vec2(0.,.32*t);
- float veins=noise(q*vec2(32.,4.));
- float eddy=noise(q*vec2(8.,3.)+veins*.32);
- float strands=noise(q*vec2(280.,12.)+eddy*3.);
- float depth=.25+.46*eddy+.27*veins+.11*strands+.065*noise(q*110.);
- float bead=exp(-abs(d-.008)*92.);
- depth+=bead*.38;
- vec3 pigment=mix(vec3(.82,.024,.032),vec3(.115,.001,.011),smoothstep(.17,1.15,depth));
- float shine=exp(-abs(d-.0038)*615.)*(.15+.64*veins)+.09*exp(-abs(d-.009)*230.);
- vec2 grain=q*42.;
- float r=length(fract(grain)-.5);
- float bubbles=step(.944,hash(floor(grain)))*exp(-abs(r-.114)*69.);
- pigment+=vec3(1.,.73,.68)*(shine+.32*bubbles+.10*pow(strands,8.));
- gl_FragColor=vec4(pigment,smoothstep(-.002,.002,d)*clamp(.45+.49*depth,.52,.96));
+ // Fine eddies shear around the slower columns of the moving film.
+ vec2 q=p-vec2(0.,t*.68);
+ float wake=noise(q*vec2(16.,4.)+noise(p*12.));
+ float streak=noise(q*vec2(85.,7.)+wake*3.);
+ vec2 offset=vec2(wake-.5,streak-.5)*.009;
+ vec2 u=uv+offset/vec2(state.w,1.);
+ // Narrow rivulets race ahead and leave short-lived beads on the glass.
+ float lane=floor(p.x*14.);
+ float r=hash(vec2(lane,3.));
+ float elapsed=t-.08-.32*r;
+ float head=elapsed*(.45+r*.62+.54*elapsed);
+ float sx=(fract(p.x*14.)-.28-.46*hash(vec2(lane,7.)))/14.+.002*sin(31.*p.y+lane);
+ float radius=.004+.01*r;
+ vec2 local=vec2(sx,(p.y-head)*.79)/radius;
+ float drop=1.-length(local);
+ float tail=(.28-.042*abs(local.y))-abs(local.x);
+ float bead=max(drop,local.y<0.?tail:-1.);
+ float h=max(layer(u),.68*smoothstep(0.,.54,bead));
+ if(h<.012) discard;
+ vec2 dx=vec2(texel.x,0.),dy=vec2(0.,texel.y);
+ vec2 slope=vec2(layer(u+dx)-layer(u-dx),layer(u+dy)-layer(u-dy));
+ if(bead>0. && layer(u)<.19) slope=-clamp(local,-1.,1.)*.46;
+ float rim=length(slope);
+ vec3 normal=normalize(vec3(slope*3.7+offset*8.,1.));
+ vec3 ray=reflect(vec3(0.,0.,-1.),normal);
+ float depth=h*(.72+.48*wake+.22*streak)+.16*rim;
+ // Red transmits through thin patches, nearly black where streams overlap.
+ vec3 pigment=vec3(.91,.038,.031)*exp(-depth*vec3(1.65,5.,4.))+vec3(.036,.002,.009);
+ float reflection=exp(-abs(ray.y+.54)*38.)*(1.-smoothstep(.0,.97,abs(ray.x)))*.22;
+ float glint=pow(max(dot(normal,normalize(vec3(-.4,-.55,1.))),0.),66.);
+ float edge=exp(-abs(h-.11)*33.)*min(1.,rim*5.);
+ pigment+=vec3(1.,.81,.7)*(reflection+glint*.72+edge*.34);
+ float opacity=(1.-exp(-depth*3.9))*smoothstep(.012,.064,h);
+ if(state.y>0.) opacity=smoothstep(.076,.123,h)*(.36+.6*smoothstep(.1,.54,depth));
+ gl_FragColor=vec4(pigment,min(.985,opacity+.46*edge)*(1.-smoothstep(.86,1.,state.y)));
  }`,
         );
         gl.linkProgram(program);
@@ -106,6 +102,28 @@ export function spill(canvas, flow, reduced) {
         canvas.program = program;
         canvas.state = gl.getUniformLocation(program, "state");
     }
+    const film = liquid(innerWidth / innerHeight, flow);
+    if (!canvas.layer) {
+        canvas.layer = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, canvas.layer);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    }
+    gl.uniform2f(gl.getUniformLocation(canvas.program, "texel"), 1 / film.width, 1 / film.height);
+    gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.LUMINANCE,
+        film.width,
+        film.height,
+        0,
+        gl.LUMINANCE,
+        gl.UNSIGNED_BYTE,
+        null,
+    );
     function frame(now) {
         if (canvas.hidden || canvas.onpointerdown !== finish) return;
         const t = (now - start) / 1000;
@@ -118,6 +136,17 @@ export function spill(canvas, flow, reduced) {
             canvas.height = h;
             gl.viewport(0, 0, w, h);
         }
+        gl.texSubImage2D(
+            gl.TEXTURE_2D,
+            0,
+            0,
+            0,
+            film.width,
+            film.height,
+            gl.LUMINANCE,
+            gl.UNSIGNED_BYTE,
+            film.advance(t),
+        );
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.uniform4f(canvas.state, flow(t, 0), flow(t, 1), t, w / h);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
