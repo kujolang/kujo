@@ -2810,6 +2810,20 @@ impl VM {
         };
         let Some(item) = item else { return Ok(false) };
         self.ip += 2;
+        // For row["field"][position], borrow the intermediate array and
+        // clone only the selected value. A miss leaves the second access
+        // intact so normal indexing reports errors and handles conversions.
+        if let (Value::Array(items), [OpCode::LoadConst(pos), OpCode::IndexGet, ..]) =
+            (item, &self.chunk.instructions[self.ip..])
+        {
+            if let Some(Constant::Int(index)) = self.chunk.constants.get(*pos) {
+                if let Some(value) = usize::try_from(*index).ok().and_then(|i| items.get(i)) {
+                    self.stack.push(value.clone());
+                    self.ip += 2;
+                    return Ok(true);
+                }
+            }
+        }
         if let [load, OpCode::Call(1), ..] = &self.chunk.instructions[self.ip..] {
             if let Some(name) =
                 self.borrowed_native_name(load).filter(|name| *name != "__vm_for_iterable")
@@ -5855,13 +5869,15 @@ impl VM {
                 }
 
                 OpCode::MakeDictWithKeys(keys) => {
-                    let mut values = Vec::with_capacity(keys.len());
-                    for _ in 0..keys.len() {
-                        values.push(self.stack.pop().ok_or("Stack underflow")?);
-                    }
-                    values.reverse();
+                    // Compiler emits values in key order. Move the suffix
+                    // directly, retaining operands below this literal.
+                    let Some(start) = self.stack.len().checked_sub(keys.len()) else {
+                        self.stack.clear();
+                        return Err("Stack underflow".into());
+                    };
+                    let values = self.stack.split_off(start);
                     if !self.push_checked_value(
-                        Value::FixedDict { keys: Arc::clone(&keys), values: values.into() },
+                        Value::FixedDict { keys, values: values.into() },
                         "building fixed dictionary literal",
                     )? {
                         continue;
@@ -11462,6 +11478,26 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("Index out of bounds: 2"), "{error}");
+    }
+
+    #[test]
+    fn nested_literal_reads_preserve_outer_operands_aliases_and_misses() {
+        let code = r#"
+            func read(row) {
+                mut errors := 0
+                try { row["items"][9] } except e { errors += 1 }
+                try { row["unknown"][0] } except e { errors += 1 }
+                mut saved := row["items"][0]
+                saved[0] += 7
+                return [2 + row["items"][0][0], saved[0], row["items"][-1], errors]
+            }
+            return to_json([42, read({"first": 1, "items": [[3], 8]})])
+        "#;
+        let result = run_vm_code_with_natives(code, &["to_json"]).unwrap();
+        assert!(matches!(result, Value::Str(text) if text.as_str() == "[42,[5,10,8,2]]"));
+        let mut chunk = BytecodeChunk::new();
+        chunk.emit(OpCode::MakeDictWithKeys(Arc::new(vec![Arc::from("missing")])));
+        assert_eq!(VM::new().execute(chunk).unwrap_err(), "Stack underflow");
     }
 
     #[test]
