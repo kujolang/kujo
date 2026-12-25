@@ -1,0 +1,25 @@
+1
+00:00:00,050 --> 00:00:01,988
+I wrote two bots in Kujo.
+
+2
+00:00:02,390 --> 00:00:05,623
+Rush favors attack.
+Guard plays defense.
+
+3
+00:00:06,080 --> 00:00:09,031
+Same hundred openings.
+Swap who goes first.
+
+4
+00:00:10,320 --> 00:00:12,064
+200 games.
+
+5
+00:00:13,380 --> 00:00:16,352
+4,883 moves.
+
+6
+00:00:18,030 --> 00:00:20,085
+Rush wins by five games.

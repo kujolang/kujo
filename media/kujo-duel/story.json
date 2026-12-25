@@ -1,0 +1,9 @@
+{
+  "names":["RUSH","GUARD"],
+  "title":"Four in a row",
+  "weights":[[3,1],[1,3]],
+  "factors":["Attack","Block"],
+  "rule":"Both take a win or stop one first.",
+  "source":"duel.kujo",
+  "url":"kujolang.ai"
+}
