@@ -5,6 +5,8 @@ Contract version: `1.0.0`
 Last updated: 2026-05-31
 
 This document defines automation-facing contracts for Kujo CLI JSON outputs and exit behavior.
+The [Orders Report host example](HOST_REPORT.md) defines its own stdin and stdout protocol under `run`. Its exit 4 JSON is written by the script and leaves CLI diagnostics unchanged.
+
 
 ## Exit-Code Policy
 

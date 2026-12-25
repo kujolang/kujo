@@ -2,6 +2,8 @@
 
 This directory contains Kujo programs for learning the language, validating features, and exploring larger scripts. Start with the canonical learning path below; the showcase and legacy sections are useful, but they are not the first style source for new code.
 
+See [Calling the Orders Report](../docs/HOST_REPORT.md) for the stdin wrapper and Kujo, PHP, JavaScript and Python consumers.
+
 ## Running Examples
 
 From the repository root:

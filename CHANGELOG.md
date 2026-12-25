@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add a versioned Orders Report example with bounded batches, shared Kujo,
+  PHP, JavaScript and Python fixtures and a private Rust measurement tool.
+
 - Add a synthetic HTTP replay bundle and a local recoverable publication example
   with explicit approval, cleanup repair, Eval checks and RunLedger receipts.
 
