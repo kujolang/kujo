@@ -1,3 +1,7 @@
+#[cfg(unix)]
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::{fs, path::Path};
 
 #[test]
@@ -32,7 +36,7 @@ fn tagged_release_packages_and_publishes_the_declared_source_archive() {
 fn release_tag_gate_validates_manual_asset_names() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     for (name, accepted) in [("v1.10.0-rc-dry-run", true), ("pr/123", false)] {
-        let result = std::process::Command::new("bash")
+        let result = bash::bash_command()
             .arg(root.join(".github/scripts/check-tag-version.sh"))
             .env_remove("KUJO_RELEASE_TAG")
             .env_remove("GITHUB_REF_TYPE")

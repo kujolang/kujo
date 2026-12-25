@@ -1,5 +1,8 @@
+# Check out text files with LF on Windows to match rustfmt.toml newline_style = "Unix".
+* text=auto eol=lf
+
 # Runtime snapshots preserve exact program output, including meaningful spaces.
-tests/*.out whitespace=-blank-at-eol,-blank-at-eof
+tests/*.out text eol=lf whitespace=-blank-at-eol,-blank-at-eof
 
 # Preserve byte-for-byte performance receipts across Windows checkouts.
 docs/audits/native-runtime-phase-8-11/production/** -text whitespace=cr-at-eol

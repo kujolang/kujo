@@ -533,7 +533,7 @@ fn inspection(root: &Path, m: &ProjectManifest, model: &Value) -> Result<Value, 
     for (name, tool) in &m.external_tools {
         let available = external_tool_available(root, name, &tool.command);
         if !available {
-            unresolved.push(format!("{name}: install with `bash install.sh --group agent`"));
+            unresolved.push(format!("{name}: {}", doctor::agent_install_hint()));
         }
         external_tools.insert(
             name.clone(),
@@ -1311,8 +1311,9 @@ fn run_in_workcell(
     command.env("KUJO_BIN", kujo).env("TMPDIR", &workcell_temp).current_dir(root);
     let output = capture_agent_process(command, "Workcell", |e| {
         fail(format!(
-                "Workcell is required for isolated execution but is unavailable: {e}. Install it with `bash install.sh --group agent`."
-            ))
+            "Workcell is required for isolated execution but is unavailable: {e}. {}",
+            doctor::agent_install_hint()
+        ))
     })?;
     if !output.success {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -1465,8 +1466,9 @@ fn invoke_runledger(root: &Path, args: &[&str]) -> Result<String, AgentError> {
         command.args(args).current_dir(root);
         let output = capture_agent_process(command, "RunLedger", |e| {
             fail(format!(
-                    "RunLedger is required by this profile but is unavailable: {e}. Install it with `bash install.sh --group agent`."
-                ))
+                "RunLedger is required by this profile but is unavailable: {e}. {}",
+                doctor::agent_install_hint()
+            ))
         })?;
         if !output.success {
             return Err(fail(String::from_utf8_lossy(&output.stderr).trim().to_string()));

@@ -1,8 +1,10 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::fs;
-use std::process::Command;
 
 fn invoke(directory: Option<&std::path::Path>, command: &str) -> std::process::Output {
-    let mut process = Command::new("bash");
+    let mut process = bash::bash_command();
     process.current_dir(env!("CARGO_MANIFEST_DIR"));
     process.args([
         "-c",

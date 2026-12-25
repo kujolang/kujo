@@ -1,5 +1,7 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::path::PathBuf;
-use std::process::Command;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -7,7 +9,7 @@ fn repo_root() -> PathBuf {
 
 #[test]
 fn fuzz_repro_help_lists_required_flags() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/fuzz_repro.sh", "--help"])
         .output()
@@ -22,7 +24,7 @@ fn fuzz_repro_help_lists_required_flags() {
 
 #[test]
 fn fuzz_repro_dry_run_succeeds_with_explicit_target() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args([
             "scripts/fuzz_repro.sh",
@@ -49,7 +51,7 @@ fn fuzz_repro_dry_run_succeeds_with_explicit_target() {
 
 #[test]
 fn fuzz_repro_dry_run_infers_target_from_artifacts_path() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args([
             "scripts/fuzz_repro.sh",
@@ -75,7 +77,7 @@ fn fuzz_repro_dry_run_infers_target_from_artifacts_path() {
 
 #[test]
 fn fuzz_repro_requires_artifact_file() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args([
             "scripts/fuzz_repro.sh",

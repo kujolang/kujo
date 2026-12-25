@@ -5,6 +5,17 @@ use std::io::Read;
 
 const SECRET_SCAN_FILE_BYTES: u64 = 1_048_576;
 
+pub(super) fn agent_install_hint() -> &'static str {
+    #[cfg(windows)]
+    {
+        "Install the focused ecosystem with `powershell -File install.ps1 -Group agent`."
+    }
+    #[cfg(not(windows))]
+    {
+        "Install the focused ecosystem with `bash install.sh --group agent`."
+    }
+}
+
 pub fn doctor_report(cwd: &Path, deep: bool) -> DoctorReport {
     let mut checks = Vec::new();
     match discover(cwd).and_then(|r| load(&r).map(|m| (r, m))) {
@@ -71,14 +82,7 @@ pub fn doctor_report(cwd: &Path, deep: bool) -> DoctorReport {
                     if available { CheckStatus::Pass } else { CheckStatus::Fail },
                     if available { CheckSeverity::Info } else { CheckSeverity::High },
                     Some(if available { tool.command.clone() } else { "missing".into() }),
-                    if available {
-                        None
-                    } else {
-                        Some(
-                            "Install the focused ecosystem with `bash install.sh --group agent`."
-                                .into(),
-                        )
-                    },
+                    if available { None } else { Some(agent_install_hint().into()) },
                 ));
             }
             for (name, enabled) in &m.integrations {
