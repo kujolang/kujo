@@ -1,0 +1,44 @@
+1
+00:00:01,000 --> 00:00:04,900
+The first thing I saw was the trail.
+
+2
+00:00:05,800 --> 00:00:08,600
+Then I saw the shoe print.
+
+3
+00:00:09,700 --> 00:00:14,600
+Open the case file.
+Put the two photographs side by side.
+
+4
+00:00:15,280 --> 00:00:20,400
+On the training slides,
+I can measure a stain and trace its long axis.
+
+5
+00:00:21,120 --> 00:00:26,300
+I can even rewind six simulated drops
+and watch which one lands first.
+
+6
+00:00:27,400 --> 00:00:30,500
+Every mark goes into my report.
+
+7
+00:00:31,500 --> 00:00:34,400
+And the language behind this whole lab?
+
+8
+00:00:35,300 --> 00:00:36,200
+Blood.
+
+9
+00:00:36,900 --> 00:00:42,200
+It runs the simulation, and writes the code
+that brings it to your browser.
+
+10
+00:00:43,400 --> 00:00:47,200
+Dexter's Laboratory.
+Your shift starts now.
