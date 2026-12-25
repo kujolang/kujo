@@ -198,7 +198,10 @@ func drive(action,root,id,option) {
 }
 
 let argv := args()
-if len(argv) < 3 || len(argv) > 4 { print("job ACTION ROOT INPUT [KEY|FAULT|RUNNER]"); exit(2) }
+if len(argv) < 3 || len(argv) > 4 || (len(argv) == 4 && contains(["plan","inspect","repair"],argv[0])) {
+    eprint("job ACTION ROOT INPUT [KEY|FAULT|RUNNER]")
+    exit(2)
+}
 let action := argv[0]
 let root := argv[1]
 mut option := ""

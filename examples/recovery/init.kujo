@@ -5,4 +5,4 @@ if len(argv) == 1 {
     initialize_store(argv[0])
     file_unlock(lock)
     print("initialized")
-} else { print("init ROOT") }
+} else if len(argv) == 0 { print("init ROOT") } else { eprint("init ROOT"); exit(2) }

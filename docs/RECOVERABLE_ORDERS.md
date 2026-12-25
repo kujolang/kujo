@@ -4,6 +4,14 @@ This is a source example for a trusted POSIX host. The only publish target
 is a cooperating, single-slot **fake**. Use a fresh private directory on a
 local filesystem. Keep the tool sources, run path and input stable. The
 checkpoint, approval and destination must survive a controller crash.
+Finish or repair existing runs with their original checkout. The tool
+hash includes the job, replay, validation and publication sources.
+Use a new directory after upgrading. Initialization refuses leftover
+pause, cleanup, evaluation and receipt files as well as active run state.
+
+With no arguments, init and replay print usage and exit successfully.
+A nonempty invocation with the wrong argument count exits 2 on stderr.
+Plan, inspect and repair also reject surplus arguments before taking action.
 
 ## Reproduce an HTTP read offline
 

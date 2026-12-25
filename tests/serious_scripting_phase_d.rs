@@ -350,3 +350,29 @@ mod recovery {
         }
     }
 }
+
+#[test]
+fn recovery_usage_and_leftover_evidence_fail_before_publication() {
+    for mode in MODES {
+        for (script, argv) in [
+            ("replay", vec![INPUT, "us"]),
+            ("replay", vec![INPUT, "us", "0", "extra"]),
+            ("init", vec!["unexpected", "extra"]),
+            ("job", vec!["plan", ".", INPUT, "extra"]),
+            ("job", vec!["inspect", ".", INPUT, "extra"]),
+            ("job", vec!["repair", ".", INPUT, "extra"]),
+        ] {
+            let output = run(cli(mode, &[], script).args(argv));
+            assert_eq!(output.status.code(), Some(2), "{script} {output:?}");
+            assert!(output.stdout.is_empty() && !output.stderr.is_empty());
+        }
+        for name in ["evaluation.json", "receipt.json", "paused.json", "cleanup-failed.json"] {
+            let root = tempdir().unwrap();
+            let evidence = root.path().join(name);
+            fs::write(&evidence, "previous").unwrap();
+            rejected(run(cli(mode, MUTATE, "init").arg(root.path())), "existing run");
+            assert_eq!(fs::read_to_string(evidence).unwrap(), "previous");
+            assert!(!root.path().join("destination.json").exists());
+        }
+    }
+}

@@ -16,18 +16,19 @@ export func approved_exchange(region) {
 }
 
 export func replay_orders(path,region,ordinal) {
+    if type(ordinal) != "int" { throw("invalid ordinal") }
     if ordinal < 0 || ordinal > 1 { throw("replay exhausted") }
     let approved := approved_exchange(region)
     if !file_exists(path) { throw("replay miss") }
     let raw := text_file_read(path,2048)
     # Exact canonical bytes also reject duplicate keys and unapproved metadata.
     if raw != to_json(approved) {
-        if raw == to_json(approved_exchange("us")) || raw == to_json(approved_exchange("eu")) {
-            throw("replay miss")
-        }
+        mut other := "us"
+        if region == "us" { other = "eu" }
+        if raw == to_json(approved_exchange(other)) { throw("replay miss") }
         throw("replay corrupt")
     }
-    let response := parse_json(raw)["responses"][ordinal]
+    let response := approved["responses"][ordinal]
     if response["status"] != 200 { throw("recorded HTTP 503") }
     let checked := validated_order(response["body"],"json",1)
     if !checked["ok"] { throw("invalid order") }

@@ -1,6 +1,7 @@
 from order_replay import replay_orders
 let argv := args()
-if len(argv) != 3 { print("replay FILE REGION ORDINAL"); exit(0) }
+if len(argv) == 0 { print("replay FILE REGION ORDINAL"); exit(0) }
+if len(argv) != 3 { eprint("replay FILE REGION ORDINAL"); exit(2) }
 if !regex_match(argv[2],"^[0-9]{1,6}$") { throw("invalid ordinal") }
 let result := replay_orders(argv[0],argv[1],parse_int(argv[2]))
 print(to_json(result["report"]))
