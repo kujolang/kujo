@@ -178,8 +178,8 @@ test("Blood supplies a complete acyclic room graph and all animated handles", ()
         const record = model.subarray(i, i + 16);
         assert.ok(record.every(Number.isFinite));
         assert.ok(record[1] >= 0 && record[1] < i / 16);
-        assert.ok(record[0] >= 0 && record[0] <= 4);
-        assert.ok(record[2] >= 0 && record[2] <= 22);
+        assert.ok(record[0] >= 0 && record[0] <= 6);
+        assert.ok(record[2] >= 0 && record[2] < 96);
         if (record[14]) {
             assert.ok(!handles.has(record[14]));
             handles.add(record[14]);
@@ -300,4 +300,19 @@ test("Case review counts only active report marks across linked plates", () => {
     l.edit(9);
     assert.match(l.review(20), /1 exclusion/);
     assert.equal(l.review(12), "");
+});
+test("Board materials, textures and typesetting use stable native records", () => {
+    const { room } = lab();
+    const model = room.model();
+    assert.ok(model.length > 1024 * 16);
+    for (let i = 16; i < model.length; i += 16) {
+        const [kind, , mat] = model.subarray(i);
+        if (kind) assert.ok(room.surfaces[mat * 9] > 0);
+    }
+    assert.deepEqual([...room.inscription(90)].at(-1).at(-1), "S3 / Drip trail");
+    assert.equal([...room.inscription(52)].at(-1).at(-1), "08:42  /  06 OCT");
+    const cork = room.pixels(23, 1024, 512);
+    assert.equal(cork[3], 255);
+    assert.equal(cork[0] - cork[1], 35);
+    assert.equal(room.pixels(34, 128, 128)[3], 0);
 });

@@ -200,6 +200,10 @@ fn connect(mut layout: [f64], from: u32, to: u32) {
 
 @export("lab_board")
 pub fn board(mut layout: [f64], right: u32) {
+    arrange(mut layout, right)
+}
+
+fn arrange(mut layout: [f64], right: u32) {
     layout[0] = 0.0
     layout[1] = 0.0
     let previous: u32 = 0

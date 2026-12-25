@@ -17,7 +17,9 @@ export function laboratory(bytes) {
         plot = allocate(capacity * 8),
         layout = allocate(256 * 8),
         utf8 = allocate(2048),
-        graph = allocate(16384 * 8),
+        graph = allocate(24576 * 8),
+        materials = allocate(864 * 8),
+        surface = allocate(1536 * 768 * 4),
         scratch = allocate(size * 8),
         offsets = allocate(4096 * 4),
         synopsis = allocate(14 * 8),
@@ -73,15 +75,34 @@ export function laboratory(bytes) {
             return !!state[23];
         },
     };
+    e.lab_materials(materials, 864);
     const room = {
+        surfaces: new Float64Array(e.memory.buffer, materials, 864),
+        pixels(id, w, h) {
+            if (e.lab_texture(surface, 1536 * 768 * 4, id))
+                return new Uint8ClampedArray(e.memory.buffer, surface, w * h * 4);
+        },
+        *inscription(id) {
+            e.lab_inscription(plot, capacity, utf8, 2048, id);
+            const commands = new Float64Array(e.memory.buffer, plot, 1600);
+            for (let i = 10; i <= commands[0] * 10; i += 10) {
+                const [start, end] = commands.subarray(i + 8, i + 10);
+                yield [
+                    ...commands.subarray(i, i + 8),
+                    commands[i]
+                        ? decoder.decode(new Uint8Array(e.memory.buffer, utf8 + start, end - start))
+                        : "",
+                ];
+            }
+        },
         visible: (i) => !!e.lab_visible(roomPtr, 64, i),
         board(right) {
             e.lab_board(layout, 256, +right);
             return new Float64Array(e.memory.buffer, layout, 256);
         },
         model() {
-            const n = e.lab_scene(graph, 16384);
-            if (!n || n >= 1024) throw Error("Invalid room model");
+            const n = e.lab_scene(graph, 24576, layout, 256);
+            if (!n || n >= 1536) throw Error("Invalid room model");
             return new Float64Array(e.memory.buffer, graph, (n + 1) * 16);
         },
         state: new Float64Array(e.memory.buffer, roomPtr, 64),

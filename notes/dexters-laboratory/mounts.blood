@@ -1,0 +1,170 @@
+namespace lab
+
+// The evidence board uses the same room graph as the instruments. A plane
+// carries a material index, so labels and photos can share one geometry.
+fn panel(
+    mut g: [f64], parent: u32, material: u32,
+    x: f64, y: f64, z: f64, w: f64, h: f64
+) -> u32 {
+    let id = node(mut g, parent, 5, material, x, y, z)
+    let p = id.to_u64() * stride
+    g[p + 6] = w
+    g[p + 7] = h
+    id
+}
+
+fn horizontal(
+    mut g: [f64], parent: u32, material: u32,
+    x: f64, y: f64, z: f64, w: f64, h: f64
+) -> u32 {
+    let id = panel(mut g, parent, material, x, y, z, w, h)
+    rotate(mut g, id, 0, -std.f64.PI / 2.0)
+    id
+}
+
+fn deposit(
+    mut g: [f64], parent: u32, material: u32, x: f64, y: f64, z: f64,
+    w: f64, h: f64, d: f64, radius: f64
+) {
+    let id = node(mut g, parent, 4, material, x, y, z)
+    let p = id.to_u64() * stride
+    g[p + 6] = w
+    g[p + 7] = h
+    g[p + 8] = d
+    g[p + 9] = radius
+}
+
+fn pin(mut g: [f64], board_id: u32, x: f64, y: f64) {
+    let head = tube(mut g, board_id, tack, x, y, 0.145, 0.032, 0.05, 0.032)
+    let glint = tube(mut g, board_id, white, x - 0.008, y + 0.008, 0.172, 0.008, 0.005, 0.008)
+    rotate(mut g, head, 0, std.f64.PI / 2.0)
+    rotate(mut g, glint, 0, std.f64.PI / 2.0)
+}
+
+// Hang the cord along a quadratic centerline. The second, wider path is
+// its offset shadow on the cork. Both paths use the original pin points.
+fn cord(
+    mut g: [f64], parent: u32, material: u32, x: f64, y: f64, u: f64, v: f64
+) {
+    let shade = material == cast
+    let dx = if shade { 0.008 } else { 0.0 }
+    let dy = if shade { -0.016 } else { 0.0 }
+    let z = if shade { 0.126 } else { 0.14 }
+    let id = node(mut g, parent, 6, material, dx, dy, z)
+    let p = id.to_u64() * stride
+    g[p + 6] = x
+    g[p + 7] = y
+    g[p + 8] = u
+    g[p + 9] = v
+    g[p + 10] = (x + u) * 0.5
+    g[p + 11] = (y + v) * 0.5 - 0.054
+    g[p + 12] = if shade { 0.012 } else { 0.011 }
+}
+
+fn tie(mut g: [f64], parent: u32, layout: [f64], edge_index: u64) {
+    let a = layout[180 + 2 * edge_index].to_u64() * 10
+    let b = layout[181 + 2 * edge_index].to_u64() * 10
+    let x = layout[a + 7]
+    let y = layout[a + 8]
+    let u = layout[b + 7]
+    let v = layout[b + 8]
+    cord(mut g, parent, red_string, x, y, u, v)
+    cord(mut g, parent, cast, x, y, u, v)
+}
+
+fn photograph(mut g: [f64], parent: u32, code: u32, size: f64, large: bool) {
+    let w = size + 0.066
+    let h = size + 0.15
+    let font_height = if large { 0.114 } else { 0.089 }
+    panel(mut g, parent, cast, 0.023, -0.025, -0.012, w, h)
+    panel(mut g, parent, white, 0.0, 0.0, 0.0, w, h)
+    panel(mut g, parent, photo_map + code, 0.0, 0.04, 0.004, size, size)
+    let _ = panel(mut g, parent, caption_map + code, 0.0, -size / 2.0 - 0.015, 0.005, size, font_height)
+}
+
+fn pin_card(mut g: [f64], parent: u32, layout: [f64], p: u64) {
+    let kind = layout[p].to_u32()
+    let file = layout[p + 1].to_u32()
+    let slot = layout[p + 2].to_u32()
+    let code = file * 4 + slot
+    let card = group(mut g, parent, layout[p + 3], layout[p + 4], 0.086)
+    tag(mut g, card, 64 + code, 0)
+    rotate(mut g, card, 2, layout[p + 6])
+    pin(mut g, parent, layout[p + 7], layout[p + 8])
+    if kind == 3 {
+        panel(mut g, card, cast, 0.02, -0.023, -0.01, 0.49, 0.55)
+        let _ = panel(mut g, card, file_paper + file, 0.0, 0.0, 0.0, 0.49, 0.55)
+    } else {
+        photograph(mut g, card, code, layout[p + 5], kind == 1)
+    }
+}
+
+fn evidence_board(mut g: [f64], mut layout: [f64], right: u32) {
+    arrange(mut layout, right)
+    let side = if right == 1 { 1.0 } else { -1.0 }
+    let parent = group(mut g, root, side * 4.76, 1.48, 0.0)
+    rotate(mut g, parent, 1, -side * std.f64.PI / 2.0)
+    block(mut g, parent, wood, 0.0, 0.0, 0.0, 4.64, 2.46, 0.105, 0.0)
+    panel(mut g, parent, cork_map, 0.0, 0.0, 0.055, 4.51, 2.34)
+    panel(mut g, parent, board_left + right, 0.0, 1.022, 0.066, 1.77, 0.177)
+    let cards = layout[0].to_u64()
+    for i in 0..cards {
+        pin_card(mut g, parent, layout, 10 + 10 * i)
+    }
+    for i in 0..layout[1].to_u64() {
+        tie(mut g, parent, layout, i)
+    }
+}
+
+fn foot(mut g: [f64], x: f64, z: f64, w: f64, h: f64) {
+    let _ = horizontal(mut g, root, foot_shadow, x, 0.004, z, w, h)
+}
+
+fn bench_surfaces(mut g: [f64]) {
+    let top = horizontal(mut g, root, metal_top, 0.0, 0.0, 0.0, 6.36, 2.56)
+    tag(mut g, top, 0, 18)
+    foot(mut g, 0.0, 0.25, 2.8, 2.3)
+    foot(mut g, -1.21, -0.8, 1.68, 1.2)
+    foot(mut g, -1.85, 0.08, 1.53, 1.68)
+    foot(mut g, 1.88, -0.18, 2.19, 1.74)
+    foot(mut g, 2.32, 0.78, 2.0, 0.88)
+    foot(mut g, -1.19, 0.72, 0.56, 0.54)
+    panel(mut g, root, desk_label, -0.16, 1.35, -4.87, 0.79, 0.15)
+    let wall = group(mut g, root, 0.0, 1.04, -2.69)
+    tag(mut g, wall, 0, 19)
+    block(mut g, wall, dark, 0.0, 0.0, 0.0, 2.44, 2.44, 0.11, 0.032)
+    let chart = panel(mut g, wall, chart_feed, 0.0, 0.0, 0.061, 2.29, 2.29)
+    tag(mut g, chart, 0, 20)
+    let strings = group(mut g, wall, 0.0, 0.0, 0.073)
+    tag(mut g, strings, 0, 21)
+}
+
+fn live_surfaces(mut g: [f64]) {
+    // Resolve modeled parents once, before adding texture-bearing children.
+    let count = g[0].to_u64()
+    for i in 0..count {
+        let id = (i + 1).to_u32()
+        let handle = g[(i + 1) * stride + 14].to_u32()
+        if handle == handle_windows {
+            panel(mut g, id, outside, 1.63, 1.17, -2.0, 10.0, 5.0)
+        }
+        if handle == handle_crt {
+            let screen = panel(mut g, id, monitor_feed, 0.0, 0.855, 0.456, 1.237, 0.879)
+            tag(mut g, screen, 0, 22)
+            panel(mut g, id, reticle, 0.0, 0.855, 0.458, 1.237, 0.879)
+            panel(mut g, id, crt_label, -0.444, 0.288, 0.436, 0.346, 0.068)
+        }
+        if handle == handle_sheet {
+            horizontal(mut g, id, desk_note, 0.0, 0.006, 0.0, 0.46, 0.63)
+        }
+        if handle == handle_carrier {
+            let old = horizontal(mut g, id, old_feed, 0.0, 0.006, 0.0, 1.12, 1.12)
+            let card = horizontal(mut g, id, live_feed, 0.0, 0.006, 0.0, 1.12, 1.12)
+            tag(mut g, old, 0, 23)
+            tag(mut g, card, 0, 24)
+        }
+        if handle >= 32 && handle < 44 {
+            panel(mut g, id, serial_start + handle - 32, 0.0, 0.058, 0.245, 0.056, 0.027)
+        }
+    }
+}

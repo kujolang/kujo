@@ -1,0 +1,122 @@
+namespace lab
+
+// Material keys are shared by the room, its paper labels and the renderer.
+const cork_map: u32 = 23
+const tack: u32 = 24
+const red_string: u32 = 25
+const cast: u32 = 26
+const metal_top: u32 = 27
+const desk_label: u32 = 28
+const crt_label: u32 = 29
+const board_left: u32 = 30
+const board_right: u32 = 31
+const desk_note: u32 = 32
+const reticle: u32 = 33
+const foot_shadow: u32 = 34
+const outside: u32 = 35
+const live_feed: u32 = 36
+const old_feed: u32 = 37
+const monitor_feed: u32 = 38
+const chart_feed: u32 = 39
+const serial_start: u32 = 40
+const file_paper: u32 = 52
+const slide_map: u32 = 56
+const photo_map: u32 = 64
+const caption_map: u32 = 80
+
+// Surface record: base color, metalness, roughness, opacity, unlit,
+// projected slat shadows, texture width, height and fog participation.
+fn finish(
+    mut a: [f64],
+    id: u32,
+    color: u32,
+    metal: f64,
+    roughness: f64,
+    opacity: f64,
+    unlit: bool
+) {
+    let p = id.to_u64() * 9
+    a[p] = color.to_f64()
+    a[p + 1] = metal
+    a[p + 2] = roughness
+    a[p + 3] = opacity
+    a[p + 4] = if unlit { 1.0 } else { 0.0 }
+    a[p + 5] = if id <= wood { 1.0 } else { 0.0 }
+    a[p + 8] = if id == outside { 0.0 } else { 1.0 }
+}
+
+fn diffuse(mut a: [f64], id: u32, color: u32) {
+    finish(mut a, id, color, 0.0, 0.6, 1.0, true)
+}
+
+fn mapped(mut a: [f64], id: u32, w: f64, h: f64) {
+    let p = id.to_u64() * 9
+    a[p + 6] = w
+    a[p + 7] = h
+}
+
+fn stock(mut a: [f64], id: u32, w: f64, h: f64) {
+    diffuse(mut a, id, 16777215)
+    mapped(mut a, id, w, h)
+}
+
+@export("lab_materials")
+pub fn materials(mut a: [f64]) {
+    if a.len() < 96 * 9 {
+        return
+    }
+    for i in 0..a.len() {
+        a[i] = 0.0
+    }
+    finish(mut a, steel, 0xb4ada0, 0.88, 0.26, 1.0, false)
+    finish(mut a, black, 0x191a19, 0.32, 0.6, 1.0, false)
+    finish(mut a, rubber, 0x161412, 0.0, 0.6, 1.0, false)
+    finish(mut a, cream, 0xe6d8bc, 0.12, 0.41, 1.0, false)
+    finish(mut a, teal, 0x446a65, 0.23, 0.6, 1.0, false)
+    finish(mut a, dark, 0x253e3c, 0.26, 0.6, 1.0, false)
+    finish(mut a, gold, 0xc48c42, 0.76, 0.32, 1.0, false)
+    finish(mut a, wood, 0x8b4822, 0.1, 0.6, 1.0, false)
+    finish(mut a, glass, 0x9bccc1, 0.3, 0.18, 0.16, false)
+    diffuse(mut a, white, 0xfff6dd)
+    finish(mut a, walnut, 0xffffff, 0.19, 0.39, 1.0, false)
+    mapped(mut a, walnut, 1024.0, 256.0)
+    finish(mut a, edge, 0x93b6ae, 0.52, 0.12, 1.0, false)
+    finish(mut a, slide_glass, 0xcdebea, 0.35, 0.12, 0.38, false)
+    finish(mut a, invisible, 0xffffff, 0.0, 1.0, 0.0, true)
+    finish(mut a, deep_red, 0x82000c, 0.14, 0.14, 1.0, false)
+    finish(mut a, cap_red, 0xe10a21, 0.16, 0.29, 1.0, false)
+    diffuse(mut a, monitor_led, 0xbfff83)
+    finish(mut a, coffee, 0x402112, 0.0, 0.6, 1.0, false)
+    finish(mut a, pastry, 0xc6803d, 0.0, 0.6, 1.0, false)
+    finish(mut a, icing, 0x562315, 0.15, 0.2, 1.0, false)
+    finish(mut a, specimen, 0x780307, 0.19, 0.1, 1.0, false)
+    finish(mut a, bead, 0x7e0715, 0.2, 0.12, 1.0, false)
+    stock(mut a, cork_map, 1024.0, 512.0)
+    diffuse(mut a, tack, 0xb4010f)
+    diffuse(mut a, red_string, 0xf10e1b)
+    diffuse(mut a, cast, 0x412516)
+    finish(mut a, metal_top, 0xffffff, 0.46, 0.42, 1.0, false)
+    mapped(mut a, metal_top, 1536.0, 768.0)
+    for id in desk_label.to_u64()..desk_note.to_u64() {
+        stock(mut a, id.to_u32(), 512.0, 96.0)
+    }
+    stock(mut a, desk_note, 400.0, 550.0)
+    stock(mut a, reticle, 800.0, 560.0)
+    stock(mut a, foot_shadow, 128.0, 128.0)
+    stock(mut a, 55, 256.0, 256.0)
+    for id in 35..40 {
+        diffuse(mut a, id.to_u32(), 0xffffff)
+    }
+    for i in 0..12 {
+        let index = i.to_u32()
+        stock(mut a, serial_start + index, 512.0, 96.0)
+        diffuse(mut a, photo_map + index, 0xfff6ea)
+        stock(mut a, caption_map + index, 512.0, 96.0)
+    }
+    for i in 0..3 {
+        stock(mut a, file_paper + i.to_u32(), 360.0, 390.0)
+    }
+    for i in 0..6 {
+        diffuse(mut a, slide_map + i.to_u32(), 0xffffff)
+    }
+}

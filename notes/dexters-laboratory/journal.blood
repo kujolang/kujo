@@ -32,6 +32,10 @@ pub fn case_id(id: u32) -> u32 {
 
 @export("lab_exhibit")
 pub fn exhibit(file: u32, photo: u32) -> u32 {
+    linked_slide(file, photo)
+}
+
+fn linked_slide(file: u32, photo: u32) -> u32 {
     if file == 0 || file > 3 {
         return 0
     }

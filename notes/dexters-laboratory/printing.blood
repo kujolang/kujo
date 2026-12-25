@@ -1,0 +1,189 @@
+namespace lab
+
+// A label is a list of filled rectangles or lines of type. Text uses a
+// separate UTF-8 buffer so a caption never goes through HTML parsing.
+// Records contain kind, RGB, alpha, anchor, dimensions, rotation and text span.
+const label_stride: u64 = 10
+
+fn print_item(
+    mut list: [f64],
+    kind: u32, color: u32, opacity: f64,
+    x: f64, y: f64, width: f64, height: f64, angle: f64
+) -> u64 {
+    let i = list[0].to_u64() + 1
+    let p = i * label_stride
+    list[0] = i.to_f64()
+    list[p] = kind.to_f64()
+    list[p + 1] = color.to_f64()
+    list[p + 2] = opacity
+    list[p + 3] = x
+    list[p + 4] = y
+    list[p + 5] = width
+    list[p + 6] = height
+    list[p + 7] = angle
+    p
+}
+
+fn rule(mut list: [f64], color: u32, x: f64, y: f64, w: f64, h: f64) {
+    let _ = print_item(mut list, 0, color, 1.0, x, y, w, h, 0.0)
+}
+
+fn typeset(
+    mut list: [f64], kind: u32, color: u32, x: f64, y: f64,
+    width: f64, size: f64, angle: f64, end: u64
+) {
+    let p = print_item(mut list, kind, color, 1.0, x, y, width, size, angle)
+    list[p + 8] = list[1]
+    list[p + 9] = end.to_f64()
+    list[1] = end.to_f64()
+}
+
+fn file_stamp(mut list: [f64], mut out: [u8]) {
+    let angle: f64 = -0.24
+    let x: f64 = 192.0
+    let y: f64 = 393.0
+    let right = x + 141.0 * std.f64.cos(angle)
+    let top = y + 141.0 * std.f64.sin(angle)
+    let bottom = y + 45.0 * std.f64.cos(angle)
+    let left = x - 45.0 * std.f64.sin(angle)
+    let ink: u32 = 0xa4181c
+    print_item(mut list, 0, ink, 1.0, x, y, 146.0, 5.0, angle)
+    print_item(mut list, 0, ink, 1.0, left, bottom, 146.0, 5.0, angle)
+    print_item(mut list, 0, ink, 1.0, x, y, 5.0, 50.0, angle)
+    print_item(mut list, 0, ink, 1.0, right, top, 5.0, 50.0, angle)
+    let end = append(mut out, list[1].to_u64(), "FILED")
+    typeset(mut list, 1, ink, 228.0, 420.0, 105.0, 29.0, angle, end)
+}
+
+fn docket(mut list: [f64], mut out: [u8]) {
+    rule(mut list, 0xfff4d9, 0.0, 0.0, 400.0, 550.0)
+    let end = append(mut out, 0, "BLOOD REPORT")
+    typeset(mut list, 1, 0x262222, 32.0, 62.0, 340.0, 38.0, 0.0, end)
+    rule(mut list, 0x981728, 30.0, 84.0, 340.0, 9.0)
+    for j in 0..14 {
+        let y = 127.0 + j.to_f64() * 25.0
+        if j % 5 == 0 {
+            rule(mut list, 0x433937, 32.0, y, 113.0, 9.0)
+        } else {
+            let width = if j % 2 == 1 { 299.0 } else { 323.0 }
+            rule(mut list, 0x998f80, 32.0, y, width, 5.0)
+        }
+    }
+    file_stamp(mut list, mut out)
+}
+
+fn camera_overlay(mut list: [f64], mut out: [u8]) {
+    for i in 0..140 {
+        let y = i.to_f64() * 4.0
+        print_item(mut list, 0, 0x214449, 0.082, 0.0, y, 800.0, 1.0, 0.0)
+    }
+    for i in 0..4 {
+        let x = if i % 2 == 0 { 30.0 } else { 770.0 }
+        let y = if i < 2 { 30.0 } else { 530.0 }
+        rule(mut list, 0x0cb7b4, x, y, (400.0 - x) * 0.12, 3.0)
+        rule(mut list, 0x0cb7b4, x, y, 3.0, (280.0 - y) * 0.16)
+    }
+    let end = append(mut out, 0, "CAM  01     /     LIVE")
+    typeset(mut list, 1, 0x1e5353, 54.0, 510.0, 480.0, 20.0, 0.0, end)
+}
+
+fn memo(mut list: [f64], mut out: [u8], file: u32) {
+    let paper: u32 = 0xffe390
+    if file == 2 {
+        paper = 0xeee8ca
+    }
+    if file == 3 {
+        paper = 0xffd19f
+    }
+    rule(mut list, paper, 0.0, 0.0, 360.0, 390.0)
+    let at = append(mut out, 0, file_text(file, 0))
+    typeset(mut list, 1, 0x4a2822, 20.0, 62.0, 330.0, 48.0, 0.0, at)
+    at = append(mut out, at, file_text(file, 5))
+    typeset(mut list, 2, 0x202a49, 15.0, 164.0, 332.0, 65.0, 0.0, at)
+    at = append(mut out, at, file_text(file, 6))
+    typeset(mut list, 2, 0x202a49, 27.0, 246.0, 316.0, 65.0, 0.0, at)
+    rule(mut list, 0xa51220, 19.0, 260.0, 288.0, 6.0)
+    at = append(mut out, at, file_text(file, 4))
+    at = append(mut out, at, "  /  ")
+    let date = file_text(file, 3)
+    for i in 0..6 {
+        out[at + i] = date.byte(i)
+    }
+    typeset(mut list, 2, 0xa51220, 18.0, 338.0, 327.0, 52.0, 0.0, at + 6)
+}
+
+fn caption(mut out: [u8], code: u32) -> u64 {
+    let file = 1 + code / 4
+    let n = code % 4
+    if n < 2 {
+        return append(mut out, 0, file_text(file, n + 1))
+    }
+    let slide = linked_slide(file, n)
+    if slide == 0 {
+        return 0
+    }
+    let at = plate_name(mut out, 0, slide)
+    at = append(mut out, at, " / ")
+    append(mut out, at, study_text(slide, 0))
+}
+
+fn sign_text(mut out: [u8], id: u32) -> u64 {
+    if id == desk_label {
+        return append(mut out, 0, "TRACE LAB   /   03")
+    }
+    if id == crt_label {
+        return append(mut out, 0, "OPTIC    240")
+    }
+    if id == board_left {
+        return append(mut out, 0, "HOMICIDE   /   VICTIMS")
+    }
+    if id == board_right {
+        return append(mut out, 0, "HOMICIDE   /   SCENES")
+    }
+    if id >= caption_map {
+        return caption(mut out, id - caption_map)
+    }
+    if id >= serial_start && id < file_paper {
+        return plate_name(mut out, 0, id - serial_start + 1)
+    }
+    0
+}
+
+fn nameplate(mut list: [f64], mut out: [u8], id: u32) {
+    let bg: u32 = 0x223734
+    let ink: u32 = 0xf2dfb4
+    if id == crt_label {
+        bg = 0x625848
+    }
+    if id == board_left || id == board_right {
+        bg = 0x321817
+    }
+    if id >= caption_map {
+        bg = 0xfff6dd
+        ink = 0x271914
+    } else if id >= serial_start {
+        bg = 0xf5dfba
+        ink = 0x1f1a12
+    }
+    let end = sign_text(mut out, id)
+    rule(mut list, bg, 0.0, 0.0, 512.0, 96.0)
+    typeset(mut list, 3, ink, 256.0, 65.0, 490.0, 48.0, 0.0, end)
+}
+
+@export("lab_inscription")
+pub fn inscription(mut list: [f64], mut out: [u8], id: u32) {
+    if list.len() < 1600 || out.len() < 2048 {
+        return
+    }
+    list[0] = 0.0
+    list[1] = 0.0
+    if id == reticle {
+        camera_overlay(mut list, mut out)
+    } else if id == desk_note {
+        docket(mut list, mut out)
+    } else if id >= file_paper && id < file_paper + 3 {
+        memo(mut list, mut out, id - file_paper + 1)
+    } else {
+        nameplate(mut list, mut out, id)
+    }
+}

@@ -22,20 +22,6 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
     const vector = (...args) => new T.Vector3(...args);
     const mat = (color, metalness = 0, roughness = 0.6) =>
         new T.MeshStandardMaterial({ color, metalness, roughness });
-    const flat = (color) => new T.MeshBasicMaterial({ color });
-    const steel = mat(0xb4ada0, 0.88, 0.26),
-        black = mat(0x191a19, 0.32),
-        rubber = mat(0x161412),
-        cream = mat(0xe6d8bc, 0.12, 0.41),
-        teal = mat(0x446a65, 0.23),
-        dark = mat(0x253e3c, 0.26),
-        gold = mat(0xc48c42, 0.76, 0.32),
-        wood = mat(0x8b4822, 0.1),
-        glass = mat(0x9bccc1, 0.3, 0.18),
-        white = flat(0xfff6dd);
-    glass.transparent = true;
-    glass.opacity = 0.16;
-    glass.depthWrite = false;
     function add(parent, obj, x, y, z) {
         parent.add(obj);
         obj.position.set(x, y, z);
@@ -62,21 +48,6 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         a.scale.set(w, h, 1);
         return a;
     }
-    function table(p, m, x, y, z, w, h) {
-        let a = face(p, m, x, y, z, w, h);
-        a.rotation.x = -Math.PI / 2;
-        return a;
-    }
-    function texture(w, h, paint) {
-        let c = document.createElement("canvas");
-        c.width = w;
-        c.height = h;
-        paint(c.getContext("2d"), w, h);
-        let t = new T.CanvasTexture(c);
-        t.colorSpace = T.SRGBColorSpace;
-        t.anisotropy = 4;
-        return t;
-    }
     function imageMap(img) {
         let t = new T.Texture(img);
         t.colorSpace = T.SRGBColorSpace;
@@ -84,35 +55,107 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         t.anisotropy = 4;
         return t;
     }
-    function print(p, text, x, y, z, w, h, bg = "#223734", ink = "#f2dfb4") {
-        let map = texture(512, 96, (c) => {
-            c.fillStyle = bg;
-            c.fillRect(0, 0, 512, 96);
-            c.fillStyle = ink;
-            c.font = "bold 48px monospace";
-            c.textAlign = "center";
-            c.fillText(text, 256, 65, 490);
-        });
-        return face(p, new T.MeshBasicMaterial({ map }), x, y, z, w, h);
+    function printed(id, w, h) {
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const c = canvas.getContext("2d");
+        const pixels = engine.pixels(id, w, h);
+        if (pixels) c.putImageData(new ImageData(pixels, w, h), 0, 0);
+        else
+            for (const [kind, color, alpha, x, y, width, height, angle, text] of engine.inscription(
+                id,
+            )) {
+                c.setTransform(1, 0, 0, 1, x, y);
+                c.rotate(angle);
+                c.globalAlpha = alpha;
+                c.fillStyle = "#" + color.toString(16).padStart(6, "0");
+                if (!kind) c.fillRect(0, 0, width, height);
+                else {
+                    c.font = height + "px " + (kind === 2 ? "Caveat" : "'Departure Mono'");
+                    c.textAlign = kind === 3 ? "center" : "left";
+                    c.fillText(text, 0, 0, width);
+                }
+            }
+        return imageMap(canvas);
     }
-    const shade = texture(128, 128, (c) => {
-        let g = c.createRadialGradient(64, 64, 4, 64, 64, 64);
-        g.addColorStop(0, "#100700ed");
-        g.addColorStop(0.58, "#17090299");
-        g.addColorStop(1, "#160a0000");
-        c.fillStyle = g;
-        c.fillRect(0, 0, 128, 128);
-    });
-    const shadow = new T.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false });
-    function contact(x, z, w, h, y = 0.004) {
-        table(scene, shadow, x, y, z, w, h);
+    const materials = [],
+        banded = [];
+    function resolve(id) {
+        if (!id || materials[id]) return materials[id];
+        const [color, metal, rough, opacity, basic, bands, w, h, fog] = engine.surfaces.subarray(
+            id * 9,
+            id * 9 + 9,
+        );
+        const m = basic ? new T.MeshBasicMaterial({ color }) : mat(color, metal, rough);
+        m.fog = !!fog;
+        if (bands) banded.push(m);
+        if (opacity < 1 || id === 33 || id === 34 || id === 55)
+            Object.assign(m, { transparent: true, opacity, depthWrite: false });
+        if (w) m.map = printed(id, w, h);
+        else if (id === 35) m.map = imageMap(bay);
+        else if (id >= 56 && id < 62) m.map = imageMap(slides[id - 56]);
+        else if (id >= 64) m.map = imageMap(gallery[Math.floor((id - 64) / 4)].photos[id % 4].image);
+        return (materials[id] = m);
     }
     scene.add(new T.HemisphereLight(0xffe9ce, 0xcca280, 0.57));
     const sun = add(scene, new T.DirectionalLight(0xffc786, 3.7), -6, 3, -4);
     const fill = add(scene, new T.PointLight(0xffae50, 8, 8), -2, 1.7, -2);
     add(scene, new T.PointLight(0xfff1da, 1.3, 2), 0, 0.45, 0);
+    const nodes = [scene],
+        handles = [],
+        model = engine.model();
+    const actions = " inspect drawer clasp lens wall report sheet spill lamp coffee".split(" ");
+    for (let i = 16; i < model.length; i += 16) {
+        const [shape, parent, material, x, y, z, w, h, d, r, rx, ry, rz, action, handle, index] =
+            model.subarray(i, i + 16);
+        const p = nodes[parent],
+            m = resolve(material);
+        let obj;
+        switch (shape) {
+            case 0:
+                obj = group(p, x, y, z);
+                break;
+            case 1:
+                obj = box(p, m, x, y, z, w, h, d, r);
+                break;
+            case 2:
+                obj = cyl(p, m, x, y, z, w, h, d);
+                break;
+            case 3:
+                obj = mesh(p, new T.TorusGeometry(w, h, d, r), m, x, y, z);
+                break;
+            case 4:
+                obj = mesh(p, new T.SphereGeometry(r, 28, 16), m, x, y, z);
+                obj.scale.set(w, h, d);
+                break;
+            case 5:
+                obj = face(p, m, x, y, z, w, h);
+                break;
+            case 6: {
+                const curve = new T.QuadraticBezierCurve3(
+                    vector(w, h, 0),
+                    vector(rx, ry, 0),
+                    vector(d, r, 0),
+                );
+                obj = mesh(p, new T.TubeGeometry(curve, 8, rz, 5, false), m, x, y, z);
+                break;
+            }
+            default:
+                throw Error("Unknown scene primitive");
+        }
+        nodes.push(obj);
+        if (shape !== 6) obj.rotation.set(rx, ry, rz);
+        if (handle) handles[handle] = obj;
+        obj.name =
+            action >= 64
+                ? "case:" + Math.floor((action - 64) / 4) + ":" + (action % 4)
+                : action >= 32
+                  ? "slide" + (action - 31)
+                  : actions[action];
+    }
     // Venetian light in world space, shared across furniture and architecture.
-    for (let m of [steel, cream, teal, dark, wood, black, rubber, gold]) {
+    for (let m of banded) {
         m.onBeforeCompile = (s) => {
             s.vertexShader =
                 "varying vec3 world;\n" +
@@ -133,220 +176,7 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
                 );
         };
     }
-    // Photographs sit proud of the cork so the pins and prints have parallax.
-    box(scene, dark, -5, 1, 0.65, 0.15, 5, 6.4);
-    const cork = new T.MeshBasicMaterial({
-        map: texture(1024, 512, (c, w, h) => {
-            const pixels = c.createImageData(w, h);
-            let seed = 43;
-            for (let i = 0; i < pixels.data.length; i += 4) {
-                seed = (seed * 16807) % 2147483647;
-                const grain = seed % 50;
-                pixels.data.set([86 + grain, 51 + grain, 27 + grain, 255], i);
-            }
-            c.putImageData(pixels, 0, 0);
-        }),
-    });
-    const pin = flat(0xb4010f),
-        thread = flat(0xf10e1b),
-        printShadow = flat(0x412516);
-    const printMaps = gallery.map((file) =>
-        file.photos.map(
-            ({ image }) => new T.MeshBasicMaterial({ map: imageMap(image), color: 0xfff6ea }),
-        ),
-    );
-    for (const side of [-1, 1]) {
-        const board = group(scene, side * 4.76, 1.48, 0);
-        board.rotation.y = (-side * Math.PI) / 2;
-        box(board, wood, 0, 0, 0, 4.64, 2.46, 0.105);
-        face(board, cork, 0, 0, 0.055, 4.51, 2.34);
-        const thumbtack = (x, y) => {
-            cyl(board, pin, x, y, 0.145, 0.032, 0.05).rotation.x = Math.PI / 2;
-            cyl(board, white, x - 0.008, y + 0.008, 0.172, 0.008, 0.005).rotation.x = Math.PI / 2;
-            return vector(x, y, 0.14);
-        };
-        function tie(a, b) {
-            const mid = a.clone().lerp(b, 0.5);
-            mid.y -= 0.027;
-            const curve = new T.CatmullRomCurve3([a, mid, b]);
-            mesh(board, new T.TubeGeometry(curve, 8, 0.011, 5, false), thread, 0, 0, 0);
-            mesh(
-                board,
-                new T.TubeGeometry(curve, 8, 0.012, 4, false),
-                printShadow,
-                0.008,
-                -0.016,
-                -0.014,
-            );
-        }
-        print(
-            board,
-            side < 0 ? "HOMICIDE   /   VICTIMS" : "HOMICIDE   /   SCENES",
-            0,
-            1.022,
-            0.066,
-            1.77,
-            0.177,
-            "#321817",
-        );
-        const mounts = engine.board(side > 0),
-            pins = [];
-        for (let id = 1; id <= mounts[0]; id++) {
-            const [kind, i, n, x, y, size, angle, px, py] = mounts.subarray(id * 10, id * 10 + 9);
-            const card = group(board, x, y, 0.086),
-                file = gallery[i];
-            card.rotation.z = angle;
-            card.name = "case:" + i + ":" + n;
-            pins[id] = thumbtack(px, py);
-            if (kind !== 3) {
-                face(card, printShadow, 0.023, -0.025, -0.012, size + 0.066, size + 0.15);
-                face(card, white, 0, 0, 0, size + 0.066, size + 0.15);
-                face(card, printMaps[i][n], 0, 0.04, 0.004, size, size);
-                print(
-                    card,
-                    file.photos[n].label,
-                    0,
-                    -size / 2 - 0.015,
-                    0.005,
-                    size,
-                    kind === 1 ? 0.114 : 0.089,
-                    "#fff6dd",
-                    "#271914",
-                );
-                continue;
-            }
-            const note = card;
-            const paper = texture(360, 390, (c) => {
-                c.fillStyle = ["#ffe390", "#eee8ca", "#ffd19f"][i];
-                c.fillRect(0, 0, 360, 390);
-                c.fillStyle = "#4a2822";
-                c.font = "bold 48px monospace";
-                c.fillText(file.number, 20, 62);
-                c.fillStyle = "#202a49";
-                c.font = "600 65px Caveat";
-                c.fillText(file.log[0], 15, 164, 332);
-                c.fillText(file.log[1], 27, 246, 316);
-                c.fillStyle = "#a51220";
-                c.fillRect(19, 260, 288, 6);
-                c.font = "600 52px Caveat";
-                c.fillText(file.time + "  /  " + file.date.slice(0, 6), 18, 338, 327);
-            });
-            face(note, printShadow, 0.02, -0.023, -0.01, 0.49, 0.55);
-            face(note, new T.MeshBasicMaterial({ map: paper }), 0, 0, 0, 0.49, 0.55);
-        }
-        for (let j = 0; j < mounts[1]; j++) {
-            const edge = 180 + j * 2;
-            tie(pins[mounts[edge]], pins[mounts[edge + 1]]);
-        }
-    }
-    const walnut = mat(0xffffff, 0.19, 0.39);
-    walnut.map = texture(1024, 256, (c, w, h) => {
-        let seed = 37;
-        const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-        for (let y = 0; y < h; y++) {
-            const streak = rand() * 22 + Math.sin(y * 0.55) * 9 + Math.cos(y * 0.1) * 10;
-            c.strokeStyle =
-                "rgb(" + (107 + streak) + "," + (53 + streak * 0.62) + "," + (22 + streak * 0.29) + ")";
-            c.lineWidth = 3;
-            c.beginPath();
-            for (let x = 0; x <= w; x += 5) c.lineTo(x, y + Math.sin(x * 0.013 + y * 0.05) * 3);
-            c.stroke();
-        }
-    });
-    const edge = mat(0x93b6ae, 0.52, 0.12);
-    const slideGlass = mat(0xcdebea, 0.35, 0.12);
-    slideGlass.transparent = true;
-    slideGlass.opacity = 0.38;
-    slideGlass.depthWrite = false;
 
-    // The Blood scene graph supplies parents, geometry, transforms, pick
-    // actions and animation handles. Only materials and GPU objects live here.
-    const materials = [
-        null,
-        steel,
-        black,
-        rubber,
-        cream,
-        teal,
-        dark,
-        gold,
-        wood,
-        glass,
-        white,
-        walnut,
-        edge,
-        slideGlass,
-        new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
-        mat(0x82000c, 0.14, 0.14),
-        mat(0xe10a21, 0.16, 0.29),
-        flat(0xbfff83),
-        mat(0x402112),
-        mat(0xc6803d),
-        mat(0x562315, 0.15, 0.2),
-        mat(0x780307, 0.19, 0.1),
-        mat(0x7e0715, 0.2, 0.12),
-    ];
-    const nodes = [scene],
-        handles = [],
-        model = engine.model();
-    const actions = [
-        "",
-        "inspect",
-        "drawer",
-        "clasp",
-        "lens",
-        "wall",
-        "report",
-        "sheet",
-        "spill",
-        "lamp",
-        "coffee",
-    ];
-    for (let i = 16; i < model.length; i += 16) {
-        const [shape, parent, material, x, y, z, w, h, d, r, rx, ry, rz, action, handle, index] =
-            model.subarray(i, i + 16);
-        const p = nodes[parent],
-            m = materials[material];
-        let obj;
-        switch (shape) {
-            case 0:
-                obj = group(p, x, y, z);
-                break;
-            case 1:
-                obj = box(p, m, x, y, z, w, h, d, r);
-                break;
-            case 2:
-                obj = cyl(p, m, x, y, z, w, h, d);
-                break;
-            case 3:
-                obj = mesh(p, new T.TorusGeometry(w, h, d, r), m, x, y, z);
-                break;
-            case 4:
-                if (material === 21) {
-                    obj = mesh(p, new T.SphereGeometry(0.039, 28, 16), m, x, y, z);
-                    obj.scale.set(0.8 + index * 0.028, 0.23, 1.07);
-                    table(
-                        p,
-                        new T.MeshBasicMaterial({ map: imageMap(slides[index]) }),
-                        x,
-                        0.066,
-                        -0.145,
-                        0.043,
-                        0.043,
-                    );
-                } else {
-                    obj = mesh(p, new T.SphereGeometry(0.045, 20, 14), m, x, y, z);
-                    obj.scale.set(0.24, 1, 1.2);
-                }
-                break;
-            default:
-                throw Error("Unknown scene primitive");
-        }
-        nodes.push(obj);
-        obj.rotation.set(rx, ry, rz);
-        if (handle) handles[handle] = obj;
-        obj.name = action >= 32 ? "slide" + (action - 31) : actions[action];
-    }
     const [
         ,
         windows,
@@ -358,43 +188,27 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         scope,
         crt,
         keyboard,
-        sheet,
-        vial,
-        printer,
+        ,
+        ,
+        ,
         paper,
         lamp,
         rotor,
         cup,
         breakfast,
+        top,
+        wall,
+        chart,
+        strings,
+        screen,
+        oldCard,
+        card,
     ] = handles;
-    breakfast.visible = false;
-    const slots = handles.slice(32, 44);
-    slots.forEach((piece, i) =>
-        print(
-            piece,
-            String(i + 1).padStart(2, "0"),
-            0,
-            0.058,
-            0.245,
-            0.056,
-            0.027,
-            "#f5dfba",
-            "#1f1a12",
-        ),
-    );
-    // Window wall and corridor
-    const sky = new T.MeshBasicMaterial({ map: imageMap(bay), fog: false });
-    face(windows, sky, 1.63, 1.17, -2, 10.0, 5);
-    // Amber light at the glass, strongest around the low sun.
-    const haze = texture(256, 256, (c) => {
-        const g = c.createRadialGradient(128, 128, 1, 128, 128, 128);
-        g.addColorStop(0, "#fff5bbef");
-        g.addColorStop(0.09, "#ffbb55aa");
-        g.addColorStop(0.36, "#ff8e3849");
-        g.addColorStop(1, "#ff6a1400");
-        c.fillStyle = g;
-        c.fillRect(0, 0, 256, 256);
-    });
+    top.receiveShadow = true;
+    wall.visible = breakfast.visible = false;
+    const slots = handles.slice(32, 44),
+        sky = materials[35],
+        haze = resolve(55).map;
     const flare = add(
         windows,
         new T.Sprite(
@@ -411,28 +225,6 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
     );
     flare.scale.setScalar(4.4);
     add(scene, new T.PointLight(0xffe5af, 4.4, 5), 0, 1.9, -6.29);
-    print(scene, "TRACE LAB   /   03", -0.16, 1.35, -4.87, 0.79, 0.15);
-    // Brushed worktop with a streaked window reflection.
-    const top = mat(0xffffff, 0.46, 0.42);
-    top.map = texture(1536, 768, (c, w, h) => {
-        let g = c.createLinearGradient(0, 0, w, 0);
-        ["#413327", "#b19077", "#f4c891", "#968979", "#bcae99", "#807566", "#554235"].forEach((v, i) =>
-            g.addColorStop(i / 6, v),
-        );
-        c.fillStyle = g;
-        c.fillRect(0, 0, w, h);
-        let seed = 981;
-        const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-        for (let i = 0; i < 30000; i++) {
-            c.fillStyle = rand() < 0.55 ? "#fff6da10" : "#1d130e12";
-            c.fillRect(rand() * w, rand() * h, rand() * 190, rand() * 1.5);
-        }
-        c.rotate(-0.29);
-        c.fillStyle = "#34291f38";
-        for (let j = -1; j < 19; j++) c.fillRect(-300, j * 94, 2100, 42);
-    });
-    table(scene, top, 0, 0, 0, 6.36, 2.56).receiveShadow = true;
-    // A low-resolution reflection stretched by the grain of brushed stainless steel.
     const mirror = add(
         scene,
         new Reflector(new T.PlaneGeometry(6.32, 2.55), {
@@ -459,66 +251,8 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
     mirror.material.depthWrite = false;
     mirror.renderOrder = -2;
 
-    contact(0, 0.25, 2.8, 2.3);
-    const oldCard = table(carrier, flat(0xffffff), 0, 0.006, 0, 1.12, 1.12);
-    const card = table(carrier, flat(0xffffff), 0, 0.006, 0, 1.12, 1.12);
-    contact(-1.21, -0.8, 1.68, 1.2);
-    contact(-1.85, 0.08, 1.53, 1.68);
-    contact(1.88, -0.18, 2.19, 1.74);
-    // Thin phosphor lines and an optical reticle over the live specimen feed.
-    const screen = face(crt, flat(0xffffff), 0, 0.855, 0.456, 1.237, 0.879);
-    const reticle = texture(800, 560, (c) => {
-        c.fillStyle = "#21444915";
-        for (let i = 0; i < 560; i += 4) c.fillRect(0, i, 800, 1);
-        c.strokeStyle = "#0cb7b4";
-        c.lineWidth = 3;
-        for (let x of [30, 770])
-            for (let y of [30, 530]) {
-                c.beginPath();
-                c.moveTo(x + (400 - x) * 0.12, y);
-                c.lineTo(x, y);
-                c.lineTo(x, y + (280 - y) * 0.16);
-                c.stroke();
-            }
-        c.fillStyle = "#1e5353";
-        c.font = "bold 20px monospace";
-        c.fillText("CAM  01     /     LIVE", 54, 510);
-    });
-    face(
-        crt,
-        new T.MeshBasicMaterial({ map: reticle, transparent: true }),
-        0,
-        0.855,
-        0.458,
-        1.237,
-        0.879,
-    );
-    print(crt, "OPTIC    240", -0.444, 0.288, 0.436, 0.346, 0.068, "#625848");
-    contact(2.32, 0.78, 2, 0.88);
-    // A folded printout at the near edge of the desk.
-    const letter = texture(400, 550, (c) => {
-        c.fillStyle = "#fff4d9";
-        c.fillRect(0, 0, 400, 550);
-        c.fillStyle = "#262222";
-        c.font = "bold 38px monospace";
-        c.fillText("BLOOD REPORT", 32, 62);
-        c.fillStyle = "#981728";
-        c.fillRect(30, 84, 340, 9);
-        for (let j = 0; j < 14; j++) {
-            c.fillStyle = j % 5 === 0 ? "#433937" : "#998f80";
-            c.fillRect(32, 127 + j * 25, j % 5 === 0 ? 113 : j % 2 ? 299 : 323, j % 5 === 0 ? 9 : 5);
-        }
-        c.translate(270, 404);
-        c.rotate(-0.24);
-        c.strokeStyle = c.fillStyle = "#a4181c";
-        c.lineWidth = 5;
-        c.strokeRect(-73, -30, 146, 50);
-        c.font = "bold 29px monospace";
-        c.fillText("FILED", -46, 5);
-    });
-    table(sheet, new T.MeshBasicMaterial({ map: letter }), 0, 0.006, 0, 0.46, 0.63);
     const bulb = add(lamp, new T.PointLight(0xffba60, 0.75, 2), -0.32, 0.88, 0);
-    contact(-1.19, 0.72, 0.56, 0.54);
+
     // Small static shadow atlas for the bench. Keep the lamp and neutral light panel separate.
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -538,11 +272,6 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
             }
         });
     }
-    const wall = group(scene, 0, 1.04, -2.69);
-    wall.visible = false;
-    box(wall, dark, 0, 0, 0, 2.44, 2.44, 0.11, 0.032);
-    const chart = face(wall, flat(0xffffff), 0, 0, 0.061, 2.29, 2.29);
-    const strings = group(wall, 0, 0, 0.073);
     function threads(lines) {
         for (const line of strings.children) {
             line.geometry.dispose();

@@ -1,0 +1,194 @@
+namespace lab
+
+// Static surfaces are produced once on load, using the same RGBA scratch
+// allocation. No texture pixels are retained by the simulation.
+fn channel(x: f64) -> u8 {
+    std.f64.clamp(x + 0.5, 0.0, 255.0).to_u8()
+}
+
+fn rgb(mut data: [u8], pixel: u64, red: f64, green: f64, blue: f64) {
+    let p = pixel * 4
+    data[p] = channel(red)
+    data[p + 1] = channel(green)
+    data[p + 2] = channel(blue)
+    data[p + 3] = 255
+}
+
+fn cork(mut data: [u8]) {
+    let seed: u64 = 43
+    for i in 0..524288 {
+        seed = random_step(seed)
+        let grain = (seed % 50).to_f64()
+        rgb(mut data, i, 86.0 + grain, 51.0 + grain, 27.0 + grain)
+    }
+}
+
+// Bend each growth ring around a knot, keeping the grain continuous
+// between nearby scan lines. The same seed is used on every machine.
+fn timber(mut data: [u8]) {
+    let seed: u64 = 37
+    for j in 0..256 {
+        let y = j.to_f64()
+        seed = random_step(seed)
+        let line = seed.to_f64() / 2147483647.0
+        for i in 0..1024 {
+            let x = i.to_f64()
+            let dx = (x - 315.0) / 125.0
+            let dy = (y - 94.0) / 33.0
+            let depth = 1.0 / (1.0 + dx * dx + dy * dy)
+            let bend = 3.0 * std.f64.sin(x * 0.013 + y * 0.05)
+            let wave = y + bend + depth * 16.0 * dy
+            let soft = std.f64.cos(wave * 0.1) * 10.0
+            let hard = std.f64.sin(wave * 0.55) * 9.0
+            seed = random_step(seed)
+            let dust = seed.to_f64() / 2147483647.0
+            let streak = soft + hard + 14.0 * line + 8.0 * dust - 19.0 * depth
+            let red = 107.0 + streak
+            let green = 53.0 + streak * 0.62
+            let blue = 22.0 + streak * 0.29
+            rgb(mut data, j * 1024 + i, red, green, blue)
+        }
+    }
+}
+
+// Interpolate the warm window reflection across the steel worktop.
+// Extract packed color channels without relying on machine byte order.
+fn window_stop(i: u64) -> u64 {
+    if i == 0 {
+        return 0x413327
+    }
+    if i == 1 {
+        return 0xb19077
+    }
+    if i == 2 {
+        return 0xf4c891
+    }
+    if i == 3 {
+        return 0x968979
+    }
+    if i == 4 {
+        return 0xbcae99
+    }
+    if i == 5 {
+        return 0x807566
+    }
+    0x554235
+}
+
+fn color_component(color: u64, divisor: u64) -> f64 {
+    ((color / divisor) % 256).to_f64()
+}
+
+fn sample_stop(a: u64, b: u64, divisor: u64, weight: f64) -> f64 {
+    let low = color_component(a, divisor)
+    let high = color_component(b, divisor)
+    mix(low, high, weight)
+}
+
+fn reflected_sky(mut data: [u8]) {
+    for x in 0..1536 {
+        let index = x / 256
+        let weight = (x % 256).to_f64() / 256.0
+        let left = window_stop(index)
+        let right = window_stop(index + 1)
+        let red = sample_stop(left, right, 65536, weight)
+        let green = sample_stop(left, right, 256, weight)
+        let blue = sample_stop(left, right, 1, weight)
+        rgb(mut data, x, red, green, blue)
+    }
+    for y in 1..768 {
+        let dest = 6144 * y
+        for j in 0..6144 {
+            data[dest + j] = data[j]
+        }
+    }
+}
+
+fn tint(mut data: [u8], p: u64, red: f64, green: f64, blue: f64, alpha: f64) {
+    data[p] = channel(mix(data[p].to_f64(), red, alpha))
+    data[p + 1] = channel(mix(data[p + 1].to_f64(), green, alpha))
+    data[p + 2] = channel(mix(data[p + 2].to_f64(), blue, alpha))
+}
+
+fn brushed_steel(mut data: [u8]) {
+    reflected_sky(mut data)
+    let seed: u64 = 981
+    for i in 0..30000 {
+        seed = random_step(seed)
+        let bright = seed < 1181116006
+        seed = random_step(seed)
+        let x = seed % 1536
+        seed = random_step(seed)
+        let y = seed % 768
+        seed = random_step(seed)
+        let n = seed % 190
+        let end = if x + n > 1536 { 1536 } else { x + n }
+        seed = random_step(seed)
+        let opacity = 0.064 * seed.to_f64() / 2147483647.0
+        for j in x..end {
+            let p = (y * 1536 + j) * 4
+            if bright {
+                tint(mut data, p, 255.0, 246.0, 218.0, opacity)
+            } else {
+                tint(mut data, p, 29.0, 19.0, 14.0, opacity)
+            }
+        }
+    }
+    // Venetian blinds reflected across the brush direction.
+    for y in 0..768 {
+        let base = y.to_f64() * 0.95824
+        for x in 0..1536 {
+            let pos = (base + x.to_f64() * 0.28595).to_u64()
+            if pos % 94 < 42 {
+                tint(mut data, (y * 1536 + x) * 4, 52.0, 41.0, 31.0, 0.22)
+            }
+        }
+    }
+}
+
+fn radial_map(mut data: [u8], w: u64, glow: bool) {
+    let half = w.to_f64() / 2.0
+    for j in 0..w {
+        let y = (j.to_f64() - half) / half
+        for i in 0..w {
+            let x = (i.to_f64() - half) / half
+            let t = std.f64.min(1.0, std.f64.sqrt(x * x + y * y))
+            let index = j * w + i
+            let opacity: f64 = 0.0
+            if glow {
+                let hot = 1.0 - ease(t / 0.12)
+                let ring = 1.0 - ease(t / 0.4)
+                let haze = 1.0 - ease(t)
+                let green = 106.0 + 74.0 * ring + 65.0 * hot
+                let blue = 20.0 + 60.0 * ring + 107.0 * hot
+                rgb(mut data, index, 255.0, green, blue)
+                opacity = 67.0 * hot + 83.0 * ring + 89.0 * haze
+            } else {
+                rgb(mut data, index, 20.0, 8.0, 1.0)
+                opacity = (1.0 - ease(t)) * 237.0
+            }
+            data[index * 4 + 3] = channel(opacity)
+        }
+    }
+}
+
+@export("lab_texture")
+pub fn texture(mut data: [u8], id: u32) -> u32 {
+    if data.len() < 1536 * 768 * 4 {
+        return 0
+    }
+    if id == cork_map {
+        cork(mut data)
+    } else if id == walnut {
+        timber(mut data)
+    } else if id == metal_top {
+        brushed_steel(mut data)
+    } else if id == foot_shadow {
+        radial_map(mut data, 128, false)
+    } else if id == 55 {
+        radial_map(mut data, 256, true)
+    } else {
+        return 0
+    }
+    1
+}
