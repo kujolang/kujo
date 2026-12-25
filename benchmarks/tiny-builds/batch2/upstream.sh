@@ -46,3 +46,7 @@ for mode in control kujo; do
   done | tee "../$mode.results"
   sha256sum -c "../$mode.sha"
 done
+grep -q ' PASS$' ../control.results
+if grep -Eq ' (FAIL|ERROR|TIMEOUT)$' ../kujo.results; then
+  echo "::warning::Upstream compatibility incomplete. See kujo.results for failures."
+fi

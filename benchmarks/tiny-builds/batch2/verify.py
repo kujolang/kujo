@@ -115,6 +115,10 @@ def verify():
         (['-M'],b'Feb\nJAN\nDEC\n'),(['-m','a','b'],b''),(['-c'],b'a\nb\n'),
         (['-C'],b'b\na\n'),(['-c'],b'b\na\n')]:
         case('sort',args,data)
+    case("sort", ["--files0-from=-"], b"a\0b\0")
+    case("sort", ["--files0-from=-"], b"\0")
+    case("sort", ["-sV"], b"a-10.tgz\na-2.tgz\na-2.1.tar.gz\n")
+    case("sort", ["-r"], b"".join(str((i * 337) % 8191).encode()+b"\n" for i in range(20000)))
     for t,args in [('sort',['-o','result','b']),('uniq',['a','result'])]:
         outputs=[]
         for path in (root/t,refs[t]):

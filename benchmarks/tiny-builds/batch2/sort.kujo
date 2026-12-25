@@ -122,7 +122,30 @@ func order(s,i) {
     if upper >= 65 { if upper <= 90 { return c } }
     return c + 256
 }
+// Compare non-suffix components first, then break ties with the full version.
+func stem(s) {
+    mut end := native_size(s)
+    while end > 0 {
+        mut p := end
+        while p > 0 {
+            let c := fold(native_byte(s,p - 1),true)
+            if c != 126 { if !isdigit(c) { if c < 65 { break } if c > 90 { break } } }
+            p = p - 1
+        }
+        if p == 0 { break }
+        if p == end { break }
+        if isdigit(at(s,p)) { break }
+        if at(s,p - 1) != 46 { break }
+        end = p - 1
+    }
+    return native_span(s,0,end)
+}
 func version(a,b) {
+    let diff := versionParts(stem(a),stem(b))
+    if diff != 0 { return diff }
+    return versionParts(a,b)
+}
+func versionParts(a,b) {
     mut x := 0 mut y := 0
     while true {
         let d := order(a,x) - order(b,y)
@@ -227,6 +250,8 @@ func send(s) {
     if native_try_write(s) != 0 { native_warn("sort: write failed: 'standard output': No space left on device\n") native_exit(2) }
 }
 mut rev := false mut unique := false mut stable := false mut ignore := false
+mut fileList := false mut source := "" mut names := "" mut cursorName := 0
+mut merge := false
 mut mode := 0 mut which := 0 mut separator := -1
 mut destination := "" mut check := false mut quiet := false
  mut blank := false mut sep := "\n" mut flags := true
@@ -248,6 +273,12 @@ while i <= native_argc() {
     if s == "--ignore-leading-blanks" { s = "-b" }
     if s == "--numeric-sort" { s = "-n" }
     if s == "--zero-terminated" { s = "-z" }
+    if s == "--files0-from" {
+        fileList = true source = native_arg(i) i = i + 1 continue
+    }
+    if native_find(s,0,"--files0-from=") == 0 {
+        fileList = true source = native_span(s,14,native_size(s)) continue
+    }
     if s == "--merge" { s = "-m" }
     if s == "--check" { s = "-c" }
     if s == "--check=quiet" { s = "-C" }
@@ -272,8 +303,7 @@ while i <= native_argc() {
         if c == 77 { mode = 4 continue }
         if c == 99 { check = true continue }
         if c == 67 { check = true quiet = true continue }
-        // A stable full sort also merges inputs sorted by this comparator.
-        if c == 109 { stable = true continue }
+        if c == 109 { merge = true continue }
         if native_find_byte("kot",0,c) >= 0 {
             mut arg := native_span(s,j,native_size(s))
             if arg == "" { arg = native_arg(i) i = i + 1 }
@@ -317,15 +347,57 @@ while i <= native_argc() {
         native_warn("sort: invalid option -- '") native_warn(native_span(s,j - 1,j)) fail()
     }
 }
+if fileList {
+    if files > 0 {
+        native_warn("sort: extra operand '") native_warn(native_arg(native_get_word(paths,0)))
+        native_warn("'\nfile operands cannot be combined with --files0-from\nTry 'sort --help' for more information.\n")
+        native_exit(2)
+    }
+    let list := native_open_path(source)
+    if native_error(list) != 0 { native_warn("sort: open failed: ") native_warn(source) native_warn(": No such file or directory\n") native_exit(2) }
+    let storage := native_alloc(1048576)
+    mut size := 0
+    while true {
+        let chunk := native_read(list)
+        if chunk == "" { break }
+        if size + native_size(chunk) > 1048576 { native_warn("sort: file list exceeds 1 MiB\n") native_exit(2) }
+        native_copy_into(storage,size,chunk)
+        size = size + native_size(chunk)
+    }
+    native_close(list)
+    if size == 0 { native_warn("sort: no input from '") native_warn(source) native_warn("'\n") native_exit(2) }
+    names = native_view(storage,size)
+    files = native_tally(names,0)
+    if native_byte(names,size - 1) != 0 { files = files + 1 }
+}
 if files == 0 { native_put_word(paths,0,native_argc() + 1) files = 1 }
 let delim := native_byte(sep,0)
+let boundaries := native_alloc((files + 1) * 8)
+native_put_word(boundaries,0,0)
 let buffer := native_alloc(67108864)
 mut n := 0 mut f := 0
 while f < files {
-    let idx := native_get_word(paths,f) f = f + 1
-    let stream := native_open(idx)
+    mut name := "-"
+    if fileList {
+        mut end := native_find_byte(names,cursorName,0)
+        if end < 0 { end = native_size(names) }
+        name = native_span(names,cursorName,end)
+        cursorName = end + 1
+        if name == "" {
+            native_warn("sort: ") native_warn(source) native_warn(":")
+            native_warn(native_number(f + 1,0)) native_warn(": invalid zero-length file name\n") native_exit(2)
+        }
+        if name == "-" { if source == "-" {
+            native_warn("sort: when reading file names from stdin, no file name of '-' allowed\n") native_exit(2)
+        } }
+    } else {
+        let idx := native_get_word(paths,f)
+        if idx <= native_argc() { name = native_arg(idx) }
+    }
+    f = f + 1
+    let stream := native_open_path(name)
     if native_error(stream) != 0 {
-        native_warn("sort: cannot read: ") native_warn(native_arg(idx)) native_warn(": No such file or directory\n") native_exit(2)
+        native_warn("sort: cannot read: ") native_warn(name) native_warn(": No such file or directory\n") native_exit(2)
     }
     while true {
         let block := native_read(stream)
@@ -338,6 +410,7 @@ while f < files {
         if n == 67108864 { too_big() }
         native_set(buffer,n,delim) n = n + 1
     } }
+    native_put_word(boundaries,f,n)
 }
 if n == 0 {
     if destination != "" { if !check { if native_redirect(destination) != 0 { native_exit(2) } } }
@@ -367,7 +440,8 @@ if check {
         if unique { if d == 0 { bad = true } }
         if bad {
             if !quiet {
-                mut file := native_arg(native_get_word(paths,0))
+                mut file := "-"
+                if !fileList { file = native_arg(native_get_word(paths,0)) }
                 if file == "" { file = "-" }
                 native_warn("sort: ") native_warn(file) native_warn(":")
                 native_warn(native_number(j + 1,0)) native_warn(": disorder: ") native_warn(b) native_warn(sep)
@@ -378,14 +452,72 @@ if check {
     }
     native_exit(0)
 }
+// In merge mode inputs are presorted runs. Preserve the original order
+// within each input even if it was supplied out of order.
+mut runs := count
+if merge {
+    runs = files
+    mut cursor := 0 mut file := 1
+    while file <= files {
+        let end := native_get_word(boundaries,file)
+        while native_get_word(starts,cursor) < end { cursor = cursor + 1 }
+        native_put_word(boundaries,file,cursor)
+        file = file + 1
+    }
+}
+// A bounded direct-mapped cache compresses equal records before sorting.
+// Collisions always fall back to full comparison, never hash-only equality.
+let reps := native_alloc(count * 8)
+let cache := native_bytes(32768)
+mut compact := !merge
+if stable { compact = false }
+if mode != 0 { compact = false }
+if which != 0 { compact = false }
+if ignore { compact = false }
+if blank { compact = false }
+if count < 64 { compact = false }
+mut items := count
+if compact {
+    items = 0 i = 0
+    while i < count {
+        let line := record(data,starts,i)
+        let lenb := native_size(line)
+        mut h := lenb
+        if lenb > 0 {
+            h = h * 31 + native_byte(line,0)
+            h = h * 31 + native_byte(line,native_half(lenb))
+            h = h * 31 + native_byte(line,lenb - 1)
+        }
+        let slot := native_and(h,4095)
+        let old := native_get_word(cache,slot) - 1
+        if old >= 0 {
+            if record(data,starts,old) == line {
+                native_put_word(reps,old,native_get_word(reps,old) + 1)
+                i = i + 1 continue
+            }
+        }
+        native_put_word(cache,slot,i + 1)
+        native_put_word(reps,i,1)
+        native_put_word(src,items,i)
+        items = items + 1 i = i + 1
+    }
+    runs = items
+}
 mut width := 1
-while width < count {
-    mut start := 0
-    while start < count {
-        mut mid := start + width
+while width < runs {
+    mut r0 := 0
+    while r0 < runs {
+        mut start := r0
+        mut mid := r0 + width
         mut end := mid + width
-        if mid > count { mid = count }
-        if end > count { end = count }
+        if mid > runs { mid = runs }
+        if end > runs { end = runs }
+        r0 = end
+        if merge {
+            start = native_get_word(boundaries,start)
+            mid = native_get_word(boundaries,mid)
+            end = native_get_word(boundaries,end)
+        }
         mut l := start mut r := mid
         while start < end {
             mut left := r == end
@@ -407,14 +539,20 @@ while width < count {
 let out := native_alloc(n)
 mut used := 0 mut prev := ""
 i = 0
-while i < count {
-    let line := record(data,starts,native_get_word(src,i))
+while i < items {
+    let index := native_get_word(src,i)
+    let line := record(data,starts,index)
     i = i + 1
     if unique { if i > 1 { if compare(line,prev,mode,ignore,blank,true,which,separator) == 0 { continue } } }
-    native_copy_into(out,used,line)
-    used = used + native_size(line)
-    native_set(out,used,delim)
-    used = used + 1
+    mut copies := 1
+    if compact { copies = native_get_word(reps,index) }
+    while copies > 0 {
+        native_copy_into(out,used,line)
+        used = used + native_size(line)
+        native_set(out,used,delim)
+        used = used + 1
+        copies = copies - 1
+    }
     prev = line
 }
 if destination != "" {
