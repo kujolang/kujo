@@ -58,9 +58,11 @@ currencies. Keep human output, JSON and the expected file independently checked.
 
 ## Phase A
 
-**Active · 2026-12-25.** [Verification by row](audits/serious-scripting-phase-a.md)
-records the process API results, catalog counts and build limitations. The
-first slice passed. Broader native coverage remains active in 02d.
+**Verified · 2026-12-25.** [Verification by row](audits/serious-scripting-phase-a.md)
+covers all 12 Phase A rows on macOS x86-64 with all Cargo features enabled.
+The [native signature tests](../tests/serious_scripting.rs) account for all
+479 builtin names. VM, interpreter and dual mode each passed 150 of 150
+runnable fixtures.
 
 **Check a script before it runs.** The developer should be able to correct a
 bad call in the editor or CI without changing what an untyped script means.
@@ -90,7 +92,7 @@ Owner — builtin and analysis maintainers. Can start with S1. Reuse the
 | 02a | Verified | Compare builtin names, aliases, arity, checker registrations, capability gates and actual results. Publish counts for precise, partial, dynamic and missing signatures for the build under test. |
 | 02b | Verified | Start with `spawn_process`, `execute_status` and `pipe_commands`. Describe every ProcessResult field, optional arguments and failure path. Keep the text pipeline distinct. |
 | 02c | Verified | Reuse descriptors in checker, hover and completion. Verify `success` resolves and a misspelled field yields a useful location. Test valid alternate arities and capability denial. |
-| 02d | Active | Expand by family through file, JSON, HTTP, database and AI APIs. Compare VM and interpreter fixtures, mark conditional results explicitly and fail CI on new unexplained gaps. |
+| 02d | Verified | Expand by family through file, JSON, HTTP, database and AI APIs. Compare VM and interpreter fixtures, mark conditional results explicitly and fail CI on new unexplained gaps. |
 
 **Pass** the first slice when every process field is covered by positive and
 negative checks. Track family coverage separately until each public name has a
