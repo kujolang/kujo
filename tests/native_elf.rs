@@ -327,3 +327,36 @@ print(native_u32le(native_view(buf,5),1))
         assert_eq!(output.stdout, b"4294967168\n");
     }
 }
+
+#[test]
+fn vector_slots_check_indices_and_memory_before_access() {
+    let dir = tempfile::tempdir().unwrap();
+    compile(dir.path(), "native_vec_copy(8,0)", "invalid", 4);
+    compile(
+        dir.path(),
+        r#"
+let buf := native_bytes(18)
+native_vec_load(7,"!abcdefghijklmnop",1)
+native_vec_copy(0,7)
+native_vec_store(0,buf,2)
+print(native_span(native_view(buf,18),2,18))
+"#,
+        "move16",
+        0,
+    );
+    compile(
+        dir.path(),
+        r#"
+let buf := native_bytes(16)
+native_vec_store(0,buf,1)
+"#,
+        "overflow16",
+        0,
+    );
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        let output = Command::new(dir.path().join("move16")).output().unwrap();
+        assert_eq!(output.stdout, b"abcdefghijklmnop\n");
+        assert_eq!(Command::new(dir.path().join("overflow16")).status().unwrap().code(), Some(4));
+    }
+}

@@ -511,6 +511,43 @@ impl Backend<'_> {
                     .collect();
                 return Ok(Value(Text, vec![self.ir.bytes_literal(&data), Imm(data.len() as i64)]));
             }
+            // The eight vector slots are separate from compiler-owned scratch
+            // registers. Only bounds-checked loads/stores cross into memory.
+            ("native_vec_load", [Int, Text, Int]) | ("native_vec_store", [Int, Bytes, Int]) => {
+                let Imm(slot @ 0..=7) = words[0] else {
+                    return Err("vector slot must be a literal from 0 to 7".into());
+                };
+                let mut args = v[1..].to_vec();
+                let (op, helper) = if name == "native_vec_load" {
+                    args.push(Value::int(Imm(16)));
+                    (Op::VectorLoad(slot as u8), "checked_address")
+                } else {
+                    (Op::VectorStore(slot as u8), "checked_vector_output")
+                };
+                let address = self.inline(true, helper, args)?;
+                self.ir.effect(op, &address.1);
+                return Ok(Value::unit());
+            }
+            (op, [Int, Int]) if op.starts_with("native_vec_") => {
+                let [Imm(dst @ 0..=7), Imm(src @ 0..=7)] = words[..] else {
+                    return Err("vector slots must be literals from 0 to 7".into());
+                };
+                let opcode = match op {
+                    "native_vec_copy" => 0x6f,
+                    "native_vec_shuffle8" => 0x00,
+                    "native_vec_and" => 0xdb,
+                    "native_vec_or" => 0xeb,
+                    "native_vec_mulhi_u16" => 0xe4,
+                    "native_vec_mullo16" => 0xd5,
+                    "native_vec_sub_sat_u8" => 0xd8,
+                    "native_vec_gt_i8" => 0x64,
+                    "native_vec_sub8" => 0xf8,
+                    "native_vec_add8" => 0xfc,
+                    _ => return Err("unknown native vector operation".into()),
+                };
+                self.ir.effect(Op::VectorBinary(opcode, dst as u8, src as u8), &[]);
+                return Ok(Value::unit());
+            }
             ("native_swap32", [Int]) => return Ok(Value::int(self.ir.emit(Op::Swap32, &words))),
             ("native_set32", [Bytes, Int, Int]) => return self.call(true, name, v),
             ("native_u32le", [Text, Int]) => return self.call(true, name, v),

@@ -696,3 +696,9 @@ func native_fd_limit() {
     if syscall(97,7,limits) != 0 { return 16 }
     return load64(limits)
 }
+
+func checked_vector_output(bytes,i) {
+    if i < 0 { terminate(4) }
+    if i > byte_capacity(bytes) - 16 { terminate(4) }
+    return byte_address(bytes) + i
+}

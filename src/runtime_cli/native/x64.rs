@@ -598,6 +598,21 @@ impl Code {
                 self.bytes.extend([0x66, 0x0f, 0xd7, 0xc0]); // pmovmskb
                 AX
             }
+            Op::VectorLoad(slot) | Op::VectorStore(slot) => {
+                self.load(AX, a[0]);
+                let opcode = if matches!(ins.op, Op::VectorLoad(_)) { 0x6f } else { 0x7f };
+                // MOVDQU xmm8..15, [rax] or the reverse direction.
+                self.bytes.extend([0xf3, 0x44, 0x0f, opcode, slot << 3]);
+                return;
+            }
+            Op::VectorBinary(opcode, to, from) => {
+                self.bytes.extend([0x66, 0x45, 0x0f]);
+                if opcode == 0 {
+                    self.byte(0x38);
+                } // PSHUFB
+                self.bytes.extend([opcode, 0xc0 | (to << 3) | from]);
+                return;
+            }
             Op::Swap32 => {
                 self.load(AX, a[0]);
                 self.bytes.extend([0x0f, 0xc8]); // bswap eax, zero extends
