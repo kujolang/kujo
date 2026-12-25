@@ -1,0 +1,159 @@
+func fail() { native_warn("find: invalid expression\n") native_exit(1) }
+func number(s) {
+    if native_size(s) == 0 { fail() }
+    mut v := 0 mut i := 0
+    while i < native_size(s) {
+        let d := native_byte(s,i) - 48
+        if d < 0 { fail() }
+        if d > 9 { fail() }
+        if v > 100000000 { fail() }
+        v = v * 10 + d i = i + 1
+    }
+    return v
+}
+func fold(c,ignore) {
+    if ignore { if c >= 65 { if c <= 90 { return c + 32 } } }
+    return c
+}
+func matches(name,pat,ignore) {
+    mut p := 0 mut i := 0 mut star := -1 mut resume := 0
+    while i < native_size(name) {
+        if p < native_size(pat) {
+            let c := native_byte(pat,p)
+            if c == 42 { star = p p = p + 1 resume = i continue }
+            if c == 63 { p = p + 1 i = i + 1 continue }
+            if fold(c,ignore) == fold(native_byte(name,i),ignore) { p = p + 1 i = i + 1 continue }
+        }
+        if star < 0 { return false }
+        resume = resume + 1 i = resume p = star + 1
+    }
+    while p < native_size(pat) { if native_byte(pat,p) != 42 { return false } p = p + 1 }
+    return true
+}
+// Explicit depth-first stack. getdents64 returns a reusable batch, so
+// retain only the batches on the current path, reclaiming them on ascent.
+func walk(root,opts,pattern,seen) {
+    if native_size(root) > 4095 { native_warn("path too long\n") return 1 }
+    mut used := 0
+    let out := native_alloc(65536)
+    let names := native_alloc(4096)
+    native_copy_into(names,0,root)
+    let frames := native_alloc(2049 * 48)
+    let batches := native_alloc(2049 * 8192)
+    let stats := native_alloc(144)
+    mut depth := 0 mut len := native_size(root) mut base := 0
+    mut j := 0
+    while j + 1 < len { if native_byte(root,j) == 47 { base = j + 1 } j = j + 1 }
+    mut entering := true mut status := 0 mut hint := 0
+    while true {
+        let path := native_view(names,len)
+        let f := depth * 6
+        if entering {
+            entering = false
+            native_put_word(frames,f,len)
+            native_put_word(frames,f + 1,0)
+            native_put_word(frames,f + 2,0)
+            native_put_word(frames,f + 3,0)
+            native_put_word(frames,f + 4,0)
+            native_put_word(frames,f + 5,base)
+            if hint == 0 {
+                if native_lstat(path,stats) != 0 {
+                    native_warn("find: '") native_warn(path) native_warn("': No such file or directory\n") status = 1
+                    hint = -1
+                } else { hint = native_and(native_shr(native_get_word(stats,3),12),15) }
+            }
+            mut descend := hint == 4
+            if depth >= native_get_word(opts,0) { descend = false }
+            mut show := hint >= 0
+            if depth < native_get_word(opts,1) { show = false }
+            if native_get_word(opts,2) != 0 { if hint != native_get_word(opts,2) { show = false } }
+            if show {
+                let name := native_span(path,base,len)
+                if matches(name,pattern,native_get_word(opts,3) != 0) {
+                    if used + len >= 65536 { native_write(native_view(out,used),1) used = 0 }
+                    native_copy_into(out,used,path) used = used + len
+                    if native_get_word(opts,4) == 1 { native_set(out,used,0) } else { native_set(out,used,10) }
+                    used = used + 1
+                }
+            }
+            if descend {
+                let dir := native_dir(path)
+                if native_error(dir) == 21 {
+                    // Drain the directory before visiting children. Its records
+                    // remain valid while the shared syscall buffer is reused.
+                    mut pos := 0
+                    if f > 0 { pos = native_get_word(frames,f - 4) }
+                    let start := pos
+                    while true {
+                        let chunk := native_entries(dir)
+                        if native_size(chunk) == 0 { break }
+                        if pos + native_size(chunk) > 16785408 { native_warn("directory stack exhausted\n") native_exit(1) }
+                        native_copy_into(batches,pos,chunk) pos = pos + native_size(chunk)
+                    }
+                    native_put_word(frames,f + 1,start)
+                    native_put_word(frames,f + 2,pos)
+                } else { native_warn("cannot read directory\n") status = 1 }
+                native_close(dir)
+            }
+        }
+        let cur := native_get_word(frames,f + 1)
+        let stop := native_get_word(frames,f + 2)
+        if cur < stop {
+            let batch := native_view(batches,stop)
+            let next := cur + native_byte(batch,cur + 16) + native_byte(batch,cur + 17) * 256
+            native_put_word(frames,f + 1,next)
+            let name := native_span(batch,cur + 19,native_find_byte(batch,cur + 19,0))
+            if name == "." { continue }
+            if name == ".." { continue }
+            if len + native_size(name) + 1 > 4095 { native_warn("path too long\n") status = 1 continue }
+            if len > 0 { if native_byte(path,len - 1) != 47 { native_set(names,len,47) len = len + 1 } }
+            base = len
+            native_copy_into(names,len,name) len = len + native_size(name)
+            hint = native_byte(batch,cur + 18)
+            depth = depth + 1 entering = true continue
+        }
+        
+        if depth == 0 { break }
+        depth = depth - 1
+        len = native_get_word(frames,depth * 6)
+        base = native_get_word(frames,depth * 6 + 5)
+    }
+    native_write(native_view(out,used),1)
+    return status
+}
+let opts := native_alloc(40)
+native_put_word(opts,0,2147483647)
+mut pattern := "*" mut i := 1
+while i <= native_argc() {
+    let s := native_arg(i)
+    if native_size(s) > 0 { if native_byte(s,0) == 45 { break } }
+    i = i + 1
+}
+let first := i
+while i <= native_argc() {
+    let s := native_arg(i) i = i + 1
+    if s == "--version" { native_write("find (Kujo Tiny Builds) experimental\n",1) native_exit(0) }
+    if s == "--help" { native_write("Usage: find [PATH...] [-type f|d|l] [-name GLOB] [-mindepth N] [-maxdepth N] [-print0]\n",1) native_exit(0) }
+    if s == "-print" { continue }
+    if s == "-print0" { native_put_word(opts,4,1) continue }
+    if s == "-a" { continue }
+    if i > native_argc() { fail() }
+    let a := native_arg(i) i = i + 1
+    if s == "-maxdepth" { native_put_word(opts,0,number(a)) continue }
+    if s == "-mindepth" { native_put_word(opts,1,number(a)) continue }
+    if s == "-type" {
+        let k := native_find_byte(" pc d b f l s",0,native_byte(a,0))
+        if k <= 0 { fail() }
+        native_put_word(opts,2,k) continue
+    }
+    if s == "-iname" { native_put_word(opts,3,1) pattern = a continue }
+    if s == "-name" { pattern = a continue }
+    fail()
+}
+if first == 1 { native_exit(walk(".",opts,pattern,opts)) }
+i = 1 mut status := 0
+while i < first {
+    if walk(native_arg(i),opts,pattern,opts) != 0 { status = 1 }
+    i = i + 1
+}
+native_exit(status)

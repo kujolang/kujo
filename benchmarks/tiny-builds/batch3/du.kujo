@@ -1,0 +1,174 @@
+func fail() { native_warn("du: invalid option\n") native_exit(1) }
+func number(s) {
+    if native_size(s) == 0 { fail() }
+    mut v := 0 mut i := 0
+    while i < native_size(s) {
+        let d := native_byte(s,i) - 48
+        if d < 0 { fail() }
+        if d > 9 { fail() }
+        if v > 100000000 { fail() }
+        v = v * 10 + d i = i + 1
+    }
+    return v
+}
+// Hard links are charged once across the whole invocation.
+func duplicate(seen,dev,ino) {
+    mut p := native_and(ino,65535) * 2
+    mut checked := 0
+    while checked < 65536 {
+        if native_get_word(seen,p + 1) == 0 {
+            native_put_word(seen,p,dev) native_put_word(seen,p + 1,ino)
+            return false
+        }
+        if native_get_word(seen,p + 1) == ino { if native_get_word(seen,p) == dev { return true } }
+        p = native_and(p + 2,131071) checked = checked + 1
+    }
+    native_warn("du: hard link table exhausted\n") native_exit(1)
+    return true
+}
+func report(path,total,opts) {
+    mut amount := total
+    if native_get_word(opts,1) == 10 { amount = native_shr(total + 1023,10) }
+    if native_get_word(opts,1) == 20 { amount = native_shr(total + 1048575,20) }
+    native_write(native_number(amount,0),1) native_write("\t",1) native_write(path,1)
+    if native_get_word(opts,5) == 1 { native_write(native_hex("00"),1) } else { native_write("\n",1) }
+}
+// Explicit depth-first stack. getdents64 returns a reusable batch, so
+// retain only the batches on the current path, reclaiming them on ascent.
+func walk(root,opts,pattern,seen) {
+    if native_size(root) > 4095 { native_warn("path too long\n") return 1 }
+    let names := native_alloc(4096)
+    native_copy_into(names,0,root)
+    let frames := native_alloc(2049 * 48)
+    let batches := native_alloc(2049 * 8192)
+    let stats := native_alloc(144)
+    mut depth := 0 mut len := native_size(root) mut base := 0
+    mut j := 0
+    while j + 1 < len { if native_byte(root,j) == 47 { base = j + 1 } j = j + 1 }
+    mut entering := true mut status := 0 mut hint := 0
+    while true {
+        let path := native_view(names,len)
+        let f := depth * 6
+        if entering {
+            entering = false
+            native_put_word(frames,f,len)
+            native_put_word(frames,f + 1,0)
+            native_put_word(frames,f + 2,0)
+            native_put_word(frames,f + 3,0)
+            native_put_word(frames,f + 4,0)
+            native_put_word(frames,f + 5,base)
+            mut descend := false
+            if native_lstat(path,stats) != 0 {
+                native_warn("du: cannot access '") native_warn(path) native_warn("': No such file or directory\n") status = 1
+            } else {
+                let kind := native_and(native_get_word(stats,3),61440)
+                descend = kind == 16384
+                mut charge := true
+                if !descend { if native_get_word(opts,4) == 0 {
+                    if native_get_word(stats,2) > 1 { charge = !duplicate(seen,native_get_word(stats,0),native_get_word(stats,1)) }
+                } }
+                if charge {
+                    mut size := native_get_word(stats,8) * 512
+                    if native_get_word(opts,2) == 1 { size = 0 if kind == 32768 { size = native_get_word(stats,6) } if kind == 40960 { size = native_get_word(stats,6) } }
+                    if native_get_word(opts,2) == 2 { size = 1 }
+                    native_put_word(frames,f + 3,size)
+                    if descend { native_put_word(frames,f + 4,1) }
+                    else { if depth == 0 { native_put_word(frames,f + 4,1) } else { native_put_word(frames,f + 4,native_get_word(opts,3)) } }
+                }
+            }
+            if descend {
+                let dir := native_dir(path)
+                if native_error(dir) == 21 {
+                    // Drain the directory before visiting children. Its records
+                    // remain valid while the shared syscall buffer is reused.
+                    mut pos := 0
+                    if f > 0 { pos = native_get_word(frames,f - 4) }
+                    let start := pos
+                    while true {
+                        let chunk := native_entries(dir)
+                        if native_size(chunk) == 0 { break }
+                        if pos + native_size(chunk) > 16785408 { native_warn("directory stack exhausted\n") native_exit(1) }
+                        native_copy_into(batches,pos,chunk) pos = pos + native_size(chunk)
+                    }
+                    native_put_word(frames,f + 1,start)
+                    native_put_word(frames,f + 2,pos)
+                } else { native_warn("cannot read directory\n") status = 1 }
+                native_close(dir)
+            }
+        }
+        let cur := native_get_word(frames,f + 1)
+        let stop := native_get_word(frames,f + 2)
+        if cur < stop {
+            let batch := native_view(batches,stop)
+            let next := cur + native_byte(batch,cur + 16) + native_byte(batch,cur + 17) * 256
+            native_put_word(frames,f + 1,next)
+            let name := native_span(batch,cur + 19,native_find_byte(batch,cur + 19,0))
+            if name == "." { continue }
+            if name == ".." { continue }
+            if len + native_size(name) + 1 > 4095 { native_warn("path too long\n") status = 1 continue }
+            if len > 0 { if native_byte(path,len - 1) != 47 { native_set(names,len,47) len = len + 1 } }
+            base = len
+            native_copy_into(names,len,name) len = len + native_size(name)
+            hint = native_byte(batch,cur + 18)
+            depth = depth + 1 entering = true continue
+        }
+        let total := native_get_word(frames,f + 3)
+        if depth <= native_get_word(opts,0) {
+            if native_get_word(frames,f + 4) != 0 { report(path,total,opts) }
+        }
+        if depth > 0 { native_put_word(frames,f - 3,native_get_word(frames,f - 3) + total) }
+        else { native_put_word(opts,7,native_get_word(opts,7) + total) }
+        if depth == 0 { break }
+        depth = depth - 1
+        len = native_get_word(frames,depth * 6)
+        base = native_get_word(frames,depth * 6 + 5)
+    }
+    return status
+}
+let opts := native_alloc(64)
+let seen := native_alloc(1048576)
+native_put_word(opts,0,2147483647) native_put_word(opts,1,10)
+mut i := 1
+while i <= native_argc() {
+    let s := native_arg(i) let n := native_size(s)
+    if n < 2 { break }
+    if native_byte(s,0) != 45 { break }
+    i = i + 1
+    if s == "--" { break }
+    if s == "--version" { native_write("du (Kujo Tiny Builds) experimental\n",1) native_exit(0) }
+    if s == "--help" { native_write("Usage: du [-abcklms0] [-d N] [PATH]...\n",1) native_exit(0) }
+    if s == "--apparent-size" { native_put_word(opts,2,1) continue }
+    if s == "--inodes" { native_put_word(opts,2,2) native_put_word(opts,1,0) continue }
+    if s == "--all" { native_put_word(opts,3,1) continue }
+    if s == "--count-links" { native_put_word(opts,4,1) continue }
+    if s == "--summarize" { native_put_word(opts,0,0) continue }
+    if s == "--total" { native_put_word(opts,6,1) continue }
+    if s == "--bytes" { native_put_word(opts,2,1) native_put_word(opts,1,0) continue }
+    if native_find(s,0,"--max-depth=") == 0 { native_put_word(opts,0,number(native_span(s,12,n))) continue }
+    mut j := 1
+    while j < n {
+        let c := native_byte(s,j) j = j + 1
+        if c == 115 { native_put_word(opts,0,0) continue }
+        if c == 97 { native_put_word(opts,3,1) continue }
+        if c == 108 { native_put_word(opts,4,1) continue }
+        if c == 48 { native_put_word(opts,5,1) continue }
+        if c == 99 { native_put_word(opts,6,1) continue }
+        if c == 107 { native_put_word(opts,1,10) continue }
+        if c == 109 { native_put_word(opts,1,20) continue }
+        if c == 98 { native_put_word(opts,2,1) native_put_word(opts,1,0) continue }
+        if c == 100 {
+            mut arg := native_span(s,j,n)
+            if j == n { arg = native_arg(i) i = i + 1 }
+            native_put_word(opts,0,number(arg)) break
+        }
+        fail()
+    }
+}
+mut status := 0
+if i > native_argc() { status = walk(".",opts,"",seen) }
+while i <= native_argc() {
+    if walk(native_arg(i),opts,"",seen) != 0 { status = 1 }
+    i = i + 1
+}
+if native_get_word(opts,6) == 1 { report("total",native_get_word(opts,7),opts) }
+native_exit(status)

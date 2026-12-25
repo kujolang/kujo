@@ -1,0 +1,189 @@
+func fail() { native_warn("xargs: invalid option or argument size\n") native_exit(1) }
+func num(s) {
+    mut i := 0 mut n := 0
+    while i < native_size(s) {
+        let d := native_byte(s,i) - 48
+        if d < 0 { fail() }
+        if d > 9 { fail() }
+        if n > 131072 { fail() }
+        n = n * 10 + d i = i + 1
+    }
+    if n < 1 { fail() }
+    return n
+}
+func trace(argv) {
+    mut p := 0
+    while p < native_size(argv) {
+        if p > 0 { native_warn(" ") }
+        let end := native_find_byte(argv,p,0)
+        let arg := native_span(argv,p,end)
+        mut quote := p == end
+        mut mark := "'"
+        while p < end {
+            let c := native_byte(argv,p)
+            if c <= 32 { quote = true }
+            if c == 34 { quote = true }
+            if c == 39 { quote = true mark = "\"" }
+            p = p + 1
+        }
+        if quote { native_warn(mark) }
+        mut j := 0
+        while j < native_size(arg) {
+            if native_byte(arg,j) == 10 { native_warn("'$'\\n''") }
+            else { native_warn(native_span(arg,j,j + 1)) }
+            j = j + 1
+        }
+        if quote { native_warn(mark) }
+        p = end + 1
+    }
+    native_warn("\n")
+}
+func waitFor(pid) {
+    let status := native_wait(pid)
+    if status < 0 { return 1 }
+    if native_and(status,127) != 0 { return 125 }
+    let code := native_shr(status,8)
+    if code == 255 { return 124 }
+    if code != 0 { return 123 }
+    return 0
+}
+func pushArg(buf,pos,arg) {
+    if pos + native_size(arg) >= 131072 { fail() }
+    native_copy_into(buf,pos,arg)
+    native_set(buf,pos + native_size(arg),0)
+    return pos + native_size(arg) + 1
+}
+func command(buf,start,pattern,value) {
+    if start > native_argc() { return pushArg(buf,0,"echo") }
+    mut n := 0 mut i := start
+    while i <= native_argc() {
+        let arg := native_arg(i)
+        mut p := 0
+        if pattern != "" {
+            while p < native_size(arg) {
+                let j := native_find(arg,p,pattern)
+                if j < 0 { break }
+                if n + j - p + native_size(value) >= 131072 { fail() }
+                native_copy_into(buf,n,native_span(arg,p,j)) n = n + (j - p)
+                native_copy_into(buf,n,value) n = n + native_size(value)
+                p = j + native_size(pattern)
+            }
+        }
+        n = pushArg(buf,n,native_span(arg,p,native_size(arg))) i = i + 1
+    }
+    return n
+}
+mut i := 1 mut max := 131072 mut sep := -1 mut skip := false
+mut jobs := 1 mut pattern := "" mut verbose := false
+while i <= native_argc() {
+    let s := native_arg(i) let n := native_size(s)
+    if n < 2 { break }
+    if native_byte(s,0) != 45 { break }
+    i = i + 1
+    if s == "--" { break }
+    if s == "--version" { native_write("xargs (Kujo Tiny Builds) experimental\n",1) native_exit(0) }
+    if s == "--help" { native_write("Usage: xargs [-0rt] [-n N] [-P N] [-I TOKEN] [-d CHAR] [COMMAND ...]\n",1) native_exit(0) }
+    if s == "--null" { sep = 0 continue }
+    if s == "--no-run-if-empty" { skip = true continue }
+    mut j := 1
+    while j < n {
+        let c := native_byte(s,j) j = j + 1
+        if c == 48 { sep = 0 continue }
+        if c == 114 { skip = true continue }
+        if c == 116 { verbose = true continue }
+        mut v := native_span(s,j,n)
+        if j == n { v = native_arg(i) i = i + 1 }
+        j = n
+        if c == 110 { max = num(v) continue }
+        if c == 80 { jobs = num(v) if jobs > 128 { fail() } continue }
+        if c == 100 { if native_size(v) != 1 { fail() } sep = native_byte(v,0) continue }
+        if c == 73 { if v == "" { fail() } pattern = v skip = true continue }
+        fail()
+    }
+}
+let input := native_collect(native_open(native_argc() + 1))
+let size := native_size(input)
+let buf := native_alloc(131072)
+let word := native_alloc(131072)
+let pids := native_alloc(jobs * 8)
+mut active := 0 mut slot := 0 mut code := 0 mut ran := false
+mut p := 0 mut used := 0 mut count := 0
+// An already packed NUL list can pass through in one copy when the
+// entire request fits and there are no substitutions or count limits.
+if sep == 0 { if pattern == "" { if max == 131072 { if size > 0 {
+    let prefix := command(buf,i,"","")
+    if size + prefix < 131072 {
+        native_copy_into(buf,prefix,input)
+        used = prefix + size
+        if native_byte(input,size - 1) != 0 { native_set(buf,used,0) used = used + 1 }
+        count = 1 p = size
+    }
+} } } }
+while true {
+    mut length := 0 mut quote := 0 mut started := false
+    while p < size {
+        let c := native_byte(input,p) p = p + 1
+        if sep >= 0 {
+            if c == sep { started = true break }
+        } else {
+            if c == 10 { if quote != 0 { fail() } if started { break } continue }
+            if quote == 0 {
+                mut blank := c == 32
+                if c == 9 { blank = true }
+                if blank { if !started { continue } if pattern == "" { break } }
+                if c == 34 { quote = c started = true continue }
+                if c == 39 { quote = c started = true continue }
+                if c == 92 { if p == size { fail() } native_set(word,length,native_byte(input,p)) length = length + 1 p = p + 1 started = true continue }
+            } else { if c == quote { quote = 0 continue } }
+        }
+        if c == 0 { fail() }
+        if length >= 131071 { fail() }
+        native_set(word,length,c) length = length + 1 started = true
+    }
+    if quote != 0 { fail() }
+    mut flush := !started
+    if started {
+        let arg := native_view(word,length)
+        if pattern != "" { used = command(buf,i,pattern,arg) flush = true }
+        else {
+            if count == 0 { used = command(buf,i,"","") }
+            if used + length >= 131072 {
+                if count == 0 { fail() }
+                // Drain the full batch before starting the next one.
+                if active == jobs { let rc := waitFor(native_get_word(pids,slot)) if rc != 0 { code = rc } active = active - 1 }
+                if code >= 124 { break }
+                if verbose { trace(native_view(buf,used)) }
+                let child := native_spawn(native_view(buf,used))
+                if child < 0 { code = 1 break }
+                native_put_word(pids,slot,child) slot = slot + 1 if slot == jobs { slot = 0 }
+                active = active + 1 ran = true count = 0 used = command(buf,i,"","")
+            }
+            used = pushArg(buf,used,arg) count = count + 1
+            if count == max { flush = true }
+        }
+    } else {
+        if count == 0 { if ran { break } if skip { break } used = command(buf,i,"","") }
+    }
+    if flush {
+        if active == jobs {
+            let rc := waitFor(native_get_word(pids,slot)) active = active - 1
+            if rc != 0 { code = rc }
+            if code >= 124 { break }
+        }
+        let argv := native_view(buf,used)
+        if verbose { trace(argv) }
+        let pid := native_spawn(argv)
+        if pid < 0 { code = 1 break }
+        native_put_word(pids,slot,pid)
+        slot = slot + 1 if slot == jobs { slot = 0 }
+        active = active + 1 ran = true count = 0 used = 0
+    }
+    if !started { break }
+}
+while active > 0 {
+    slot = slot - 1 if slot < 0 { slot = jobs - 1 }
+    let rc := waitFor(native_get_word(pids,slot))
+    if rc > code { code = rc }
+    active = active - 1
+}
+native_exit(code)
