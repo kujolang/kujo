@@ -1,0 +1,26 @@
+name: report-host-probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/serious-scripting-phase-e]
+    paths: ['.github/workflows/report-host-probe.yml', 'examples/report_host_probe.rs', 'examples/report-host/invoke.kujo', 'modules/paid_orders.kujo']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --locked --release --all-features --bin kujo --example report_host_probe
+      - name: Measure the same source and library build
+        run: |
+          export KUJO_ISOLATED_IMPORTS=1
+          unset KUJO_MODULE_PATH
+          target/release/examples/report_host_probe "$PWD/target/release/kujo"
