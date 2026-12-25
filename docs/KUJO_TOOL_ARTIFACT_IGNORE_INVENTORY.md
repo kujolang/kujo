@@ -1,7 +1,7 @@
 # Kujo Tool Artifact Ignore Inventory
 
 Status: research snapshot
-Last updated: 2026-12-07
+Last updated: 2026-12-20
 
 This inventory captures local files and directories created by Kujo and adjacent tooling so each repository can share one ignore block. The reusable block is tracked at `config/kujo-tool-artifacts.gitignore`.
 
@@ -38,6 +38,7 @@ This inventory captures local files and directories created by Kujo and adjacent
 | Dispatch | `outputs/`, `outputs/.dispatch-run-index.json`, `outputs/run-*/state.json`, `trace.json`, `trace.md`, `report.json`, `report.md`, exported bundles, `.operator-deps/` | `--output-root` can redirect all run artifacts. The operator rehearsal installer clones pinned Workcell and Eval dependencies into `.operator-deps/`; the directory is local tooling state, while the pinned source reference remains inside that local clone. |
 | Foreman | `artifacts/runs/<run-id>/` containing decision, run, verification, risk, repair, human-decision, summary, and manifest files | The CLI defaults `--output` to `artifacts/runs`; callers may redirect it. README demo repositories under `.foreman/` are caller-selected fixture workspaces and are intentionally not blanket-ignored by the shared block. |
 | Kujo workflow runners | `.runs/<timestamp>/`, `publishing-house-*/.runs/<timestamp>/`, `.work/<timestamp>/`, `.kujo/runs/<run-id>/`, `.kujo/feature-cards/<card-id>/`, `.kujo/agency/auth/<site>/<role>.storage-state.json`, `.kujo/pi/`, `.health.json`, `.login.log`, `agency-runner/.tmp/` | Workflow kits use these roots for local proof packets, disposable workspaces, resumable run state, handoffs, browser/login evidence, and logs. Publishing-house fixture workspaces keep their own `.runs/` roots, and the agency runner keeps temporary files under `agency-runner/.tmp/`; these are covered by exact nested patterns. Kujo Pi creates `.kujo/pi/README.md` with `init` and defaults MCP/Dispatch artifacts to `.kujo/pi/mcp` and `.kujo/pi/dispatch`; track only deliberate project setup. `.kujo/agency/sites/*.yml` profiles are caller-authored config and should be tracked or ignored per repository policy rather than covered by the shared block. |
+| Infrastructure Lab | `.lab/` controller state, experiment receipts, logs, bundles, benchmark evidence, private fetched archives, and recovery collections; `.lab-private/` operator-private state | Infrastructure Lab defaults its controller state to `.lab/`, documents local evidence and logs there, and reserves `.lab-private/` for private operator material. These are generated/local evidence roots, while tracked fixtures, reports, and source manifests remain source-worthy. |
 | PackWrite | `agent/`, `DEEPSEEK_START.md`, `CODEX_REVIEW_PROMPT.md`, `MASTER.md`, `HANDOFF.md`, `REVIEW_CHECKLIST.md`, `TODO.md`, `DECISIONS.md`, `phases/*.md` | Default output directory is `agent`; config can change it. |
 | Kennel | `.kennel_tmp/`, `kennel_packages/`, `.kennel_installer_trash/`, `.kennel_tokens.json`, `hosted-registry/`, local `tokens.json`, benchmark/review logs | `kennel.lock` is normally source-worthy. |
 | ShipCheck | `shipcheck-report.json`, `shipcheck-report.md`, `eval_results/`, `.dogfood/shipcheck/` | CLI primarily writes to stdout unless redirected. |
@@ -81,7 +82,7 @@ This inventory captures local files and directories created by Kujo and adjacent
 | Ability Gateway | `artifacts/live-conformance.json` from live OAuth/gateway certification | The runner writes a mode-0600 redacted receipt while keeping tokens, authorization codes, OAuth state, GitHub credentials, and request bodies out of the file. |
 | TotalRecall | `.totalrecall.local` local config (often credential-bearing), caller-selected reports such as `artifacts/run-report.json`, coverage checks under `artifacts/coverage/` and `.coverage`, and optional Markdown/HTML/local-index destination directories configured via `TOTALRECALL_*_OUTPUT_DIR` | The local config is intentionally ignored; destination roots are caller-selected and can be source-worthy exports, so only known local config and coverage artifact roots are in the shared block. |
 | Benchmarks System | `results/<run-id>/`, `results/<run-id>/source_evidence/`, generated static dashboard `dist/`, and zipped dashboard bundles under `dist-build/` | `BENCHMARK_EXECUTION_KIT/` and `BENCHMARK_REVIEW_KIT/` are source-worthy operator prompts. The benchmark runner output directory is caller-selected; the local dashboard exporter defaults to `results/` and writes `dist/`. |
-| Cross-language local support files | `.DS_Store`, `.cache/`, `.local/`, `__pycache__/`, `*.pyc`, `*.pyo`, `*.pyd` | Observed across many Kujo ecosystem repos from macOS, Python tests, browser/tool caches, and package-install sentinel runs. Track only deliberately authored cache fixtures with repo-specific negations. |
+| Cross-language local support files | `.venv/`, `.DS_Store`, `.cache/`, `.local/`, `__pycache__/`, `*.pyc`, `*.pyo`, `*.pyd` | Observed across Kujo and adjacent repositories from Python virtual environments, macOS metadata, Python tests, browser/tool caches, and package-install sentinel runs. Track only deliberately authored cache or environment fixtures with repo-specific negations. |
 
 ## Reusable Ignore Block
 
@@ -108,6 +109,7 @@ serve multiple rows in the inventory:
 - `/.cinch/pack/` covers generated Cinch wrapper packs beside `/.cinch/artifacts/`.
 - `/.runs/` covers timestamped Kujo workflow-runner packets; `/publishing-house-*/.runs/` covers fixture-local workflow packets; `/.work/` covers disposable workflow workspaces such as `agency-verified-fix-loop/.work/<timestamp>/`; `/agency-runner/.tmp/` covers the agency runner's temporary checkout files.
 - `/.kujo/runs/` covers Agency Runner proof packets; `/.kujo/feature-cards/` covers Feature Card workflow task, spec, context, proof, brief, ledger, handoff, and log packets; `/.kujo/agency/auth/` covers saved browser-session state and login evidence; `/.kujo/pi/` covers Kujo Pi local setup plus default MCP and Dispatch output roots while leaving caller-authored `.kujo/agency/sites/*.yml` profiles and shared packs such as `.kujo/packs/email/` to repo policy.
+- `/.lab/` and `/.lab-private/` cover Infrastructure Lab controller state, experiment receipts, logs, bundles, benchmark evidence, fetched archives, and operator-private material; tracked fixtures and reviewed reports remain available.
 - `/bundles/` covers exported Dispatch bundles beside `/outputs/`, `/.dispatch-run-index.json`, and `/run-*/`.
 - `/.operator-deps/` covers Dispatch's locally installed pinned Workcell and Eval operator dependency clones; the source repositories and their pinned references remain independently managed.
 - `/artifacts/runs/` covers Kujo Foreman's default structured release-evidence packages; caller-selected evidence roots outside this default remain repository policy.
@@ -142,6 +144,7 @@ serve multiple rows in the inventory:
 - `/data/artifacts/`, `/data/alerts.json`, `/data/ward.db`, and `/dashboard/` cover Ward's local alert state, dated reports, SQLite store, and generated dashboard without ignoring its source-worthy `config/*.example.yaml` files.
 - `/.tribunal/` covers Tribunal's default local artifact-store and telemetry roots beside `/tribunal-runs/`.
 - `/.cache/`, `__pycache__/`, `*.py[cod]`, and `.DS_Store` cover local caches, Python bytecode, and macOS metadata commonly emitted across Kujo ecosystem repos.
+- `/.venv/` covers repository-local Python virtual environments observed in Kujo and adjacent tooling repositories; intentionally vendored environment fixtures need a repo-specific negation.
 - `/.coverage` covers TotalRecall's local Python harness coverage marker beside the existing `/artifacts/coverage/` report root.
 - `/.totalrecall.local` covers TotalRecall's documented local config, which is copied from the tracked example and may contain credentials; shared configuration should use a differently named, intentionally tracked file.
 

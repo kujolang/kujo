@@ -110,6 +110,10 @@ lexer or parser diagnostics with source locations and a count of any omitted
 diagnostics. Use the full CLI for network or credential APIs, capability
 flags, script arguments, runtime measurements, interpreter fallback,
 process-lifetime controls, or scheduler deadlines.
+error, while local URL parsing helpers remain available. It accepts only
+`kujo-run [--jit | --safe-backend] FILE`; use the full CLI whenever a program needs network or
+credential APIs, capability flags, script arguments, runtime measurements,
+interpreter fallback, process-lifetime controls, or scheduler deadlines.
 
 `--jit` is not the default runtime mode. When `--jit` is requested for a program
 that contains an unsupported bytecode surface, Kujo emits deterministic fallback

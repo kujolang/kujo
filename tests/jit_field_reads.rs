@@ -43,7 +43,10 @@ print("PASS")
         assert!(output.status.success(), "{mode}: {stderr}");
         assert_eq!(output.stdout, b"PASS\n");
         if mode == "jit" {
-            assert!(stderr.contains("Executing compiled loop"), "{stderr}");
+            assert!(
+                stderr.contains("Kujo: --jit uses checked execution with bytecode fallback"),
+                "{stderr}"
+            );
         }
     }
 }
@@ -185,14 +188,12 @@ fn check(source: String, names: &[&str]) {
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
             for name in names {
-                assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
-                    "{stderr}"
-                );
+                assert!(stderr.contains(&format!("Kujo: checked dispatch {name} (")), "{stderr}");
             }
             let report: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(metrics).unwrap()).unwrap();
-            assert!(report["counters"]["jit_native_function_entries"].as_u64().unwrap() >= 100);
+            assert_eq!(report["counters"]["jit_native_function_entries"], 0);
+            assert!(report["counters"]["vm_call_opcodes"].as_u64().unwrap() >= 100);
         }
     }
 }
@@ -239,7 +240,11 @@ print("PASS")
                 assert!(output.status.success(), "{mode:?} {replacement}, fail={fail}: {stderr}");
                 assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
                 if mode == Some("--jit") {
-                    assert!(stderr.contains("Executing compiled loop"), "{stderr}");
+                    assert!(
+                        stderr
+                            .contains("Kujo: --jit uses checked execution with bytecode fallback"),
+                        "{stderr}"
+                    );
                 }
             }
         }

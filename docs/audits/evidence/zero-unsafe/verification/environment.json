@@ -1,0 +1,43 @@
+{
+  "schema": "kujo.release-performance-environment/v1",
+  "recorded_at": "2026-12-24T01:00:38.388Z",
+  "baseline": {
+    "source_sha": "82c79a67849d8b8c1ddf6998df3a64dea2c7aadc",
+    "binary_sha256": "a5c741dd19e69462a5687b8e26cecb2fdc4d995beb91431960fc390996c8402d",
+    "bytes": 51743624
+  },
+  "candidate": {
+    "source_sha": "382b3b2a113d4a1bb520a842e526cfaff4f8bc4e",
+    "binary_sha256": "8604a5f1f1a361485c782a7cf245c489859129282b3f692b7372b334d4903834",
+    "bytes": 51676136
+  },
+  "corpus_sha": "382b3b2a113d4a1bb520a842e526cfaff4f8bc4e",
+  "corpus_dirty": false,
+  "driver_sha256": "f666af396bd4cb3748f677b3a879f95963c54444d3a6ccf43dd3acd338644298",
+  "runtime_runner_sha256": "09a5ac0b0f1c5adbd57ac5dec96288d27dd02ab5ce10c04ab43c61015ce91bf9",
+  "static_runner_sha256": "34a1db577e618c2fc30ba28ffe72aa8b4201e1275dfa690aeaeff8936a921b4f",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5",
+  "node": "v24.24.0",
+  "platform": "linux",
+  "arch": "x64",
+  "os_release": "7.0.0-1021-aws",
+  "cpu_models": [
+    "Intel(R) Xeon(R) 6975P-C"
+  ],
+  "logical_cpus": 4,
+  "total_memory_bytes": 16463364096,
+  "profile": "release (caller-built; build command and cache state must accompany receipt)",
+  "power_storage": "not controlled; internal regression evidence only",
+  "cache": "two discarded process warmups per mode; not OS-cache-cold measurements",
+  "unsupported": [
+    "total_heap_allocations",
+    "retained_heap_bytes",
+    "filesystem_syscall_counts",
+    "network_request_counts",
+    "child_process_counts"
+  ],
+  "github": {
+    "run_id": "51473212962",
+    "attempt": "1"
+  }
+}

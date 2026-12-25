@@ -1,0 +1,64 @@
+[
+  {
+    "name": "branch",
+    "failures": [
+      "interpreter::native_functions::async_ops::tests::parallel_bytecode_workers_inherit_parent_cancellation",
+      "jit::tests::compiled_discarded_owned_operands_reuse_root_storage",
+      "interpreter::native_functions::async_ops::tests::parallel_bytecode_workers_inherit_parent_cancellation",
+      "jit::tests::compiled_discarded_owned_operands_reuse_root_storage",
+      "collection_fast_paths_survive_optimizer_relocation_and_jit_fallback",
+      "cancellation_releases_execution_capacity_after_language_body_exits",
+      "generated_todo_triage_artifact_is_fresh_and_matches_generator_output",
+      "generated_vm_mismatch_inventory_artifact_is_fresh_and_matches_generator_output",
+      "native_pop_rebind_preserves_nested_snapshots_and_shadowed_calls",
+      "native_pop_rebind_preserves_replacement_errors_and_loop_pairs",
+      "native_task_cancellation_crosses_callback_bridges_and_recovers_admission",
+      "v1_code_todo_triage_script_generates_expected_repo_artifacts",
+      "v1_code_todo_triage_script_is_deterministic_for_repo_scan"
+    ],
+    "fixtures": [
+      "[i] Fixture outcomes: passed=150, failed=0, skipped=11, expected_fail=0, runnable=150, discovered=161",
+      "[i] Fixture outcomes: passed=150, failed=0, skipped=11, expected_fail=0, runnable=150, discovered=161"
+    ],
+    "sha": "f384f838502208148a6f473497985957c9aa7e96",
+    "job": 159074375776,
+    "scope": "all default targets",
+    "passed": 4624,
+    "failed": 13,
+    "ignored": 30
+  },
+  {
+    "name": "base",
+    "failures": [
+      "generated_unsafe_inventory_artifact_is_fresh_and_matches_generator_output",
+      "generated_todo_triage_artifact_is_fresh_and_matches_generator_output",
+      "generated_vm_mismatch_inventory_artifact_is_fresh_and_matches_generator_output",
+      "v1_code_todo_triage_script_generates_expected_repo_artifacts",
+      "v1_code_todo_triage_script_is_deterministic_for_repo_scan"
+    ],
+    "fixtures": [
+      "[i] Fixture outcomes: passed=150, failed=0, skipped=11, expected_fail=0, runnable=150, discovered=161",
+      "[i] Fixture outcomes: passed=150, failed=0, skipped=11, expected_fail=0, runnable=150, discovered=161"
+    ],
+    "sha": "8cf4158f9b463574ee07e1ceaf2b695e128081fa",
+    "job": 159074375998,
+    "scope": "nine selected targets",
+    "passed": 3011,
+    "failed": 5,
+    "ignored": 18
+  },
+  {
+    "name": "release",
+    "failures": [],
+    "fixtures": [
+      "[i] Fixture outcomes: passed=150, failed=0, skipped=11, expected_fail=0, runnable=150, discovered=161",
+      "[i] Fixture outcomes: passed=150, failed=0, skipped=11, expected_fail=0, runnable=150, discovered=161"
+    ],
+    "sha": "82c79a67849d8b8c1ddf6998df3a64dea2c7aadc",
+    "job": 159074375310,
+    "scope": "nine selected targets",
+    "passed": 1798,
+    "failed": 0,
+    "ignored": 9
+  }
+]

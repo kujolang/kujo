@@ -95,7 +95,7 @@ impl BenchmarkRunner {
     pub fn run_jit(&self, name: &str, code: &str) -> BenchmarkResult {
         let mut result = BenchmarkResult::new(name.to_string(), ExecutionMode::JIT);
         if !cfg!(feature = "runtime-jit") {
-            result.set_error("JIT is disabled in this build (enable runtime-jit)".to_string());
+            result.set_error("JIT is disabled in this build".to_string());
             return result;
         }
 

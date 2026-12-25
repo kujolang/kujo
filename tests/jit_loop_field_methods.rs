@@ -1,8 +1,11 @@
+#[path = "support/checked_execution.rs"]
+mod checked_execution;
+
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 #[test]
-fn native_loop_resumes_before_creating_method_receivers() {
+fn checked_loop_preserves_method_receivers() {
     check(
         r#"
 func once() {
@@ -59,10 +62,7 @@ fn check(source: String) {
         assert!(output.status.success(), "{mode:?}: {stderr}");
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
-            assert!(stderr.contains("Executing compiled loop"), "{stderr}");
-            let report: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(metrics).unwrap()).unwrap();
-            assert!(report["counters"]["jit_native_boundary_entries"].as_u64().unwrap() > 0);
+            checked_execution::verify(&metrics, &stderr, "success", true, &[]);
         }
     }
 }

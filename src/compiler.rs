@@ -705,7 +705,7 @@ impl Compiler {
             }
 
             Stmt::While { condition, body, .. } => {
-                let append_fast_exit =
+                let mut fast_exit =
                     if let Some((target_slot, index_slot, limit_slot, append_char)) =
                         self.match_append_char_until_local_pattern(condition, body)
                     {
@@ -734,10 +734,12 @@ impl Compiler {
                 if let Some((map_slot, sum_slot, index_slot, limit_slot)) =
                     self.match_sum_int_map_until_local_pattern(condition, body)
                 {
-                    self.chunk.emit(OpCode::SumIntMapUntilLocalInPlace(
-                        map_slot, sum_slot, index_slot, limit_slot,
-                    ));
-                    return Ok(());
+                    // The source can be an array or a dynamically supplied map.
+                    // Keep a real loop for misses, handlers and non-integer values.
+                    self.chunk
+                        .emit(OpCode::TryIndexedSum(map_slot, sum_slot, index_slot, limit_slot));
+                    fast_exit = Some(self.chunk.emit(OpCode::JumpIfTrue(0)));
+                    self.chunk.emit(OpCode::Pop);
                 }
 
                 let loop_start = self.chunk.instructions.len();
@@ -780,7 +782,7 @@ impl Compiler {
                 self.loop_runtime_depths.pop();
                 self.loop_try_depths.pop();
 
-                if let Some(fast_exit) = append_fast_exit {
+                if let Some(fast_exit) = fast_exit {
                     let done = self.chunk.emit(OpCode::Jump(0));
                     self.chunk.patch_jump(fast_exit);
                     self.chunk.emit(OpCode::Pop);

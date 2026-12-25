@@ -9,6 +9,8 @@ pub(crate) mod command_job;
 use crate::builtins;
 use crate::interpreter::{DictMap, Value};
 use crate::runtime_limits;
+#[cfg(unix)]
+use process_wrap::std::{ChildWrapper, CommandWrap, ProcessSession};
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -16,11 +18,9 @@ use std::io::{Read, Write};
 use std::os::fd::AsFd;
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
-#[cfg(unix)]
-use std::os::unix::process::CommandExt;
-#[cfg(windows)]
-use std::os::windows::io::{AsRawHandle, FromRawHandle};
-use std::process::{Child, Command, Stdio};
+#[cfg(not(unix))]
+use std::process::Child;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::{Arc, Once};
@@ -85,23 +85,42 @@ pub(crate) struct ProcessExecutionResult {
 static PROCESS_CANCEL_SIGNAL: AtomicI32 = AtomicI32::new(0);
 static PROCESS_SIGNAL_HANDLER: Once = Once::new();
 
-#[cfg(unix)]
-extern "C" fn process_signal_handler(signal: libc::c_int) {
-    let _ = PROCESS_CANCEL_SIGNAL.compare_exchange(0, signal, Ordering::SeqCst, Ordering::SeqCst);
-}
-
 pub(crate) fn process_cancel_signal() -> Option<i32> {
     let signal = PROCESS_CANCEL_SIGNAL.load(Ordering::SeqCst);
     (signal != 0).then_some(signal)
 }
 
+#[cfg(unix)]
+pub(crate) fn register_shutdown_signals(target: &'static AtomicI32) {
+    use channel_sender::{generic::Sender, SendError};
+    use signal_handler::register::{RegisterType, Registers};
+
+    // The sender runs in signal context. Keep it to one lock-free atomic
+    // operation so even two signals before the next poll retain the first.
+    #[derive(Clone)]
+    struct FirstSignal {
+        target: &'static AtomicI32,
+        signal: i32,
+    }
+    impl Sender<RegisterType> for FirstSignal {
+        fn send(&self, _: RegisterType) -> Result<(), SendError<RegisterType>> {
+            let _ =
+                self.target.compare_exchange(0, self.signal, Ordering::SeqCst, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    for signal in [libc::SIGINT, libc::SIGTERM] {
+        let mut signals = Registers::new();
+        signals.insert(RegisterType::WaitForStop, vec![signal]);
+        let _ = signals.register(FirstSignal { target, signal });
+    }
+}
+
 pub(crate) fn install_process_signal_handler() {
     PROCESS_SIGNAL_HANDLER.call_once(|| {
         #[cfg(unix)]
-        unsafe {
-            libc::signal(libc::SIGINT, process_signal_handler as *const () as libc::sighandler_t);
-            libc::signal(libc::SIGTERM, process_signal_handler as *const () as libc::sighandler_t);
-        }
+        register_shutdown_signals(&PROCESS_CANCEL_SIGNAL);
     });
 }
 
@@ -651,29 +670,25 @@ fn render_command_for_error(program: &str, args: &[String]) -> String {
 }
 
 #[cfg(unix)]
-fn start_process_group(command: &mut Command) {
-    unsafe {
-        command.pre_exec(|| {
-            if libc::setsid() == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-}
-
-#[cfg(not(unix))]
-fn start_process_group(_command: &mut Command) {}
+type Child = Box<dyn ChildWrapper>;
 
 #[cfg(not(windows))]
 fn terminate_process_tree(child: &mut Child) {
     #[cfg(unix)]
     {
-        let process_group = -(child.id() as libc::pid_t);
-        if unsafe { libc::kill(process_group, libc::SIGKILL) } == 0 {
-            return;
+        use rustix::process::{kill_process_group, Pid, Signal};
+        if let Some(leader) = child.try_inner_child() {
+            if kill_process_group(Pid::from_child(leader), Signal::KILL).is_ok() {
+                return;
+            }
+        }
+        // A leader that exited during pipe draining may already be reaped.
+        // Signal a single PID only while it still belongs to our live child.
+        if matches!(child.try_wait(), Ok(None)) {
+            let _ = child.start_kill();
         }
     }
+    #[cfg(not(unix))]
     let _ = child.kill();
 }
 
@@ -695,27 +710,15 @@ fn reopen_stdin_spool_read_only(spool: &tempfile::NamedTempFile) -> std::io::Res
 
 #[cfg(windows)]
 fn reopen_stdin_spool_read_only(spool: &tempfile::NamedTempFile) -> std::io::Result<File> {
-    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
-    use windows_sys::Win32::Storage::FileSystem::{
-        ReOpenFile, FILE_GENERIC_READ, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    };
+    use std::os::windows::io::AsHandle;
+    use winx::file::{reopen_file, AccessMode, Flags, ShareMode};
 
-    // SAFETY: the source handle belongs to the live NamedTempFile, the requested
-    // access is read-only, and the returned handle is checked before ownership.
-    let handle = unsafe {
-        ReOpenFile(
-            spool.as_file().as_raw_handle(),
-            FILE_GENERIC_READ,
-            FILE_SHARE_DELETE | FILE_SHARE_READ | FILE_SHARE_WRITE,
-            0,
-        )
-    };
-    if handle == INVALID_HANDLE_VALUE {
-        return Err(std::io::Error::last_os_error());
-    }
-    // SAFETY: ReOpenFile returned a fresh, valid handle that is transferred
-    // exactly once into File for automatic closure.
-    Ok(unsafe { File::from_raw_handle(handle) })
+    reopen_file(
+        spool.as_file().as_handle(),
+        AccessMode::FILE_GENERIC_READ,
+        ShareMode::FILE_SHARE_DELETE | ShareMode::FILE_SHARE_READ | ShareMode::FILE_SHARE_WRITE,
+        Flags::empty(),
+    )
 }
 
 #[cfg(not(any(unix, windows)))]
@@ -773,7 +776,6 @@ fn run_command_with_spawn_error(
     if let Some(cwd) = &options.cwd {
         command.current_dir(cwd);
     }
-    start_process_group(&mut command);
 
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(input) = stdin_input {
@@ -806,7 +808,14 @@ fn run_command_with_spawn_error(
 
     #[cfg(windows)]
     let (mut child, job) = command_job::CommandJob::spawn(&mut command).map_err(spawn_error)?;
-    #[cfg(not(windows))]
+    #[cfg(unix)]
+    let mut child = {
+        // setsid creates a new process group and detaches the controlling terminal.
+        // Kujo polls the leader and pipe readers independently, so keep the
+        // session but leave group-wide waits to our existing deadline loop.
+        CommandWrap::from(command).wrap(ProcessSession).spawn().map_err(spawn_error)?.into_inner()
+    };
+    #[cfg(not(any(windows, unix)))]
     let mut child = command.spawn().map_err(spawn_error)?;
 
     let terminate = |child: &mut Child| -> Result<(), Value> {
@@ -825,13 +834,17 @@ fn run_command_with_spawn_error(
         Ok(())
     };
 
-    let Some(mut stdout_reader) = child.stdout.take() else {
+    #[cfg(unix)]
+    let (stdout, stderr) = (child.stdout().take(), child.stderr().take());
+    #[cfg(not(unix))]
+    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+    let Some(mut stdout_reader) = stdout else {
         return Err(error_object(format!(
             "Failed to capture stdout for process '{}'",
             command_label
         )));
     };
-    let Some(mut stderr_reader) = child.stderr.take() else {
+    let Some(mut stderr_reader) = stderr else {
         return Err(error_object(format!(
             "Failed to capture stderr for process '{}'",
             command_label
@@ -2069,6 +2082,27 @@ mod tests {
         use std::io::Write;
         match mode.as_str() {
             "success" => {}
+            #[cfg(unix)]
+            "session" => {
+                use rustix::process::{getpgrp, getpid, getsid};
+                assert_eq!(getsid(None).unwrap(), getpid());
+                assert_eq!(getpgrp(), getpid());
+            }
+            #[cfg(unix)]
+            "interrupt-first" | "terminate-first" => {
+                use nix::sys::signal::{raise, Signal};
+                super::install_process_signal_handler();
+                crate::http_request_utils::install_routed_http_shutdown_handler();
+                let (first, second) = if mode == "interrupt-first" {
+                    (Signal::SIGINT, Signal::SIGTERM)
+                } else {
+                    (Signal::SIGTERM, Signal::SIGINT)
+                };
+                raise(first).unwrap();
+                raise(second).unwrap();
+                assert_eq!(super::process_cancel_signal(), Some(first as i32));
+                assert!(crate::http_request_utils::routed_http_shutdown_requested());
+            }
             "failure" => {
                 eprint!("converter rejected input");
                 std::process::exit(7);
@@ -2093,6 +2127,20 @@ mod tests {
         ]);
         command.env("KUJO_GIF_CONVERTER_FIXTURE", mode);
         command
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn managed_command_leads_a_new_session_and_process_group() {
+        assert!(matches!(super::run_gif_converter(gif_fixture("session")), Value::Bool(true)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn first_shutdown_signal_survives_until_poll() {
+        for mode in ["interrupt-first", "terminate-first"] {
+            assert!(gif_fixture(mode).status().unwrap().success());
+        }
     }
 
     #[test]

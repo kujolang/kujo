@@ -82,16 +82,12 @@ fn run(source: &str, compiled_name: &str) {
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
             if compiled_name == "bump" {
-                assert!(stderr.contains("Successfully compiled function 'shadow'"), "{stderr}");
-                assert!(stderr.contains("Successfully compiled function 'set_count'"), "{stderr}");
-            }
-            if compiled_name == "recurse" {
-                assert!(stderr.contains("with direct-arg optimization for recursion"), "{stderr}");
-                assert!(stderr.contains("direct-arg call to 'recurse'"), "{stderr}");
+                assert!(stderr.contains("Kujo: checked dispatch shadow ("), "{stderr}");
+                assert!(stderr.contains("Kujo: checked dispatch set_count ("), "{stderr}");
             }
 
             assert!(
-                stderr.contains(&format!("Successfully compiled function '{compiled_name}'")),
+                stderr.contains(&format!("Kujo: checked dispatch {compiled_name} (")),
                 "{stderr}"
             );
         }
@@ -131,16 +127,16 @@ fn direct_native_assignment_reads_the_argument_and_updates_the_global() {
         name.hash(&mut hash);
         names.insert(hash.finish(), name.to_string());
     }
-    let mut ctx = VMContext::new(&mut stack, &mut locals, &mut globals);
-    ctx.var_names_ptr = &mut names;
+    let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
+    ctx.var_names = Some(&names);
     for value in [17, 42, -5] {
-        // SAFETY: the compiler and all context-owned structures remain live, and
-        // this call has exclusive access to the context and its pointed-to maps.
-        let result = unsafe { compiled(&mut ctx, value) };
+        let result = jit.invoke_compiled_fn_with_arg(compiled, &mut ctx, value);
         assert!(ctx.runtime_error.is_none());
         assert_eq!(result, value);
-        assert!(matches!(globals.get("count"), Some(Value::Int(actual)) if *actual == value));
-        assert!(!locals.contains_key("count"));
+        assert!(
+            matches!(ctx.globals.as_deref().unwrap().get("count"), Some(Value::Int(actual)) if *actual == value)
+        );
+        assert!(!ctx.locals.as_deref().unwrap().contains_key("count"));
     }
 }
 

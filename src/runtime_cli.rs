@@ -133,17 +133,21 @@ struct RunCommandArgs {
     #[arg(long)]
     interpreter: bool,
 
-    /// Opt in to experimental JIT compilation for JIT-compatible bytecode surfaces.
+    /// Compatibility flag for the default safe VM. No native compilation.
     #[arg(long, default_value_t = false)]
     jit: bool,
 
-    /// Force bytecode execution without Cranelift, including in native-default builds.
+    /// Run ordinary bytecode without function plans.
     #[arg(long, conflicts_with_all = ["interpreter", "jit", "auto_jit"])]
     vm: bool,
 
-    /// Experimental automatic tiering. Start on the VM and promote hot loops and functions.
+    /// Compatibility flag for the default safe VM.
     #[arg(long, conflicts_with_all = ["interpreter", "jit"])]
     auto_jit: bool,
+
+    /// Explicitly select the default checked Rust plans with VM fallback.
+    #[arg(long, conflicts_with_all = ["interpreter", "jit", "auto_jit", "vm"])]
+    safe_backend: bool,
 
     /// Write bounded VM measurements to a new JSON file (never overwrites)
     #[arg(long, conflicts_with = "interpreter")]
@@ -1351,7 +1355,10 @@ fn reserved_external_alias_error(name: &str) -> Option<String> {
 }
 
 fn needs_async_runtime(cli: &Cli) -> bool {
-    !matches!(cli.command, Some(Commands::Check { .. } | Commands::Run(_)))
+    !matches!(
+        cli.command,
+        Some(Commands::Check { .. } | Commands::Run(_) | Commands::LspDiagnostics { .. })
+    )
 }
 
 fn run_cli(cli: Cli) {
@@ -1385,6 +1392,22 @@ fn run_cli(cli: Cli) {
 // These complete, flag-free invocations need no Clap command tree. Every
 // option, separator, script argument and ambiguous path stays with Clap.
 fn simple_file_command(args: &[std::ffi::OsString]) -> Option<Cli> {
+    if let [command, tail @ ..] = args {
+        if command == "lsp-diagnostics" {
+            let (file, json) = match tail {
+                [file] => (file, false),
+                [file, flag] if flag == "--json" => (file, true),
+                [flag, file] if flag == "--json" => (file, true),
+                _ => return None,
+            };
+            if file.is_empty() || file.as_encoded_bytes().starts_with(b"-") {
+                return None;
+            }
+            return Some(Cli {
+                command: Some(Commands::LspDiagnostics { file: file.into(), json }),
+            });
+        }
+    }
     let (command, file, quiet) = match args {
         [command, file] => (command, file, false),
         [command, flag, file] if command == "check" && flag == "--quiet" => (command, file, true),
@@ -1456,8 +1479,9 @@ pub fn run() {
         any(target_arch = "x86_64", target_arch = "aarch64")
     ))]
     if fast_run_cli.is_none() {
-        if let Some(cli @ Cli { command: Some(Commands::Check { .. }) }) =
-            simple_file_command(&std::env::args_os().skip(1).take(4).collect::<Vec<_>>())
+        if let Some(
+            cli @ Cli { command: Some(Commands::Check { .. } | Commands::LspDiagnostics { .. }) },
+        ) = simple_file_command(&std::env::args_os().skip(1).take(4).collect::<Vec<_>>())
         {
             stacker::grow(VM_EXECUTION_STACK_SIZE, || run_cli(cli));
             return;
@@ -1515,6 +1539,7 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
         jit,
         vm: vm_only,
         auto_jit,
+        safe_backend: _,
         scheduler_timeout_ms,
         measurements,
         scheduler_no_timeout,
@@ -1560,7 +1585,6 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
         && !interpreter
         && !jit
         && !auto_jit
-        && (!cfg!(feature = "native-default") || vm_only)
         && capability_policy == RuntimeCapabilityPolicy::trusted()
         && !capabilities.untrusted
         && !capabilities.deny_private_net
@@ -1583,15 +1607,6 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
     };
     let stmts = if cached.is_none() { parse_source(&code, &filename) } else { Vec::new() };
     let source_parse_wall_ns = if ARTIFACT { 0 } else { source_parse_started.elapsed().as_nanos() };
-    // The rollout build never silently changes restricted or diagnostic runs.
-    let automatic_default = !ARTIFACT
-        && cfg!(feature = "native-default")
-        && !vm_only
-        && !jit
-        && !interpreter
-        && measurements.is_none()
-        && capability_policy == RuntimeCapabilityPolicy::trusted()
-        && std::env::var_os("DEBUG_VM").is_none();
     let mut measurement_output = measurements.map(|path| {
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);
@@ -1657,23 +1672,16 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
                             vm.add_module_search_path(search_path);
                         }
                     }
-                    let jit_requested = jit && std::env::var("DISABLE_JIT").is_err();
-                    if (auto_jit || automatic_default)
-                        && cfg!(feature = "runtime-jit")
-                        && std::env::var_os("DISABLE_JIT").is_none()
+                    if jit
+                        && ["DEBUG_JIT", "DEBUG_JIT_LOOP", "DEBUG_JIT_CALL"]
+                            .iter()
+                            .any(|name| std::env::var(name).as_deref() == Ok("1"))
                     {
-                        vm.enable_auto_jit();
-                    } else {
-                        vm.set_jit_enabled(jit_requested);
+                        eprintln!("Kujo: --jit uses checked execution with bytecode fallback");
+                        vm.checked_dispatches = Some(Box::default());
                     }
-
-                    if jit_requested {
-                        if let Err(reason) = vm.validate_jit_supported_surfaces(&chunk) {
-                            eprintln!(
-                                            "JIT opt-in requested; unsupported bytecode regions will use the VM ({}).",
-                                            reason
-                                        );
-                        }
+                    if vm_only {
+                        vm.set_jit_enabled(false);
                     }
                     vm.set_capability_policy(capability_policy.clone());
 
@@ -1700,6 +1708,14 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
                         Err(e) => Err(e),
                     };
 
+                    if let Some(counts) = vm.checked_dispatches.take() {
+                        for (name, count) in *counts {
+                            eprintln!(
+                                "Kujo: checked dispatch {} ({count} calls)",
+                                name.escape_default()
+                            );
+                        }
+                    }
                     (exec_result, vm.get_call_stack())
                 }));
 

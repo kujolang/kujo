@@ -22,39 +22,15 @@ pub(crate) fn rss(child: &Child) -> u64 {
     }
     #[cfg(windows)]
     {
-        use std::os::windows::io::AsRawHandle;
-        working_set(child.as_raw_handle()).1
+        process(child).GetProcessMemoryInfo().unwrap().WorkingSetSize as u64
     }
 }
 
 #[cfg(windows)]
-pub(crate) fn working_set(handle: std::os::windows::io::RawHandle) -> (u64, u64) {
-    // PROCESS_MEMORY_COUNTERS from psapi.h. DWORD fields precede eight SIZE_Ts.
-    #[repr(C)]
-    #[derive(Default)]
-    struct Counters {
-        size: u32,
-        page_faults: u32,
-        peak: usize,
-        current: usize,
-        other_sizes: [usize; 6],
-    }
-    #[link(name = "psapi")]
-    extern "system" {
-        fn GetProcessMemoryInfo(
-            process: *mut std::ffi::c_void,
-            counters: *mut Counters,
-            size: u32,
-        ) -> i32;
-    }
-    let mut c = Counters { size: std::mem::size_of::<Counters>() as u32, ..Counters::default() };
-    let size = c.size;
-    // SAFETY: both callers own a live child process handle through this call.
-    // c is an initialized uniquely borrowed ABI-sized struct. The API does
-    // not retain its pointer or close the process handle.
-    let ok = unsafe { GetProcessMemoryInfo(handle, &mut c, size) };
-    assert_ne!(ok, 0, "GetProcessMemoryInfo: {}", std::io::Error::last_os_error());
-    (c.peak as u64, c.current as u64)
+pub(crate) fn process(child: &Child) -> winsafe::guard::CloseHandleGuard<winsafe::HPROCESS> {
+    use winsafe::{co::PROCESS, HPROCESS};
+    HPROCESS::OpenProcess(PROCESS::QUERY_INFORMATION | PROCESS::VM_READ, false, child.id())
+        .expect("open child for memory sampling")
 }
 
 pub(crate) fn sample(argv: &[String], large: bool) {

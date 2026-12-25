@@ -1056,15 +1056,7 @@ fn stdin_input() -> bool {
     }
     #[cfg(windows)]
     {
-        use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::Storage::FileSystem::{
-            GetFileType, FILE_TYPE_DISK, FILE_TYPE_PIPE,
-        };
-
-        let stdin = io::stdin();
-        // SAFETY: GetFileType inspects the process's stdin handle without taking ownership.
-        let kind = unsafe { GetFileType(stdin.as_raw_handle()) };
-        matches!(kind, FILE_TYPE_DISK | FILE_TYPE_PIPE)
+        winx::winapi_util::file::typ(io::stdin()).is_ok_and(|kind| kind.is_disk() || kind.is_pipe())
     }
     #[cfg(not(any(unix, windows)))]
     {
@@ -2228,48 +2220,13 @@ impl RecordWrite for FileOutput {
             Self::Memory { bytes, limit } if length <= *limit - bytes.len() => {
                 reserve_dense_spool(bytes, *limit, length);
                 bytes.reserve(length);
-                let end = bytes.len() + length;
-                let mut space = &mut bytes.spare_capacity_mut()[..length];
                 for part in parts {
-                    let (destination, rest) = space.split_at_mut(part.len());
-                    copy_spool_part(destination, part);
-                    space = rest;
+                    bytes.extend_from_slice(part);
                 }
-                assert!(space.is_empty());
-                // SAFETY: reserve provides the space, and the loop has
-                // initialized every byte in the exact appended range.
-                unsafe { bytes.set_len(end) };
                 Ok(())
             }
             Self::Disk(file) => file.write_record_sized(parts, length),
             _ => write_record_parts(self, parts, 0),
-        }
-    }
-}
-
-#[inline(always)]
-fn copy_spool_part(destination: &mut [std::mem::MaybeUninit<u8>], source: &[u8]) {
-    let len = destination.len();
-    let out = destination.as_mut_ptr().cast::<u8>();
-    let input = source.as_ptr();
-    assert_eq!(len, source.len());
-    // SAFETY: the slices have equal lengths and distinct storage. In the
-    // fixed-width cases both copies fit and cover the entire destination.
-    unsafe {
-        match len {
-            16..=31 => {
-                std::ptr::copy_nonoverlapping(input, out, 16);
-                std::ptr::copy_nonoverlapping(input.add(len - 16), out.add(len - 16), 16);
-            }
-            32..=63 => {
-                std::ptr::copy_nonoverlapping(input, out, 32);
-                std::ptr::copy_nonoverlapping(input.add(len - 32), out.add(len - 32), 32);
-            }
-            64..=127 => {
-                std::ptr::copy_nonoverlapping(input, out, 64);
-                std::ptr::copy_nonoverlapping(input.add(len - 64), out.add(len - 64), 64);
-            }
-            _ => std::ptr::copy_nonoverlapping(input, out, len),
         }
     }
 }

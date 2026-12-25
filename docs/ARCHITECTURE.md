@@ -277,6 +277,8 @@ Kujo `v1.11.0` is the current stable release.
 
 ## 8. Related Docs
 
+- [Rust source migration and native interface requirements](audits/ZERO_UNSAFE_MIGRATION.md)
+
 - `README.md`
 - `ROADMAP.md`
 - `docs/VM_INTERPRETER_PARITY_MATRIX.md`

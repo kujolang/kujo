@@ -1,0 +1,18 @@
+func step(n) {
+    return ((n * 7 + 3) - (n * 2)) % 101
+}
+mut warm := 0
+while warm < 160 {
+    assert_equal(step(warm), (warm * 5 + 3) % 101)
+    warm += 1
+}
+let before := time_ns()
+mut total := 0
+mut i := 0
+while i < 202000 {
+    total += step(i)
+    i += 1
+}
+let elapsed := time_ns() - before
+assert_equal(total, 10100000)
+print(elapsed)

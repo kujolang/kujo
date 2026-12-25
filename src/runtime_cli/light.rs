@@ -16,10 +16,7 @@ use std::{
 fn read(path: &Path, source: bool) -> Option<Chunk> {
     if source {
         #[cfg(unix)]
-        if !cfg!(debug_assertions)
-            && !cfg!(feature = "native-default")
-            && std::env::var_os("KUJO_BYTECODE_CACHE").is_some()
-        {
+        if !cfg!(debug_assertions) && std::env::var_os("KUJO_BYTECODE_CACHE").is_some() {
             let text = crate::parser::read_source_file(path).ok()?;
             return cache::Cache::open(path, &text)?.load();
         }

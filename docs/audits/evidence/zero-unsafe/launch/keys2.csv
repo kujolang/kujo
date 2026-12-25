@@ -1,0 +1,5 @@
+case,metric,baseline_ms,branch_ms,median_paired_delta_pct,slower_pairs,pairs,mad_pp
+vm/integer_keys,wall_ns,174.1934,149.6527,-13.81,2,20,1.05
+vm/integer_keys,kernel_ns,142.0343,117.4630,-17.38,2,20,0.55
+jit/integer_keys,wall_ns,71.0092,59.3752,-13.50,0,20,3.13
+jit/integer_keys,kernel_ns,30.1580,19.1541,-36.57,0,20,1.91

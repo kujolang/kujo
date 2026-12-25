@@ -67,14 +67,12 @@ print("PASS")
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
             for name in ["build", "empty", "risky", "chain"] {
-                assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
-                    "{stderr}"
-                );
+                assert!(stderr.contains(&format!("Kujo: checked dispatch {name} (")), "{stderr}");
             }
             let report: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(metrics).unwrap()).unwrap();
-            assert!(report["counters"]["jit_native_function_entries"].as_u64().unwrap() >= 300);
+            assert_eq!(report["counters"]["jit_native_function_entries"], 0);
+            assert!(report["counters"]["vm_call_opcodes"].as_u64().unwrap() >= 300);
         }
     }
 }

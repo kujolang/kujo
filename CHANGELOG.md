@@ -124,6 +124,16 @@ This file records user-visible changes to Kujo, following
 - Defer regex text for ignore globs and publish parallel search output directly from traversal workers. Preserve match status when a downstream reader closes during parallel search.
 - Match extension-gated ignore globs with a single star using literal byte comparisons.
 - Wake idle native search workers when traversal work is available and remove periodic worker polling.
+- On the checked execution candidate, the Rust compiler facade now returns an owned scalar bytecode plan for detached slot calls. Pass the plan by reference to `invoke_compiled_fn`. Use `VM::prepare_bytecode_function` to validate common operands and cache dispatch metadata without requesting machine code.
+
+- Release candidate only. Both launchers and new VMs use checked Rust execution plans by default with ordinary bytecode fallback. Legacy JIT flags remain accepted, but no machine code is generated. The Cranelift feature and low-level native compilation API are retired on this branch. Native integration and performance parity are still under evaluation.
+
+- Windows builds now require Rust 1.100.1 for handle-relative file publication with arcforge-platform-fs. Linux and macOS retain the Rust 1.89 minimum.
+
+- Forbid unsafe Rust in Kujo and require zero source sites in the [repository inventory](docs/generated/UNSAFE_INVENTORY.md).
+
+- Upgrade OpenEXR to 1.74.3 and keep its parallel decoding enabled directly. This removes the local SIMD and AV1 encoder patches while retaining Kujo’s image formats.
+
 - Add search color styles and hyperlinks, generated help and shell completions, debug and trace diagnostics, and the remaining pattern, context and output flag families.
 - Bound external search helper diagnostics and preserve match output on early helper failure. Reduce repeated record scans and writes during plain dense-output searches.
 

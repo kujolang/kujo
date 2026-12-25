@@ -398,54 +398,27 @@ fn publish_dir(source: &Path, dest: &Path) -> Result<(), String> {
     if !fs::symlink_metadata(source).map_err(io)?.is_dir() {
         return Err("source must be a non-symlink directory".into());
     }
-    #[cfg(unix)]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
-        use std::os::unix::ffi::OsStrExt;
-        let src =
-            std::ffi::CString::new(source.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
-        let dst = std::ffi::CString::new(dest.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
-        #[cfg(target_os = "macos")]
-        let result = unsafe { libc::renamex_np(src.as_ptr(), dst.as_ptr(), libc::RENAME_EXCL) };
-        #[cfg(target_os = "linux")]
-        let result = unsafe {
-            libc::renameat2(
-                libc::AT_FDCWD,
-                src.as_ptr(),
-                libc::AT_FDCWD,
-                dst.as_ptr(),
-                libc::RENAME_NOREPLACE,
-            )
-        };
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        return Err("atomic directory publication unsupported".into());
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
-        if result != 0 {
-            return Err(std::io::Error::last_os_error().to_string());
-        }
+        use rustix::fs::{renameat_with, RenameFlags, CWD};
+        renameat_with(CWD, source, CWD, dest, RenameFlags::NOREPLACE)
+            .map_err(|error| io(error.into()))
     }
     #[cfg(windows)]
     {
-        use std::os::windows::ffi::OsStrExt;
-        let wide_path = |path: &Path| -> Result<Vec<u16>, String> {
-            let mut units: Vec<u16> = path.as_os_str().encode_wide().collect();
-            if units.contains(&0) {
+        // MoveFileEx with no flags is a single no-replace, same-volume rename.
+        fn checked_path(path: &Path) -> Result<&str, String> {
+            let name = path.to_str().ok_or("path is not valid Unicode")?;
+            if name.contains('\0') {
                 return Err("path contains a NUL character".into());
             }
-            units.push(0);
-            Ok(units)
-        };
-        let src = wide_path(source)?;
-        let dst = wide_path(dest)?;
-        // SAFETY: both owned, NUL-terminated UTF-16 arrays remain alive for
-        // this call. Flags zero prohibit replacing an existing destination.
-        let result = unsafe {
-            windows_sys::Win32::Storage::FileSystem::MoveFileExW(src.as_ptr(), dst.as_ptr(), 0)
-        };
-        if result == 0 {
-            return Err(std::io::Error::last_os_error().to_string());
+            Ok(name)
         }
+        winsafe::MoveFileEx(checked_path(source)?, Some(checked_path(dest)?), Default::default())
+            .map_err(|error| io(std::io::Error::from_raw_os_error(u32::from(error) as i32)))
     }
-    Ok(())
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+    Err("atomic directory publication unsupported".into())
 }
 #[cfg(feature = "runtime-network")]
 fn http_file(url: String, destination: String, options: Json) -> Result<Value, String> {
@@ -1089,6 +1062,18 @@ mod tests {
         }
     }
     #[test]
+    fn process_usage_preserves_units_and_unknown_measurements() {
+        let (cpu, rss) = process_usage_snapshot().unwrap();
+        #[cfg(unix)]
+        {
+            assert!(cpu.is_some_and(|seconds| seconds.is_finite() && seconds >= 0.0));
+            assert!(rss.is_some_and(|bytes| bytes >= 1024));
+        }
+        #[cfg(not(unix))]
+        assert_eq!((cpu, rss), (None, None));
+    }
+
+    #[test]
     fn url_components_reports_tuple_and_opaque_origins() {
         for (url, origin) in [
             ("https://example.com/path", "https://example.com"),
@@ -1349,12 +1334,9 @@ mod url_compatibility_tests {
 pub(crate) fn process_usage_snapshot() -> Result<(Option<f64>, Option<u64>), String> {
     #[cfg(unix)]
     {
-        // SAFETY: rusage is a C numeric struct; getrusage writes to a valid,
-        // exclusively borrowed stack object. No pointers escape this call.
-        let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
-        if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 {
-            return Err(std::io::Error::last_os_error().to_string());
-        }
+        use nix::sys::resource::{getrusage, UsageWho};
+        let usage = getrusage(UsageWho::RUSAGE_SELF).map_err(|error| io(error.into()))?;
+        let usage = usage.as_ref();
         let cpu = usage.ru_utime.tv_sec as f64
             + usage.ru_stime.tv_sec as f64
             + (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) as f64 / 1_000_000.0;

@@ -10,9 +10,9 @@ fn compiled_callback_bridge_guards_arguments_without_discarding_integer_code() {
     );
     let chunk = Compiler::new().compile(&parser.parse()).unwrap();
     let mut vm = VM::new();
-    vm.set_jit_enabled(true);
+    vm.enable_safe_backend();
     let function = vm.execute(chunk).unwrap();
-    assert!(vm.jit_compile_bytecode_function(&function).unwrap());
+    assert!(vm.prepare_bytecode_function(&function).unwrap());
     for _ in 0..3 {
         assert!(matches!(
             vm.call_function_from_jit(function.clone(), vec![Value::Float(2.5)]).unwrap(),
@@ -65,7 +65,7 @@ fn integer_compiled_calls_preserve_other_argument_types_and_reuse_integer_code()
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
-    assert!(stderr.contains("Successfully compiled function 'plus_one'"), "{stderr}");
+    assert!(stderr.contains("Kujo: checked dispatch plus_one ("), "{stderr}");
 }
 
 #[test]

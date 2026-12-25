@@ -1,0 +1,21 @@
+func exercise(items, limit) {
+    mut i := 0
+    mut total := 0
+    while i < limit {
+        let row := items[i % 3]
+        if row { total += row[1] }
+        i += 1
+    }
+    return total
+}
+let source := [[2,3],[4,5],[6,7]]
+mut n := 0
+while n < 160 {
+    assert_equal(exercise(source, 6), 30)
+    n += 1
+}
+let before := time_ns()
+let answer := exercise(source, 300000)
+let elapsed := time_ns() - before
+assert_equal(answer, 1500000)
+print(elapsed)

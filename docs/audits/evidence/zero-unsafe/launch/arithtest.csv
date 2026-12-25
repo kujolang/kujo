@@ -1,0 +1,5 @@
+case,metric,baseline_ms,branch_ms,median_paired_delta_pct,slower_pairs,pairs,mad_pp
+vm/checked,wall_ns,678.1984,533.4026,-21.57,0,20,1.41
+vm/checked,kernel_ns,655.5537,510.0991,-22.50,0,20,1.36
+jit/checked,wall_ns,862.5907,730.5727,-15.37,0,20,2.03
+jit/checked,kernel_ns,834.1047,700.4697,-16.14,0,20,1.94

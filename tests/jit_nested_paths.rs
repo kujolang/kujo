@@ -1,8 +1,11 @@
+#[path = "support/checked_execution.rs"]
+mod checked_execution;
+
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 #[test]
-fn repeated_native_reads_observe_mutation_rebinding_and_preserve_snapshots() {
+fn repeated_checked_reads_observe_mutation_rebinding_and_preserve_snapshots() {
     check(
         r#"
 func cached_rows(seed) {
@@ -42,7 +45,7 @@ print("PASS")
 }
 
 #[test]
-fn native_borrowed_reads_preserve_returned_snapshots_and_errors() {
+fn checked_borrowed_reads_preserve_returned_snapshots_and_errors() {
     check(
         r#"
 func borrowed_index(value, key) { return value[key] }
@@ -82,7 +85,7 @@ print("PASS")
 }
 
 #[test]
-fn native_nested_writes_preserve_values_errors_and_evaluation_order() {
+fn checked_nested_writes_preserve_values_errors_and_evaluation_order() {
     let mut source = String::from(
         r#"
 struct Holder { rows: any }
@@ -139,7 +142,7 @@ print("PASS")
 }
 
 #[test]
-fn native_nested_loop_writes_preserve_local_global_snapshots() {
+fn checked_nested_loop_writes_preserve_local_global_snapshots() {
     check(
         r#"
 mut global := {"rows": [[0,1]]}
@@ -166,10 +169,6 @@ print("PASS")
 }
 
 fn check(source: String, names: &[&str]) {
-    check_modes(source, names, true);
-}
-
-fn check_modes(source: String, names: &[&str], expect_native: bool) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("guarded_collections.kujo");
     std::fs::write(&path, source).unwrap();
@@ -202,30 +201,14 @@ fn check_modes(source: String, names: &[&str], expect_native: bool) {
         assert!(output.status.success(), "{mode:?}: {stderr}");
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
-            for name in names {
-                assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
-                    "{stderr}"
-                );
-            }
-            let report: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(metrics).unwrap()).unwrap();
-            if !expect_native {
-                assert!(!stderr.contains("Executing compiled loop"), "{stderr}");
-                assert_eq!(report["counters"]["jit_native_boundary_entries"].as_u64().unwrap(), 0);
-            } else if names.is_empty() {
-                assert!(stderr.contains("Executing compiled loop"), "{stderr}");
-                assert!(report["counters"]["jit_native_boundary_entries"].as_u64().unwrap() > 0);
-            } else {
-                assert!(report["counters"]["jit_native_function_entries"].as_u64().unwrap() >= 100);
-            }
+            checked_execution::verify(&metrics, &stderr, "success", true, names);
         }
     }
 }
 
 #[test]
 fn captured_path_loop_does_not_mutate_same_named_global() {
-    check_modes(
+    check(
         r#"
 mut state := {"rows": [[999,1]]}
 func outer() {
@@ -244,12 +227,11 @@ print("PASS")
 "#
         .into(),
         &[],
-        false,
     );
 }
 
 #[test]
-fn recursive_native_nested_writes_preserve_caller_snapshots() {
+fn recursive_checked_nested_writes_preserve_caller_snapshots() {
     check(
         r#"
         func visit(input,left,right) {
@@ -272,7 +254,7 @@ fn recursive_native_nested_writes_preserve_caller_snapshots() {
 }
 
 #[test]
-fn native_rebinding_under_caller_handlers_preserves_failed_targets_and_snapshots() {
+fn checked_rebinding_under_caller_handlers_preserves_failed_targets_and_snapshots() {
     let mut source = String::from(
         r#"
 func alter(input, fail) {
@@ -317,7 +299,7 @@ print("PASS")
 }
 
 #[test]
-fn native_field_replacement_preserves_struct_snapshots() {
+fn checked_field_replacement_preserves_struct_snapshots() {
     let mut source = String::from(
         r#"
 struct Box { item: any }
@@ -349,7 +331,7 @@ print("PASS")
 }
 
 #[test]
-fn native_field_loop_preserves_retained_struct_snapshot() {
+fn checked_field_loop_preserves_retained_struct_snapshot() {
     check(
         r#"
 struct Box { item: any }
@@ -369,7 +351,7 @@ print("PASS")
 }
 
 #[test]
-fn native_guarded_path_appends_preserve_snapshots_and_shadowed_calls() {
+fn checked_guarded_path_appends_preserve_snapshots_and_shadowed_calls() {
     let mut source = String::from(
         r#"
 struct Bag { items: any, data: any }
@@ -404,7 +386,7 @@ print("PASS")
 }
 
 #[test]
-fn native_path_append_order_and_loop_snapshots() {
+fn checked_path_append_order_and_loop_snapshots() {
     let mut source = String::from(
         r#"
 mut global := {"rows": [[1]]}
@@ -447,7 +429,7 @@ print("PASS")
 }
 
 #[test]
-fn native_pop_rebind_preserves_nested_snapshots_and_shadowed_calls() {
+fn checked_pop_rebind_preserves_nested_snapshots_and_shadowed_calls() {
     let mut source = String::from(
         r#"
 struct Bag { items: any }
@@ -487,7 +469,7 @@ print("PASS")
 }
 
 #[test]
-fn native_pop_rebind_preserves_replacement_errors_and_loop_pairs() {
+fn checked_pop_rebind_preserves_replacement_errors_and_loop_pairs() {
     let mut source = String::from(
         r#"
 mut global := {"items": {"a": 1, "b": 2}}
@@ -538,7 +520,7 @@ print("PASS")
 }
 
 #[test]
-fn native_readonly_stores_preserve_initialization_and_reassignment_errors() {
+fn checked_readonly_stores_preserve_initialization_and_reassignment_errors() {
     let mut source = String::from(
         r#"
 func readonly_int(input) { let value := input value = 2 return value }
@@ -595,7 +577,7 @@ print("PASS")
 }
 
 #[test]
-fn native_generic_index_replacement_preserves_snapshots_and_errors() {
+fn checked_generic_index_replacement_preserves_snapshots_and_errors() {
     let mut source = String::from(
         r#"
 mut state := [0]
@@ -663,7 +645,7 @@ print("PASS")
 }
 
 #[test]
-fn native_generic_index_loops_preserve_local_types_and_readonly_errors() {
+fn checked_generic_index_loops_preserve_local_types_and_readonly_errors() {
     check(
         r#"
 func work(seed) {
@@ -719,7 +701,7 @@ print("PASS")
 }
 
 #[test]
-fn native_positional_arguments_preserve_order_aliases_loops_and_errors() {
+fn checked_positional_arguments_preserve_order_aliases_loops_and_errors() {
     check(
         r#"
 func replace_parameter(a) { a = [11]; return a }

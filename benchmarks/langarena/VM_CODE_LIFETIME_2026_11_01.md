@@ -35,6 +35,7 @@ Reproduce using the same recorded library as the compiler probe:
 
 ```sh
 rustc --edition=2021 -O -C lto=thin benchmarks/langarena/probes/vm_code_lifetime.rs \
+  --extern region=/path/to/recorded/libregion.rlib \
   --extern kujo=/path/to/recorded/libkujo.rlib -L dependency=target/release/deps \
   -o /tmp/vm-code-lifetime
 /tmp/vm-code-lifetime 32 vm
@@ -56,3 +57,8 @@ The VM-only reclamation candidate is now applied in an isolated worktree, with
 an additional assertion that the surviving function is recovered from restored
 snapshot globals. Targeted and full-library gates are pending; this report does
 not accept or integrate that runtime change.
+
+The historical results used the Mach API directly. The current probe walks
+executable mappings with `region::query_range`, which descends into submaps.
+Use the same probe and region dependency on both sides of future comparisons.
+Both mapping probes also build inside `vm_resource_probe.rs`.

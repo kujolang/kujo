@@ -114,12 +114,6 @@ impl Drop for Span {
     }
 }
 
-#[cfg(feature = "runtime-jit")]
-pub(crate) fn guard_result(value: i64) -> i64 {
-    add(if value == 1 { Metric::JitGuardPass } else { Metric::JitGuardFail }, 1);
-    value
-}
-
 /// Snapshot independently sampled counters. Workers may still be running.
 /// A report is evidence, never permission to continue or replay execution.
 pub fn snapshot(outcome: &str) -> serde_json::Value {

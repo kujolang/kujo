@@ -79,7 +79,10 @@ jobs:
           suite=benchmarks/cross-language/native-runtime/phase5
           ext=""
           if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
-          rustc --edition=2021 -O "$suite/run.rs" -o target/p5-lab.exe
+          cargo build --locked --manifest-path "$suite/../Cargo.toml" --target-dir target/probes --release
+          for probe in p5-lab residency; do
+            cp "target/probes/release/$probe$ext" "target/$probe.exe"
+          done
           target/control run --vm --scheduler-no-timeout "$suite/../phase6/launch.kujo" "target/control$ext" "target/candidate$ext" target/launch.json
           target/control run --vm --scheduler-no-timeout "$suite/../phase6/records.kujo" "target/control$ext" "target/candidate$ext" target/records.json
           target/p5-lab.exe extended target/control "$BASE" target/candidate "$GITHUB_SHA" target/results
@@ -94,7 +97,7 @@ jobs:
           p=benchmarks/cross-language/native-runtime/phase7
           ext=""
           if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
-          for tool in coverage launch residency; do
+          for tool in coverage launch; do
             rustc --edition=2021 -O "$p/$tool.rs" -o "target/$tool.exe"
           done
           target/coverage.exe "target/candidate$ext" target/results >target/results/coverage.json
@@ -378,7 +381,10 @@ jobs:
             "${hash[@]}" "$a" "$b" Cargo.lock "$p/phase12/training.kujo" "$p/phase14/training.kujo" "$p"/qualification/{weighted,generated}.kujo
             wc -c "$a" "$b"
           } >target/profile/identity.txt
-          rustc --edition=2021 -O "$p/phase5/run.rs" -o target/timer.exe
+          cargo build --locked --manifest-path "$p/Cargo.toml" --target-dir target/probes --release --bin p5-lab
+          probe=target/probes/release/p5-lab
+          if [[ "$RUNNER_OS" == Windows ]]; then probe+=.exe; fi
+          cp "$probe" target/timer.exe
           rustc --edition=2021 -O "$p/qualification/observe.rs" -o target/observe.exe
           rustc --edition=2021 -O "$p/phase7/launch.rs" -o target/launch.exe
           for tool in stages chain; do

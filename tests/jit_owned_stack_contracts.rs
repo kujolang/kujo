@@ -190,16 +190,14 @@ fn check(source: String, functions: &[&str]) {
         if mode == Some("--jit") {
             let report: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(metrics).unwrap()).unwrap();
+            assert_eq!(report["counters"]["jit_native_function_entries"], 0);
             assert!(
-                report["counters"]["jit_native_function_entries"].as_u64().unwrap()
+                report["counters"]["vm_call_opcodes"].as_u64().unwrap()
                     >= 100 * functions.len() as u64
             );
             let stderr = String::from_utf8_lossy(&output.stderr);
             for name in functions {
-                assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
-                    "{stderr}"
-                );
+                assert!(stderr.contains(&format!("Kujo: checked dispatch {name} (")), "{stderr}");
             }
         }
     }
@@ -279,7 +277,7 @@ fn native_dynamic_dictionary_key_errors_are_catchable_without_replaying_effects(
         assert!(output.status.success(), "{mode:?}: {stderr}");
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode.is_some() {
-            assert!(stderr.contains("Successfully compiled function 'build'"), "{stderr}");
+            assert!(stderr.contains("Kujo: checked dispatch build ("), "{stderr}");
         }
     }
 }

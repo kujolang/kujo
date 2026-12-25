@@ -50,8 +50,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, args: &[Value]) -> Option<Va
             match name {
                 "path_owned" => {
                     let m = std::fs::symlink_metadata(text(&args[0])?).map_err(io)?;
-                    // SAFETY: geteuid has no arguments or memory preconditions.
-                    let uid = unsafe { libc::geteuid() };
+                    let uid = rustix::process::geteuid().as_raw();
                     Ok(Value::Bool(!m.file_type().is_symlink() && m.uid() == uid))
                 }
                 "file_lock" => {
@@ -69,8 +68,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, args: &[Value]) -> Option<Va
                         .open(text(&args[0])?)
                         .map_err(io)?;
                     let m = file.metadata().map_err(io)?;
-                    // SAFETY: geteuid has no arguments or memory preconditions.
-                    let uid = unsafe { libc::geteuid() };
+                    let uid = rustix::process::geteuid().as_raw();
                     if !m.is_file() || m.uid() != uid || m.mode() & 0o022 != 0 {
                         return Err("lock must be a private user-owned regular file".into());
                     }

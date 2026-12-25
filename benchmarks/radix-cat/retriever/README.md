@@ -45,3 +45,11 @@ node report.cjs "$out" > "$out/samples.json"
 ```
 
 The untimed verifier compares the first intermediate buffer to an independent stable sort and checks the final records. The reporter keeps the first warm-up in each array and excludes it from the mean. Each round runs the executables one at a time and rotates the starting language. The film reads the archived [samples](samples.json). Run `npm ci` and `./render.sh --retriever` in [film](../film). Its 2,400× replay illustrates the means. The moving tiles and split between passes are illustrative.
+
+### Reproducing the measurements
+
+The recorded runs used the original Rust FFI harness at 3abd1362. New
+Blood and Rattle runs use the standalone native.cpp control with the same
+seed, permutations, two-slice ABI and stable scatter checks. The timer
+ends on return before checking the returned count. Remeasure both controls
+together when comparing new results. Neither control links into Kujo.

@@ -41,7 +41,7 @@ fn compiled_callback_errors_stop_execution_and_reach_handlers() {
         assert!(!stdout.lines().any(|line| line == "2"), "ran after failed callback");
         assert_eq!(stdout.lines().last(), Some("PASS"));
         if mode == Some("--jit") {
-            assert!(stderr.contains("Successfully compiled function 'checked_two'"), "{stderr}");
+            assert!(stderr.contains("Kujo: checked dispatch checked_two ("), "{stderr}");
         }
     }
 }
@@ -55,9 +55,9 @@ fn failed_compiled_callback_bridge_preserves_message_and_can_be_reused() {
     );
     let chunk = Compiler::new().compile(&parser.parse()).unwrap();
     let mut vm = VM::new();
-    vm.set_jit_enabled(true);
+    vm.enable_safe_backend();
     let function = vm.execute(chunk).unwrap();
-    assert!(vm.jit_compile_bytecode_function(&function).unwrap());
+    assert!(vm.prepare_bytecode_function(&function).unwrap());
     for _ in 0..3 {
         let error = vm
             .call_function_from_jit(function.clone(), vec![Value::Int(2), Value::Int(1)])

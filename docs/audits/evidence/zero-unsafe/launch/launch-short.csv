@@ -1,0 +1,3 @@
+case,metric,baseline_ms,branch_ms,median_paired_delta_pct,slower_pairs,pairs,mad_pp
+cli/version,wall_ns,23.7491,24.7257,3.86,25,40,8.05
+cli/startup,wall_ns,24.9219,25.3705,1.57,25,40,5.53

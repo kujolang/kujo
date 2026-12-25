@@ -65,13 +65,7 @@ pub(crate) fn read_regular_file_bounded(
 /// Validate large buffers in blocks without copying the allocation.
 /// The public file reader reports a single error for any invalid UTF-8.
 pub(crate) fn validated_text(bytes: Vec<u8>) -> Option<String> {
-    if bytes.len() < 4096 {
-        return String::from_utf8(bytes).ok();
-    }
-    simdutf8::basic::from_utf8(&bytes).ok()?;
-    // SAFETY: the validator just accepted the complete slice. The owned
-    // buffer has not been modified or exposed to any other writer.
-    Some(unsafe { String::from_utf8_unchecked(bytes) })
+    String::from_utf8(bytes).ok()
 }
 
 pub(crate) fn read_bounded(

@@ -216,7 +216,10 @@ See [AI runtime](docs/AI_RUNTIME.md) and the
 
 - Use `kujo run <file>` for normal work. Developers should not need `--interpreter` for ordinary modular project layouts.
 - Use `--interpreter` to isolate a compatibility or runtime-path problem.
-- Treat `--jit` as experimental. Unsupported bytecode falls back to the VM.
+- This release candidate uses guarded Rust plans by default. Unsupported calls run as ordinary bytecode. Use `--vm` to bypass function plans.
+- The legacy `--jit` and `--auto-jit` flags select the same safe runtime. Native code generation and the Cargo feature `runtime-jit` are unavailable on this candidate.
+- To inspect the legacy flag, use `DEBUG_JIT=1 kujo run --jit file.kujo`. The diagnostic reports checked execution and counts dispatches for up to 512 distinct bytecode function names in the main VM. These counts include ordinary bytecode calls and do not measure optimized plan hits.
+- The [source inventory](docs/generated/UNSAFE_INVENTORY.md) covers repository Rust, including vendored source. Third-party dependencies downloaded by Cargo are outside this count.
 - Use `kujo package-install --frozen` to check `kujo.toml` and `kujo.lock`
   without changing either file.
 - `kujo package-publish`: preview package publish metadata only. It does not
@@ -243,7 +246,7 @@ Release boundary: Kujo `v1.11.0` is the current stable release; explicit deferra
 
 ## Build and test from source
 
-Kujo requires Rust 1.89 or newer:
+Kujo requires Rust 1.100.1 or newer on Windows for handle-relative file replacement. Linux and macOS require Rust 1.89 or newer.
 
 ```bash
 git clone https://github.com/kujolang/kujo.git
@@ -259,6 +262,8 @@ and a least-privilege execution example. The longer contributor workflow lives i
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Core Reference Links
+
+- [Rust source inventory and remaining unsafe boundaries](docs/audits/ZERO_UNSAFE_MIGRATION.md)
 
 - [Language specification](docs/LANGUAGE_SPEC.md)
 - [Standard library](docs/STANDARD_LIBRARY.md)

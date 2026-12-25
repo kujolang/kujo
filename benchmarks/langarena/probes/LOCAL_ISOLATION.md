@@ -6,6 +6,10 @@ is included. Clean-host comparisons remain pending.
 
 ## Reproduce
 
+Use the driver from `8cf4158f` for historical runs. The current version needs
+the [observer flag](ALLOCATION_COUNTERS.md) and reads the environment marker
+inside the tracker’s callback suppression scope.
+
 Build the original from `git archive f037705` in an isolated directory. Preserve
 the current candidate binary before any build, verify its prior SHA256, and copy
 the rebuilt original to a separate immutable filename. Build with the same Rust
@@ -36,7 +40,7 @@ ownership workloads remain Kujo; Rust controls call the actual runtime types.
 ## Interpretation boundaries
 
 - Allocation probes are not timing comparisons. A single-thread allocator reads
-  a private environment phase marker without allocating and counts requests and
+  a private environment phase marker and counts requests and
   requested bytes. This adds lookup overhead deliberately; never infer elapsed
   speed from these runs. Marker-setting and assertions themselves allocate.
 - Phases: 0 port initialization; 1 create; 2 prepare; 3 warmup; 4 measured loop;

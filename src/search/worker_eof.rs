@@ -1,8 +1,5 @@
 //! Opt-in experiment for ordinary, buffered parallel output.
 use std::io::{BufRead, Read};
-use std::os::fd::AsRawFd;
-
-use io_uring::{opcode, types, IoUring};
 
 use super::{
     input::{AutoFileReader, SearchInput, BOM_PROBE, BUFFER_CAPACITY},
@@ -31,7 +28,6 @@ pub(super) struct Batch<'a, 'p, W: Write> {
     search: &'a SearchPlan<'p>,
     publisher: TreePublisher<'a, W>,
     limit: usize,
-    ring: Option<Option<IoUring>>,
     free: Vec<Slot>,
     pending: Vec<Pending>,
 }
@@ -66,7 +62,6 @@ impl<'a, 'p, W: Write> Batch<'a, 'p, W> {
             search,
             publisher: TreePublisher { sink, output: TreeOutput::default() },
             limit: limit / WIDTH,
-            ring: None,
             free: Vec::new(),
             pending: Vec::new(),
         }
@@ -194,32 +189,11 @@ impl<'a, 'p, W: Write> Batch<'a, 'p, W> {
             return WalkState::Quit;
         }
         let mut pending = std::mem::take(&mut self.pending);
-        let mut completed = [None; WIDTH];
-        if pending.len() > 1 {
-            let ring = self.ring.get_or_insert_with(|| IoUring::new(WIDTH as u32).ok());
-            if let Some(ring) = ring {
-                submit(ring, &mut pending, &mut completed);
-            }
-        }
-        for (index, Pending { file, handle, mut slot, length, outcome }) in
-            pending.drain(..).enumerate()
-        {
+        for Pending { file, handle, mut slot, length, outcome } in pending.drain(..) {
             if self.publisher.sink.is_stopped() {
                 return WalkState::Quit;
             }
-            let completion = completed[index];
-            let fallback = completion.is_none_or(|read| {
-                read < 0
-                    && matches!(
-                        -read,
-                        libc::EINTR | libc::EINVAL | libc::EOPNOTSUPP | libc::EAGAIN | libc::ENOSYS
-                    )
-            });
-            let result = if fallback {
-                AutoFileReader::read_at(&handle, &mut slot.refill, length as u64)
-            } else {
-                completion_result(completion.unwrap())
-            };
+            let result = AutoFileReader::read_at(&handle, &mut slot.refill, length as u64);
             let authoritative = match result {
                 Ok(0) => outcome,
                 Ok(read) => {
@@ -249,50 +223,6 @@ impl<W: Write> Drop for Batch<'_, '_, W> {
     fn drop(&mut self) {
         if !std::thread::panicking() {
             self.flush();
-        }
-    }
-}
-
-fn completion_result(read: i32) -> io::Result<usize> {
-    usize::try_from(read).map_err(|_| io::Error::from_raw_os_error(-read))
-}
-
-fn submit(ring: &mut IoUring, files: &mut [Pending], completed: &mut [Option<i32>; WIDTH]) {
-    let count = files.len();
-    {
-        let mut queue = ring.submission();
-        for (index, file) in files.iter_mut().enumerate() {
-            let read = opcode::Read::new(
-                types::Fd(file.handle.as_raw_fd()),
-                file.slot.refill.as_mut_ptr(),
-                BUFFER_CAPACITY as u32,
-            )
-            .offset(file.length as u64)
-            .build()
-            .user_data(index as u64);
-            // SAFETY: The worker owns every file and heap buffer exclusively.
-            // Nothing below releases or accesses them until all CQEs arrive.
-            // Unexpected transport failures abort before those buffers can drop.
-            if unsafe { queue.push(&read) }.is_err() {
-                std::process::abort();
-            }
-        }
-    }
-    let mut received = 0;
-    while received < count {
-        match ring.submit_and_wait(count - received) {
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(_) => std::process::abort(),
-        }
-        for entry in ring.completion() {
-            let index = entry.user_data() as usize;
-            let read = entry.result();
-            if index >= count || read > BUFFER_CAPACITY as i32 || completed[index].is_some() {
-                std::process::abort();
-            }
-            completed[index] = Some(read);
-            received += 1;
         }
     }
 }

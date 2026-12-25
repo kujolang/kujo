@@ -29,6 +29,10 @@ and the VM's specialized integer and fixed-dictionary representations.
 
 ## Performance and allocations
 
+For the original measurements use the driver at `8cf4158f`. For the current
+driver add the [single-thread counter flag](../../benchmarks/langarena/probes/ALLOCATION_COUNTERS.md)
+to the command below. Keep the driver constant across both builds.
+
 Use the [paired driver](evidence/kujo-runtime-performance-2026-12-09.rs).
 It times public Rust entry points for the formatter, runtime value equality,
 and native operations. Fixture creation, runtime startup, and result digest

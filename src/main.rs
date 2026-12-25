@@ -1,11 +1,7 @@
 // Native utility dispatch runs before loading the language CLI.
 #![allow(clippy::all)]
 
-#[cfg(all(kujo_deferred_cli, not(kujo_exec_launcher)))]
-mod runtime_image;
-#[cfg(kujo_exec_launcher)]
-#[path = "runtime_exec.rs"]
-mod runtime_image;
+#![forbid(unsafe_code)]
 mod utility_entry;
 
 use std::{io::Write, process::ExitCode};
@@ -39,18 +35,6 @@ fn main() -> ExitCode {
         _ => {}
     }
 
-    #[cfg(kujo_deferred_cli)]
-    return match runtime_image::run(0) {
-        Ok(status) => ExitCode::from(status),
-        Err(error) => {
-            eprintln!("Error loading Kujo runtime: {error}");
-            ExitCode::from(6)
-        }
-    };
-
-    #[cfg(not(kujo_deferred_cli))]
-    {
-        kujo::runtime_cli::run();
-        ExitCode::SUCCESS
-    }
+    kujo::runtime_cli::run();
+    ExitCode::SUCCESS
 }

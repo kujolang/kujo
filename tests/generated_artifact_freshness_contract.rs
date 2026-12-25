@@ -170,6 +170,10 @@ fn generated_unsafe_inventory_artifact_is_fresh_and_matches_generator_output() {
     assert_fresh_date(&output_md, "Generated: ");
     assert_normalized_file_match(&output_md, &checked_in_md);
     assert_eq!(read_text(&checked_in_csv), read_text(&output_csv));
+    assert_eq!(
+        read_text(&checked_in_csv.with_extension("json")),
+        read_text(&output_csv.with_extension("json"))
+    );
 }
 
 #[test]

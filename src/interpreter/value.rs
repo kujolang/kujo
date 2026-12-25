@@ -5,13 +5,11 @@
 
 #[cfg(feature = "runtime-db")]
 use super::database_handle::DatabaseHandle;
-#[cfg(kujo_lazy_pdf)]
-use super::native_functions::media::Image as DynamicImage;
 use crate::ast::Stmt;
 #[cfg(feature = "runtime-db")]
 use crate::interpreter::async_runtime::AsyncRuntime;
 use ahash::AHasher;
-#[cfg(all(feature = "runtime-image", not(kujo_lazy_pdf)))]
+#[cfg(feature = "runtime-image")]
 use image::DynamicImage;
 #[cfg(feature = "runtime-db")]
 use mysql_async::Conn as MysqlConn;
@@ -2021,31 +2019,51 @@ impl std::fmt::Debug for Value {
 
 impl Value {
     pub(crate) fn nesting_depth(value: &Value) -> usize {
-        // Scalar payloads have no nested Values. Avoid allocating a traversal
-        // stack on hot append/assignment paths; containers still use the full
-        // shared-allocation-aware walk and its existing depth policy.
-        match value {
-            Value::Int(_)
-            | Value::Float(_)
-            | Value::Bool(_)
-            | Value::Null
-            | Value::Str(_)
-            | Value::Secret(_)
-            | Value::Bytes(_) => 0,
-            // Flat containers need no traversal stack or DAG identity map.
-            // Keep the probe bounded for wide, heterogeneous collections.
-            Value::FixedDict { values, .. }
-                if values.len() <= 16 && values.iter().all(is_capture_primitive) =>
-            {
-                usize::from(!values.is_empty())
-            }
-            Value::Array(values)
-                if values.len() <= 16 && values.iter().all(is_capture_primitive) =>
-            {
-                usize::from(!values.is_empty())
-            }
-            _ => Self::walk_nesting_depth(value, || {}),
+        // Avoid allocating the general traversal stack and identity table
+        // for small scalar rows and records of rows. Limit both levels and
+        // width so a shared graph never expands recursively on this path.
+        fn leaf(v: &Value) -> bool {
+            matches!(
+                v,
+                Value::Int(_)
+                    | Value::Float(_)
+                    | Value::Bool(_)
+                    | Value::Null
+                    | Value::Str(_)
+                    | Value::Secret(_)
+                    | Value::Bytes(_)
+            )
         }
+        fn small(v: &Value) -> Option<&[Value]> {
+            match v {
+                Value::Array(items) | Value::FixedDict { values: items, .. }
+                    if items.len() <= 8 =>
+                {
+                    Some(items)
+                }
+                _ => None,
+            }
+        }
+        if leaf(value) {
+            return 0;
+        }
+        if let Some(items) = small(value) {
+            let mut depth = usize::from(!items.is_empty());
+            for child in items {
+                if leaf(child) {
+                    continue;
+                }
+                if let Some(row) = small(child).filter(|row| row.iter().all(leaf)) {
+                    if !row.is_empty() {
+                        depth = 2;
+                    }
+                } else {
+                    return Self::walk_nesting_depth(value, || {});
+                }
+            }
+            return depth;
+        }
+        Self::walk_nesting_depth(value, || {})
     }
 
     pub(crate) fn walk_nesting_depth(value: &Value, mut visit: impl FnMut()) -> usize {
@@ -2793,6 +2811,23 @@ mod struct_storage_regressions {
             assert_eq!(Value::nesting_depth(&leaf), 0);
             let nested = Value::array(vec![Value::array(vec![leaf])]);
             assert_eq!(Value::nesting_depth(&nested), 2);
+        }
+    }
+
+    #[test]
+    fn short_record_depth_matches_full_walk_at_both_limits() {
+        for width in [0, 1, 8, 9] {
+            let mut record = Value::array(vec![Value::Null; width]);
+            for _ in 0..5 {
+                let row = Value::FixedDict {
+                    keys: Arc::new(vec!["data".into()]),
+                    values: Arc::new(vec![record.clone()]),
+                };
+                for v in [&record, &row] {
+                    assert_eq!(Value::nesting_depth(v), Value::walk_nesting_depth(v, || {}));
+                }
+                record = Value::array(vec![row; width]);
+            }
         }
     }
 

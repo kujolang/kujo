@@ -22,13 +22,7 @@ mod windows {
         thread,
         time::{Duration, Instant},
     };
-    use windows_sys::Win32::{
-        Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0},
-        System::Threading::{
-            OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
-            PROCESS_TERMINATE,
-        },
-    };
+    use win_custody::{Process, ProcessAccess, WaitOutcome};
 
     // Helpers run only in explicitly marked child test processes.
     #[test]
@@ -120,10 +114,9 @@ mod windows {
                     fs::read_to_string(receipt).unwrap().replace("\r\n", "\n"),
                     "true\nfalse\n"
                 );
-                // SAFETY: handle is retained from our exact fixture process.
                 assert_eq!(
-                    unsafe { WaitForSingleObject(grandchild.0, 5000) },
-                    WAIT_OBJECT_0,
+                    grandchild.0.wait(Some(Duration::from_secs(5))).unwrap(),
+                    WaitOutcome::Signaled,
                     "descendant survived native timeout/cancellation"
                 );
             }
@@ -137,15 +130,11 @@ mod windows {
             let _ = self.0.wait();
         }
     }
-    struct OwnedFixture(HANDLE);
+    struct OwnedFixture(Process);
     impl Drop for OwnedFixture {
         fn drop(&mut self) {
-            // SAFETY: this handle refers to a process created by this fixture;
-            // terminate on assertion failure too, then release our owned handle.
-            unsafe {
-                TerminateProcess(self.0, 1);
-                CloseHandle(self.0);
-            }
+            // Also clean up fixture processes on assertion failure.
+            let _ = self.0.terminate(1);
         }
     }
     fn wait_for_fixture(root: &std::path::Path, name: &str) -> OwnedFixture {
@@ -153,12 +142,9 @@ mod windows {
         while Instant::now() < deadline {
             if let Ok(raw) = fs::read_to_string(root.join(name)) {
                 if let Ok(pid) = raw.parse::<u32>() {
-                    // SAFETY: PID comes from our isolated fixture directory;
-                    // retain the handle to avoid PID reuse during later checks.
-                    let handle =
-                        unsafe { OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, 0, pid) };
-                    if !handle.is_null() {
-                        return OwnedFixture(handle);
+                    // Retain the exact process handle even after the PID becomes reusable.
+                    if let Ok(process) = Process::open(pid, ProcessAccess::Terminate) {
+                        return OwnedFixture(process);
                     }
                 }
             }
@@ -210,10 +196,9 @@ mod windows {
             runtime.0.kill().unwrap();
             runtime.0.wait().unwrap();
             for process in [&child, &grandchild] {
-                // SAFETY: owned process handle remains valid during the bounded wait.
                 assert_eq!(
-                    unsafe { WaitForSingleObject(process.0, 5000) },
-                    WAIT_OBJECT_0,
+                    process.0.wait(Some(Duration::from_secs(5))).unwrap(),
+                    WaitOutcome::Signaled,
                     "descendant survived provider exit"
                 );
             }

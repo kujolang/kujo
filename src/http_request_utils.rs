@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 use std::sync::{Arc, Once};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -20,36 +20,21 @@ pub const MAX_ROUTED_HTTP_MAX_IN_FLIGHT: usize = 1024;
 pub const DEFAULT_ROUTED_HTTP_SHUTDOWN_GRACE_MS: u64 = 5_000;
 pub const MAX_ROUTED_HTTP_SHUTDOWN_GRACE_MS: u64 = 60_000;
 const ROUTED_HTTP_ACCEPT_POLL_MS: u64 = 50;
-static ROUTED_HTTP_SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
+static ROUTED_HTTP_SHUTDOWN_REQUESTED: AtomicI32 = AtomicI32::new(0);
 static ROUTED_HTTP_SIGNAL_HANDLER: Once = Once::new();
 
-#[cfg(unix)]
-extern "C" fn routed_http_signal_handler(_signal: libc::c_int) {
-    ROUTED_HTTP_SHUTDOWN_REQUESTED.store(true, Ordering::Release);
-}
-
 pub fn install_routed_http_shutdown_handler() {
-    ROUTED_HTTP_SHUTDOWN_REQUESTED.store(false, Ordering::Release);
+    ROUTED_HTTP_SHUTDOWN_REQUESTED.store(0, Ordering::Release);
     ROUTED_HTTP_SIGNAL_HANDLER.call_once(|| {
         #[cfg(unix)]
-        // SAFETY: both constants are valid signals and the callback is an
-        // extern-C function that remains live for the process lifetime. The
-        // handler performs only a lock-free atomic store.
-        unsafe {
-            libc::signal(
-                libc::SIGINT,
-                routed_http_signal_handler as *const () as libc::sighandler_t,
-            );
-            libc::signal(
-                libc::SIGTERM,
-                routed_http_signal_handler as *const () as libc::sighandler_t,
-            );
-        }
+        crate::interpreter::native_functions::system::register_shutdown_signals(
+            &ROUTED_HTTP_SHUTDOWN_REQUESTED,
+        );
     });
 }
 
 pub fn routed_http_shutdown_requested() -> bool {
-    ROUTED_HTTP_SHUTDOWN_REQUESTED.load(Ordering::Acquire)
+    ROUTED_HTTP_SHUTDOWN_REQUESTED.load(Ordering::Acquire) != 0
 }
 
 pub fn routed_http_accept_poll_interval() -> Duration {

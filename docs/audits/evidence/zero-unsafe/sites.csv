@@ -1,0 +1,621 @@
+id,baseline_path,baseline_line,baseline_column,status,current_line,review_priority,estimated_effort,area,change_commits
+1,benchmarks/langarena/probes/callable_marshalling_allocations.rs,41,9,removed,,low,M,Diagnostics,f655bc82 3e5a9911 2c6e8ea2
+2,benchmarks/langarena/probes/callable_marshalling_allocations.rs,46,9,removed,,low,M,Diagnostics,f655bc82 3e5a9911 2c6e8ea2
+3,benchmarks/langarena/probes/callable_marshalling_allocations.rs,50,9,removed,,low,M,Diagnostics,f655bc82 3e5a9911 2c6e8ea2
+4,benchmarks/langarena/probes/callable_marshalling_allocations.rs,55,9,removed,,low,M,Diagnostics,f655bc82 3e5a9911 2c6e8ea2
+5,benchmarks/langarena/probes/callable_marshalling_allocations.rs,74,24,removed,,low,M,Diagnostics,f655bc82 3e5a9911 2c6e8ea2
+6,benchmarks/langarena/probes/callable_marshalling_allocations.rs,79,31,removed,,low,M,Diagnostics,f655bc82 3e5a9911 2c6e8ea2
+7,benchmarks/langarena/probes/callable_marshalling_allocations.rs,84,32,removed,,low,M,Diagnostics,f655bc82 3e5a9911 2c6e8ea2
+8,benchmarks/langarena/probes/callable_marshalling_allocations.rs,86,21,removed,,low,M,Diagnostics,f655bc82 3e5a9911 2c6e8ea2
+9,benchmarks/langarena/probes/callable_marshalling_allocations.rs,94,21,removed,,low,M,Diagnostics,f655bc82 3e5a9911 2c6e8ea2
+10,benchmarks/langarena/probes/callable_marshalling_allocations.rs,98,32,removed,,low,M,Diagnostics,f655bc82 3e5a9911 2c6e8ea2
+11,benchmarks/langarena/probes/callable_marshalling_allocations.rs,111,13,removed,,low,M,Diagnostics,f655bc82 3e5a9911 2c6e8ea2
+12,benchmarks/langarena/probes/capture-key-layout.rs,14,9,removed,,low,M,Diagnostics,2c6e8ea2
+13,benchmarks/langarena/probes/capture-key-layout.rs,16,60,removed,,low,M,Diagnostics,2c6e8ea2
+14,benchmarks/langarena/probes/capture-key-layout.rs,19,9,removed,,low,M,Diagnostics,2c6e8ea2
+15,benchmarks/langarena/probes/captured-append-scaling/allocation_probe.rs,29,70,removed,,low,M,Diagnostics,c42996ad
+16,benchmarks/langarena/probes/captured-append-scaling/allocation_probe.rs,30,77,removed,,low,M,Diagnostics,c42996ad
+17,benchmarks/langarena/probes/captured-append-scaling/allocation_probe.rs,31,87,removed,,low,M,Diagnostics,c42996ad
+18,benchmarks/langarena/probes/captured-append-scaling/allocation_probe.rs,32,55,removed,,low,M,Diagnostics,c42996ad
+19,benchmarks/langarena/probes/chunked_owner.rs,21,9,removed,,low,M,Diagnostics,2c6e8ea2
+20,benchmarks/langarena/probes/chunked_owner.rs,25,9,removed,,low,M,Diagnostics,2c6e8ea2
+21,benchmarks/langarena/probes/chunked_owner.rs,29,9,removed,,low,M,Diagnostics,2c6e8ea2
+22,benchmarks/langarena/probes/chunked_owner.rs,32,9,removed,,low,M,Diagnostics,2c6e8ea2
+23,benchmarks/langarena/probes/import_environment_allocations.rs,28,9,removed,,low,M,Diagnostics,2c6e8ea2
+24,benchmarks/langarena/probes/import_environment_allocations.rs,32,9,removed,,low,M,Diagnostics,2c6e8ea2
+25,benchmarks/langarena/probes/import_environment_allocations.rs,36,9,removed,,low,M,Diagnostics,2c6e8ea2
+26,benchmarks/langarena/probes/import_environment_allocations.rs,39,9,removed,,low,M,Diagnostics,2c6e8ea2
+27,benchmarks/langarena/probes/indexed_publication_journal.rs,21,9,removed,,low,M,Diagnostics,2c6e8ea2
+28,benchmarks/langarena/probes/indexed_publication_journal.rs,25,9,removed,,low,M,Diagnostics,2c6e8ea2
+29,benchmarks/langarena/probes/indexed_publication_journal.rs,29,9,removed,,low,M,Diagnostics,2c6e8ea2
+30,benchmarks/langarena/probes/indexed_publication_journal.rs,32,9,removed,,low,M,Diagnostics,2c6e8ea2
+31,benchmarks/langarena/probes/jit_code_lifetime.rs,45,18,removed,,low,M,Diagnostics,1ff0114d 8dbee12c
+32,benchmarks/langarena/probes/jit_code_lifetime.rs,58,20,removed,,low,M,Diagnostics,1ff0114d 8dbee12c
+33,benchmarks/langarena/probes/jit_code_lifetime.rs,69,21,removed,,low,M,Diagnostics,1ff0114d 8dbee12c
+34,benchmarks/langarena/probes/jit_code_lifetime.rs,73,19,removed,,low,M,Diagnostics,1ff0114d 8dbee12c
+35,benchmarks/langarena/probes/jit_code_lifetime.rs,77,16,removed,,low,M,Diagnostics,1ff0114d 8dbee12c
+36,benchmarks/langarena/probes/local_isolation_allocations.rs,25,21,removed,,low,M,Diagnostics,c42996ad
+37,benchmarks/langarena/probes/local_isolation_allocations.rs,29,18,removed,,low,M,Diagnostics,c42996ad
+38,benchmarks/langarena/probes/local_isolation_allocations.rs,46,9,removed,,low,M,Diagnostics,c42996ad
+39,benchmarks/langarena/probes/local_isolation_allocations.rs,51,9,removed,,low,M,Diagnostics,c42996ad
+40,benchmarks/langarena/probes/local_isolation_allocations.rs,55,9,removed,,low,M,Diagnostics,c42996ad
+41,benchmarks/langarena/probes/local_isolation_allocations.rs,60,9,removed,,low,M,Diagnostics,c42996ad
+42,benchmarks/langarena/probes/native_call_setup.rs,28,9,removed,,low,M,Diagnostics,2c6e8ea2
+43,benchmarks/langarena/probes/native_call_setup.rs,33,9,removed,,low,M,Diagnostics,2c6e8ea2
+44,benchmarks/langarena/probes/native_call_setup.rs,37,9,removed,,low,M,Diagnostics,2c6e8ea2
+45,benchmarks/langarena/probes/native_call_setup.rs,42,9,removed,,low,M,Diagnostics,2c6e8ea2
+46,benchmarks/langarena/probes/native_field_read_cost.rs,40,17,removed,,low,M,Diagnostics,f655bc82 3e5a9911
+47,benchmarks/langarena/probes/native_indexed_read.rs,30,9,removed,,low,M,Diagnostics,f655bc82 3e5a9911
+48,benchmarks/langarena/probes/native_indexed_read_allocations.rs,20,9,removed,,low,M,Diagnostics,1ff0114d f655bc82 3e5a9911 2c6e8ea2
+49,benchmarks/langarena/probes/native_indexed_read_allocations.rs,24,9,removed,,low,M,Diagnostics,1ff0114d f655bc82 3e5a9911 2c6e8ea2
+50,benchmarks/langarena/probes/native_indexed_read_allocations.rs,28,9,removed,,low,M,Diagnostics,1ff0114d f655bc82 3e5a9911 2c6e8ea2
+51,benchmarks/langarena/probes/native_indexed_read_allocations.rs,31,9,removed,,low,M,Diagnostics,1ff0114d f655bc82 3e5a9911 2c6e8ea2
+52,benchmarks/langarena/probes/native_indexed_read_allocations.rs,67,9,removed,,low,M,Diagnostics,1ff0114d f655bc82 3e5a9911 2c6e8ea2
+53,benchmarks/langarena/probes/native_indexed_read_cache.rs,32,9,removed,,low,M,Diagnostics,1ff0114d f655bc82 3e5a9911
+54,benchmarks/langarena/probes/native_root_hash_memory.rs,13,17,removed,,low,M,Diagnostics,cdc5460b
+55,benchmarks/langarena/probes/native_root_hash_memory.rs,22,17,removed,,low,M,Diagnostics,cdc5460b
+56,benchmarks/langarena/probes/native_root_hash_memory.rs,31,19,removed,,low,M,Diagnostics,cdc5460b
+57,benchmarks/langarena/probes/native_root_hash_memory.rs,42,9,removed,,low,M,Diagnostics,cdc5460b
+58,benchmarks/langarena/probes/native_root_read_scaling.rs,21,5,removed,,low,M,Diagnostics,f655bc82 3e5a9911
+59,benchmarks/langarena/probes/priority_allocations.rs,40,9,removed,,low,M,Diagnostics,2c6e8ea2
+60,benchmarks/langarena/probes/priority_allocations.rs,45,9,removed,,low,M,Diagnostics,2c6e8ea2
+61,benchmarks/langarena/probes/priority_allocations.rs,49,9,removed,,low,M,Diagnostics,2c6e8ea2
+62,benchmarks/langarena/probes/priority_allocations.rs,54,9,removed,,low,M,Diagnostics,2c6e8ea2
+63,benchmarks/langarena/probes/quicksort_allocations.rs,41,9,removed,,low,M,Diagnostics,c42996ad
+64,benchmarks/langarena/probes/quicksort_allocations.rs,46,9,removed,,low,M,Diagnostics,c42996ad
+65,benchmarks/langarena/probes/quicksort_allocations.rs,50,9,removed,,low,M,Diagnostics,c42996ad
+66,benchmarks/langarena/probes/quicksort_allocations.rs,55,9,removed,,low,M,Diagnostics,c42996ad
+67,benchmarks/langarena/probes/vm_code_lifetime.rs,46,18,removed,,low,M,Diagnostics,1ff0114d
+68,benchmarks/langarena/probes/vm_code_lifetime.rs,59,20,removed,,low,M,Diagnostics,1ff0114d
+69,benchmarks/langarena/probes/vm_code_lifetime.rs,76,22,removed,,low,M,Diagnostics,1ff0114d
+70,benchmarks/langarena/probes/vm_code_lifetime.rs,89,24,removed,,low,M,Diagnostics,1ff0114d
+71,benchmarks/langarena/probes/vm_code_lifetime.rs,112,21,removed,,low,M,Diagnostics,1ff0114d
+72,benchmarks/langarena/probes/vm_code_lifetime.rs,114,19,removed,,low,M,Diagnostics,1ff0114d
+73,benchmarks/langarena/probes/vm_code_lifetime.rs,117,16,removed,,low,M,Diagnostics,1ff0114d
+74,benchmarks/langarena/probes/vm_live_allocations.rs,16,23,removed,,low,M,Diagnostics,cdc5460b
+75,benchmarks/langarena/probes/vm_live_allocations.rs,23,23,removed,,low,M,Diagnostics,cdc5460b
+76,benchmarks/langarena/probes/vm_live_allocations.rs,30,9,removed,,low,M,Diagnostics,cdc5460b
+77,benchmarks/langarena/probes/vm_live_allocations.rs,34,22,removed,,low,M,Diagnostics,cdc5460b
+78,benchmarks/langarena/probes/vm_live_allocations.rs,84,5,removed,,low,M,Diagnostics,cdc5460b
+79,docs/audits/evidence/kujo-runtime-performance-2026-12-01.rs,19,9,removed,,low,M,Diagnostics,c1abcd06
+80,docs/audits/evidence/kujo-runtime-performance-2026-12-01.rs,25,9,removed,,low,M,Diagnostics,c1abcd06
+81,docs/audits/evidence/kujo-runtime-performance-2026-12-01.rs,29,9,removed,,low,M,Diagnostics,c1abcd06
+82,docs/audits/evidence/kujo-runtime-performance-2026-12-09.rs,19,9,removed,,low,M,Diagnostics,c1abcd06
+83,docs/audits/evidence/kujo-runtime-performance-2026-12-09.rs,25,9,removed,,low,M,Diagnostics,c1abcd06
+84,docs/audits/evidence/kujo-runtime-performance-2026-12-09.rs,29,9,removed,,low,M,Diagnostics,c1abcd06
+85,examples/jit_microbenchmark.rs,82,9,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
+86,examples/jit_simple_test.rs,60,26,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
+87,examples/jit_simple_test.rs,71,17,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
+88,src/http_request_utils.rs,38,9,removed,,high,L,Platform APIs,d13da409 3b0205ee
+89,src/interpreter/native_functions/confined_write_windows.rs,71,42,removed,,high,XL,Handle-relative rename,dd719586 b4780705
+90,src/interpreter/native_functions/confined_write_windows.rs,101,18,removed,,high,L,Platform APIs,b4780705
+91,src/interpreter/native_functions/confined_write_windows.rs,117,8,removed,,high,L,Platform APIs,b4780705
+92,src/interpreter/native_functions/confined_write_windows.rs,134,18,removed,,high,XL,Handle-relative rename,dd719586 b4780705
+93,src/interpreter/native_functions/confined_write_windows.rs,153,19,removed,,high,L,Platform APIs,b4780705
+94,src/interpreter/native_functions/filesystem.rs,3073,20,removed,,high,L,Platform APIs,1f3dac06
+95,src/interpreter/native_functions/platform.rs,54,31,removed,,high,L,Platform APIs,1f3dac06
+96,src/interpreter/native_functions/platform.rs,73,31,removed,,high,L,Platform APIs,1f3dac06
+97,src/interpreter/native_functions/process_job_windows.rs,33,19,removed,,high,L,Platform APIs,c87cca48
+98,src/interpreter/native_functions/process_job_windows.rs,38,24,removed,,high,L,Platform APIs,c87cca48
+99,src/interpreter/native_functions/process_job_windows.rs,42,12,removed,,high,L,Platform APIs,c87cca48
+100,src/interpreter/native_functions/process_job_windows.rs,61,13,removed,,high,L,Platform APIs,c87cca48
+101,src/interpreter/native_functions/process_job_windows.rs,79,12,removed,,high,L,Platform APIs,c87cca48
+102,src/interpreter/native_functions/process_job_windows.rs,89,15,removed,,high,L,Platform APIs,c87cca48
+103,src/interpreter/native_functions/process_job_windows.rs,94,20,removed,,high,L,Platform APIs,c87cca48
+104,src/interpreter/native_functions/process_job_windows.rs,98,21,removed,,high,L,Platform APIs,c87cca48
+105,src/interpreter/native_functions/process_job_windows.rs,102,23,removed,,high,L,Platform APIs,c87cca48
+106,src/interpreter/native_functions/process_job_windows.rs,107,26,removed,,high,L,Platform APIs,c87cca48
+107,src/interpreter/native_functions/process_job_windows.rs,110,16,removed,,high,L,Platform APIs,c87cca48
+108,src/interpreter/native_functions/process_job_windows.rs,117,17,removed,,high,L,Platform APIs,c87cca48
+109,src/interpreter/native_functions/system.rs,101,9,removed,,high,L,Platform APIs,d13da409 3b0205ee
+110,src/interpreter/native_functions/system.rs,655,5,removed,,high,L,Platform APIs,d13da409 3b0205ee
+111,src/interpreter/native_functions/system.rs,673,12,removed,,high,L,Platform APIs,d13da409 3b0205ee
+112,src/interpreter/native_functions/system.rs,705,18,removed,,high,L,Platform APIs,d13da409 3b0205ee
+113,src/interpreter/native_functions/system.rs,718,8,removed,,high,L,Platform APIs,d13da409 3b0205ee
+114,src/interpreter/native_functions/web_data.rs,408,22,removed,,high,L,Platform APIs,1f3dac06
+115,src/interpreter/native_functions/web_data.rs,410,22,removed,,high,L,Platform APIs,1f3dac06
+116,src/interpreter/native_functions/web_data.rs,441,22,removed,,high,L,Platform APIs,1f3dac06
+117,src/interpreter/native_functions/web_data.rs,1348,39,removed,,high,L,Platform APIs,1f3dac06
+118,src/interpreter/native_functions/web_data.rs,1349,12,removed,,high,L,Platform APIs,1f3dac06
+119,src/jit.rs,62,18,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+120,src/jit.rs,79,21,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+121,src/jit.rs,90,5,consolidated,343,high,XL,Native execution,ef4feef3 84d62944 f655bc82 3e5a9911
+122,src/jit.rs,98,5,consolidated,366,high,XL,Native execution,ef4feef3 84d62944 f655bc82 3e5a9911
+123,src/jit.rs,378,22,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+124,src/jit.rs,456,18,remaining,343,high,XL,Native execution,ef4feef3 84d62944 f655bc82 3e5a9911
+125,src/jit.rs,481,18,remaining,366,high,XL,Native execution,ef4feef3 84d62944 f655bc82 3e5a9911
+126,src/jit.rs,4557,5,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+127,src/jit.rs,5439,29,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+128,src/jit.rs,5483,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+129,src/jit.rs,5493,26,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+130,src/jit.rs,10340,9,consolidated,434,high,XL,Native execution,ef4feef3 84d62944 f655bc82 3e5a9911
+131,src/jit.rs,13455,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+132,src/jit.rs,13463,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+133,src/jit.rs,13472,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+134,src/jit.rs,13477,9,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+135,src/jit.rs,13640,36,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+136,src/jit.rs,13741,25,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+137,src/jit.rs,13762,25,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+138,src/jit.rs,13828,31,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+139,src/jit.rs,13849,27,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+140,src/jit.rs,13889,17,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+141,src/jit.rs,14042,21,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+142,src/jit.rs,14070,17,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+143,src/jit.rs,14097,17,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+144,src/jit.rs,14254,25,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+145,src/jit.rs,14271,31,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+146,src/jit.rs,14366,13,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+147,src/jit.rs,14434,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+148,src/jit.rs,14474,17,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+149,src/jit.rs,14489,13,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+150,src/jit.rs,14500,13,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+151,src/jit.rs,14635,21,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+152,src/jit.rs,14662,13,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+153,src/jit.rs,14717,26,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+154,src/jit.rs,14751,9,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+155,src/jit.rs,14869,17,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+156,src/jit.rs,14881,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+157,src/jit.rs,15037,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+158,src/jit.rs,15052,17,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+159,src/jit.rs,15626,9,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+160,src/jit.rs,15663,28,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+161,src/jit.rs,15671,24,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+162,src/jit.rs,15690,9,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+163,src/jit.rs,15708,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+164,src/jit.rs,15717,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+165,src/jit.rs,15726,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+166,src/jit.rs,15733,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+167,src/jit.rs,15760,24,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+168,src/jit.rs,15784,9,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+169,src/jit.rs,15812,9,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+170,src/jit.rs,15910,25,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+171,src/jit.rs,15976,13,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+172,src/jit.rs,16001,13,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+173,src/jit.rs,16026,13,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+174,src/jit.rs,16069,34,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+175,src/jit.rs,16147,13,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+176,src/jit.rs,16158,13,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+177,src/jit.rs,16168,9,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+178,src/jit.rs,16440,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+179,src/jit.rs,16447,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+180,src/jit.rs,16453,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+181,src/jit.rs,16472,9,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+182,src/jit.rs,17598,9,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
+183,src/process_lifetime.rs,29,15,removed,,high,L,Platform APIs,c87cca48
+184,src/process_lifetime.rs,37,22,removed,,high,L,Platform APIs,c87cca48
+185,src/process_lifetime.rs,47,27,removed,,high,L,Platform APIs,c87cca48
+186,src/process_lifetime.rs,51,9,removed,,high,L,Platform APIs,c87cca48
+187,src/search/command.rs,470,20,removed,,high,L,Platform APIs,c87cca48
+188,src/search/presentation.rs,398,19,removed,,high,L,Platform APIs,c87cca48
+189,src/upgrade/tests.rs,317,8,removed,,high,L,Platform APIs,1f3dac06
+190,src/vm.rs,427,13,remaining,434,high,XL,Native execution,ef4feef3 f655bc82 3e5a9911
+191,src/vm.rs,2662,19,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+192,src/vm.rs,8760,20,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+193,src/vm.rs,8795,9,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+194,src/vm.rs,8811,9,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+195,src/vm.rs,10434,28,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+196,src/vm.rs,10454,17,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+197,src/vm.rs,10479,17,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+198,src/vm.rs,10540,26,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+199,src/vm.rs,11257,21,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+200,src/vm.rs,11260,22,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+201,src/vm.rs,11264,26,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+202,src/vm.rs,11289,20,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+203,src/vm.rs,11303,28,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+204,src/vm.rs,12941,26,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+205,src/vm.rs,12954,28,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
+206,tests/bytecode_call_profile.rs,44,9,removed,,medium,M,Contracts and examples,cb287842
+207,tests/bytecode_call_profile.rs,49,9,removed,,medium,M,Contracts and examples,cb287842
+208,tests/bytecode_call_profile.rs,53,9,removed,,medium,M,Contracts and examples,cb287842
+209,tests/bytecode_call_profile.rs,58,9,removed,,medium,M,Contracts and examples,cb287842
+210,tests/fixtures/unsafe_safety_contracts/malformed_contract.rs,4,5,removed,,low,S,Checker input,b8cc3f09
+211,tests/fixtures/unsafe_safety_contracts/missing_contract.rs,2,5,removed,,low,S,Checker input,b8cc3f09
+212,tests/fixtures/unsafe_safety_contracts/valid_jit_like.rs,8,5,removed,,low,S,Checker input,b8cc3f09
+213,tests/fixtures/unsafe_safety_contracts/valid_jit_like.rs,15,5,removed,,low,S,Checker input,b8cc3f09
+214,tests/fixtures/unsafe_safety_contracts/wrong_headings.rs,5,5,removed,,low,S,Checker input,b8cc3f09
+215,tests/http_route_concurrency.rs,204,29,removed,,medium,M,Contracts and examples,3b0205ee
+216,tests/jit_boolean_returns.rs,97,26,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
+217,tests/jit_checked_arithmetic.rs,116,24,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
+218,tests/jit_checked_arithmetic.rs,119,13,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
+219,tests/jit_checked_arithmetic.rs,209,16,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
+220,tests/jit_checked_arithmetic.rs,269,20,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
+221,tests/jit_global_assignment.rs,139,22,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
+222,tests/jit_immediate_values.rs,184,20,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
+223,tests/jit_short_circuit.rs,155,24,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
+224,tests/jit_short_circuit.rs,174,22,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911
+225,tests/json_serialization_profile.rs,45,9,removed,,medium,M,Contracts and examples,cb287842
+226,tests/json_serialization_profile.rs,50,9,removed,,medium,M,Contracts and examples,cb287842
+227,tests/json_serialization_profile.rs,54,9,removed,,medium,M,Contracts and examples,cb287842
+228,tests/json_serialization_profile.rs,59,9,removed,,medium,M,Contracts and examples,cb287842
+229,tests/native_call_transfer.rs,45,9,removed,,medium,M,Contracts and examples,f655bc82 cb287842
+230,tests/native_call_transfer.rs,50,9,removed,,medium,M,Contracts and examples,f655bc82 cb287842
+231,tests/native_call_transfer.rs,54,9,removed,,medium,M,Contracts and examples,f655bc82 cb287842
+232,tests/native_call_transfer.rs,59,9,removed,,medium,M,Contracts and examples,f655bc82 cb287842
+233,tests/native_call_transfer.rs,133,17,removed,,medium,M,Contracts and examples,f655bc82 cb287842
+234,tests/native_call_transfer.rs,169,5,removed,,medium,M,Contracts and examples,f655bc82 cb287842
+235,tests/native_call_transfer.rs,185,9,removed,,medium,M,Contracts and examples,f655bc82 cb287842
+236,tests/native_call_transfer.rs,196,5,removed,,medium,M,Contracts and examples,f655bc82 cb287842
+237,tests/native_call_transfer.rs,229,24,removed,,medium,M,Contracts and examples,f655bc82 cb287842
+238,tests/native_read_allocation.rs,50,9,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911 feb916d5 cb287842
+239,tests/native_read_allocation.rs,55,9,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911 feb916d5 cb287842
+240,tests/native_read_allocation.rs,59,9,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911 feb916d5 cb287842
+241,tests/native_read_allocation.rs,64,9,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911 feb916d5 cb287842
+242,tests/native_read_allocation.rs,77,13,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911 feb916d5 cb287842
+243,tests/process_lifetime_contracts.rs,125,21,removed,,medium,M,Contracts and examples,c87cca48
+244,tests/process_lifetime_contracts.rs,145,13,removed,,medium,M,Contracts and examples,c87cca48
+245,tests/process_lifetime_contracts.rs,159,25,removed,,medium,M,Contracts and examples,c87cca48
+246,tests/process_lifetime_contracts.rs,215,21,removed,,medium,M,Contracts and examples,c87cca48
+247,tests/scalar_append_allocation.rs,50,9,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911 cb287842
+248,tests/scalar_append_allocation.rs,55,9,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911 cb287842
+249,tests/scalar_append_allocation.rs,59,9,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911 cb287842
+250,tests/scalar_append_allocation.rs,64,9,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911 cb287842
+251,tests/scalar_append_allocation.rs,77,9,removed,,medium,M,Contracts and examples,f655bc82 3e5a9911 cb287842
+252,vendor/pulp-0.22.3/src/aarch64.rs,180,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+253,vendor/pulp-0.22.3/src/aarch64.rs,338,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+254,vendor/pulp-0.22.3/src/aarch64.rs,347,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+255,vendor/pulp-0.22.3/src/aarch64.rs,359,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+256,vendor/pulp-0.22.3/src/aarch64.rs,368,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+257,vendor/pulp-0.22.3/src/aarch64.rs,410,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+258,vendor/pulp-0.22.3/src/aarch64.rs,426,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+259,vendor/pulp-0.22.3/src/aarch64.rs,445,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+260,vendor/pulp-0.22.3/src/aarch64.rs,461,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+261,vendor/pulp-0.22.3/src/aarch64.rs,482,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+262,vendor/pulp-0.22.3/src/aarch64.rs,486,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+263,vendor/pulp-0.22.3/src/aarch64.rs,490,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+264,vendor/pulp-0.22.3/src/aarch64.rs,492,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+265,vendor/pulp-0.22.3/src/aarch64.rs,500,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+266,vendor/pulp-0.22.3/src/aarch64.rs,504,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+267,vendor/pulp-0.22.3/src/aarch64.rs,508,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+268,vendor/pulp-0.22.3/src/aarch64.rs,510,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+269,vendor/pulp-0.22.3/src/aarch64.rs,516,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+270,vendor/pulp-0.22.3/src/aarch64.rs,550,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+271,vendor/pulp-0.22.3/src/aarch64.rs,1009,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+272,vendor/pulp-0.22.3/src/aarch64.rs,1025,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+273,vendor/pulp-0.22.3/src/aarch64.rs,1084,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+274,vendor/pulp-0.22.3/src/aarch64.rs,1100,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+275,vendor/pulp-0.22.3/src/aarch64.rs,1198,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+276,vendor/pulp-0.22.3/src/aarch64.rs,1226,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+277,vendor/pulp-0.22.3/src/aarch64.rs,1264,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+278,vendor/pulp-0.22.3/src/aarch64.rs,1310,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+279,vendor/pulp-0.22.3/src/aarch64.rs,1329,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+280,vendor/pulp-0.22.3/src/aarch64.rs,1380,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+281,vendor/pulp-0.22.3/src/aarch64.rs,1385,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+282,vendor/pulp-0.22.3/src/aarch64.rs,1519,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+283,vendor/pulp-0.22.3/src/aarch64.rs,1528,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+284,vendor/pulp-0.22.3/src/aarch64.rs,1540,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+285,vendor/pulp-0.22.3/src/aarch64.rs,1549,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+286,vendor/pulp-0.22.3/src/aarch64.rs,1594,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+287,vendor/pulp-0.22.3/src/aarch64.rs,1602,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+288,vendor/pulp-0.22.3/src/aarch64.rs,2065,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+289,vendor/pulp-0.22.3/src/aarch64.rs,2073,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+290,vendor/pulp-0.22.3/src/aarch64.rs,2257,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+291,vendor/pulp-0.22.3/src/aarch64.rs,2272,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+292,vendor/pulp-0.22.3/src/aarch64.rs,2282,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+293,vendor/pulp-0.22.3/src/aarch64.rs,2332,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+294,vendor/pulp-0.22.3/src/aarch64.rs,2337,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+295,vendor/pulp-0.22.3/src/aarch64.rs,2489,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+296,vendor/pulp-0.22.3/src/aarch64.rs,2534,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+297,vendor/pulp-0.22.3/src/aarch64.rs,2540,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+298,vendor/pulp-0.22.3/src/aarch64.rs,2678,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+299,vendor/pulp-0.22.3/src/aarch64.rs,2684,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+300,vendor/pulp-0.22.3/src/aarch64.rs,2714,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+301,vendor/pulp-0.22.3/src/aarch64.rs,2720,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+302,vendor/pulp-0.22.3/src/aarch64.rs,2726,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+303,vendor/pulp-0.22.3/src/aarch64.rs,2732,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+304,vendor/pulp-0.22.3/src/aarch64.rs,2738,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+305,vendor/pulp-0.22.3/src/aarch64.rs,2744,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+306,vendor/pulp-0.22.3/src/aarch64.rs,2750,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+307,vendor/pulp-0.22.3/src/aarch64.rs,2756,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+308,vendor/pulp-0.22.3/src/aarch64.rs,2762,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+309,vendor/pulp-0.22.3/src/aarch64.rs,2768,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+310,vendor/pulp-0.22.3/src/aarch64.rs,2774,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+311,vendor/pulp-0.22.3/src/aarch64.rs,2780,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+312,vendor/pulp-0.22.3/src/aarch64.rs,2786,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+313,vendor/pulp-0.22.3/src/aarch64.rs,2792,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+314,vendor/pulp-0.22.3/src/aarch64.rs,2798,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+315,vendor/pulp-0.22.3/src/aarch64.rs,2804,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+316,vendor/pulp-0.22.3/src/aarch64.rs,2810,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+317,vendor/pulp-0.22.3/src/aarch64.rs,2816,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+318,vendor/pulp-0.22.3/src/aarch64.rs,2821,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+319,vendor/pulp-0.22.3/src/aarch64.rs,2826,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+320,vendor/pulp-0.22.3/src/aarch64.rs,2831,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+321,vendor/pulp-0.22.3/src/aarch64.rs,2836,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+322,vendor/pulp-0.22.3/src/aarch64.rs,2876,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+323,vendor/pulp-0.22.3/src/aarch64.rs,2883,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+324,vendor/pulp-0.22.3/src/aarch64.rs,2890,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+325,vendor/pulp-0.22.3/src/aarch64.rs,2897,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+326,vendor/pulp-0.22.3/src/aarch64.rs,2904,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+327,vendor/pulp-0.22.3/src/aarch64.rs,2911,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+328,vendor/pulp-0.22.3/src/aarch64.rs,2918,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+329,vendor/pulp-0.22.3/src/aarch64.rs,2925,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+330,vendor/pulp-0.22.3/src/aarch64.rs,2932,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+331,vendor/pulp-0.22.3/src/aarch64.rs,2939,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+332,vendor/pulp-0.22.3/src/aarch64.rs,2945,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+333,vendor/pulp-0.22.3/src/aarch64.rs,2951,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+334,vendor/pulp-0.22.3/src/aarch64.rs,2957,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+335,vendor/pulp-0.22.3/src/aarch64.rs,2963,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+336,vendor/pulp-0.22.3/src/aarch64.rs,2969,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+337,vendor/pulp-0.22.3/src/aarch64.rs,2975,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+338,vendor/pulp-0.22.3/src/aarch64.rs,2981,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+339,vendor/pulp-0.22.3/src/aarch64.rs,2987,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+340,vendor/pulp-0.22.3/src/aarch64.rs,2994,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+341,vendor/pulp-0.22.3/src/aarch64.rs,3001,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+342,vendor/pulp-0.22.3/src/aarch64.rs,3008,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+343,vendor/pulp-0.22.3/src/aarch64.rs,3015,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+344,vendor/pulp-0.22.3/src/aarch64.rs,3022,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+345,vendor/pulp-0.22.3/src/aarch64.rs,3029,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+346,vendor/pulp-0.22.3/src/aarch64.rs,3036,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+347,vendor/pulp-0.22.3/src/aarch64.rs,3043,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+348,vendor/pulp-0.22.3/src/aarch64.rs,3049,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+349,vendor/pulp-0.22.3/src/aarch64.rs,3055,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+350,vendor/pulp-0.22.3/src/aarch64.rs,3061,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+351,vendor/pulp-0.22.3/src/aarch64.rs,3067,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+352,vendor/pulp-0.22.3/src/aarch64.rs,3073,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+353,vendor/pulp-0.22.3/src/aarch64.rs,3079,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+354,vendor/pulp-0.22.3/src/aarch64.rs,3085,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+355,vendor/pulp-0.22.3/src/aarch64.rs,3091,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+356,vendor/pulp-0.22.3/src/aarch64.rs,3181,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+357,vendor/pulp-0.22.3/src/aarch64.rs,3187,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+358,vendor/pulp-0.22.3/src/aarch64.rs,3193,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+359,vendor/pulp-0.22.3/src/aarch64.rs,3199,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+360,vendor/pulp-0.22.3/src/aarch64.rs,3205,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+361,vendor/pulp-0.22.3/src/aarch64.rs,3211,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+362,vendor/pulp-0.22.3/src/aarch64.rs,3217,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+363,vendor/pulp-0.22.3/src/aarch64.rs,3223,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+364,vendor/pulp-0.22.3/src/aarch64.rs,3229,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+365,vendor/pulp-0.22.3/src/aarch64.rs,3235,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+366,vendor/pulp-0.22.3/src/aarch64.rs,3241,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+367,vendor/pulp-0.22.3/src/aarch64.rs,3247,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+368,vendor/pulp-0.22.3/src/aarch64.rs,3253,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+369,vendor/pulp-0.22.3/src/aarch64.rs,3259,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+370,vendor/pulp-0.22.3/src/aarch64.rs,3265,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+371,vendor/pulp-0.22.3/src/aarch64.rs,3271,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+372,vendor/pulp-0.22.3/src/aarch64.rs,3277,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+373,vendor/pulp-0.22.3/src/aarch64.rs,3283,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+374,vendor/pulp-0.22.3/src/aarch64.rs,3289,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+375,vendor/pulp-0.22.3/src/aarch64.rs,3295,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+376,vendor/pulp-0.22.3/src/aarch64.rs,3301,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+377,vendor/pulp-0.22.3/src/aarch64.rs,3307,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+378,vendor/pulp-0.22.3/src/aarch64.rs,3313,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+379,vendor/pulp-0.22.3/src/aarch64.rs,3319,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+380,vendor/pulp-0.22.3/src/aarch64.rs,3325,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+381,vendor/pulp-0.22.3/src/aarch64.rs,3331,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+382,vendor/pulp-0.22.3/src/aarch64.rs,3337,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+383,vendor/pulp-0.22.3/src/aarch64.rs,3343,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+384,vendor/pulp-0.22.3/src/aarch64.rs,3349,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+385,vendor/pulp-0.22.3/src/aarch64.rs,3355,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+386,vendor/pulp-0.22.3/src/core_arch/mod.rs,45,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+387,vendor/pulp-0.22.3/src/core_arch/mod.rs,311,21,removed,,medium,L,Dependency retirement,9f6ae2a1
+388,vendor/pulp-0.22.3/src/core_arch/mod.rs,324,30,removed,,medium,L,Dependency retirement,9f6ae2a1
+389,vendor/pulp-0.22.3/src/core_arch/mod.rs,399,25,removed,,medium,L,Dependency retirement,9f6ae2a1
+390,vendor/pulp-0.22.3/src/core_arch/mod.rs,412,25,removed,,medium,L,Dependency retirement,9f6ae2a1
+391,vendor/pulp-0.22.3/src/core_arch/mod.rs,423,21,removed,,medium,L,Dependency retirement,9f6ae2a1
+392,vendor/pulp-0.22.3/src/lib.rs,202,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+393,vendor/pulp-0.22.3/src/lib.rs,421,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+394,vendor/pulp-0.22.3/src/lib.rs,449,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+395,vendor/pulp-0.22.3/src/lib.rs,556,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+396,vendor/pulp-0.22.3/src/lib.rs,560,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+397,vendor/pulp-0.22.3/src/lib.rs,564,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+398,vendor/pulp-0.22.3/src/lib.rs,568,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+399,vendor/pulp-0.22.3/src/lib.rs,574,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+400,vendor/pulp-0.22.3/src/lib.rs,580,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+401,vendor/pulp-0.22.3/src/lib.rs,726,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+402,vendor/pulp-0.22.3/src/lib.rs,731,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+403,vendor/pulp-0.22.3/src/lib.rs,832,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+404,vendor/pulp-0.22.3/src/lib.rs,837,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+405,vendor/pulp-0.22.3/src/lib.rs,843,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+406,vendor/pulp-0.22.3/src/lib.rs,855,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+407,vendor/pulp-0.22.3/src/lib.rs,867,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+408,vendor/pulp-0.22.3/src/lib.rs,879,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+409,vendor/pulp-0.22.3/src/lib.rs,1192,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+410,vendor/pulp-0.22.3/src/lib.rs,1198,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+411,vendor/pulp-0.22.3/src/lib.rs,1207,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+412,vendor/pulp-0.22.3/src/lib.rs,1216,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+413,vendor/pulp-0.22.3/src/lib.rs,1259,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+414,vendor/pulp-0.22.3/src/lib.rs,1269,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+415,vendor/pulp-0.22.3/src/lib.rs,1279,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+416,vendor/pulp-0.22.3/src/lib.rs,1289,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+417,vendor/pulp-0.22.3/src/lib.rs,3323,2,removed,,medium,L,Dependency retirement,9f6ae2a1
+418,vendor/pulp-0.22.3/src/lib.rs,3334,2,removed,,medium,L,Dependency retirement,9f6ae2a1
+419,vendor/pulp-0.22.3/src/lib.rs,3346,2,removed,,medium,L,Dependency retirement,9f6ae2a1
+420,vendor/pulp-0.22.3/src/lib.rs,3363,2,removed,,medium,L,Dependency retirement,9f6ae2a1
+421,vendor/pulp-0.22.3/src/lib.rs,5224,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+422,vendor/pulp-0.22.3/src/lib.rs,5269,15,removed,,medium,L,Dependency retirement,9f6ae2a1
+423,vendor/pulp-0.22.3/src/lib.rs,5271,21,removed,,medium,L,Dependency retirement,9f6ae2a1
+424,vendor/pulp-0.22.3/src/lib.rs,5282,15,removed,,medium,L,Dependency retirement,9f6ae2a1
+425,vendor/pulp-0.22.3/src/lib.rs,5286,21,removed,,medium,L,Dependency retirement,9f6ae2a1
+426,vendor/pulp-0.22.3/src/wasm.rs,340,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+427,vendor/pulp-0.22.3/src/wasm.rs,345,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+428,vendor/pulp-0.22.3/src/wasm.rs,350,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+429,vendor/pulp-0.22.3/src/wasm.rs,355,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+430,vendor/pulp-0.22.3/src/wasm.rs,1447,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+431,vendor/pulp-0.22.3/src/wasm.rs,1452,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+432,vendor/pulp-0.22.3/src/wasm.rs,1457,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+433,vendor/pulp-0.22.3/src/wasm.rs,1462,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+434,vendor/pulp-0.22.3/src/wasm.rs,2382,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+435,vendor/pulp-0.22.3/src/wasm.rs,2391,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+436,vendor/pulp-0.22.3/src/wasm.rs,2400,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+437,vendor/pulp-0.22.3/src/wasm.rs,2409,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+438,vendor/pulp-0.22.3/src/wasm.rs,2418,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+439,vendor/pulp-0.22.3/src/wasm.rs,2424,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+440,vendor/pulp-0.22.3/src/wasm.rs,2430,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+441,vendor/pulp-0.22.3/src/wasm.rs,2436,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+442,vendor/pulp-0.22.3/src/wasm.rs,2442,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+443,vendor/pulp-0.22.3/src/wasm.rs,2448,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+444,vendor/pulp-0.22.3/src/x86.rs,547,18,removed,,medium,L,Dependency retirement,9f6ae2a1
+445,vendor/pulp-0.22.3/src/x86.rs,851,51,removed,,medium,L,Dependency retirement,9f6ae2a1
+446,vendor/pulp-0.22.3/src/x86.rs,873,51,removed,,medium,L,Dependency retirement,9f6ae2a1
+447,vendor/pulp-0.22.3/src/x86/v3.rs,243,2,removed,,medium,L,Dependency retirement,9f6ae2a1
+448,vendor/pulp-0.22.3/src/x86/v3.rs,250,2,removed,,medium,L,Dependency retirement,9f6ae2a1
+449,vendor/pulp-0.22.3/src/x86/v3.rs,537,31,removed,,medium,L,Dependency retirement,9f6ae2a1
+450,vendor/pulp-0.22.3/src/x86/v3.rs,555,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+451,vendor/pulp-0.22.3/src/x86/v3.rs,561,31,removed,,medium,L,Dependency retirement,9f6ae2a1
+452,vendor/pulp-0.22.3/src/x86/v3.rs,592,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+453,vendor/pulp-0.22.3/src/x86/v3.rs,594,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+454,vendor/pulp-0.22.3/src/x86/v3.rs,603,31,removed,,medium,L,Dependency retirement,9f6ae2a1
+455,vendor/pulp-0.22.3/src/x86/v3.rs,608,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+456,vendor/pulp-0.22.3/src/x86/v3.rs,610,31,removed,,medium,L,Dependency retirement,9f6ae2a1
+457,vendor/pulp-0.22.3/src/x86/v3.rs,639,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+458,vendor/pulp-0.22.3/src/x86/v3.rs,641,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+459,vendor/pulp-0.22.3/src/x86/v3.rs,654,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+460,vendor/pulp-0.22.3/src/x86/v3.rs,667,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+461,vendor/pulp-0.22.3/src/x86/v4.rs,63,2,removed,,medium,L,Dependency retirement,9f6ae2a1
+462,vendor/pulp-0.22.3/src/x86/v4.rs,70,2,removed,,medium,L,Dependency retirement,9f6ae2a1
+463,vendor/pulp-0.22.3/src/x86/v4.rs,605,31,removed,,medium,L,Dependency retirement,9f6ae2a1
+464,vendor/pulp-0.22.3/src/x86/v4.rs,623,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+465,vendor/pulp-0.22.3/src/x86/v4.rs,629,31,removed,,medium,L,Dependency retirement,9f6ae2a1
+466,vendor/pulp-0.22.3/src/x86/v4.rs,660,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+467,vendor/pulp-0.22.3/src/x86/v4.rs,662,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+468,vendor/pulp-0.22.3/src/x86/v4.rs,671,31,removed,,medium,L,Dependency retirement,9f6ae2a1
+469,vendor/pulp-0.22.3/src/x86/v4.rs,672,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+470,vendor/pulp-0.22.3/src/x86/v4.rs,679,31,removed,,medium,L,Dependency retirement,9f6ae2a1
+471,vendor/pulp-0.22.3/src/x86/v4.rs,701,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+472,vendor/pulp-0.22.3/src/x86/v4.rs,714,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+473,vendor/pulp-0.22.3/src/x86/v4.rs,727,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+474,vendor/pulp-0.22.3/src/x86/v4.rs,734,31,removed,,medium,L,Dependency retirement,9f6ae2a1
+475,vendor/pulp-0.22.3/src/x86/v4.rs,751,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+476,vendor/pulp-0.22.3/src/x86/v4.rs,763,4,removed,,medium,L,Dependency retirement,9f6ae2a1
+477,vendor/rav1e-0.8.1/src/api/util.rs,40,7,removed,,medium,L,Dependency retirement,9f6ae2a1
+478,vendor/rav1e-0.8.1/src/asm/aarch64/cdef.rs,355,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+479,vendor/rav1e-0.8.1/src/asm/aarch64/cdef.rs,368,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+480,vendor/rav1e-0.8.1/src/asm/aarch64/dist/cdef_dist.rs,97,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+481,vendor/rav1e-0.8.1/src/asm/aarch64/dist/cdef_dist.rs,118,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+482,vendor/rav1e-0.8.1/src/asm/aarch64/dist/mod.rs,167,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+483,vendor/rav1e-0.8.1/src/asm/aarch64/dist/mod.rs,180,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+484,vendor/rav1e-0.8.1/src/asm/aarch64/dist/mod.rs,217,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+485,vendor/rav1e-0.8.1/src/asm/aarch64/dist/mod.rs,231,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+486,vendor/rav1e-0.8.1/src/asm/aarch64/dist/sse.rs,137,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+487,vendor/rav1e-0.8.1/src/asm/aarch64/dist/sse.rs,154,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+488,vendor/rav1e-0.8.1/src/asm/aarch64/mc.rs,104,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+489,vendor/rav1e-0.8.1/src/asm/aarch64/mc.rs,187,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+490,vendor/rav1e-0.8.1/src/asm/aarch64/mc.rs,255,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+491,vendor/rav1e-0.8.1/src/asm/aarch64/predict.rs,502,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+492,vendor/rav1e-0.8.1/src/asm/aarch64/predict.rs,680,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+493,vendor/rav1e-0.8.1/src/asm/aarch64/transform/forward.rs,455,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+494,vendor/rav1e-0.8.1/src/asm/shared/predict.rs,215,7,removed,,medium,L,Dependency retirement,9f6ae2a1
+495,vendor/rav1e-0.8.1/src/asm/shared/transform/forward.rs,34,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+496,vendor/rav1e-0.8.1/src/asm/shared/transform/forward.rs,41,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+497,vendor/rav1e-0.8.1/src/asm/shared/transform/forward.rs,95,26,removed,,medium,L,Dependency retirement,9f6ae2a1
+498,vendor/rav1e-0.8.1/src/asm/shared/transform/forward.rs,106,11,removed,,medium,L,Dependency retirement,9f6ae2a1
+499,vendor/rav1e-0.8.1/src/asm/shared/transform/inverse.rs,40,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+500,vendor/rav1e-0.8.1/src/asm/shared/transform/inverse.rs,68,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+501,vendor/rav1e-0.8.1/src/asm/shared/transform/inverse.rs,163,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+502,vendor/rav1e-0.8.1/src/asm/shared/transform/inverse.rs,174,18,removed,,medium,L,Dependency retirement,9f6ae2a1
+503,vendor/rav1e-0.8.1/src/asm/shared/transform/mod.rs,21,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+504,vendor/rav1e-0.8.1/src/asm/shared/transform/mod.rs,30,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+505,vendor/rav1e-0.8.1/src/asm/shared/transform/mod.rs,39,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+506,vendor/rav1e-0.8.1/src/asm/x86/cdef.rs,213,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+507,vendor/rav1e-0.8.1/src/asm/x86/cdef.rs,227,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+508,vendor/rav1e-0.8.1/src/asm/x86/cdef.rs,339,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+509,vendor/rav1e-0.8.1/src/asm/x86/cdef.rs,389,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+510,vendor/rav1e-0.8.1/src/asm/x86/dist/cdef_dist.rs,81,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+511,vendor/rav1e-0.8.1/src/asm/x86/dist/cdef_dist.rs,101,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+512,vendor/rav1e-0.8.1/src/asm/x86/dist/mod.rs,178,22,removed,,medium,L,Dependency retirement,9f6ae2a1
+513,vendor/rav1e-0.8.1/src/asm/x86/dist/mod.rs,303,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+514,vendor/rav1e-0.8.1/src/asm/x86/dist/mod.rs,317,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+515,vendor/rav1e-0.8.1/src/asm/x86/dist/mod.rs,357,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+516,vendor/rav1e-0.8.1/src/asm/x86/dist/mod.rs,371,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+517,vendor/rav1e-0.8.1/src/asm/x86/dist/sse.rs,122,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+518,vendor/rav1e-0.8.1/src/asm/x86/dist/sse.rs,139,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+519,vendor/rav1e-0.8.1/src/asm/x86/ec.rs,19,12,removed,,medium,L,Dependency retirement,9f6ae2a1
+520,vendor/rav1e-0.8.1/src/asm/x86/ec.rs,105,7,removed,,medium,L,Dependency retirement,9f6ae2a1
+521,vendor/rav1e-0.8.1/src/asm/x86/ec.rs,116,7,removed,,medium,L,Dependency retirement,9f6ae2a1
+522,vendor/rav1e-0.8.1/src/asm/x86/lrf.rs,29,12,removed,,medium,L,Dependency retirement,9f6ae2a1
+523,vendor/rav1e-0.8.1/src/asm/x86/lrf.rs,65,12,removed,,medium,L,Dependency retirement,9f6ae2a1
+524,vendor/rav1e-0.8.1/src/asm/x86/lrf.rs,99,12,removed,,medium,L,Dependency retirement,9f6ae2a1
+525,vendor/rav1e-0.8.1/src/asm/x86/lrf.rs,114,12,removed,,medium,L,Dependency retirement,9f6ae2a1
+526,vendor/rav1e-0.8.1/src/asm/x86/lrf.rs,129,12,removed,,medium,L,Dependency retirement,9f6ae2a1
+527,vendor/rav1e-0.8.1/src/asm/x86/mc.rs,114,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+528,vendor/rav1e-0.8.1/src/asm/x86/mc.rs,200,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+529,vendor/rav1e-0.8.1/src/asm/x86/mc.rs,272,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+530,vendor/rav1e-0.8.1/src/asm/x86/predict.rs,253,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+531,vendor/rav1e-0.8.1/src/asm/x86/predict.rs,890,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+532,vendor/rav1e-0.8.1/src/asm/x86/quantize.rs,64,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+533,vendor/rav1e-0.8.1/src/asm/x86/quantize.rs,86,19,removed,,medium,L,Dependency retirement,9f6ae2a1
+534,vendor/rav1e-0.8.1/src/asm/x86/quantize.rs,87,23,removed,,medium,L,Dependency retirement,9f6ae2a1
+535,vendor/rav1e-0.8.1/src/asm/x86/transform/forward.rs,451,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+536,vendor/rav1e-0.8.1/src/bin/muxer/y4m.rs,46,7,removed,,medium,L,Dependency retirement,9f6ae2a1
+537,vendor/rav1e-0.8.1/src/bin/muxer/y4m.rs,68,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+538,vendor/rav1e-0.8.1/src/bin/muxer/y4m.rs,88,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+539,vendor/rav1e-0.8.1/src/bin/rav1e-ch.rs,357,36,removed,,medium,L,Dependency retirement,9f6ae2a1
+540,vendor/rav1e-0.8.1/src/bin/rav1e.rs,347,36,removed,,medium,L,Dependency retirement,9f6ae2a1
+541,vendor/rav1e-0.8.1/src/capi.rs,1363,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+542,vendor/rav1e-0.8.1/src/capi.rs,1385,19,removed,,medium,L,Dependency retirement,9f6ae2a1
+543,vendor/rav1e-0.8.1/src/capi.rs,1420,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+544,vendor/rav1e-0.8.1/src/capi.rs,1435,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+545,vendor/rav1e-0.8.1/src/capi.rs,1521,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+546,vendor/rav1e-0.8.1/src/cdef.rs,521,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+547,vendor/rav1e-0.8.1/src/context/cdf_context.rs,606,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+548,vendor/rav1e-0.8.1/src/context/cdf_context.rs,630,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+549,vendor/rav1e-0.8.1/src/context/transform_unit.rs,935,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+550,vendor/rav1e-0.8.1/src/dist.rs,209,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+551,vendor/rav1e-0.8.1/src/ec.rs,528,7,removed,,medium,L,Dependency retirement,9f6ae2a1
+552,vendor/rav1e-0.8.1/src/ec.rs,533,14,removed,,medium,L,Dependency retirement,9f6ae2a1
+553,vendor/rav1e-0.8.1/src/encoder.rs,1542,18,removed,,medium,L,Dependency retirement,9f6ae2a1
+554,vendor/rav1e-0.8.1/src/encoder.rs,1554,16,removed,,medium,L,Dependency retirement,9f6ae2a1
+555,vendor/rav1e-0.8.1/src/encoder.rs,1601,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+556,vendor/rav1e-0.8.1/src/lrf.rs,191,7,removed,,medium,L,Dependency retirement,9f6ae2a1
+557,vendor/rav1e-0.8.1/src/mc.rs,282,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+558,vendor/rav1e-0.8.1/src/mc.rs,303,19,removed,,medium,L,Dependency retirement,9f6ae2a1
+559,vendor/rav1e-0.8.1/src/mc.rs,324,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+560,vendor/rav1e-0.8.1/src/mc.rs,337,19,removed,,medium,L,Dependency retirement,9f6ae2a1
+561,vendor/rav1e-0.8.1/src/mc.rs,393,15,removed,,medium,L,Dependency retirement,9f6ae2a1
+562,vendor/rav1e-0.8.1/src/mc.rs,409,15,removed,,medium,L,Dependency retirement,9f6ae2a1
+563,vendor/rav1e-0.8.1/src/mc.rs,426,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+564,vendor/rav1e-0.8.1/src/mc.rs,437,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+565,vendor/rav1e-0.8.1/src/me.rs,1328,42,removed,,medium,L,Dependency retirement,9f6ae2a1
+566,vendor/rav1e-0.8.1/src/partition.rs,612,16,removed,,medium,L,Dependency retirement,9f6ae2a1
+567,vendor/rav1e-0.8.1/src/partition.rs,747,11,removed,,medium,L,Dependency retirement,9f6ae2a1
+568,vendor/rav1e-0.8.1/src/partition.rs,811,11,removed,,medium,L,Dependency retirement,9f6ae2a1
+569,vendor/rav1e-0.8.1/src/partition.rs,831,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+570,vendor/rav1e-0.8.1/src/partition.rs,872,16,removed,,medium,L,Dependency retirement,9f6ae2a1
+571,vendor/rav1e-0.8.1/src/predict.rs,697,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+572,vendor/rav1e-0.8.1/src/predict.rs,1056,14,removed,,medium,L,Dependency retirement,9f6ae2a1
+573,vendor/rav1e-0.8.1/src/quantize/tables.rs,197,3,removed,,medium,L,Dependency retirement,9f6ae2a1
+574,vendor/rav1e-0.8.1/src/test_encode_decode/aom.rs,28,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+575,vendor/rav1e-0.8.1/src/test_encode_decode/aom.rs,60,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+576,vendor/rav1e-0.8.1/src/test_encode_decode/aom.rs,125,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+577,vendor/rav1e-0.8.1/src/test_encode_decode/aom.rs,133,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+578,vendor/rav1e-0.8.1/src/test_encode_decode/aom.rs,147,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+579,vendor/rav1e-0.8.1/src/test_encode_decode/aom.rs,161,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+580,vendor/rav1e-0.8.1/src/test_encode_decode/dav1d.rs,31,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+581,vendor/rav1e-0.8.1/src/test_encode_decode/dav1d.rs,91,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+582,vendor/rav1e-0.8.1/src/test_encode_decode/dav1d.rs,99,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+583,vendor/rav1e-0.8.1/src/test_encode_decode/dav1d.rs,108,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+584,vendor/rav1e-0.8.1/src/test_encode_decode/dav1d.rs,114,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+585,vendor/rav1e-0.8.1/src/test_encode_decode/dav1d.rs,122,15,removed,,medium,L,Dependency retirement,9f6ae2a1
+586,vendor/rav1e-0.8.1/src/test_encode_decode/dav1d.rs,128,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+587,vendor/rav1e-0.8.1/src/test_encode_decode/dav1d.rs,134,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+588,vendor/rav1e-0.8.1/src/test_encode_decode/dav1d.rs,151,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+589,vendor/rav1e-0.8.1/src/test_encode_decode/dav1d.rs,163,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+590,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,154,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+591,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,175,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+592,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,209,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+593,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,304,20,removed,,medium,L,Dependency retirement,9f6ae2a1
+594,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,414,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+595,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,483,16,removed,,medium,L,Dependency retirement,9f6ae2a1
+596,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,516,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+597,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,549,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+598,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,575,17,removed,,medium,L,Dependency retirement,9f6ae2a1
+599,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,629,19,removed,,medium,L,Dependency retirement,9f6ae2a1
+600,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,638,19,removed,,medium,L,Dependency retirement,9f6ae2a1
+601,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,665,19,removed,,medium,L,Dependency retirement,9f6ae2a1
+602,vendor/rav1e-0.8.1/src/tiling/plane_region.rs,674,19,removed,,medium,L,Dependency retirement,9f6ae2a1
+603,vendor/rav1e-0.8.1/src/tiling/tile_blocks.rs,154,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+604,vendor/rav1e-0.8.1/src/tiling/tile_blocks.rs,298,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+605,vendor/rav1e-0.8.1/src/tiling/tile_motion_stats.rs,109,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+606,vendor/rav1e-0.8.1/src/tiling/tile_motion_stats.rs,141,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+607,vendor/rav1e-0.8.1/src/tiling/tile_restoration_state.rs,111,9,removed,,medium,L,Dependency retirement,9f6ae2a1
+608,vendor/rav1e-0.8.1/src/tiling/tile_restoration_state.rs,143,5,removed,,medium,L,Dependency retirement,9f6ae2a1
+609,vendor/rav1e-0.8.1/src/tiling/tiler.rs,209,20,removed,,medium,L,Dependency retirement,9f6ae2a1
+610,vendor/rav1e-0.8.1/src/tiling/tiler.rs,211,32,removed,,medium,L,Dependency retirement,9f6ae2a1
+611,vendor/rav1e-0.8.1/src/tiling/tiler.rs,239,20,removed,,medium,L,Dependency retirement,9f6ae2a1
+612,vendor/rav1e-0.8.1/src/transform/forward.rs,110,24,removed,,medium,L,Dependency retirement,9f6ae2a1
+613,vendor/rav1e-0.8.1/src/transform/forward.rs,128,15,removed,,medium,L,Dependency retirement,9f6ae2a1
+614,vendor/rav1e-0.8.1/src/transform/mod.rs,504,16,removed,,medium,L,Dependency retirement,9f6ae2a1
+615,vendor/rav1e-0.8.1/src/util/align.rs,46,13,removed,,medium,L,Dependency retirement,9f6ae2a1
+616,vendor/rav1e-0.8.1/src/util/kmeans.rs,24,31,removed,,medium,L,Dependency retirement,9f6ae2a1
+617,vendor/rav1e-0.8.1/src/util/kmeans.rs,34,25,removed,,medium,L,Dependency retirement,9f6ae2a1
+618,vendor/rav1e-0.8.1/src/util/kmeans.rs,40,7,removed,,medium,L,Dependency retirement,9f6ae2a1
+619,vendor/rav1e-0.8.1/src/util/kmeans.rs,52,22,removed,,medium,L,Dependency retirement,9f6ae2a1
+620,vendor/rav1e-0.8.1/src/util/uninit.rs,21,3,removed,,medium,L,Dependency retirement,9f6ae2a1

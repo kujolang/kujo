@@ -10,22 +10,13 @@ struct Site {
     pc: usize,
     work: usize,
     wait_for_caller: bool,
-    #[cfg(feature = "runtime-jit")]
-    supported: Option<bool>,
 }
 
-pub(super) struct Warmup(
-    [Site; SITES],
-    #[cfg(feature = "runtime-jit")] pub(super) crate::jit::precompiled::Workers,
-);
+pub(super) struct Warmup([Site; SITES]);
 
 impl Default for Warmup {
     fn default() -> Self {
-        Self(
-            [Site::default(); SITES],
-            #[cfg(feature = "runtime-jit")]
-            Default::default(),
-        )
+        Self([Site::default(); SITES])
     }
 }
 
@@ -55,13 +46,6 @@ impl Warmup {
         let threshold =
             if site.wait_for_caller { 16 * WARMUP_INSTRUCTIONS } else { WARMUP_INSTRUCTIONS };
         site.work >= threshold
-    }
-
-    #[cfg(feature = "runtime-jit")]
-    pub(super) fn supports(&mut self, code: u64, pc: usize, check: impl FnOnce() -> bool) -> bool {
-        let site = &mut self.0[(code as usize ^ pc) % SITES];
-        debug_assert_eq!((site.code, site.pc), (code, pc));
-        *site.supported.get_or_insert_with(check)
     }
 
     pub(super) fn promote(calls: usize, length: usize) -> bool {

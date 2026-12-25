@@ -7,15 +7,8 @@ use crate::interpreter::{DictMap, Value};
 use html5ever::tokenizer::{
     BufferQueue, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
 };
-#[cfg(not(kujo_lazy_pdf))]
 use printpdf::{Base64OrRaw, GeneratePdfOptions, PdfDocument, PdfSaveOptions};
 
-#[cfg(any(kujo_pdf_image, kujo_lazy_pdf))]
-mod bridge;
-#[cfg(kujo_lazy_pdf)]
-pub(crate) use bridge::image_entry;
-#[cfg(kujo_lazy_pdf)]
-use bridge::{render_document, validate_font_data};
 use sha2::{Digest, Sha256};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
@@ -36,7 +29,6 @@ const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_FONT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ASSET_BYTES: usize = 16 * 1024 * 1024;
 const MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
-#[cfg(not(kujo_lazy_pdf))]
 const MAX_PAGES: usize = 256;
 const MAX_RENDER_SECONDS: u64 = 30;
 const MAX_CONCURRENT_RENDERS: usize = 4;
@@ -55,7 +47,6 @@ fn reserve_render_slot(counter: &AtomicUsize, limit: usize) -> Result<(), String
 }
 
 #[derive(Clone)]
-#[cfg_attr(any(kujo_pdf_image, kujo_lazy_pdf), derive(serde::Serialize, serde::Deserialize))]
 struct RenderOptions {
     page_width_mm: f32,
     page_height_mm: f32,
@@ -104,7 +95,6 @@ fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", digest.finalize())
 }
 
-#[cfg(not(kujo_lazy_pdf))]
 fn canonicalize_pdf_identifier(bytes: &[u8], source: &[u8]) -> Result<Vec<u8>, String> {
     use lopdf::Object::{Array, String as PdfString};
     use lopdf::StringFormat::Literal;
@@ -283,9 +273,6 @@ fn validate_image(bytes: &[u8]) -> Result<(), String> {
     if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
         return Err(format!("pdf image assets must be 1..{MAX_IMAGE_BYTES} bytes"));
     }
-    #[cfg(kujo_lazy_pdf)]
-    let (width, height) = bridge::dimensions(bytes)?;
-    #[cfg(not(kujo_lazy_pdf))]
     let (width, height) = image_dimensions(bytes)?;
     if width == 0 || height == 0 || width > 4096 || height > 4096 {
         return Err("pdf image dimensions must be between 1 and 4096 pixels".to_string());
@@ -296,7 +283,6 @@ fn validate_image(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(not(kujo_lazy_pdf))]
 fn image_dimensions(bytes: &[u8]) -> Result<(u32, u32), String> {
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
@@ -315,7 +301,6 @@ fn validate_font(bytes: &[u8]) -> Result<(), String> {
     validate_font_data(bytes)
 }
 
-#[cfg(not(kujo_lazy_pdf))]
 fn validate_font_data(bytes: &[u8]) -> Result<(), String> {
     let mut warnings = Vec::new();
     if printpdf::ParsedFont::from_bytes(bytes, 0, &mut warnings).is_none() {
@@ -788,7 +773,6 @@ fn render(
     receive_before_deadline(receiver, wait)?
 }
 
-#[cfg(not(kujo_lazy_pdf))]
 fn render_document(
     html: String,
     options: RenderOptions,

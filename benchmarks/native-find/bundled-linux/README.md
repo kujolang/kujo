@@ -1,9 +1,8 @@
 # Native Find Linux runtime layouts
 
-This experiment modifies the pre-integration CLI layout. Reproduce a
-historical report from its recorded source revision. Use
-`native-find-qualification` for the ordinary Cargo release with deferred
-loading.
+This retired, multi-image experiment predates the single executable. Use its
+recorded revision (or 3abd1362 for the final launcher and workflow) for
+historical reproduction. Current releases use native-find-qualification.
 
 Build in a disposable Linux checkout with Rust 1.96. The script changes
 the checkout's Cargo targets and writes candidates to the output directory.
