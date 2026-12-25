@@ -155,25 +155,6 @@ jobs:
         run: |
           git worktree add --detach "$RUNNER_TEMP/perf-runtime" "$SOURCE_SHA"
           node scripts/build_release_comparison.js
-      - name: Compare packed OpenSSL object identifiers with the upstream table
-        shell: bash
-        run: |
-          cd "$RUNNER_TEMP/perf-runtime"
-          shopt -s nullglob
-          libs=(target/release/build/openssl-sys-*/out/openssl-build/install/*/libcrypto.a)
-          sources=(target/release/build/openssl-src-*/out/openssl-src-*/openssl/crypto/objects)
-          test "${#libs[@]}" -eq 1
-          test "${#sources[@]}" -eq 1
-          include="$(dirname "$(dirname "${libs[0]}")")/include"
-          cc -std=c11 -O2 -Wall -Wextra -Wno-missing-field-initializers \
-            -I "$include" -I "${sources[0]}" tests/openssl_oid_compatibility.c \
-            "${libs[0]}" -ldl -pthread -lm -o "$RUNNER_TEMP/kujo-oid-compatibility"
-          "$RUNNER_TEMP/kujo-oid-compatibility"
-          cc -std=c11 -O2 -Wall -Wextra -Werror \
-            -I "$include" tests/openssl_error_compatibility.c \
-            "$(dirname "${libs[0]}")/libssl.a" "${libs[0]}" -ldl -pthread -lm \
-            -o "$RUNNER_TEMP/kujo-error-compatibility"
-          "$RUNNER_TEMP/kujo-error-compatibility"
       - name: Compare runtime and static analysis corpus
         run: |
           node scripts/release_performance_campaign.js "$RUNNER_TEMP/baseline-kujo" "$RUNNER_TEMP/perf-runtime/target/release/kujo" "$SOURCE_SHA" "$CANDIDATE_SHA" performance-evidence
@@ -215,6 +196,29 @@ jobs:
             echo "$side"
             LD_DEBUG=statistics "$RUNNER_TEMP/$side/kujo" --version 2>&1
           done | tee performance-evidence/loader.txt
+      - name: Compare packed OpenSSL object identifiers with the upstream table
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/perf-runtime"
+          # The control and the candidate share a target directory. Only the
+          # candidate's Cargo messages name the objects linked into this CLI.
+          cargo build --locked --release --bin kujo --message-format=json > "$RUNNER_TEMP/linked.jsonl"
+          lib=$(jq -ers '[.[] | select(.reason=="build-script-executed" and (.package_id | contains("openssl-sys"))) | .linked_paths[] | sub("^native=";"")] | unique | if length==1 then .[0] else error("ambiguous libcrypto paths: \(.)") end' "$RUNNER_TEMP/linked.jsonl")
+          out=$(jq -ers '[.[] | select(.reason=="build-script-executed" and (.package_id | contains("openssl-src"))) | .out_dir] | unique | if length==1 then .[0] else error("ambiguous OpenSSL sources: \(.)") end' "$RUNNER_TEMP/linked.jsonl")
+          echo "Checking linked libraries in $lib against source in $out"
+          objects="$out/openssl-src-300.6.1+3.6.3/openssl/crypto/objects"
+          include="$(dirname "$lib")/include"
+          test -f "$objects/obj_dat.reference.h"
+          test -f "$lib/libcrypto.a"
+          cc -std=c11 -O2 -Wall -Wextra -Wno-missing-field-initializers \
+            -I "$include" -I "$objects" tests/openssl_oid_compatibility.c \
+            "$lib/libcrypto.a" -ldl -pthread -lm -o "$RUNNER_TEMP/kujo-oid-compatibility"
+          "$RUNNER_TEMP/kujo-oid-compatibility"
+          cc -std=c11 -O2 -Wall -Wextra -Werror \
+            -I "$include" tests/openssl_error_compatibility.c \
+            "$lib/libssl.a" "$lib/libcrypto.a" -ldl -pthread -lm \
+            -o "$RUNNER_TEMP/kujo-error-compatibility"
+          "$RUNNER_TEMP/kujo-error-compatibility"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
