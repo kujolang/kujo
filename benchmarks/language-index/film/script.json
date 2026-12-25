@@ -1,0 +1,39 @@
+{
+    "cues": [
+        {
+            "start": 0.3,
+            "end": 3.8,
+            "text": "96 programs. Same answers. Less time."
+        },
+        {
+            "start": 4.2,
+            "end": 7.8,
+            "text": "Kujo Speed Lab. Three paired trials on Linux x64."
+        },
+        {
+            "start": 8.2,
+            "end": 12.7,
+            "text": "Reusing compiled bytecode made warm startup 2.02 times faster."
+        },
+        {
+            "start": 13.2,
+            "end": 17.7,
+            "text": "The lightweight VM cut peak memory by 83.4 percent."
+        },
+        {
+            "start": 18.2,
+            "end": 22.7,
+            "text": "VM optimizations made batches 4.01 times faster at the 95th percentile."
+        },
+        {
+            "start": 23.2,
+            "end": 27.7,
+            "text": "Experimental native code ran 5.42 times faster than the optimized VM."
+        },
+        {
+            "start": 28.2,
+            "end": 31.6,
+            "text": "Explore all 96 programs in Kujo Speed Lab."
+        }
+    ]
+}

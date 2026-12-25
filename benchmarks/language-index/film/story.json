@@ -1,0 +1,74 @@
+{
+    "kind": "benchmark",
+    "music": "hiphop",
+    "tool": "KUJO",
+    "category": "SPEED LAB",
+    "hook": ["96 PROGRAMS.", "SAME ANSWERS. ", "LESS TIME."],
+    "intro": "Where did the time go?",
+    "detail": "LINUX x64   /   3 PAIRED TRIALS",
+    "chapters": [
+        {
+            "section": "BYTECODE CACHE",
+            "title": "Warm startup",
+            "stat": "2.02×",
+            "result": "FASTER",
+            "bars": [
+                ["Cache off", "5.228"],
+                ["Warm cache", "2.583"]
+            ],
+            "note": "Median launch time in ms  /  Direct VM, one input",
+            "seconds": 5,
+            "source": "benchmarks/language-index/evidence/linux/direct"
+        },
+        {
+            "section": "LIGHTWEIGHT RUNTIME",
+            "title": "Peak memory",
+            "stat": "83.4%",
+            "result": "LESS MEMORY",
+            "bars": [
+                ["Bytecode VM", "12514.5"],
+                ["Light VM", "2073.7"]
+            ],
+            "note": "Peak RSS in KiB  /  96 programs",
+            "seconds": 5,
+            "source": "benchmarks/language-index/evidence/linux/light-final"
+        },
+        {
+            "section": "VM EXECUTION",
+            "title": "Faster long batches",
+            "stat": "4.01×",
+            "result": "FASTER AT P95",
+            "bars": [
+                ["Light VM", "22.429"],
+                ["Optimized VM", "5.596"]
+            ],
+            "note": "95th percentile in ms  /  768 batches per trial",
+            "seconds": 5,
+            "source": "benchmarks/language-index/evidence/linux/vm-final"
+        },
+        {
+            "section": "EXPERIMENTAL NATIVE COMPILER",
+            "title": "From VM to machine code",
+            "stat": "5.42×",
+            "result": "FASTER",
+            "bars": [
+                ["Optimized VM", "1.058"],
+                ["Native", "0.195"]
+            ],
+            "note": "Wall time in ms  /  96 programs, 160 answers per batch",
+            "seconds": 5,
+            "source": "benchmarks/language-index/evidence/linux/native-final"
+        }
+    ],
+    "closing": "SPEED LAB  /  OPEN DATA",
+    "action": "Explore all 96 programs.",
+    "url": "kujo-speed-lab.devio-digital.workers.dev",
+    "sources": [
+        "benchmarks/language-index/site/public/data.js",
+        "benchmarks/language-index/evidence/linux/direct",
+        "benchmarks/language-index/evidence/linux/light-final",
+        "benchmarks/language-index/evidence/linux/vm-final",
+        "benchmarks/language-index/evidence/linux/native-final",
+        "https://kujo-speed-lab.devio-digital.workers.dev/"
+    ]
+}
