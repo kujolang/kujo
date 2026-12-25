@@ -1,6 +1,6 @@
 # Unsafe Inventory
 
-Generated: 2026-12-24
+Generated: 2026-12-25
 Command: bash scripts/generate_unsafe_inventory.sh
 
 ## Summary
@@ -30,15 +30,15 @@ Executable matches include declarations and attributes. See UNSAFE_INVENTORY.jso
 | scripts/unsafe-inventory/tests/gate.rs | 27 | non_executable | scripts_comment_or_string |         fs::write(&new_file, "macro_rules! m { () => { unsafe {} } }").unwrap(); |
 | src/interpreter/native_functions/compression.rs | 241 | non_executable | src_comment_or_string |         writer.write_all(b"unsafe").unwrap(); |
 | src/interpreter/native_functions/crypto.rs | 2370 | non_executable | src_comment_or_string |         fs::write(&invalid_path, b"unsafe \r\n").unwrap(); |
-| src/interpreter/native_functions/io.rs | 759 | non_executable | src_comment_or_string |                                     "Refusing unsafe private spool directory '{}' (must be a directory without group/other write permission)", |
-| src/interpreter/native_functions/io.rs | 1573 | non_executable | src_comment_or_string |             matches!(refused, Value::Error(message) if message.contains("unsafe private spool directory")) |
-| src/interpreter/native_functions/pdf.rs | 658 | non_executable | src_comment_or_string |                         "unsupported or unsafe pdf HTML attribute '{key}' on '{name}'" |
-| src/interpreter/native_functions/pdf.rs | 1098 | non_executable | src_comment_or_string |             "<p onclick=\"steal()\">unsafe</p>", |
-| src/interpreter/native_functions/pdf.rs | 1099 | non_executable | src_comment_or_string |             "<p style=\"background:url(https://attacker.test/x)\">unsafe</p>", |
-| src/interpreter/native_functions/pdf.rs | 1102 | non_executable | src_comment_or_string |             let error = render_html(html).expect_err("unsafe HTML must fail closed"); |
-| src/interpreter/native_functions/pdf.rs | 1105 | non_executable | src_comment_or_string |                     \|\| error.contains("unsafe") |
+| src/interpreter/native_functions/io.rs | 767 | non_executable | src_comment_or_string |                                     "Refusing unsafe private spool directory '{}' (must be a directory without group/other write permission)", |
+| src/interpreter/native_functions/io.rs | 1581 | non_executable | src_comment_or_string |             matches!(refused, Value::Error(message) if message.contains("unsafe private spool directory")) |
+| src/interpreter/native_functions/pdf.rs | 667 | non_executable | src_comment_or_string |                         "unsupported or unsafe pdf HTML attribute '{key}' on '{name}'" |
+| src/interpreter/native_functions/pdf.rs | 1128 | non_executable | src_comment_or_string |             "<p onclick=\"steal()\">unsafe</p>", |
+| src/interpreter/native_functions/pdf.rs | 1129 | non_executable | src_comment_or_string |             "<p style=\"background:url(https://attacker.test/x)\">unsafe</p>", |
+| src/interpreter/native_functions/pdf.rs | 1132 | non_executable | src_comment_or_string |             let error = render_html(html).expect_err("unsafe HTML must fail closed"); |
+| src/interpreter/native_functions/pdf.rs | 1135 | non_executable | src_comment_or_string |                     \|\| error.contains("unsafe") |
 | src/interpreter/native_functions/tls.rs | 758 | non_executable | src_comment_or_string |             &[plain, string_value("unsafe")], |
-| src/module.rs | 1043 | non_executable | src_comment_or_string |             "expected unsafe traversal error, got: {}", |
+| src/module.rs | 1146 | non_executable | src_comment_or_string |             "expected unsafe traversal error, got: {}", |
 | src/upgrade.rs | 269 | non_executable | src_comment_or_string |             return Err("unsafe ZIP entry".into()); |
 | src/upgrade.rs | 288 | non_executable | src_comment_or_string |                 return Err("unsafe, duplicate, or oversized TAR entry".into()); |
 | src/upgrade.rs | 504 | non_executable | src_comment_or_string |         return Err("unsafe upgrade lock path".into()); |
