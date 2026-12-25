@@ -823,7 +823,11 @@ func native_filter(program,arg,data,bytes) {
 func native_repeat_pipe(text) {
     let n := byte_count(text)
     if n <= 0 { return 0 }
-    if syscall(72,1,1032) < n { return 0 }
+    let capacity := syscall(72,1,1032)
+    if capacity < n { return 0 }
+    // Reduce producer/consumer wakeups on default Linux pipes. Respect
+    // smaller caller-selected limits and continue if the kernel refuses.
+    if capacity == 65536 { syscall(72,1,1031,1048576) }
     let pair := buffer(8)
     if syscall(293,pair,524288) < 0 { return 0 }
     let source := load32(pair)
