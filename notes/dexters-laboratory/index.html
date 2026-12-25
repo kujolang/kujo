@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dexter’s Laboratory • Optical bench</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:ivory;background:#142627;font:16px system-ui}
+main{min-height:100vh;background:linear-gradient(90deg,#071719f5,transparent 75%),url(room.png) center/cover;display:grid;grid-template-columns:360px 1fr;align-items:center;padding:4vw}
+section{padding:26px;background:#102526ed;border:1px solid #b0d5c859;box-shadow:0 20px 60px #0006}
+small,output{font:13px monospace;letter-spacing:1px;color:#ffbf81}
+h1{font:36px Georgia;margin:12px 0}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+button{cursor:pointer;background:#213b3c;color:inherit;border:1px solid #54706c;padding:6px;font:14px monospace}
+button[aria-pressed=true],button:hover{border-color:#ffba74;color:#ffba74}
+button img{display:block;width:100%;margin-bottom:4px}
+figure{margin:0;perspective:1100px;display:grid;place-items:center}
+#plate{width:min(47vw,62vh);aspect-ratio:1;background:#adc2bb;border:10px ridge #8f9893;box-shadow:0 14px #394849,0 30px 55px #0009,0 0 44px #fff6;transform-style:preserve-3d}
+#plate img,svg{position:absolute;width:100%;height:100%}
+svg{transform:translateZ(2px)}
+p{line-height:1.5;min-height:4.5em}
+label{display:block;margin:15px 0}
+input{vertical-align:middle;accent-color:#ffbd7a}
+@media(max-width:800px){main{display:flex;flex-direction:column-reverse;gap:30px}#plate{width:72vw}section{width:min(100%,400px)}}
+</style>
+<main>
+<section>
+<small>MIAMI &nbsp; / &nbsp; SYNTHETIC STUDY</small>
+<h1>Dexter’s Laboratory</h1>
+<nav aria-label="Specimen drawer"></nav>
+<h2 id="nameplate"></h2>
+<p id="hint"></p>
+<label>Bench tilt <input id="tilt" type="range" min="0" max="65" value="28"></label>
+<button id="check">Check observation</button>
+<p><output id="answer"></output></p>
+</section>
+<figure><div id="plate"><img id="slide" alt="">
+<svg viewBox="0 0 600 600" stroke="#008988" stroke-width="3" fill="none">
+<g id="axes" transform="rotate(-25 300 300)"><ellipse cx="300" cy="300" rx="108" ry="54"/><path d="M192 300H408M300 246V354"/></g>
+<g id="rays"></g>
+</svg></div></figure>
+</main>
+<script>
+const studies=[
+['Oblique','Estimate the short axis as a fraction of the long one. Flatten the bench to check.','108 / 216 source pixels = 0.50. Tilt changes the view. The slide stays the same.'],
+['Round','Which way does its long axis point?','Equal diameters. No unique long axis.'],
+['Needle','Compare this with slide 01.','48 / 320 = 0.15. A much narrower ellipse.'],
+['Satellites','Which marks belong inside the central outline?','The central circle stands alone. Keep the detached dots separate.'],
+['Taper','Follow the row from left to right.','Seven marks decrease in size. Their order in time is unknown.'],
+['Fan','Look for a common orientation.','The axes spread across a range of orientations.'],
+['Mist','Would counting visible shapes recover every dot?','Some overlap. A visible blob can contain multiple dots.'],
+['Overlap','Can you trace two complete boundaries?','Both contours are interrupted. Skip a single ellipse fit.'],
+['Crop','Look at all four edges of the frame.','Both shapes are clipped. Full lengths are unavailable.'],
+['Brush','Try to identify one continuous oval.','The parallel streaks have irregular ends. Reject the ellipse model.'],
+['Arc','Compare the left and right ends.','The long axes turn along the curve. The shape alone gives no time sequence.'],
+['Outlier','One axis misses the center. Find it before revealing the lines.','Upper left, around ten o’clock. The lines show construction geometry only.']
+]
+const $=id=>document.getElementById(id)
+let current
+function reveal(show){
+ $('answer').textContent=show?studies[current][2]:''
+ $('axes').style.display=show&&current===0?'':'none'
+ $('rays').style.display=show&&current===11?'':'none'
+ $('check').textContent=show?'Hide observation':'Check observation'
+}
+for(let j=0;j<12;j++){
+ const line=document.createElementNS('http://www.w3.org/2000/svg','path')
+ line.setAttribute('d','M-240 0H50')
+ line.setAttribute('transform','rotate('+j*30+' 300 300) translate(496 300) rotate('+(j===7?-15:0)+')')
+ if(j===7)line.setAttribute('stroke','#e48214')
+ $('rays').append(line)
+}
+studies.forEach(([name,prompt],i)=>{
+ const b=document.createElement('button'),num=String(i+1).padStart(2,'0')
+ b.innerHTML='<img alt="" src="slides/'+num+'.svg">'+num
+ b.title=name
+ b.onclick=()=>{
+  current=i
+  document.querySelectorAll('nav button').forEach(el=>el.setAttribute('aria-pressed',el===b))
+  $('slide').src=b.firstChild.src
+  $('slide').alt=name+' synthetic stain study'
+  $('nameplate').textContent=num+' / '+name
+  $('hint').textContent=prompt
+  reveal(false)
+ }
+ document.querySelector('nav').append(b)
+})
+$('check').onclick=()=>reveal(!$('answer').textContent)
+$('tilt').oninput=()=>$('plate').style.transform='rotateX('+$('tilt').value+'deg)'
+$('tilt').oninput()
+document.querySelector('nav button').click()
+</script>
+</html>
