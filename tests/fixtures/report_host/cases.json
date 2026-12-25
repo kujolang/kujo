@@ -1,0 +1,241 @@
+[
+  {
+    "name": "s2",
+    "input": "{\"v\":1,\"export\":\"paid_totals\",\"calls\":[{\"label\":\"München / 東京 🧾\",\"orders\":[{\"currency\":\"USD\",\"minor\":125,\"paid\":true},{\"currency\":\"USD\",\"minor\":375,\"paid\":true},{\"currency\":\"USD\",\"minor\":900,\"paid\":false},{\"currency\":\"EUR\",\"minor\":200,\"paid\":true}]}]}",
+    "output": {
+      "v": 1,
+      "ok": true,
+      "results": [
+        {
+          "label": "München / 東京 🧾",
+          "totals": {
+            "EUR": 200,
+            "USD": 500
+          }
+        }
+      ]
+    },
+    "exit": 0
+  },
+  {
+    "name": "pair",
+    "input": "{\"v\":1,\"export\":\"paid_totals\",\"calls\":[{\"label\":\"München / 東京 🧾\",\"orders\":[{\"currency\":\"USD\",\"minor\":125,\"paid\":true},{\"currency\":\"USD\",\"minor\":375,\"paid\":true},{\"currency\":\"USD\",\"minor\":900,\"paid\":false},{\"currency\":\"EUR\",\"minor\":200,\"paid\":true}]},{\"label\":null,\"orders\":[]}]}",
+    "output": {
+      "v": 1,
+      "ok": true,
+      "results": [
+        {
+          "label": "München / 東京 🧾",
+          "totals": {
+            "EUR": 200,
+            "USD": 500
+          }
+        },
+        {
+          "label": null,
+          "totals": {}
+        }
+      ]
+    },
+    "exit": 0
+  },
+  {
+    "name": "bad-json",
+    "input": "{",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "json",
+        "call": null,
+        "row": null
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "future",
+    "input": "{\"v\":2,\"export\":\"paid_totals\",\"calls\":[{\"label\":\"München / 東京 🧾\",\"orders\":[{\"currency\":\"USD\",\"minor\":125,\"paid\":true},{\"currency\":\"USD\",\"minor\":375,\"paid\":true},{\"currency\":\"USD\",\"minor\":900,\"paid\":false},{\"currency\":\"EUR\",\"minor\":200,\"paid\":true}]}]}",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "version",
+        "call": null,
+        "row": null
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "float-version",
+    "input": "{\"v\":1.0}",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "version",
+        "call": null,
+        "row": null
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "private",
+    "input": "{\"v\":1,\"export\":\"failure\",\"calls\":[{\"label\":\"München / 東京 🧾\",\"orders\":[{\"currency\":\"USD\",\"minor\":125,\"paid\":true},{\"currency\":\"USD\",\"minor\":375,\"paid\":true},{\"currency\":\"USD\",\"minor\":900,\"paid\":false},{\"currency\":\"EUR\",\"minor\":200,\"paid\":true}]}]}",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "export",
+        "call": null,
+        "row": null
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "empty",
+    "input": "{\"v\":1,\"export\":\"paid_totals\",\"calls\":[]}",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "shape",
+        "call": null,
+        "row": null
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "missing",
+    "input": "{\"v\":1,\"export\":\"paid_totals\",\"calls\":[{\"orders\":[]}]}",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "shape",
+        "call": 1,
+        "row": null
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "unsupported",
+    "input": "{\"v\":1,\"export\":\"paid_totals\",\"calls\":[{\"label\":{},\"orders\":[]}]}",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "shape",
+        "call": 1,
+        "row": null
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "bad-row",
+    "input": "{\"v\":1,\"export\":\"paid_totals\",\"calls\":[{\"label\":\"München / 東京 🧾\",\"orders\":[{\"currency\":\"USD\",\"minor\":125,\"paid\":true},{\"currency\":\"USD\",\"minor\":375,\"paid\":true},{\"currency\":\"USD\",\"minor\":900,\"paid\":false},{\"currency\":\"EUR\",\"minor\":200,\"paid\":true}]},{\"label\":null,\"orders\":[{\"currency\":\"USD\",\"minor\":125,\"paid\":true},{\"currency\":\"USD\",\"minor\":125,\"paid\":\"private-sentinel\"}]}]}",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "order",
+        "call": 2,
+        "row": 2
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "null",
+    "input": "{\"v\":1,\"export\":\"paid_totals\",\"calls\":[{\"label\":null,\"orders\":[{\"currency\":\"USD\",\"minor\":null,\"paid\":true}]}]}",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "order",
+        "call": 1,
+        "row": 1
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "decimal",
+    "input": "{\"v\":1,\"export\":\"paid_totals\",\"calls\":[{\"label\":null,\"orders\":[{\"currency\":\"USD\",\"minor\":1.25,\"paid\":true}]}]}",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "order",
+        "call": 1,
+        "row": 1
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "unsafe",
+    "input": "{\"v\":1,\"export\":\"paid_totals\",\"calls\":[{\"label\":null,\"orders\":[{\"currency\":\"USD\",\"minor\":9007199254740992,\"paid\":true}]}]}",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "range",
+        "call": 1,
+        "row": 1
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "negative",
+    "input": "{\"v\":1,\"export\":\"paid_totals\",\"calls\":[{\"label\":null,\"orders\":[{\"currency\":\"USD\",\"minor\":-1,\"paid\":true}]}]}",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "order",
+        "call": 1,
+        "row": 1
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "overflow",
+    "input": "{\"v\":1,\"export\":\"paid_totals\",\"calls\":[{\"label\":null,\"orders\":[{\"currency\":\"USD\",\"minor\":9007199254740991,\"paid\":true},{\"currency\":\"USD\",\"minor\":125,\"paid\":true}]}]}",
+    "output": {
+      "v": 1,
+      "ok": false,
+      "error": {
+        "code": "range",
+        "call": 1,
+        "row": 2
+      }
+    },
+    "exit": 4
+  },
+  {
+    "name": "max",
+    "input": "{\"v\":1,\"export\":\"paid_totals\",\"calls\":[{\"label\":null,\"orders\":[{\"currency\":\"USD\",\"minor\":9007199254740991,\"paid\":true}]}]}",
+    "output": {
+      "v": 1,
+      "ok": true,
+      "results": [
+        {
+          "label": null,
+          "totals": {
+            "USD": 9007199254740991
+          }
+        }
+      ]
+    },
+    "exit": 0
+  }
+]

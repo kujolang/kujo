@@ -1,0 +1,10 @@
+from paid_orders import paid_totals
+
+mut raw := ""
+try { raw = read_stdin(65536) } except problem {
+    print(to_json({"v":1,"ok":false,"error":{"code":"input","call":null,"row":null}}))
+    exit(4)
+}
+let reply := paid_totals(raw)
+print(to_json(reply))
+if !reply["ok"] { exit(4) }

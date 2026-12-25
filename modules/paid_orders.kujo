@@ -1,0 +1,49 @@
+from validation import validated_order
+
+func failure(code, call, row) {
+    return {"v":1,"ok":false,"error":{"code":code,"call":call,"row":row}}
+}
+
+# A single statically selected export. No application printing or host effects.
+export func paid_totals(raw) {
+    if type(raw) != "string" || byte_length(raw) > 65536 { return failure("input",null,null) }
+    mut request := null
+    try { request = parse_json(raw) } except problem { return failure("json",null,null) }
+    if type(request) != "dict" { return failure("shape",null,null) }
+    let version := get_default(request,"v",null)
+    if type(version) != "int" || version != 1 { return failure("version",null,null) }
+    if get_default(request,"export",null) != "paid_totals" { return failure("export",null,null) }
+    let calls := get_default(request,"calls",null)
+    if len(request) != 3 || type(calls) != "array" || len(calls) < 1 || len(calls) > 16 {
+        return failure("shape",null,null)
+    }
+    mut results := []
+    mut index := 0
+    for call in calls {
+        index += 1
+        if type(call) != "dict" || len(call) != 2 || has_key(call,"label") == 0 { return failure("shape",index,null) }
+        let label := call["label"]
+        let orders := get_default(call,"orders",null)
+        if (label != null && (type(label) != "string" || byte_length(label) > 96)) || type(orders) != "array" || len(orders) > 32 {
+            return failure("shape",index,null)
+        }
+        mut totals := {}
+        mut row := 0
+        for value in orders {
+            row += 1
+            let checked := validated_order(value,"json",row)
+            if !checked["ok"] { return failure("order",index,row) }
+            let order := checked["value"]
+            if order.minor > 9007199254740991 { return failure("range",index,row) }
+            if order.paid {
+                let previous := get_default(totals,order.currency,0)
+                if previous > 9007199254740991 - order.minor { return failure("range",index,row) }
+                totals[order.currency] = previous + order.minor
+            }
+        }
+        results = push(results,{"label":label,"totals":totals})
+    }
+    let response := {"v":1,"ok":true,"results":results}
+    if byte_length(to_json(response)) >= 8192 { return failure("output",null,null) }
+    return response
+}
