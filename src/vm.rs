@@ -3160,11 +3160,7 @@ impl VM {
             return None;
         }
         let env = self.globals.lock().unwrap();
-        let [globals] = env.scopes.as_slice() else { return None };
-        if env.pending_visible(name) {
-            return None;
-        }
-        let Value::BytecodeFunction { chunk, captured, .. } = globals.get(name)? else {
+        let Value::BytecodeFunction { chunk, captured, .. } = env.direct_binding(name)? else {
             return None;
         };
         if !captured.is_empty()
@@ -11218,6 +11214,19 @@ mod tests {
         // lifecycle contracts; await here must finish before returning a value.
         vm.cooperative_suspend_enabled = false;
         vm.execute(chunk)
+    }
+
+    #[test]
+    fn global_leaf_borrows_through_loop_scopes_and_respects_shadowing() {
+        let mut vm = VM::new_for_script();
+        vm.execute(compile_chunk("func inc(n) { return n + 1 }")).unwrap();
+        vm.stack.push(Value::Int(4));
+        vm.globals.lock().unwrap().push_scope();
+        assert_eq!(vm.borrowed_global_leaf("inc", 1), Some(5));
+        vm.globals.lock().unwrap().define("inc".into(), Value::Null);
+        assert_eq!(vm.borrowed_global_leaf("inc", 1), None);
+        vm.globals.lock().unwrap().pop_scope();
+        assert_eq!(vm.borrowed_global_leaf("inc", 1), Some(5));
     }
 
     #[test]

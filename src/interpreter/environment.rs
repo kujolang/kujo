@@ -2562,6 +2562,15 @@ impl Environment {
         self.native_default(name)
     }
 
+    /// Borrow the innermost stored value only when there is no external
+    /// capture owner or unpublished write. Other reads must go through get.
+    pub(crate) fn direct_binding(&self, name: &str) -> Option<&Value> {
+        if self.live_capture.is_some() || self.pending_visible(name) {
+            return None;
+        }
+        self.scopes.iter().rev().find_map(|scope| scope.get(name))
+    }
+
     /// Define a new variable in the current (innermost) scope
     pub fn define(&mut self, name: String, value: Value) {
         self.define_with_kind(name, value, BindingKind::Mutable);
