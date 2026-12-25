@@ -3,5 +3,6 @@
     "compatibility_date": "2026-06-01",
     "workers_dev": true,
     "preview_urls": false,
+    "routes": [{ "pattern": "dexter.robertdevore.com", "custom_domain": true }],
     "assets": { "directory": "./worker-assets" }
 }

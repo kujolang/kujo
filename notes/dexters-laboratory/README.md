@@ -94,7 +94,7 @@ The desktop Chrome smoke test on an Intel i7-9750H with Radeon Pro 5300M via ANG
 
 ## Cloudflare Workers
 
-Open [Dexter’s Laboratory](https://dexters-laboratory.devio-digital.workers.dev/) on a phone. The public site serves the same standalone build. Browser saves stay on each device and origin. Use JSON export and import to move a study between them.
+Open [Dexter’s Laboratory](https://dexter.robertdevore.com/) on a phone. The [original Workers address](https://dexters-laboratory.devio-digital.workers.dev/) remains available for earlier saves. Browser saves stay on each device and origin. Use JSON export and import to move a study between them.
 
 Run `npm run build` and check that `worker-assets/` contains only `index.html`. To publish an update from this directory, run `npx wrangler@4.177.0 deploy` with the appropriate Cloudflare account. The static asset directory is separate from the source files, sample study and local test reports.
 
