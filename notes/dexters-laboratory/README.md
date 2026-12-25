@@ -31,7 +31,7 @@ On a phone, turn to landscape and reset the view. Tap the sheet beside the keybo
 
 **Free study** allows direct selection. **Challenge** hides references until a mark is recorded. Use the comparison selector for linked focus, swap and overlay. Shift-drag pans the inspection canvas. In the room, drag to orbit and scroll to zoom. With the page focused, use arrow keys and +/−. On touchscreens, drag the room with one finger. Pinch the bench, thread wall or specimen to zoom. On a magnified specimen, pan with two fingers or tap Reset to fit. A pinch cancels an unfinished gesture before committing a mark. On the overhead canvas use arrows to move, Shift for larger steps and Enter to start and finish. Escape cancels a mark or returns to the bench. The **?** dialog controls reduced motion.
 
-Autosave uses browser-local storage when available. Download JSON before moving the file or clearing browser data. JSON includes all slides, notes and journal history, including earlier edits. Use print for a single-slide report. The journal holds 4,096 operations. Undo and redo work across slides in the current session. Reopening a save restores committed entries up to the undo cursor.
+Autosave uses browser-local storage when available. Download JSON before moving the file or clearing browser data. JSON includes all slides and the journal up to the undo cursor. Blood compacts the note table on save. Superseded notes in committed history stay readable, while text referenced only by undone edits stays out of the download and autosave. The live undo and redo history remains intact. Use print for a single-slide report. The journal holds 4,096 operations. Undo and redo work across slides in the current session. Reopening a save restores committed entries up to the undo cursor.
 
 Slides 01–12 remain synthetic exercises. The droplet texture is mapped onto the source ellipses. The first three caliper standards retain precise outlines. The other samples vary the edge texture while preserving center positions and axis angles. Measurements use a 600 × 600 source grid with the origin at top left. Angle is modulo 180 degrees, with no orientation for circles. Authored threads use a 3 px center tolerance. Free observations are recorded without claiming a match. No real evidence intake or physical reconstruction is supported.
 
@@ -55,18 +55,24 @@ Keep all Blood sources together when compiling. The lab runs locally in the brow
 - `scene.blood`, `camera.blood` and `drawing.blood` describe the 3D lab, animations, board layout and annotation geometry.
 - `interaction.blood` and `optics.blood` handle station transitions, inspector tools, gestures and coordinate transforms.
 - `liquid.blood` simulates the spill. `reconstruction.blood` and `projection.blood` generate, score and project the trajectory exercises.
-- JavaScript handles browser events, memory, note strings, storage, file serialization and rendering through Three.js, WebGL and Canvas. The flat inspection canvas remains available without WebGL.
+- `panels.blood` projects case and exercise controls. `documents.blood` assembles the report, activity log, inspector readout and structured annotation export. `notebook.blood` manages recovery and note references. `shortcuts.blood` routes keyboard input and positions hints.
 - `rig.blood`, `mounts.blood`, `printing.blood`, `surfaces.blood` and `textures.blood` build boards, fixtures, materials, lighting and labels. `specimens.blood` reads the bundled ellipse fixtures. `refraction.blood` shades liquid and `lettering.blood` samples rendered glyphs for the drips.
 - `commands.blood`, `contacts.blood`, `navigation.blood`, `playback.blood` and `viewport.blood` coordinate touch input, camera motion and frame timing. `catalog.blood` and `display.blood` supply exhibit details and form updates. `session.blood` validates the journal and exercise together before restoring either.
 
-At 23d9eb73 Blood accounted for 3,597 of 5,865 physical application source lines (61.3%). It now accounts for 6,954 of 8,548 (81.4%), with 1,594 JavaScript lines. Excluding blank lines and lines starting with // after whitespace gives 6,351 of 7,928 (80.1%). Formatting affects these figures. They measure neither execution time nor download size. To reproduce the physical counts, run
+## Source share and browser boundary
 
-```sh
-wc -l $(git ls-files '*.blood' | grep -v '^package.blood$')
-wc -l $(git ls-files '*.js' | grep -Ev '^(core.test|bundle)\.js$')
-```
+Run `npm run -s measure` to print the input files and both measurements. The command counts the Blood package sources and uses esbuild's input graph for the browser JavaScript. It includes the hand-written WebAssembly bindings and renderer adapters. It excludes the package declaration, HTML, CSS, tests, tooling, dependencies and generated artifacts. Formatting affects source counts. They measure neither execution time nor download size.
 
-The count excludes the package declaration, HTML and CSS, tests, build scripts, dependencies and generated artifacts.
+| Revision | Blood lines | JavaScript lines | Blood share |
+| --- | ---: | ---: | ---: |
+| 23d9eb73 | 3,597 | 2,268 | 61.3% |
+| 852b14eb | 6,954 | 1,594 | 81.4% |
+| b7103485 | 7,393 | 1,537 | 82.8% |
+| b7103485 excluding blank lines and full-line // comments | 6,735 | 1,520 | 81.6% |
+
+The current browser build still uses JavaScript to instantiate WebAssembly, exchange typed views, wire events and dialogs, load assets, store strings, encode and download JSON, and draw through Three.js, WebGL and Canvas. It also coordinates screen updates. The flat inspection canvas remains available without WebGL.
+
+A path toward an all-Blood application layer is to move the remaining event and rendering sequences into Blood and expose a reusable browser host for DOM, GPU, file and storage calls. A build that still ships that host would continue to include JavaScript. Keep it in the count.
 
 The desktop Chrome smoke test on an Intel i7-9750H with Radeon Pro 5300M via ANGLE Metal at 1340 × 800 measured six synchronized zoom frames at 31, 33, 30, 28, 29 and 28 ms. This small sample includes readback and excludes startup. Mobile checks use Chrome touch emulation.
 

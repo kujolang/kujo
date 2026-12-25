@@ -4,6 +4,7 @@
     "type": "module",
     "scripts": {
         "build": "node bundle.js",
+        "measure": "node bundle.js --measure",
         "test": "node --test core.test.js",
         "test:browser": "node browser.test.cjs",
         "test:mobile": "node mobile.test.cjs",
