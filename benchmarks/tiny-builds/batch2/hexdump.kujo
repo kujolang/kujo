@@ -99,7 +99,8 @@ mut have := false mut star := false mut n := 0 mut used := 0
 mut status := 0 mut opened := false mut f := 0 mut addr := 0
 while f < files {
     let idx := native_get_word(paths,f) f = f + 1
-    let stream := native_open(idx)
+    mut stream := native_open(idx)
+    if native_arg(idx) == "-" { stream = native_open_path("./-") }
     if native_error(stream) != 0 {
         native_warn("hexdump: ") native_warn(native_arg(idx)) native_warn(": No such file or directory\n")
         status = 1 native_close(stream) continue

@@ -1,0 +1,155 @@
+"""Linux differential and timing harness. Run from a private directory of ELFs."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import signal
+import statistics
+import subprocess as sp
+import tempfile
+import time
+
+tools = 'echo yes head uniq base64 hexdump sort'.split()
+root = Path.cwd()
+env = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'}
+refs = {}
+report = {'cpu': next(x.split(':', 1)[1].strip() for x in Path('/proc/cpuinfo').read_text().splitlines() if x.startswith('model name')),
+          'kernel': platform.release(), 'tools': {}}
+for t in tools:
+    ref = Path('/usr/bin/gnu'+t)
+    if not ref.exists():
+        ref = Path('/usr/bin')/t
+    refs[t] = ref
+    version = sp.check_output([ref, '--version'], env=env).decode().splitlines()[0]
+    assert ('util-linux' if t == 'hexdump' else 'GNU coreutils') in version, version
+    elf = sp.check_output(['readelf','-hlWd',root/t],env=env).decode()
+    assert 'X86-64' in elf and 'LOAD' in elf
+    assert not any(s in elf for s in ('INTERP','DYNAMIC','NEEDED','RWE'))
+    report['tools'][t] = dict(version=version, reference=str(ref), passed=0, failures=[], identity=[],
+        sizes=[p.stat().st_size for p in (root/t,ref)],
+        sha256=[hashlib.sha256(p.read_bytes()).hexdigest() for p in (root/t,ref)])
+
+def run(t, path, args, data=b'', bounded=0, devnull=False):
+    if bounded:
+        with sp.Popen([t,*args],executable=path,env=env,stdin=sp.DEVNULL,stdout=sp.PIPE,stderr=sp.PIPE) as proc:
+            signal.alarm(8)
+            try:
+                buf = proc.stdout.read(bounded)
+                proc.stdout.close()
+                code = proc.wait(timeout=3)
+                return code, buf, proc.stderr.read()
+            finally:
+                signal.alarm(0)
+    r = sp.run([t,*args],executable=path,env=env,input=data,timeout=10,
+               stdout=sp.DEVNULL if devnull else sp.PIPE,stderr=sp.PIPE)
+    return r.returncode,r.stdout,r.stderr
+
+def case(t,args,data=b'',bounded=0):
+    r=report['tools'][t]
+    a,b=(run(t,path,args,data,bounded) for path in (root/t,refs[t]))
+    if a==b:
+        r['passed']+=1
+        return
+    def result(v):
+        return [v[0],len(v[1]),repr(v[1][:90]),repr(v[2][:200])]
+    r['failures'].append([env['LC_ALL'],args,len(data),result(a),result(b)])
+
+def verify():
+    Path('a').write_bytes(b'one\ntwo\nthree\n')
+    Path('b').write_bytes(b'four\nfive')
+    for t in tools:
+        r=report['tools'][t]
+        for flag in ('--help','--version'):
+            a,b=(run(t,path,[flag]) for path in (root/t,refs[t]))
+            assert a[0]==0 and not a[2] and (b'Usage:' if flag=='--help' else b'Kujo Tiny Builds') in a[1]
+            r['identity'].append([env['LC_ALL'],flag,a[1].decode(),b[1].decode()])
+        if t!='echo':
+            case(t,['-Q'])
+            case(t,['--not-an-option'])
+        if t not in ('echo','yes'):
+            case(t,['missing'])
+            case(t,['a'])
+            case(t,['--','a'])
+            case(t,['-'],b'abc\n')
+    for args in [[],[''],['abc','two words',''],['🐾','é'],['-n'],['-ne','a\\tb'],['-E','\\n'],
+                 ['--','foo'],['-no'],['-e','\\a\\b\\e\\f\\n\\r\\t\\v\\\\'],['-e','\\0110\\x69\\0\\x1Z'],
+                 ['-e','ab\\cdef','ghi'],['-e','\\x\\q\\'],['--help','x'],['-nE','-e','\\n']]:
+        case('echo',args)
+    for args in [[],[''],['hello','world'],['--','-n'],['hi','🐾'],['a'*65000]]:
+        case('yes',args,b'',131073)
+    samples=[b'',b'\n',b'\0',b'last',b'1\n2\n3',b'\n\n\nx\nx',b'\x00\xff\nx\0y\n',
+             b'a'*262145+b'\n'+b'a'*262145+b'\nb',b'X\n'*70000+b'Y\n']
+    for data in samples:
+        for args in [[],['-n','0'],['-1'],['-n2'],['-n','-1'],['-c0'],['-c','3'],['-c-2'],['-z','-n1'],['--lines=2'],['--bytes=4']]:
+            case('head',args,data)
+        for args in [[],['-c'],['-di'],['-u'],['-D'],['-z'],['-s1'],['-f','1'],['-w','2']]:
+            case('uniq',args,data)
+        for args in [[],['-r'],['-ru'],['-z'],['-n'],['-f'],['-b']]:
+            case('sort',args,data)
+    for args in [['a','b'],['-q','a','b'],['-v','a'],['-n','oops'],['-c','bad'],['-n'],['a','missing','b']]:
+        case('head',args)
+    for args in [['a','b'],['-nru'],['-sn'],['-fu'],['-bn']]:
+        case('sort',args,b'100\n22\n-12\n10.50\n10.7\n10\n-0.23\n2\nABC\nabc\n')
+    for args in [['-ci'],['-cd'],['-du'],['-cD'],['--skip-fields=1'],['-s','1','-w1']]:
+        case('uniq',args,b'a AB\na ab\nb ab\nz ab\n')
+    for n in [*range(20),31,32,33,48,56,57,58,76,255,65535,65536,65537,131073]:
+        data=(bytes(range(256))*(n//256+1))[:n]
+        for args in [[],['-w0'],['--wrap=5'],['-w','1']]:
+            case('base64',args,data)
+        case('base64',['-d'],base64.b64encode(data))
+        case('base64',['--decode'],base64.encodebytes(data))
+        for args in [[],['-C'],['-vC'],['-C','-n','13']]:
+            case('hexdump',args,data)
+    for s in [b'Z',b'Zg',b'Zg=',b'Zg==',b'!!!',b'Zg===',b'Zm9v$Zm9v',b'Zm9v\r\n',b'Zg==Zg==',b'Zg=\n=',b'=AAA',b'AA=A']:
+        for args in [['-d'],['-di']]:
+            case('base64',args,s)
+    case('base64',['-w','x'])
+    for args in [['-C'],[],['-v'],['-vC'],['-C','a','b'],['-C','-s','2','a']]:
+        case('hexdump',args,b'\0'*64+b'K'*48+b'\xff')
+
+def timing():
+    fixtures={
+        'echo':(['Kujo','tiny builds'],b'',0),
+        'yes':(['Kujo'],b'',1048576),
+        'head':(['-n','10'],b'',0),
+        'uniq':([],b'alpha\nalpha\nbeta\n'*4096,0),
+        'base64':(['-w0'],bytes(range(256))*256,0),
+        'hexdump':(['-C'],bytes(range(256))*256,0),
+        'sort':([],b'kiwi\napple\nplum\npear\n'*1024,0)}
+    for t,(args,data,bound) in fixtures.items():
+        if t=='head':
+            data=b'row\n'*16384
+        if data:
+            Path('input').write_bytes(data)
+            args=args+['input']
+        paths=(root/t,refs[t])
+        actual,expected=[run(t,p,args,bounded=bound) for p in paths]
+        assert actual==expected and actual[0]==(-13 if bound else 0) and actual[1],t
+        times=[[],[]]
+        for i in range(34):
+            for j in (i%2,1-i%2):
+                start=time.perf_counter_ns()
+                status,_,err=run(t,paths[j],args,bounded=bound,devnull=True)
+                elapsed=time.perf_counter_ns()-start
+                assert status==expected[0] and not err
+                if i>=4:
+                    times[j].append(elapsed)
+        report['tools'][t].update(argv=args,bytes=bound or len(data),samples_ns=times,
+            medians_ns=list(map(statistics.median,times)))
+
+with tempfile.TemporaryDirectory() as work:
+    os.chdir(work)
+    for locale in ('C','C.utf8'):
+        env['LC_ALL']=locale
+        verify()
+    env['LC_ALL']='C'
+    timing()
+for t,r in report['tools'].items():
+    print(t,r['sizes'],r['passed'],len(r['failures']),r['medians_ns'],flush=True)
+    for diff in r['failures'][:2]:
+        print(diff)
+print('BATCH2_JSON '+json.dumps(report,separators=(',',':')))
+(root/'run.json').write_text(json.dumps(report,indent=2)+'\n')
+assert not any(r['failures'] for r in report['tools'].values())

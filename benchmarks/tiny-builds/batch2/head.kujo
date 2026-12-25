@@ -4,31 +4,32 @@ func fail(s) {
     native_warn("'\nTry 'head --help' for more information.\n")
     native_exit(1)
 }
-func badcount(s,bytes) {
-    if bytes { native_warn("head: invalid number of bytes: '") }
-    else { native_warn("head: invalid number of lines: '") }
-    native_warn(s)
-    native_warn("'\n")
+func badcount(s,bytes,utf) {
+    if bytes { native_warn("head: invalid number of bytes: ") }
+    else { native_warn("head: invalid number of lines: ") }
+    if utf { native_warn("‘") native_warn(s) native_warn("’\n") }
+    else { native_warn("'") native_warn(s) native_warn("'\n") }
     native_exit(1)
 }
 func count(s,bytes) {
+    let utf := native_utf8()
     mut i := 0
     let end := native_size(s)
     if end > 0 { if native_byte(s,0) == 43 { i = 1 } }
-    if i == end { badcount(s,bytes) }
+    if i == end { badcount(s,bytes,utf) }
     mut n := 0
     while i < end {
         let c := native_byte(s,i)
-        if c < 48 { badcount(s,bytes) }
+        if c < 48 { badcount(s,bytes,utf) }
         if c > 57 {
             if i + 1 == end {
                 if c == 75 { return n * 1024 }
                 if c == 77 { return n * 1048576 }
                 if c == 98 { return n * 512 }
             }
-            badcount(s,bytes)
+            badcount(s,bytes,utf)
         }
-        if n > 922337203685477579 { badcount(s,bytes) }
+        if n > 922337203685477579 { badcount(s,bytes,utf) }
         n = n * 10 + (c - 48)
         i = i + 1
     }

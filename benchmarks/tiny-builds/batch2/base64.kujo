@@ -95,21 +95,25 @@ func usage() {
     native_warn("'\nTry 'base64 --help' for more information.\n")
     native_exit(1)
 }
-func bad(s) {
-    native_warn("base64: invalid wrap size: '") native_warn(s) native_warn("'\n") native_exit(1)
+func bad(s,utf) {
+    native_warn("base64: invalid wrap size: ")
+    if utf { native_warn("‘") native_warn(s) native_warn("’\n") }
+    else { native_warn("'") native_warn(s) native_warn("'\n") }
+    native_exit(1)
 }
-func widthof(s) {
-    if s == "" { bad(s) }
+func widthof(s,utf) {
+    if s == "" { bad(s,utf) }
     mut n := 0 mut j := 0
     while j < native_size(s) {
         let d := native_byte(s,j) - 48
-        if d < 0 { bad(s) }
-        if d > 9 { bad(s) }
-        if n > 922337203685477579 { bad(s) }
+        if d < 0 { bad(s,utf) }
+        if d > 9 { bad(s,utf) }
+        if n > 922337203685477579 { bad(s,utf) }
         n = n * 10 + d j = j + 1
     }
     return n
 }
+let utf := native_utf8()
 mut dec := false mut ignore := false mut width := 76
 mut file := native_argc() + 1
 mut i := 1 mut flags := true
@@ -128,8 +132,8 @@ while i <= native_argc() {
     if s == "--version" { write("base64 (Kujo Tiny Builds) experimental\n") native_exit(0) }
     if s == "--decode" { dec = true continue }
     if s == "--ignore-garbage" { ignore = true continue }
-    if s == "--wrap" { width = widthof(native_arg(i)) i = i + 1 continue }
-    if native_find(s,0,"--wrap=") == 0 { width = widthof(native_span(s,7,n)) continue }
+    if s == "--wrap" { width = widthof(native_arg(i),utf) i = i + 1 continue }
+    if native_find(s,0,"--wrap=") == 0 { width = widthof(native_span(s,7,n),utf) continue }
     if native_byte(s,1) == 45 { native_warn("base64: unrecognized option '") native_warn(s) usage() }
     mut j := 1
     while j < n {
@@ -140,8 +144,8 @@ while i <= native_argc() {
         if c == 119 {
             if j == n {
                 if i > native_argc() { native_warn("base64: option requires an argument -- 'w") usage() }
-                width = widthof(native_arg(i)) i = i + 1
-            } else { width = widthof(native_span(s,j,n)) }
+                width = widthof(native_arg(i),utf) i = i + 1
+            } else { width = widthof(native_span(s,j,n),utf) }
             break
         }
         native_warn("base64: invalid option -- '") native_warn(native_span(s,j - 1,j)) usage()
