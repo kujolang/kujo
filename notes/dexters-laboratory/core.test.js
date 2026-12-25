@@ -1,4 +1,3 @@
-import { liquid } from "./liquid.js";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -77,9 +76,9 @@ test("Real plates support annotations without a synthetic grade. Flow clears at 
 });
 
 test("Spill streams merge into a full film and drain in both orientations", () => {
-    const { flow } = lab();
+    const { liquid } = lab();
     for (const aspect of [390 / 844, 844 / 390]) {
-        const film = liquid(aspect, flow);
+        const film = liquid(aspect, 39314);
         const coverage = (t) => {
             const pixels = film.advance(t);
             return pixels.filter((x) => x > 15).length / pixels.length;

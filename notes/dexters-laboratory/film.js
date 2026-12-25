@@ -1,5 +1,4 @@
-import { liquid } from "./liquid.js";
-export function spill(canvas, flow, reduced) {
+export function spill(canvas, { flow, liquid }, reduced) {
     if (!canvas.hidden) return;
     const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: false, antialias: false });
     const start = performance.now();
@@ -102,7 +101,7 @@ export function spill(canvas, flow, reduced) {
         canvas.program = program;
         canvas.state = gl.getUniformLocation(program, "state");
     }
-    const film = liquid(innerWidth / innerHeight, flow);
+    const film = liquid(innerWidth / innerHeight);
     if (!canvas.layer) {
         canvas.layer = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, canvas.layer);

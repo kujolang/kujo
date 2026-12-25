@@ -1,10 +1,32 @@
 export function laboratory(bytes) {
     const e = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
     e.__wasm_call_ctors();
-    const size = 4 + 4096 * 7,
-        p = e.blood_alloc(size * 8, 16);
-    if (!p) throw Error("Cannot allocate the Blood journal");
+    // Preallocate all host-visible memory before taking any typed views.
+    // A later memory.grow would detach the active journal.
+    const size = 4 + 4096 * 7;
+    const allocate = (bytes) => {
+        const pointer = e.blood_alloc(bytes, 16);
+        if (!pointer) throw Error("Cannot allocate the Blood engine");
+        return pointer;
+    };
+    const p = allocate(size * 8),
+        gridSize = 226 * 256 + 2,
+        grid = allocate(gridSize * 8),
+        pixels = allocate(256 * 112);
     const a = new Float64Array(e.memory.buffer, p, size);
+    function liquid(aspect, seed = Math.floor(Math.random() * 2147483646)) {
+        const width = e.lab_film_start(grid, gridSize, aspect, seed),
+            height = 112;
+        const data = new Uint8Array(e.memory.buffer, pixels, width * height);
+        return {
+            width,
+            height,
+            advance(t) {
+                e.lab_film_frame(grid, gridSize, pixels, data.length, width, t);
+                return data;
+            },
+        };
+    }
     const select = (id, compare = 0) => e.lab_select(p, size, id, compare);
     select(1);
     const last = (id, kind) => e.lab_last(p, size, id, kind);
@@ -81,6 +103,7 @@ export function laboratory(bytes) {
         references,
         pose: e.lab_pose,
         flow: e.lab_flow,
+        liquid,
         next: e.lab_next,
         tool: e.lab_tool,
         extend: ([, x, y, u, v]) => [0, 1, 2, 3].map((k) => e.lab_clip(k, x, y, u, v)),

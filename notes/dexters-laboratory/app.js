@@ -440,7 +440,7 @@ async function start() {
             return;
         }
         if (name === "spill") {
-            spill($("#film"), lab.flow, reduced.checked);
+            spill($("#film"), lab, reduced.checked);
             return;
         }
         if (name === "sheet") {
