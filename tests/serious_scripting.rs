@@ -93,3 +93,53 @@ fn strict_uses_editor_diagnostics_and_never_runs_the_script() {
         assert!(out.stdout.is_empty());
     }
 }
+
+#[test]
+fn process_fields_are_shared_by_checker_hover_and_completion() {
+    use kujo::{lsp_completion, lsp_diagnostics, lsp_hover};
+    for call in ["spawn_process([\"kujo\"])", "execute_status(\"kujo\", {})"] {
+        let prefix = format!("let p := {call}\n");
+        let items = lsp_completion::complete(&format!("{prefix}p.success"), 2, 3);
+        assert_eq!(items.len(), 8, "{items:?}");
+        for (name, ty) in [
+            ("success", "bool"),
+            ("cancelled", "bool"),
+            ("timed_out", "bool"),
+            ("stdout_truncated", "bool"),
+            ("stderr_truncated", "bool"),
+            ("stdout", "string"),
+            ("stderr", "string"),
+            ("exitcode", "int"),
+        ] {
+            let source = format!("{prefix}p.{name}");
+            let item = items.iter().find(|item| item.label == name).unwrap();
+            let hover = lsp_hover::hover(&source, 2, 4).unwrap();
+            assert_eq!(Some(&hover.detail), item.detail.as_ref());
+            let good = format!("{prefix}let x: {ty} := p.{name}");
+            assert!(lsp_diagnostics::diagnose(&good).is_empty(), "{good}");
+            let wrong = if ty == "bool" { "int" } else { "bool" };
+            assert!(!lsp_diagnostics::diagnose(&format!("{prefix}let x: {wrong} := p.{name}"))
+                .is_empty());
+        }
+        let errors = lsp_diagnostics::diagnose(&format!("{prefix}print(p.sucess)"));
+        assert_eq!(errors[0].line, 2);
+        assert!(errors[0].message.contains("sucess"));
+    }
+    for good in [
+        "let t: string := pipe_commands([[\"kujo\"]], {})",
+        "spawn_process([\"kujo\"], {})",
+        "execute_status(\"kujo\")",
+        "let n: int := ai_count_tokens(\"test\")",
+    ] {
+        assert!(lsp_diagnostics::diagnose(good).is_empty(), "{good}");
+    }
+    for bad in [
+        "spawn_process()",
+        "spawn_process(\"kujo\")",
+        "pipe_commands([\"kujo\"])",
+        "execute_status(1)",
+        "let n: int := pipe_commands([[\"kujo\"]])",
+    ] {
+        assert!(!lsp_diagnostics::diagnose(bad).is_empty(), "{bad}");
+    }
+}

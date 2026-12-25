@@ -435,7 +435,43 @@ impl TypeChecker {
         }
     }
 
-    /// Registers all built-in function signatures
+    /// Shared gradual signatures for the scripting surfaces.
+    fn register_scripting_signatures(&mut self) {
+        use TypeAnnotation::{Any, Array, Bool, Dict, Int, String as Text, Struct};
+        let fields = [
+            ("exitcode", Int),
+            ("stdout", Text),
+            ("stderr", Text),
+            ("success", Bool),
+            ("timed_out", Bool),
+            ("cancelled", Bool),
+            ("stdout_truncated", Bool),
+            ("stderr_truncated", Bool),
+        ];
+        self.structs.insert(
+            "ProcessResult".into(),
+            StructShape {
+                fields: fields.into_iter().map(|(name, ty)| (name.to_owned(), Some(ty))).collect(),
+                methods: HashMap::new(),
+            },
+        );
+        let argv = Array(Box::new(Text));
+        let result = Struct("ProcessResult".into());
+        let dict = Dict { key: Box::new(Text), value: Box::new(Any) };
+        for (name, param_types, ret) in [
+            ("execute_status", vec![Some(Text), None], result.clone()),
+            ("spawn_process", vec![Some(argv.clone()), None], result),
+            ("pipe_commands", vec![Some(Array(Box::new(argv))), None], Text),
+            ("parse_csv_rows", vec![Some(Text)], Array(Box::new(Array(Box::new(Text))))),
+            ("json_schema_validate", vec![Some(Any), Some(dict.clone())], dict),
+            ("ai_count_tokens", vec![Some(Any), None], Int),
+            ("ai_request_hash", vec![Some(Any), Some(Any)], Text),
+        ] {
+            self.functions
+                .insert(name.into(), FunctionSignature { param_types, return_type: Some(ret) });
+        }
+    }
+
     fn register_builtins(&mut self) {
         // Math constants
         self.variables.insert("PI".to_string(), Some(TypeAnnotation::Float));
@@ -1086,7 +1122,13 @@ impl TypeChecker {
         }
         self.functions.insert(
             "http_request".to_string(),
-            FunctionSignature { param_types: vec![], return_type: None },
+            FunctionSignature {
+                param_types: vec![Some(TypeAnnotation::Any), None, None],
+                return_type: Some(TypeAnnotation::Result {
+                    ok_type: Box::new(TypeAnnotation::Any),
+                    err_type: Box::new(TypeAnnotation::String),
+                }),
+            },
         );
         self.functions.insert(
             "http_stream_collect".to_string(),
@@ -1523,14 +1565,6 @@ impl TypeChecker {
             FunctionSignature {
                 param_types: vec![Some(TypeAnnotation::String), None],
                 return_type: Some(TypeAnnotation::String),
-            },
-        );
-
-        self.functions.insert(
-            "execute_status".to_string(),
-            FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String), None],
-                return_type: None,
             },
         );
 
@@ -2045,7 +2079,12 @@ impl TypeChecker {
         self.functions.insert(
             "db_execute".to_string(),
             FunctionSignature {
-                param_types: vec![None, Some(TypeAnnotation::String), None, None], // db, SQL, params, optional diagnostics
+                param_types: vec![
+                    Some(TypeAnnotation::Any),
+                    Some(TypeAnnotation::String),
+                    None,
+                    None,
+                ], // db, SQL, params, optional diagnostics
                 return_type: None, // Returns number (rows affected) or Error
             },
         );
@@ -2053,7 +2092,12 @@ impl TypeChecker {
         self.functions.insert(
             "db_query".to_string(),
             FunctionSignature {
-                param_types: vec![None, Some(TypeAnnotation::String), None, None], // db, SQL, params, optional diagnostics
+                param_types: vec![
+                    Some(TypeAnnotation::Any),
+                    Some(TypeAnnotation::String),
+                    None,
+                    None,
+                ], // db, SQL, params, optional diagnostics
                 return_type: None, // Returns array of dicts
             },
         );
@@ -2710,22 +2754,7 @@ impl TypeChecker {
             },
         );
 
-        // Process management functions
-        self.functions.insert(
-            "spawn_process".to_string(),
-            FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::Any), None], // command argv + optional options
-                return_type: None, // Returns dict with stdout, stderr, status
-            },
-        );
-
-        self.functions.insert(
-            "pipe_commands".to_string(),
-            FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::Any), None], // command arrays + optional options
-                return_type: None, // Returns dict with stdout, stderr, status
-            },
-        );
+        self.register_scripting_signatures();
 
         // OS & Path module functions
         self.functions.insert(
