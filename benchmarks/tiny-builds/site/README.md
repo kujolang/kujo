@@ -79,3 +79,5 @@ the GNU comparison. Regeneration is local and does not deploy the site.
 ## Batch 3 developer tools
 
 Run `node prepare.mjs` and `node batch3.cjs` in this directory with Playwright and Chrome configured. The renderer verifies both measurements and the script ledgers, exercises every host and metric combination at three viewport widths and creates six 1600 × 900 graphics. Keep public/batch3.js alongside public/batch-3.html. The primary charts use the first complete samples and the dashboard reports repeat outcomes separately.
+
+The GNU compatibility tables read the unadjusted per-command ledgers from ../batch3/results/*-gnu.txt. The hosted baseline is the first inventory before the compatibility changes. Keep all DejaGNU record types, including multiple diagnostics for one case, separate from the 106 Automake scripts. Rebuild all six PNGs when the binaries change.
