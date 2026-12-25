@@ -447,6 +447,7 @@ export function makeRoom(canvas, bay, images, pose, slides) {
                 0.067,
             ).rotation.z = Math.PI / 2;
         const eye = group(scope, 0.098 * i, 1.15, 0.04);
+        eye.name = "lens";
         eye.rotation.x = 0.76;
         cyl(eye, cream, 0, 0.04, 0, 0.095, 0.26);
         cyl(eye, rubber, 0, 0.25, 0, 0.066, 0.24);
@@ -503,7 +504,7 @@ export function makeRoom(canvas, bay, images, pose, slides) {
         cyl(crt, steel, 0.14 + j * 0.088, 0.285, 0.447, 0.023, 0.028).rotation.x = Math.PI / 2;
     box(crt, flat(0xbfff83), 0.6, 0.28, 0.44, 0.059, 0.017, 0.02);
     print(crt, "OPTIC    240", -0.444, 0.288, 0.436, 0.346, 0.068, "#625848");
-    const keyboard = group(scene, 1.92, 0, 0.91);
+    const keyboard = group(scene, 2.32, 0, 0.91);
     keyboard.rotation.y = -0.34;
     keyboard.name = "report";
     box(keyboard, cream, 0, 0.044, 0, 1.47, 0.085, 0.46, 0.023);
@@ -522,7 +523,51 @@ export function makeRoom(canvas, bay, images, pose, slides) {
                     0.01,
                 );
     box(keyboard, cream, -0.09, 0.101, 0.16, 0.55, 0.046, 0.07);
-    contact(1.91, 0.78, 2, 0.88);
+    contact(2.32, 0.78, 2, 0.88);
+    // A folded printout at the near edge of the desk.
+    const sheet = group(scene, 1.215, 0.012, 0.71);
+    sheet.name = "sheet";
+    sheet.rotation.y = -0.19;
+    const letter = texture(400, 550, (c) => {
+        c.fillStyle = "#fff4d9";
+        c.fillRect(0, 0, 400, 550);
+        c.fillStyle = "#262222";
+        c.font = "bold 38px monospace";
+        c.fillText("BLOOD REPORT", 32, 62);
+        c.fillStyle = "#981728";
+        c.fillRect(30, 84, 340, 9);
+        for (let j = 0; j < 14; j++) {
+            c.fillStyle = j % 5 === 0 ? "#433937" : "#998f80";
+            c.fillRect(32, 127 + j * 25, j % 5 === 0 ? 113 : j % 2 ? 299 : 323, j % 5 === 0 ? 9 : 5);
+        }
+        c.translate(270, 404);
+        c.rotate(-0.24);
+        c.strokeStyle = c.fillStyle = "#a4181c";
+        c.lineWidth = 5;
+        c.strokeRect(-73, -30, 146, 50);
+        c.font = "bold 29px monospace";
+        c.fillText("FILED", -46, 5);
+    });
+    box(sheet, cream, 0, 0, 0, 0.46, 0.009, 0.63);
+    table(sheet, new T.MeshBasicMaterial({ map: letter }), 0, 0.006, 0, 0.46, 0.63);
+    box(sheet, steel, -0.155, 0.012, -0.258, 0.018, 0.006, 0.127, 0.003);
+    // A sealed sample tube with a ruby cap behind the light table.
+    const vial = group(scene, -0.21, 0, -0.77);
+    vial.name = "spill";
+    cyl(vial, steel, 0, 0.025, 0, 0.112, 0.046);
+    cyl(vial, slideGlass, 0, 0.21, 0, 0.082, 0.36);
+    cyl(vial, mat(0x82000c, 0.14, 0.14), 0, 0.161, 0, 0.075, 0.24);
+    cyl(vial, cream, 0, 0.142, 0, 0.083, 0.067);
+    cyl(vial, mat(0xe10a21, 0.16, 0.29), 0, 0.396, 0, 0.098, 0.092);
+    cyl(
+        vial,
+        new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+        0,
+        0.24,
+        0,
+        0.148,
+        0.49,
+    );
     const printer = group(scene, 1.45, 0, -3.21);
     printer.name = "report";
     box(printer, cream, 0, 0.23, 0, 0.88, 0.39, 0.66, 0.054);
@@ -677,7 +722,7 @@ export function makeRoom(canvas, bay, images, pose, slides) {
         zoom = 1,
         mode = "bench",
         time = 0,
-        current = 1,
+        current = 0,
         transfer = 0,
         previous = 1,
         drawer = 0,
@@ -692,7 +737,7 @@ export function makeRoom(canvas, bay, images, pose, slides) {
         pitch = 0;
         zoom = 1;
         wall.visible = name === "wall";
-        for (const obj of [lamp, rack, scope, crt, printer, keyboard, carrier, stage])
+        for (const obj of [lamp, rack, scope, crt, printer, keyboard, carrier, stage, sheet, vial])
             obj.visible = !wall.visible;
         if (name === "clasp") {
             scope.visible = false;
@@ -737,6 +782,7 @@ export function makeRoom(canvas, bay, images, pose, slides) {
             renderer.setSize(w * ratio, h * ratio, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
+        if (!current) current = id;
         if (id !== current) {
             oldCard.material.map?.dispose();
             oldCard.material.map = imageMap(slides[current - 1]);
@@ -801,7 +847,7 @@ export function makeRoom(canvas, bay, images, pose, slides) {
             phase = Math.abs(transfer * 2 - 1),
             mix = pose(phase, 0),
             lift = pose(phase, 1);
-        const origin = slots[(outgoing ? previous : current) - 1].getWorldPosition(vector());
+        const origin = slots[((outgoing ? previous : current) - 1) % 12].getWorldPosition(vector());
         carrier.position.lerpVectors(origin, vector(0, 0.104, 0.23), mix);
         carrier.position.y += lift * 0.67;
         carrier.scale.setScalar(0.36 + 0.64 * mix);

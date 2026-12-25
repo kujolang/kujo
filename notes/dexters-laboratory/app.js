@@ -2,7 +2,11 @@ import { gestures } from "./gestures.js";
 import { specimens } from "./specimens.js";
 import { laboratory } from "./core.js";
 import { makeRoom } from "./room.js";
-import { studies } from "./studies.js";
+import { studies as diagrams } from "./studies.js";
+import { photos, photoFor, credit } from "./photos.js";
+import { microscope } from "./microscope.js";
+import { spill } from "./film.js";
+const studies = [...diagrams, ...photos.map((p) => [p.title, p.prompt, p.work + " · " + p.author])];
 const $ = (s) => document.querySelector(s);
 async function load(src) {
     const i = new Image();
@@ -15,11 +19,34 @@ async function start() {
     const lab = laboratory(Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0)));
     const [sky, drop] = await Promise.all([bay, window.media.drop].map(load));
     const { previews: images, image } = specimens(cards, drop);
+    const photoImages = await Promise.all(window.media.photos.map(load));
+    // Preserve the entire frame and aspect ratio on the square measurement grid.
+    function paintPhoto(c, photo) {
+        const scale = 600 / Math.max(photo.width, photo.height),
+            w = photo.width * scale,
+            h = photo.height * scale;
+        c.fillStyle = "#eeeae3";
+        c.fillRect(0, 0, 600, 600);
+        c.drawImage(photo, (600 - w) / 2, (600 - h) / 2, w, h);
+    }
+    for (const photo of photoImages) {
+        const thumbnail = document.createElement("canvas");
+        thumbnail.width = thumbnail.height = 240;
+        const c = thumbnail.getContext("2d");
+        c.scale(0.4, 0.4);
+        paintPhoto(c, photo);
+        images.push(thumbnail);
+    }
+    const openLens = microscope(photoImages, (n) => {
+        select(n, 0);
+        go("bench");
+    });
+    lab.select(15);
     const plate = document.createElement("canvas");
     plate.width = plate.height = 1200;
     const ctx = plate.getContext("2d");
     ctx.scale(2, 2);
-    const num = (id) => String(id).padStart(2, "0");
+    const num = (id) => (id > 12 ? "P" + (id - 12) : String(id).padStart(2, "0"));
     const id = () => lab.a[2],
         other = () => lab.a[3];
     const a = lab.a,
@@ -152,7 +179,8 @@ async function start() {
             : "Axis " + bearing + " · Center offset " + round(miss) + " px";
     }
     function paint(c, slide, preview = null, wire = false) {
-        c.drawImage(image(slide - 1), 0, 0, 600, 600);
+        if (photoFor(slide)) paintPhoto(c, photoImages[slide - 13]);
+        else c.drawImage(image(slide - 1), 0, 0, 600, 600);
         const lines = [];
         function line(x, y, u, w) {
             c.beginPath();
@@ -290,7 +318,20 @@ async function start() {
         $("#task").textContent = num(i) + " · " + name + " — " + q;
         $("#choose").value = i;
         $("#compare").value = other();
-        $("#counter").textContent = "Synthetic study  /  " + num(i) + " of 12";
+        const photo = photoFor(i);
+        $("#benchLabel").textContent = photo
+            ? "Miami · Photo " + num(i) + " / " + photo.title
+            : "Miami · Synthetic training study";
+        $("#counter").textContent = photo
+            ? "Photograph " + (i - 12) + " of 5 · 600 × 600 grid"
+            : "Synthetic study  /  " + num(i) + " of 12";
+        credit($("#photoCredit"), photo);
+        $("#reveal").hidden = $("#wallReveal").hidden = !!photo;
+        $("#mode").value = photo
+            ? "Photo archive"
+            : $("#mode").value === "Photo archive"
+              ? "Guided shift"
+              : $("#mode").value;
         $("#title").textContent = name;
         $("#question").textContent = q;
         $("#help").textContent = instructions[tool];
@@ -305,7 +346,7 @@ async function start() {
         $("#redo").disabled = a[0] === a[1];
         $("#overlay").disabled = $("#swap").disabled = !other();
         $("#overlay").classList.toggle("on", overlay);
-        $("#advance").hidden = $("#mode").selectedIndex !== 0;
+        $("#advance").hidden = !!photo || $("#mode").selectedIndex !== 0;
         $("#advance").textContent =
             i === 12 ? "File report" : i === 1 ? "Next · 08" : i === 8 ? "Next · 12" : "Continue";
         $("#reveal").textContent = $("#wallReveal").textContent = revealed ? "Hide reference" : "Reveal";
@@ -315,7 +356,8 @@ async function start() {
         $("#alternate").classList.toggle("on", alternate);
         for (const b of document.querySelectorAll("[data-tool]"))
             b.classList.toggle("on", Number(b.dataset.tool) === tool);
-        for (const b of $("#slides").children) b.classList.toggle("on", Number(b.value) === i);
+        for (const b of document.querySelectorAll("#slides button,#photos button"))
+            b.classList.toggle("on", Number(b.value) === i);
         for (const option of $("#compare").options) option.disabled = Number(option.value) === i;
         if (room) {
             $("#status").textContent =
@@ -365,6 +407,18 @@ async function start() {
     }
     function go(name) {
         $("#tip").hidden = true;
+        if (name === "lens") {
+            openLens(id());
+            return;
+        }
+        if (name === "spill") {
+            spill($("#film"), lab.flow, reduced.checked);
+            return;
+        }
+        if (name === "sheet") {
+            report(true);
+            return;
+        }
         if (name === "lamp") {
             alertUser(room.switchLight() ? "Night shift · 11:47 PM" : "Day shift · 6:12 AM");
             draw();
@@ -408,7 +462,7 @@ async function start() {
             select(n);
             go("bench");
         };
-        $("#slides").append(b);
+        $(photoFor(n) ? "#photos" : "#slides").append(b);
         $("#choose").add(new Option(num(n) + " · " + name, n));
         $("#compare").add(new Option(num(n) + " · " + name, n));
     });
@@ -422,8 +476,9 @@ async function start() {
             }),
     );
     $("#choose").onchange = (e) => select(Number(e.target.value));
-    $("#prev").onclick = () => select(((id() + 10) % 12) + 1);
-    $("#next").onclick = () => select((id() % 12) + 1);
+    $("#prev").onclick = () =>
+        select(id() > 12 ? (id() === 13 ? 17 : id() - 1) : ((id() + 10) % 12) + 1);
+    $("#next").onclick = () => select(lab.next(id(), 0));
     $("#advance").onclick = () => (lab.next(id(), 1) ? select(lab.next(id(), 1)) : report());
     $("#compare").onchange = (e) => select(id(), Number(e.target.value));
     $("#swap").onclick = () => select(other(), id());
@@ -471,6 +526,11 @@ async function start() {
         edit(7, 0, 0, 0, 0, notes.length - 1);
     };
     $("#mode").onchange = () => {
+        if ($("#mode").selectedIndex === 3) {
+            select(15, 0);
+            return;
+        }
+        if (photoFor(id())) select(1, 0);
         if ($("#mode").selectedIndex === 2) {
             const current = id(),
                 comparison = other();
@@ -543,6 +603,9 @@ async function start() {
                           clasp: "Brass latch",
                           coffee: "Coffee break",
                           lamp: "Desk lamp",
+                          sheet: "Folded report",
+                          lens: "Eyepiece",
+                          spill: "Sample vial",
                       }[pick];
                 tip.style.left = Math.min(innerWidth - 145, x + 14) + "px";
                 tip.style.top = y + 16 + "px";
@@ -677,6 +740,10 @@ async function start() {
         optics();
     };
     document.onkeydown = (e) => {
+        if (e.key === "Escape" && !$("#film").hidden) {
+            $("#film").onpointerdown?.();
+            return;
+        }
         if ($("dialog[open]")) return;
         if (station !== "inspect" && e.target === document.body && room) {
             const move = {
@@ -705,11 +772,12 @@ async function start() {
             .filter((r) => r[0] <= 4)
             .filter((r, i, all) => r[0] !== 1 || i === all.findLastIndex((mark) => mark[0] === 1));
         return {
-            label: "Synthetic training study",
+            label: photoFor(id()) ? "Photographic reference" : "Synthetic training study",
+            source: photoFor(id()),
             slide: id(),
             name: studies[id() - 1][0],
             dimensions: [600, 600],
-            units: "source pixels",
+            units: photoFor(id()) ? "600 × 600 display grid pixels" : "source pixels",
             annotations: rows.map((r) => ({
                 type: names[r[0]],
                 start: r.slice(1, 3),
@@ -726,7 +794,7 @@ async function start() {
             study: snapshot(),
         };
     }
-    function report() {
+    function report(paper = false) {
         const r = result(),
             proof = document.createElement("canvas");
         proof.width = proof.height = 1200;
@@ -739,14 +807,25 @@ async function start() {
         $("#proof").src = proof.toDataURL();
         $("#heading").textContent = num(id()) + " / " + r.name + " · " + r.status;
         $("#observations").textContent = [
-            "600 × 600 source pixels",
+            r.source
+                ? "Photograph · 600 × 600 measurement grid · Uncalibrated"
+                : "600 × 600 source pixels",
+            paper && "Finding · " + r.status,
+            paper && r.source && r.source.prompt,
+            paper && !r.annotations.length && "No marks filed.",
             ...r.annotations.map((a) => a.observation),
             r.note,
             r.reference && "Reference — " + r.reference,
-            "Synthetic geometry only. No physical origin inferred.",
+            r.source
+                ? "Visual observations only. No diagnosis or physical origin inferred."
+                : "Synthetic geometry only. No physical origin inferred.",
         ]
             .filter(Boolean)
             .join("\n");
+        $("#report").classList.toggle("paper", paper);
+        $("#reportType").textContent = (paper ? "Miami · Blood report / " : "") + r.label;
+        if (paper) $("#heading").textContent = "Blood report · " + num(id()) + " / " + r.name;
+        credit($("#reportCredit"), r.source);
         $("#report").showModal();
     }
     function download() {
@@ -786,7 +865,7 @@ async function start() {
         }
     };
     $("#fresh").onclick = () => {
-        if (!confirm("Clear all twelve slides and start over? Download a copy first if needed.")) return;
+        if (!confirm("Clear all slides and start over? Download a copy first if needed.")) return;
         lab.restore({ version: 1, slide: 1, compare: 0, entries: [] });
         notes = [""];
         locked = false;

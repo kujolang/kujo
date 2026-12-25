@@ -549,6 +549,114 @@
                     max-width: 99px;
                 }
             }
+
+            #photos {
+                display: grid;
+                grid-template-columns: repeat(5, minmax(0, 1fr));
+                gap: 4px;
+                margin: 7px 0 10px;
+            }
+            #photos button {
+                padding: 3px;
+                font: 12px monospace;
+            }
+            #photos img {
+                display: block;
+                width: 100%;
+                aspect-ratio: 1;
+                object-fit: cover;
+                margin-bottom: 4px;
+            }
+            .source {
+                font-size: 12px;
+                line-height: 1.5;
+                overflow-wrap: anywhere;
+            }
+            .source a {
+                color: inherit;
+                text-decoration: underline;
+            }
+            #film {
+                position: fixed;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                z-index: 99;
+                touch-action: none;
+            }
+            #microscope {
+                width: min(94vw, 550px);
+            }
+            #field {
+                width: min(100%, 52dvh);
+                aspect-ratio: 1;
+                position: relative;
+                overflow: hidden;
+                border-radius: 50%;
+                background: black;
+                margin: 10px auto;
+                touch-action: none;
+                box-shadow:
+                    0 0 0 6px #39383a,
+                    0 0 0 9px #080708;
+            }
+            #field:after {
+                content: "";
+                position: absolute;
+                inset: 0;
+                box-shadow: inset 0 0 26px 9px #0009;
+                border-radius: 50%;
+                pointer-events: none;
+            }
+            #microImage {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                pointer-events: none;
+            }
+            #report.paper {
+                background: linear-gradient(173deg, #fffdf1, #e7ddc5);
+                color: #221a18;
+                border-top: 9px solid #961a28;
+                font-family: Georgia, serif;
+            }
+            #report.paper #observations {
+                font: 14px/1.45 monospace;
+                border-left-color: #851926;
+            }
+            #report.paper small {
+                color: #7c1724;
+            }
+            #report.paper button:not(.primary) {
+                color: white;
+            }
+            #report.paper[open] {
+                animation: unfold 0.46s ease-out;
+                transform-origin: top;
+            }
+            @keyframes unfold {
+                from {
+                    transform: perspective(900px) rotateX(-67deg) scale(0.65);
+                    opacity: 0.25;
+                }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                #report.paper[open] {
+                    animation: none;
+                }
+            }
+            @media (orientation: landscape) and (max-height: 510px) {
+                #field {
+                    float: left;
+                    margin: 10px 22px 10px 6px;
+                }
+                #microscope {
+                    width: 95vw;
+                }
+                #magnify {
+                    width: 44%;
+                }
+            }
             @media print {
                 body > *:not(dialog) {
                     display: none !important;
@@ -580,14 +688,15 @@
         <div id="shade"></div>
         <header>
             <div>
-                <small>Miami &nbsp; / &nbsp; Synthetic training study</small>
+                <small id="benchLabel">Miami · Photo archive</small>
                 <h1><span>Dexter’s</span> Laboratory</h1>
             </div>
             <div class="strip">
                 <select aria-label="Study mode" id="mode">
                     <option>Guided shift</option>
                     <option>Free study</option>
-                    <option>Challenge</option></select
+                    <option>Challenge</option>
+                    <option>Photo archive</option></select
                 ><button id="reset">Reset view</button
                 ><button id="settings" aria-label="Settings and help">?</button>
             </div>
@@ -611,6 +720,9 @@
         <div id="alert" hidden role="status"></div>
         <section id="tray" class="glass" hidden>
             <div class="between"><small>Slide archive</small><button data-go="bench">Close</button></div>
+            <small>Photographs</small>
+            <div id="photos"></div>
+            <small>Training diagrams</small>
             <div id="slides"></div>
             <p id="task"></p>
         </section>
@@ -633,6 +745,7 @@
                 <small id="counter"></small>
                 <h2 id="title"></h2>
                 <p id="question"></p>
+                <div class="source" id="photoCredit"></div>
                 <div id="tools">
                     <button data-tool="1">Calipers</button><button data-tool="2">Thread</button
                     ><button data-tool="3">Flag</button><button data-tool="4">Exclude</button>
@@ -671,15 +784,29 @@
         </main>
         <dialog id="report">
             <div class="between">
-                <small>Synthetic training study</small><button data-close>Close</button>
+                <small id="reportType">Synthetic training study</small><button data-close>Close</button>
             </div>
             <h2 id="heading"></h2>
             <img id="proof" alt="Annotated specimen" />
             <div id="observations"></div>
+            <div class="source" id="reportCredit"></div>
             <div class="strip">
                 <button id="export">Export JSON</button><button id="print">Print report</button
                 ><button id="archive" class="primary">File &amp; return</button>
             </div>
+        </dialog>
+        <canvas id="film" aria-label="Tap to clear the simulated spill" hidden></canvas>
+        <dialog id="microscope">
+            <div class="between"><small>Optical viewer</small><button data-close>Close</button></div>
+            <div id="field"><img alt="Blood microscopy photograph" id="microImage" /></div>
+            <div class="between">
+                <button id="microPrev">‹ Prev</button><strong id="microName"></strong
+                ><button id="microNext">Next ›</button>
+            </div>
+            <label for="magnify">Digital zoom</label
+            ><input id="magnify" type="range" min="1" max="4" step=".01" value="1" />
+            <div class="source" id="microCredit"></div>
+            <button id="loadPhoto">Place on bench</button>
         </dialog>
         <dialog id="options">
             <div class="between">
@@ -687,8 +814,9 @@
                 <button data-close>Close</button>
             </div>
             <p>
-                One of twelve marks misses the center. Learn the calipers on 01, decide whether to
-                measure 08, then solve 12 on the thread wall.
+                Open Slides for five photographs and twelve synthetic exercises. One of twelve marks on
+                slide 12 misses the center. Learn the calipers on 01, decide whether to measure 08, then
+                solve 12 on the thread wall.
             </p>
             <p>
                 Drag the room to orbit. Pinch to zoom the room or specimen. Pan with two fingers on a
@@ -697,7 +825,7 @@
                 marks, Escape cancels or returns. Use Tab to reach all stations.
             </p>
             <p>
-                Challenge mode requires a mark before reveal. Results describe the synthetic drawings
+                Challenge mode requires a mark before reveal. Scoring applies to the synthetic drawings
                 only. They cannot identify a person, event or physical origin.
             </p>
             <label><input type="checkbox" id="reduce" /> Reduced motion</label>
