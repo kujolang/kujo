@@ -29,11 +29,6 @@ jobs:
           cargo build --locked --no-default-features --features runtime-network --bin kujo
           cargo test --locked --no-default-features --features runtime-network --test native_elf
           benchmarks/tiny-builds/batch3/build.sh
-      - name: Check and measure seven native tools
-        run: |
-          cd target/batch3
-          python3 ../../benchmarks/tiny-builds/batch3/verify.py
-          sed 's/^/REPORT /' report.json
       - name: Exercise boundaries and multi-batch inputs
         run: |
           cd target/batch3
@@ -53,6 +48,26 @@ jobs:
           cd target/batch3
           set -o pipefail
           bash ../../benchmarks/tiny-builds/batch3/upstream.sh | tee suites.log
+      - name: Check and measure seven native tools
+        run: |
+          cd target/batch3
+          python3 ../../benchmarks/tiny-builds/batch3/verify.py
+          sed 's/^/REPORT /' report.json
+          cp report.json primary.json
+          python3 ../../benchmarks/tiny-builds/batch3/verify.py
+          sed 's/^/REPEAT /' report.json
+          mv report.json repeat.json
+          mv primary.json report.json
+      - name: Flag unresolved GNU results
+        if: always()
+        run: |
+          cd target/batch3
+          for t in cut tr tail du diff find xargs; do
+            grep -q "^GNU control $t " full.log && grep -q "^GNU kujo $t " full.log || exit 1
+          done
+          if grep -Eq ' (ERROR|FAIL|UNRESOLVED|TIMEOUT|XPASS)$' full.log; then
+            echo "::warning::GNU compatibility is incomplete. See the full.log and ledger artifacts."
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -60,5 +75,6 @@ jobs:
           path: |
             target/batch3/ledger
             target/batch3/report.json
+            target/batch3/repeat.json
             target/batch3/*.log
             target/batch3/*.log.stock
