@@ -1,40 +1,19 @@
-// A second contact cancels the pending single-finger action. Neither release
-// may then select a 3D object or leave a mark on the specimen.
-export function gestures(touch, surface, { start, move, end, cancel, pinch, hover }) {
-    const pointers = new Map();
-    let multi = false;
-    function pair() {
-        const [[x, y], [u, v]] = pointers.values();
-        return touch.pair(x, y, u, v);
+// The browser owns pointer capture. Blood interprets contact transitions.
+export function gestures(touch, surface, handlers) {
+    const { track, pair } = touch.contacts();
+    const callbacks = [null, handlers.start, handlers.move, handlers.end, handlers.cancel];
+    function dispatch(op, event) {
+        const code = track(op, event.pointerId, event.clientX, event.clientY);
+        if (code === 5) handlers.pinch(pair(2), pair(5));
+        else if (code === 6 && event.pointerType === "mouse") handlers.hover?.(event);
+        else callbacks[code]?.(event);
     }
     surface.onpointerdown = (e) => {
         if (e.button > 1) return;
         surface.setPointerCapture(e.pointerId);
-        pointers.set(e.pointerId, [e.clientX, e.clientY]);
-        if (pointers.size === 1) start(e);
-        else if (!multi) {
-            multi = true;
-            cancel();
-        }
+        dispatch(0, e);
     };
-    surface.onpointermove = (e) => {
-        if (!pointers.has(e.pointerId)) {
-            if (!pointers.size && e.pointerType === "mouse") hover?.(e);
-            return;
-        }
-        const before = pointers.size === 2 ? pair() : null;
-        pointers.set(e.pointerId, [e.clientX, e.clientY]);
-        if (before) pinch(before, pair());
-        else if (!multi) move(e);
-    };
-    function release(e) {
-        if (!pointers.delete(e.pointerId)) return;
-        const single = !multi;
-        if (!pointers.size) multi = false;
-        if (single) {
-            if (e.type === "pointerup") end(e);
-            else cancel();
-        }
-    }
-    surface.onpointerup = surface.onpointercancel = surface.onlostpointercapture = release;
+    surface.onpointermove = (e) => dispatch(1, e);
+    surface.onpointerup = (e) => dispatch(2, e);
+    surface.onpointercancel = surface.onlostpointercapture = (e) => dispatch(3, e);
 }

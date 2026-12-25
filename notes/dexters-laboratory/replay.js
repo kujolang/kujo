@@ -54,7 +54,7 @@ export function reconstruction({ trial, touch }, save) {
         canvas = $("volume"),
         c = canvas.getContext("2d"),
         s = trial.state;
-    let frame, start, last;
+    let frame;
     function paint() {
         cancelAnimationFrame(frame);
         if (!dialog.open) return;
@@ -82,7 +82,7 @@ export function reconstruction({ trial, touch }, save) {
     function act(code, x = 0, y = 0) {
         trial.command(code, x, y, performance.now());
         paint();
-        if (code <= 6 && code !== 1 && code !== 2) save();
+        if ([0, 3, 4, 5, 6, 17].includes(code)) save();
     }
     for (let i = 1; i <= 6; i++) {
         const b = document.createElement("button");
@@ -94,26 +94,11 @@ export function reconstruction({ trial, touch }, save) {
     $("play").onclick = () => act(8);
     $("timeSlider").oninput = (e) => act(7, +e.target.value);
     gestures(touch, canvas, {
-        start(e) {
-            start = last = e;
-        },
-        move(e) {
-            if (!last) return;
-            if (start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < 4) return;
-            start = null;
-            act(1, e.clientX - last.clientX, e.clientY - last.clientY);
-            last = e;
-        },
-        end(e) {
-            if (start) act(3, e.offsetX, e.offsetY);
-            start = last = null;
-        },
-        cancel() {
-            start = last = null;
-        },
-        pinch(a, b) {
-            act(2, b.d / a.d);
-        },
+        start: (e) => act(15, e.offsetX, e.offsetY),
+        move: (e) => act(16, e.offsetX, e.offsetY),
+        end: (e) => act(17, e.offsetX, e.offsetY),
+        cancel: () => act(18),
+        pinch: (a, b) => act(2, b.d / a.d),
     });
     canvas.onwheel = (e) => {
         e.preventDefault();

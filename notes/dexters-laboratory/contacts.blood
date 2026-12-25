@@ -1,0 +1,172 @@
+namespace lab
+
+// Every touch surface gets its own contact table. Pointer IDs are opaque
+// browser numbers. Slots are dense so the first two contacts can be read
+// directly without relying on the IDs being small or sequential.
+//
+// [0..2) active count, multi-touch lock
+// [2..8) previous and current pinch centroids and spans
+// [8..56) up to sixteen triples (id, x, y)
+const pointer_limit: u64 = 16
+const first_contact: u64 = 8
+const pointer_stride: u64 = 3
+
+const no_action: u32 = 0
+const begin_action: u32 = 1
+const motion_action: u32 = 2
+const release_action: u32 = 3
+const cancel_action: u32 = 4
+const pinch_action: u32 = 5
+const hover_action: u32 = 6
+
+fn contact_slot(table: [f64], id: f64) -> u64 {
+    for i in 0..table[0].to_u64() {
+        let p = first_contact + pointer_stride * i
+        if table[p] == id {
+            return p
+        }
+    }
+    0
+}
+
+fn measure_span(mut table: [f64], position: u64) {
+    let x = table[first_contact + 1]
+    let y = table[first_contact + 2]
+    let u = table[first_contact + 4]
+    let v = table[first_contact + 5]
+    table[position] = 0.5 * (x + u)
+    table[position + 1] = 0.5 * (y + v)
+    table[position + 2] = std.f64.max(1.0, distance(x - u, y - v))
+}
+
+fn add_contact(mut table: [f64], id: f64, x: f64, y: f64) -> u32 {
+    let count = table[0].to_u64()
+    if count >= pointer_limit || contact_slot(table, id) != 0 {
+        return no_action
+    }
+    let p = first_contact + count * pointer_stride
+    table[p] = id
+    table[p + 1] = x
+    table[p + 2] = y
+    table[0] = table[0] + 1.0
+    if count == 0 {
+        return begin_action
+    }
+    // Cancel precisely once. A third finger suspends the pinch until
+    // two contacts remain. Neither release can become a selection.
+    if table[1] == 0.0 {
+        table[1] = 1.0
+        return cancel_action
+    }
+    no_action
+}
+
+fn track_contact(mut table: [f64], p: u64, x: f64, y: f64) -> u32 {
+    let count = table[0].to_u64()
+    if count == 0 {
+        return hover_action
+    }
+    if p == 0 {
+        return no_action
+    }
+    if count == 2 {
+        measure_span(mut table, 2)
+    }
+    table[p + 1] = x
+    table[p + 2] = y
+    if count == 2 {
+        measure_span(mut table, 5)
+        return pinch_action
+    }
+    if table[1] != 0.0 {
+        return no_action
+    }
+    motion_action
+}
+
+fn remove_contact(mut table: [f64], p: u64, canceled: bool) -> u32 {
+    if p == 0 {
+        // A normal pointer-up is often followed by lostpointercapture.
+        return no_action
+    }
+    let locked = table[1] != 0.0
+    let remaining = table[0].to_u64() - 1
+    let end = first_contact + remaining * pointer_stride
+    for i in p..end {
+        table[i] = table[i + pointer_stride]
+    }
+    table[0] = remaining.to_f64()
+    if remaining == 0 {
+        table[1] = 0.0
+    }
+    if locked {
+        return no_action
+    }
+    if canceled {
+        return cancel_action
+    }
+    release_action
+}
+
+@export("lab_contacts")
+pub fn contacts(mut table: [f64], op: u32, id: f64, x: f64, y: f64) -> u32 {
+    if table.len() < first_contact + pointer_limit * pointer_stride {
+        return no_action
+    }
+    if op == 0 {
+        return add_contact(mut table, id, x, y)
+    }
+    let slot = contact_slot(table, id)
+    if op == 1 {
+        return track_contact(mut table, slot, x, y)
+    }
+    if op == 2 || op == 3 {
+        return remove_contact(mut table, slot, op == 3)
+    }
+    no_action
+}
+
+// The reconstruction accepts a selection only if the camera did not
+// move. Use canvas-relative coordinates for both dragging and picking.
+const orbit_phase: u64 = 28
+const orbit_start_x: u64 = 29
+const orbit_start_y: u64 = 30
+
+fn trial_orbit(mut s: [f64], dx: f64, dy: f64) {
+    s[trial_yaw] = s[trial_yaw] + dx * 0.009
+    let elevation = s[trial_pitch] + dy * 0.009
+    s[trial_pitch] = std.f64.clamp(elevation, 0.18, 1.56)
+}
+
+fn trial_drag(mut s: [f64], x: f64, y: f64) {
+    if s[orbit_phase] == idle_contact {
+        return
+    }
+    let dx = x - s[orbit_start_x]
+    let dy = y - s[orbit_start_y]
+    if s[orbit_phase] == possible_pick && distance(dx, dy) < 4.0 {
+        return
+    }
+    s[orbit_phase] = turning
+    s[orbit_start_x] = x
+    s[orbit_start_y] = y
+    trial_orbit(mut s, dx, dy)
+}
+
+fn trial_contact(mut s: [f64], action: u32, x: f64, y: f64) {
+    if action == 15 {
+        s[orbit_phase] = possible_pick
+        s[orbit_start_x] = x
+        s[orbit_start_y] = y
+    }
+    if action == 16 {
+        trial_drag(mut s, x, y)
+    }
+    if action == 17 || action == 18 {
+        let pick = action == 17 && s[orbit_phase] == possible_pick
+        s[orbit_phase] = idle_contact
+        if pick && distance(x - s[orbit_start_x], y - s[orbit_start_y]) < 4.0 {
+            trial_pick(mut s, x, y)
+        }
+    }
+}

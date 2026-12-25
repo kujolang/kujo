@@ -254,8 +254,6 @@ pub fn trial(mut s: [f64], action: u32, a: f64, b: f64, now: f64) {
     }
     trial_update(mut s, now)
     if action == 1 {
-        s[trial_yaw] = s[trial_yaw] + a * 0.009
-        s[trial_pitch] = std.f64.clamp(s[trial_pitch] + b * 0.009, 0.18, 1.56)
     }
     if action == 2 {
         s[trial_zoom] = std.f64.clamp(s[trial_zoom] * a, 0.6, 2.4)

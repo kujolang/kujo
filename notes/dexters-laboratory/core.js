@@ -11,6 +11,8 @@ export function laboratory(bytes) {
     };
     const dye = allocate(760 * 256 * 4),
         ink = allocate(129 * 8);
+    const contacts = allocate(56 * 8 * 5);
+    let surfaceId = 0;
     const views = allocate(80),
         pool = allocate(8192);
     let viewId = 0;
@@ -290,6 +292,15 @@ export function laboratory(bytes) {
             shape: (i, seed, deg) => e.lab_perimeter(brushPtr, 4000, i, seed, deg),
         },
         touch: {
+            contacts() {
+                if (surfaceId >= 5) throw Error("Too many contact tables");
+                const ptr = contacts + 56 * 8 * surfaceId++;
+                const state = new Float64Array(e.memory.buffer, ptr, 56);
+                return {
+                    track: (op, id, x, y) => e.lab_contacts(ptr, 56, op, id, x, y),
+                    pair: (i) => ({ x: state[i], y: state[i + 1], d: state[i + 2] }),
+                };
+            },
             micro: e.lab_micrograph,
             photo() {
                 if (viewId >= 2) throw Error("Too many photo viewers");

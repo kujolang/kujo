@@ -412,3 +412,21 @@ test("Blood transforms the slide from rack to carrier and controls wall visibili
     assert.ok(visible(19) && !visible(30) && !visible(3));
     assert.ok(Math.abs(r.thread([0, 300, 600, 300, false])[2] - 2.29) < 1e-8);
 });
+test("Two or more contacts cancel tools until every contact has lifted", () => {
+    const { track, pair } = lab().touch.contacts();
+    assert.equal(track(0, 19, 0, 0), 1);
+    assert.equal(track(0, 27, 6, 8), 4);
+    assert.equal(track(1, 27, 12, 16), 5);
+    assert.deepEqual(pair(2), { x: 3, y: 4, d: 10 });
+    assert.deepEqual(pair(5), { x: 6, y: 8, d: 20 });
+    assert.equal(track(0, 28, 3, 4), 0);
+    assert.equal(track(3, 19, 0, 0), 0);
+    assert.equal(track(1, 27, 6, 8), 5);
+    assert.deepEqual(pair(5), { x: 4.5, y: 6, d: 5 });
+    assert.equal(track(2, 28, 3, 4), 0);
+    assert.equal(track(1, 27, 0, 0), 0);
+    assert.equal(track(2, 27, 0, 0), 0);
+    assert.equal(track(0, 19, 0, 0), 1);
+    assert.equal(track(2, 19, 0, 0), 3);
+    assert.equal(track(3, 19, 0, 0), 0);
+});
