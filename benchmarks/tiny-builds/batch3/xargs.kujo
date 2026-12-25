@@ -27,10 +27,16 @@ func trace(argv) {
             p = p + 1
         }
         if quote { native_warn(mark) }
-        mut j := 0
+        mut j := 0 mut escaped := false
         while j < native_size(arg) {
-            if native_byte(arg,j) == 10 { native_warn("'$'\\n''") }
-            else { native_warn(native_span(arg,j,j + 1)) }
+            let c := native_byte(arg,j)
+            if c >= 9 { if c <= 13 {
+                if !escaped { native_warn("'$'") escaped = true }
+                native_warn("\\") native_warn(native_span("tnvfr",c - 9,c - 8))
+                j = j + 1 continue
+            } }
+            if escaped { native_warn("''") escaped = false }
+            native_warn(native_span(arg,j,j + 1))
             j = j + 1
         }
         if quote { native_warn(mark) }
@@ -73,6 +79,13 @@ func command(buf,start,pattern,value) {
     }
     return n
 }
+func conflict(prev,current,spelling) {
+    if prev == "" { return }
+    if prev == current { return }
+    native_warn("xargs: warning: options ") native_warn(prev) native_warn(" and ") native_warn(spelling)
+    native_warn(" are mutually exclusive, ignoring previous ") native_warn(prev) native_warn(" value\n")
+}
+mut lines := 0 mut limit := 131072 mut strict := false mut eof := "" mut prev := ""
 mut i := 1 mut max := 131072 mut sep := -1 mut skip := false
 mut jobs := 1 mut pattern := "" mut verbose := false
 while i <= native_argc() {
@@ -85,23 +98,80 @@ while i <= native_argc() {
     if s == "--help" { native_write("Usage: xargs [-0rt] [-n N] [-P N] [-I TOKEN] [-d CHAR] [COMMAND ...]\n",1) native_exit(0) }
     if s == "--null" { sep = 0 continue }
     if s == "--no-run-if-empty" { skip = true continue }
+    if s == "--verbose" { verbose = true continue }
+    if s == "--exit" { strict = true continue }
     mut j := 1
     while j < n {
-        let c := native_byte(s,j) j = j + 1
+        mut c := native_byte(s,j) j = j + 1
+        if c == 120 { strict = true continue }
+        if c == 45 {
+            mut eq := native_find_byte(s,j,61)
+            if eq < 0 { eq = n }
+            let key := native_span(s,j,eq)
+            j = eq if j < n { j = j + 1 }
+            if key == "max-args" { c = 110 }
+            if key == "max-lines" { c = 108 }
+            if key == "max-chars" { c = 115 }
+            if key == "max-procs" { c = 80 }
+            if key == "delimiter" { c = 100 }
+            if key == "replace" { c = 105 }
+            if key == "eof" { c = 101 }
+        }
         if c == 48 { sep = 0 continue }
         if c == 114 { skip = true continue }
         if c == 116 { verbose = true continue }
         mut v := native_span(s,j,n)
-        if j == n { v = native_arg(i) i = i + 1 }
+        if j == n {
+            if c == 105 { v = "{}" }
+            else { if c == 108 { v = "1" }
+            else { if c == 101 { v = "" }
+            else { v = native_arg(i) i = i + 1 } } }
+        }
         j = n
-        if c == 110 { max = num(v) continue }
+        if c == 101 { eof = v continue }
+        if c == 69 { eof = v continue }
+        if c == 115 { limit = num(v) if limit > 131072 { fail() } continue }
+        if c == 110 {
+            if pattern != "" { if num(v) == 1 { continue } }
+            conflict(prev,"--max-args","--max-args/-n") prev = "--max-args"
+            lines = 0 pattern = "" max = num(v) continue
+        }
+        if c == 108 { c = 76 }
+        if c == 76 {
+            conflict(prev,"--max-lines","--max-lines/-l") prev = "--max-lines"
+            max = 131072 pattern = "" lines = num(v) continue
+        }
+        if c == 105 { c = 73 }
         if c == 80 { jobs = num(v) if jobs > 128 { fail() } continue }
         if c == 100 { if native_size(v) != 1 { fail() } sep = native_byte(v,0) continue }
-        if c == 73 { if v == "" { fail() } pattern = v skip = true continue }
+        if c == 73 {
+            if v == "" { fail() }
+            conflict(prev,"--replace","--replace/-I/-i") prev = "--replace"
+            max = 131072 lines = 0 pattern = v continue
+        }
         fail()
     }
 }
-let input := native_collect(native_open(native_argc() + 1))
+if pattern != "" { skip = true }
+if lines > 0 { skip = true }
+if sep >= 0 { eof = "" }
+if i <= native_argc() {
+    let prog := native_arg(i)
+    if native_find_byte(prog,0,47) >= 0 {
+        let stat := native_alloc(144)
+        let err := native_stat(prog,stat)
+        if err == -2 { native_warn("xargs: ") native_warn(prog) native_warn(": No such file or directory\n") native_exit(127) }
+        mut deny := !native_access(prog,1)
+        if native_and(native_get_word(stat,3),61440) == 16384 { deny = true }
+        if deny { native_warn("xargs: ") native_warn(prog) native_warn(": Permission denied\n") native_exit(126) }
+    }
+}
+mut rows := 0
+let stdin := native_open(native_argc() + 1)
+mut offset := -1
+if eof != "" { offset = native_tell(stdin) }
+let input := native_collect(stdin)
+mut badQuote := false
 let size := native_size(input)
 let buf := native_alloc(131072)
 let word := native_alloc(131072)
@@ -110,26 +180,28 @@ mut active := 0 mut slot := 0 mut code := 0 mut ran := false
 mut p := 0 mut used := 0 mut count := 0
 // An already packed NUL list can pass through in one copy when the
 // entire request fits and there are no substitutions or count limits.
-if sep == 0 { if pattern == "" { if max == 131072 { if size > 0 {
+if lines == 0 { if sep == 0 { if pattern == "" { if max == 131072 { if size > 0 {
     let prefix := command(buf,i,"","")
-    if size + prefix < 131072 {
+    if size + prefix < limit {
         native_copy_into(buf,prefix,input)
         used = prefix + size
         if native_byte(input,size - 1) != 0 { native_set(buf,used,0) used = used + 1 }
         count = 1 p = size
     }
-} } } }
+} } } } }
 while true {
+    mut endline := false
     mut length := 0 mut quote := 0 mut started := false
     while p < size {
         let c := native_byte(input,p) p = p + 1
         if sep >= 0 {
-            if c == sep { started = true break }
+            if c == sep { started = true endline = true break }
         } else {
-            if c == 10 { if quote != 0 { fail() } if started { break } continue }
+            if c == 10 { if quote != 0 { break } if started { endline = true break } continue }
             if quote == 0 {
                 mut blank := c == 32
                 if c == 9 { blank = true }
+                if !started { if c >= 11 { if c <= 13 { continue } } }
                 if blank { if !started { continue } if pattern == "" { break } }
                 if c == 34 { quote = c started = true continue }
                 if c == 39 { quote = c started = true continue }
@@ -140,14 +212,16 @@ while true {
         if length >= 131071 { fail() }
         native_set(word,length,c) length = length + 1 started = true
     }
-    if quote != 0 { fail() }
+    if quote != 0 { if strict { count = 0 } badQuote = true started = false }
+    if eof != "" { if native_view(word,length) == eof { if offset >= 0 { native_seek(stdin,offset + p) } started = false } }
     mut flush := !started
     if started {
         let arg := native_view(word,length)
-        if pattern != "" { used = command(buf,i,pattern,arg) flush = true }
+        if pattern != "" { used = command(buf,i,pattern,arg) if used > limit { fail() } flush = true }
         else {
             if count == 0 { used = command(buf,i,"","") }
-            if used + length >= 131072 {
+            if used + length >= limit {
+                if strict { fail() }
                 if count == 0 { fail() }
                 // Drain the full batch before starting the next one.
                 if active == jobs { let rc := waitFor(native_get_word(pids,slot)) if rc != 0 { code = rc } active = active - 1 }
@@ -158,13 +232,17 @@ while true {
                 native_put_word(pids,slot,child) slot = slot + 1 if slot == jobs { slot = 0 }
                 active = active + 1 ran = true count = 0 used = command(buf,i,"","")
             }
+            if used + length >= limit { fail() }
+            if endline { rows = rows + 1 }
+            if lines > 0 { if rows == lines { flush = true } }
             used = pushArg(buf,used,arg) count = count + 1
             if count == max { flush = true }
         }
     } else {
-        if count == 0 { if ran { break } if skip { break } used = command(buf,i,"","") }
+        if count == 0 { if badQuote { break } if ran { break } if skip { break } used = command(buf,i,"","") }
     }
     if flush {
+        rows = 0
         if active == jobs {
             let rc := waitFor(native_get_word(pids,slot)) active = active - 1
             if rc != 0 { code = rc }
@@ -186,4 +264,5 @@ while active > 0 {
     if rc > code { code = rc }
     active = active - 1
 }
+if badQuote { native_warn("xargs: unmatched quote\n") native_exit(1) }
 native_exit(code)

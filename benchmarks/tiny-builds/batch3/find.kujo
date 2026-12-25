@@ -30,6 +30,258 @@ func matches(name,pat,ignore) {
     while p < native_size(pat) { if native_byte(pat,p) != 42 { return false } p = p + 1 }
     return true
 }
+func kindLetter(kind) {
+    if kind < 0 { return "?" }
+    if kind > 12 { return "?" }
+    return native_span("?pc?d?b?f?l?s",kind,kind + 1)
+}
+func kindOf(stats) { return native_and(native_shr(native_get_word(stats,3),12),15) }
+func alternate(path,link,stats) {
+    if link { native_lstat(path,stats) return kindOf(stats) }
+    if native_stat(path,stats) != 0 { return 10 }
+    return kindOf(stats)
+}
+func emit(fmt,root,path,name,depth,kind,stats) {
+    mut j := 0
+    let tmp := native_bytes(144)
+    while j < native_size(fmt) {
+        let c := native_byte(fmt,j) j = j + 1
+        if c == 92 {
+            if j == native_size(fmt) { fail() }
+            let esc := native_byte(fmt,j) j = j + 1
+            if esc == 99 { return }
+            if esc >= 48 { if esc <= 55 {
+                mut v := esc - 48 mut count := 1
+                while j < native_size(fmt) {
+                    if count == 3 { break }
+                    let d := native_byte(fmt,j) - 48
+                    if d < 0 { break } if d > 7 { break }
+                    v = v * 8 + d j = j + 1 count = count + 1
+                }
+                native_set(tmp,0,native_and(v,255)) native_write(native_view(tmp,1),1) continue
+            } }
+            let idx := native_find_byte("abfnrtv\\",0,esc)
+            if idx < 0 { native_warn("find: warning: unrecognized escape ") native_warn(native_span(fmt,j - 2,j)) native_warn("\n") native_write(native_span(fmt,j - 2,j),1) }
+            else { native_write(native_span(native_hex("07080c0a0d090b5c"),idx,idx + 1),1) }
+            continue
+        }
+        if c != 37 { native_write(native_span(fmt,j - 1,j),1) continue }
+        if j == native_size(fmt) { fail() }
+        let key := native_byte(fmt,j) j = j + 1
+        if key == 37 { native_write("%",1) continue }
+        if key == 112 { native_write(path,1) continue }
+        if key == 102 {
+            native_write(name,1)
+            if name != "/" { if native_byte(path,native_size(path) - 1) == 47 { native_write("/",1) } }
+            continue
+        }
+        if key == 72 { native_write(root,1) continue }
+        if key == 80 {
+            mut pos := native_size(root)
+            if pos < native_size(path) { if native_byte(path,pos) == 47 { pos = pos + 1 } }
+            native_write(native_span(path,pos,native_size(path)),1) continue
+        }
+        if key == 104 {
+            mut end := native_size(path)
+            while end > 1 { if native_byte(path,end - 1) != 47 { break } end = end - 1 }
+            if end == 1 { if native_byte(path,0) == 47 { end = native_size(path) } }
+            while end > 0 { if native_byte(path,end - 1) == 47 { break } end = end - 1 }
+            if end == 0 { native_write(".",1) } else { native_write(native_span(path,0,end - 1),1) }
+            continue
+        }
+        if key == 121 { native_write(kindLetter(kind),1) continue }
+        if key == 89 {
+            let err := native_stat(path,tmp)
+            if err == -40 { native_write("L",1) }
+            else { if err != 0 { native_write("N",1) } else { native_write(kindLetter(kindOf(tmp)),1) } }
+            continue
+        }
+        if key == 108 { if kind == 10 { native_write(native_link(path),1) } continue }
+        if key == 100 { native_write(native_number(depth,0),1) continue }
+        if key == 105 { native_write(native_number(native_get_word(stats,1),0),1) continue }
+        if key == 110 { native_write(native_number(native_get_word(stats,2),0),1) continue }
+        if key == 115 { native_write(native_number(native_get_word(stats,6),0),1) continue }
+        fail()
+    }
+}
+func compareNum(s,value,radix) {
+    mut p := 0 mut sign := 0 mut n := 0
+    if native_size(s) == 0 { fail() }
+    if native_byte(s,0) == 43 { sign = 1 p = 1 }
+    if native_byte(s,0) == 45 { sign = -1 p = 1 }
+    if radix == 8 { if native_byte(s,0) == 47 { sign = 2 p = 1 } }
+    if p == native_size(s) { fail() }
+    while p < native_size(s) {
+        let d := native_byte(s,p) - 48 p = p + 1
+        if d < 0 { fail() } if d >= radix { fail() }
+        n = n * radix + d
+    }
+    if radix == 8 {
+        if sign == -1 { return native_and(value,n) == n }
+        if sign == 2 { if n == 0 { return true } return native_and(value,n) != 0 }
+        if sign == 1 { fail() }
+    }
+    if sign == -1 { return value < n }
+    if sign == 1 { return value > n }
+    return n == value
+}
+func emptyDir(path) {
+    let dir := native_follow_dir(path)
+    if native_error(dir) != 21 { native_close(dir) return false }
+    mut empty := true
+    while empty {
+        let batch := native_entries(dir)
+        if native_size(batch) == 0 { break }
+        mut cur := 0
+        while cur < native_size(batch) {
+            let name := native_span(batch,cur + 19,native_find_byte(batch,cur + 19,0))
+            if name != "." { if name != ".." { empty = false break } }
+            cur = cur + native_byte(batch,cur + 16) + native_byte(batch,cur + 17) * 256
+        }
+    }
+    native_close(dir) return empty
+}
+func testNode(op,arg,path,name,kind,stats,follow,tmp) {
+    if op == "-true" { return true }
+    if op == "-false" { return false }
+    if op == "-name" { return matches(name,arg,false) }
+    if op == "-iname" { return matches(name,arg,true) }
+    if op == "-path" { return matches(path,arg,false) }
+    if op == "-ipath" { return matches(path,arg,true) }
+    if op == "-wholename" { return matches(path,arg,false) }
+    if op == "-iwholename" { return matches(path,arg,true) }
+    if op == "-lname" { if kind != 10 { return false } return matches(native_link(path),arg,false) }
+    if op == "-ilname" { if kind != 10 { return false } return matches(native_link(path),arg,true) }
+    if op == "-type" { return native_find(arg,0,kindLetter(kind)) >= 0 }
+    if op == "-xtype" { return native_find(arg,0,kindLetter(alternate(path,follow,tmp))) >= 0 }
+    if op == "-empty" {
+        if kind == 4 { return emptyDir(path) }
+        if kind != 8 { return false }
+        return native_get_word(stats,6) == 0
+    }
+    if op == "-readable" { return native_access(path,4) }
+    if op == "-writable" { return native_access(path,2) }
+    if op == "-executable" { return native_access(path,1) }
+    if op == "-inum" { return compareNum(arg,native_get_word(stats,1),10) }
+    if op == "-links" { return compareNum(arg,native_get_word(stats,2),10) }
+    if op == "-perm" { return compareNum(arg,native_and(native_get_word(stats,3),4095),8) }
+    if op == "-samefile" {
+        if follow { if native_stat(arg,tmp) != 0 { fail() } }
+        else { if native_lstat(arg,tmp) != 0 { fail() } }
+        if native_get_word(tmp,0) != native_get_word(stats,0) { return false }
+        return native_get_word(tmp,1) == native_get_word(stats,1)
+    }
+    if op == "-used" {
+        let delta := native_get_word(stats,9) - native_get_word(stats,13)
+        mut d := 0 mut p := 0
+        if native_byte(arg,0) == 43 { p = 1 } if native_byte(arg,0) == 45 { p = 1 }
+        d = number(native_span(arg,p,native_size(arg))) * 86400
+        if native_byte(arg,0) == 43 { return delta > d }
+        if native_byte(arg,0) == 45 { return delta < d }
+        if delta <= d - 86400 { return false }
+        if delta == 0 { return false }
+        return delta <= d
+    }
+    if op == "-size" {
+        let size := native_get_word(stats,6)
+        let end := native_size(arg) - 1
+        let last := native_byte(arg,end)
+        if last == 99 { return compareNum(native_span(arg,0,end),size,10) }
+        if last == 107 { return compareNum(native_span(arg,0,end),native_shr(size + 1023,10),10) }
+        return compareNum(arg,native_shr(size + 511,9),10)
+    }
+    native_warn("find: unknown predicate '") native_warn(op) native_warn("'\n") native_exit(1)
+    return false
+}
+func takesArg(op) {
+    if op == "-print" { return false }
+    if op == "-print0" { return false }
+    if op == "-prune" { return false }
+    if op == "-quit" { return false }
+    if op == "-true" { return false }
+    if op == "-false" { return false }
+    if op == "-empty" { return false }
+    if op == "-readable" { return false }
+    if op == "-writable" { return false }
+    if op == "-executable" { return false }
+    if op == "-follow" { return false }
+    if op == "-depth" { return false }
+    if op == "-d" { return false }
+    return true
+}
+// Each nested group remembers whether its parent short-circuited,
+// whether any prior disjunct succeeded, and whether to negate the result.
+func evaluate(path,name,root,depth,kind,stats,opts,stack,follow,tmp,argv) {
+    mut p := native_get_word(opts,5) mut level := 0
+    mut active := true mut negate := false mut branch := true mut done := false
+    mut prune := false
+    while p <= native_argc() {
+        let op := native_arg(p) p = p + 1
+        if op == "-and" { continue }
+        if op == "-a" { continue }
+        if op == "-not" { negate = !negate continue }
+        if op == "!" { negate = !negate continue }
+        if op == "," { done = false branch = true continue }
+        mut either := op == "-or" if op == "-o" { either = true }
+        if either { if branch { done = true } branch = true continue }
+        mut run := active if done { run = false } if !branch { run = false }
+        if op == "(" {
+            mut mask := 0
+            if active { mask = mask + 1 } if branch { mask = mask + 2 }
+            if done { mask = mask + 4 } if negate { mask = mask + 8 }
+            native_put_word(stack,level,mask) level = level + 1
+            active = run done = false branch = true negate = false continue
+        }
+        mut value := true
+        if op == ")" {
+            if level == 0 { fail() }
+            value = branch if done { value = true }
+            level = level - 1 let mask := native_get_word(stack,level)
+            active = native_and(mask,1) != 0 branch = native_and(mask,2) != 0
+            done = native_and(mask,4) != 0 negate = native_and(mask,8) != 0
+        } else {
+            if op == "-depth" { continue } if op == "-d" { continue } if op == "-follow" { continue }
+            if op == "-mindepth" { p = p + 1 continue } if op == "-maxdepth" { p = p + 1 continue }
+            if op == "-exec" {
+                mut used := 0
+                while p <= native_argc() {
+                    let token := native_arg(p) p = p + 1
+                    if token == ";" { break }
+                    if token == "+" { break }
+                    if !run { continue }
+                    mut arg := token if arg == "{}" { arg = path }
+                    if used + native_size(arg) >= 131072 { fail() }
+                    native_copy_into(argv,used,arg) used = used + native_size(arg)
+                    native_set(argv,used,0) used = used + 1
+                }
+                if run {
+                    let pid := native_spawn(native_view(argv,used))
+                    if pid < 0 { fail() }
+                    value = native_wait(pid) == 0
+                    if native_arg(p - 1) == "+" { if !value { native_put_word(opts,10,1) } value = true }
+                }
+            } else {
+                mut arg := ""
+                if takesArg(op) { arg = native_arg(p) p = p + 1 }
+                if !run { continue }
+                if op == "-prune" { prune = true }
+                else { if op == "-quit" { native_exit(native_get_word(opts,10)) }
+                else { if op == "-print" { native_write(path,1) native_write("\n",1) }
+                else { if op == "-print0" { native_write(path,1) native_write(native_hex("00"),1) }
+                else { if op == "-printf" { emit(arg,root,path,name,depth,kind,stats) }
+                else { value = testNode(op,arg,path,name,kind,stats,follow,tmp) } } } } }
+            }
+        }
+        if value == negate { branch = false }
+        negate = false
+    }
+    if level != 0 { fail() }
+    if native_get_word(opts,6) == 0 {
+        if done { branch = true }
+        if branch { native_write(path,1) native_write("\n",1) }
+    }
+    return prune
+}
 // Explicit depth-first stack. getdents64 returns a reusable batch, so
 // retain only the batches on the current path, reclaiming them on ascent.
 func walk(root,opts,pattern,seen) {
@@ -41,6 +293,13 @@ func walk(root,opts,pattern,seen) {
     let frames := native_alloc(2049 * 48)
     let batches := native_alloc(2049 * 8192)
     let stats := native_alloc(144)
+    let complex := native_get_word(opts,5) != 0
+    let post := native_get_word(opts,7) != 0
+    let policy := native_get_word(opts,8)
+    let tmp := native_alloc(144)
+    let stack := native_alloc((native_argc() + 1) * 8)
+    let argv := native_alloc(131072)
+    let ancestors := native_alloc(32784)
     mut depth := 0 mut len := native_size(root) mut base := 0
     mut j := 0
     while j + 1 < len { if native_byte(root,j) == 47 { base = j + 1 } j = j + 1 }
@@ -56,17 +315,49 @@ func walk(root,opts,pattern,seen) {
             native_put_word(frames,f + 3,0)
             native_put_word(frames,f + 4,0)
             native_put_word(frames,f + 5,base)
+            mut follow := policy == 2
+            if depth == 0 { if policy == 1 { follow = true } }
+            if complex { hint = 0 }
             if hint == 0 {
                 if native_lstat(path,stats) != 0 {
                     native_warn("find: '") native_warn(path) native_warn("': No such file or directory\n") status = 1
                     hint = -1
                 } else { hint = native_and(native_shr(native_get_word(stats,3),12),15) }
             }
+            if follow { if hint == 10 {
+                let err := native_stat(path,stats)
+                if err == 0 { hint = kindOf(stats) }
+                else { if err == -40 { status = 1 hint = -1 native_warn("find: Too many levels of symbolic links\n") } native_lstat(path,stats) }
+            } }
             mut descend := hint == 4
+            if descend { if complex {
+                let dev := native_get_word(stats,0) let ino := native_get_word(stats,1)
+                if follow {
+                    mut d := 0
+                    while d < depth {
+                        if dev == native_get_word(ancestors,d * 2) { if ino == native_get_word(ancestors,d * 2 + 1) {
+                            native_warn("find: File system loop detected\n") status = 1 descend = false hint = -1 break
+                        } }
+                        d = d + 1
+                    }
+                }
+                native_put_word(ancestors,depth * 2,dev) native_put_word(ancestors,depth * 2 + 1,ino)
+            } }
             if depth >= native_get_word(opts,0) { descend = false }
             mut show := hint >= 0
             if depth < native_get_word(opts,1) { show = false }
             if native_get_word(opts,2) != 0 { if hint != native_get_word(opts,2) { show = false } }
+            if complex { if show {
+                show = false
+                if post { native_put_word(frames,f + 3,1) }
+                else {
+                    mut end := len
+                    while end > 1 { if native_byte(path,end - 1) != 47 { break } end = end - 1 }
+                    mut pos := end while pos > 0 { if native_byte(path,pos - 1) == 47 { break } pos = pos - 1 }
+                    if end == 1 { pos = 0 }
+                    if evaluate(path,native_span(path,pos,end),root,depth,hint,stats,opts,stack,follow,tmp,argv) { descend = false }
+                }
+            } }
             if show {
                 let name := native_span(path,base,len)
                 if matches(name,pattern,native_get_word(opts,3) != 0) {
@@ -77,7 +368,8 @@ func walk(root,opts,pattern,seen) {
                 }
             }
             if descend {
-                let dir := native_dir(path)
+                mut dir := native_dir(path)
+                if follow { native_close(dir) dir = native_follow_dir(path) }
                 if native_error(dir) == 21 {
                     // Drain the directory before visiting children. Its records
                     // remain valid while the shared syscall buffer is reused.
@@ -92,7 +384,7 @@ func walk(root,opts,pattern,seen) {
                     }
                     native_put_word(frames,f + 1,start)
                     native_put_word(frames,f + 2,pos)
-                } else { native_warn("cannot read directory\n") status = 1 }
+                } else { native_warn("find: '") native_warn(path) native_warn("': Permission denied\n") status = 1 }
                 native_close(dir)
             }
         }
@@ -112,20 +404,55 @@ func walk(root,opts,pattern,seen) {
             hint = native_byte(batch,cur + 18)
             depth = depth + 1 entering = true continue
         }
-        
+
+        if post { if native_get_word(frames,f + 3) != 0 {
+            mut follow := policy == 2 if depth == 0 { if policy == 1 { follow = true } }
+            if native_lstat(path,stats) == 0 {
+                if follow { if native_stat(path,stats) != 0 { native_lstat(path,stats) } }
+                evaluate(path,native_span(path,base,len),root,depth,kindOf(stats),stats,opts,stack,follow,tmp,argv)
+            }
+        } }
         if depth == 0 { break }
         depth = depth - 1
         len = native_get_word(frames,depth * 6)
         base = native_get_word(frames,depth * 6 + 5)
     }
     native_write(native_view(out,used),1)
+    if native_get_word(opts,10) != 0 { return 1 }
     return status
 }
-let opts := native_alloc(40)
+func checkType(s,a) {
+    if a == "" { native_warn("find: Arguments to ") native_warn(s) native_warn(" should contain at least one letter\n") native_exit(1) }
+    mut j := 0
+    while j < native_size(a) {
+        let c := native_byte(a,j)
+        if native_find_byte("pcdbfls",0,c) < 0 { fail() }
+        if native_find_byte(a,0,c) != j {
+            native_warn("find: Duplicate file type '") native_warn(native_span(a,j,j + 1)) native_warn("' in the argument list to ") native_warn(s) native_warn("\n") native_exit(1)
+        }
+        j = j + 1
+        if j == native_size(a) { break }
+        if native_byte(a,j) != 44 { native_warn("find: Must separate multiple arguments to ") native_warn(s) native_warn(" with commas\n") native_exit(1) }
+        j = j + 1
+        if j == native_size(a) { native_warn("find: Last file type in list argument to ") native_warn(s) native_warn(" is missing\n") native_exit(1) }
+    }
+}
+let opts := native_alloc(88)
+mut files := "" mut groups := 0
 native_put_word(opts,0,2147483647)
-mut pattern := "*" mut i := 1
+mut pattern := "*" mut i := 1 mut complex := false
 while i <= native_argc() {
     let s := native_arg(i)
+    if s == "-H" { native_put_word(opts,8,1) complex = true }
+    else { if s == "-L" { native_put_word(opts,8,2) complex = true }
+    else { if s == "-P" { native_put_word(opts,8,0) }
+    else { if s != "--" { if native_find(s,0,"-O") != 0 { break } } } } }
+    i = i + 1
+}
+let roots := i
+while i <= native_argc() {
+    let s := native_arg(i)
+    if s == "!" { break } if s == "(" { break }
     if native_size(s) > 0 { if native_byte(s,0) == 45 { break } }
     i = i + 1
 }
@@ -134,26 +461,109 @@ while i <= native_argc() {
     let s := native_arg(i) i = i + 1
     if s == "--version" { native_write("find (Kujo Tiny Builds) experimental\n",1) native_exit(0) }
     if s == "--help" { native_write("Usage: find [PATH...] [-type f|d|l] [-name GLOB] [-mindepth N] [-maxdepth N] [-print0]\n",1) native_exit(0) }
-    if s == "-print" { continue }
-    if s == "-print0" { native_put_word(opts,4,1) continue }
-    if s == "-a" { continue }
-    if i > native_argc() { fail() }
-    let a := native_arg(i) i = i + 1
-    if s == "-maxdepth" { native_put_word(opts,0,number(a)) continue }
-    if s == "-mindepth" { native_put_word(opts,1,number(a)) continue }
-    if s == "-type" {
-        let k := native_find_byte(" pc d b f l s",0,native_byte(a,0))
-        if k <= 0 { fail() }
-        native_put_word(opts,2,k) continue
+    if s == "-files0-from" {
+        if roots != first { native_warn("find: extra operand '") native_warn(native_arg(roots)) native_warn("'\nfile operands cannot be combined with -files0-from\n") native_exit(1) }
+        if i > native_argc() { native_warn("find: missing argument to -files0-from\n") native_exit(1) }
+        files = native_arg(i) i = i + 1 native_put_word(opts,5,i) continue
     }
-    if s == "-iname" { native_put_word(opts,3,1) pattern = a continue }
-    if s == "-name" { pattern = a continue }
-    fail()
+    if s == "-D" { if i > native_argc() { native_warn("find: Missing argument after the -D option.\n") native_exit(1) } }
+    if s == "-maxdepth" { native_put_word(opts,0,number(native_arg(i))) i = i + 1 continue }
+    if s == "-mindepth" { native_put_word(opts,1,number(native_arg(i))) i = i + 1 continue }
+    if s == "-type" { checkType(s,native_arg(i)) }
+    if s == "-xtype" { checkType(s,native_arg(i)) }
+    if s == "-type" { if i == native_argc() { if native_size(native_arg(i)) == 1 {
+        let k := native_find_byte(" pc d b f l s",0,native_byte(native_arg(i),0))
+        if k <= 0 { fail() }
+        if !complex { native_put_word(opts,2,k) i = i + 1 continue }
+    } } }
+    complex = true
+    if s == "-depth" { native_put_word(opts,7,1) continue }
+    if s == "-d" { native_put_word(opts,7,1) continue }
+    if s == "-follow" { native_put_word(opts,8,2) continue }
+    if s == "-print" { native_put_word(opts,6,1) continue }
+    if s == "-print0" { native_put_word(opts,6,1) continue }
+    if s == "-printf" {
+        native_put_word(opts,6,1)
+        let fmt := native_arg(i)
+        mut p := 0
+        while p < native_size(fmt) {
+            let c := native_byte(fmt,p) p = p + 1
+            if c == 92 { p = p + 1 continue }
+            if c == 37 {
+                if p >= native_size(fmt) { native_exit(1) }
+                if native_find_byte("([{",0,native_byte(fmt,p)) >= 0 { native_exit(1) }
+                p = p + 1
+            }
+        }
+    }
+    if files != "" { if native_find(s,0,"-ok") == 0 {
+        if files == "-" { native_warn("find: -files0-from standard input cannot be combined with -ok or -okdir\n") native_exit(1) }
+        let a := native_bytes(144) let b := native_bytes(144)
+        if native_stat(files,a) == 0 { if native_fstat(native_open(native_argc() + 1),b) == 0 {
+            if native_get_word(a,0) == native_get_word(b,0) { if native_get_word(a,1) == native_get_word(b,1) {
+                native_warn("find: -files0-from and standard input refer to the same file with -ok, -okdir\n") native_exit(1)
+            } }
+        } }
+        fail()
+    } }
+    if s == "-exec" {
+        native_put_word(opts,6,1)
+        let begin := i
+        while true {
+            if i > native_argc() { fail() }
+            let a := native_arg(i) i = i + 1
+            if a == ";" { break }
+            if a == "+" { if native_arg(i - 2) != "{}" { fail() } break }
+        }
+        if i <= begin + 1 { fail() }
+        continue
+    }
+    if s == "-o" { continue } if s == "-or" { continue }
+    if s == "-a" { continue } if s == "-and" { continue }
+    if s == "!" { continue } if s == "-not" { continue }
+    if s == "(" { groups = groups + 1 continue } if s == ")" {
+        if groups == 0 { native_warn("find: invalid expression: expected expression before closing parentheses\n") native_exit(1) }
+        groups = groups - 1 continue
+    } if s == "," { continue }
+    if takesArg(s) {
+        if i > native_argc() { native_warn("find: unknown predicate '") native_warn(s) native_warn("'\n") native_exit(1) }
+        i = i + 1
+    }
 }
-if first == 1 { native_exit(walk(".",opts,pattern,opts)) }
-i = 1 mut status := 0
-while i < first {
-    if walk(native_arg(i),opts,pattern,opts) != 0 { status = 1 }
-    i = i + 1
+if groups != 0 { fail() }
+if files == "" { if complex { native_put_word(opts,5,first) } }
+mut data := ""
+if files != "" {
+    let fd := native_open_path(files)
+    let err := native_error(fd)
+    if err == 21 { native_warn("find: read error: Is a directory\n") native_exit(1) }
+    if err != 0 {
+        native_warn("find: cannot open '") native_warn(files) native_warn("' for reading: ")
+        if err == 13 { native_warn("Permission denied\n") } else { native_warn("No such file or directory\n") }
+        native_exit(1)
+    }
+    data = native_collect(fd) native_close(fd)
+}
+i = roots mut status := 0 mut p := 0 mut idx := 0
+while true {
+    mut root := "."
+    if files != "" {
+        if p >= native_size(data) { break }
+        mut end := native_find_byte(data,p,0) if end < 0 { end = native_size(data) }
+        root = native_span(data,p,end) p = end + 1 idx = idx + 1
+        if root == "" {
+            native_warn("find: '") if files == "-" { native_warn("(standard input)") } else { native_warn(files) }
+            native_warn("':") native_warn(native_number(idx,0)) native_warn(": invalid zero-length file name\n")
+            status = 1 continue
+        }
+        if native_get_word(opts,5) > native_argc() {
+            let check := native_bytes(144)
+            if native_lstat(root,check) == 0 { if kindOf(check) != 4 { native_write(root,1) native_write("\n",1) continue } }
+        }
+    } else {
+        if i < first { root = native_arg(i) } else { if i != roots { break } }
+        i = i + 1
+    }
+    if walk(root,opts,pattern,opts) != 0 { status = 1 }
 }
 native_exit(status)
