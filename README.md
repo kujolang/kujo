@@ -40,6 +40,13 @@ export PATH="$HOME/.local/bin:$PATH"
 kujo --version
 ```
 
+On Windows x64, use the native PowerShell installer (no Bash required):
+
+```powershell
+irm https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 | iex
+kujo --version
+```
+
 The default install includes Kujo, Kennel, and the core tools used for packages,
 task specs, context, tests, and run records. See [Installation](INSTALLATION.md)
 for a runtime-only npm install, Windows steps, source builds, profiles, updates,

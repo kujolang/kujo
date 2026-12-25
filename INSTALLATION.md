@@ -33,6 +33,55 @@ KUJO_RELEASE_VERSION=v1.11.0 bash install.sh --group ai
 using a release binary. See [ecosystem installation](docs/ECOSYSTEM_INSTALL.md)
 for profile contents and pinned multi-repository installs.
 
+## Windows (PowerShell)
+
+On Windows x64, use the native PowerShell installer. It verifies the SHA-256
+checksum of `kujo-v1.11.0-windows-x64.zip`, publishes `kujo.exe` without
+requiring Bash, installs `.cmd` shims for ecosystem tools, and updates the User
+`PATH` idempotently (no administrator privileges needed):
+
+```powershell
+irm https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 | iex
+kujo --version
+kujo doctor --json
+```
+
+To inspect or customize the install, download the script and pass parameters:
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1 -List
+powershell -ExecutionPolicy Bypass -File install.ps1 -RuntimeOnly
+powershell -ExecutionPolicy Bypass -File install.ps1 -Prefix "$HOME\.kujo" -BinDir "$HOME\.kujo\bin" -NoModifyPath
+```
+
+`-RuntimeOnly` installs only `kujo.exe` (no ecosystem source repos or `.cmd`
+shims). `-NoModifyPath` (or `$env:KUJO_NO_MODIFY_PATH="1"`) leaves the User
+`PATH` untouched; add `%USERPROFILE%\.kujo\bin` manually in that case. By
+default the installer uses `%USERPROFILE%\.kujo` as the root and
+`%USERPROFILE%\.kujo\bin` as the command directory. Installing `kujo.exe` there
+is recognized as a standalone install by `kujo upgrade`. Use
+`$env:KUJO_RELEASE_VERSION="v1.11.0"` or `-Version v1.11.0` to pin the runtime
+release, and `-DryRun` to preview actions without downloading or writing files.
+
+Verify a manual Windows x64 `.zip` download with PowerShell:
+
+```powershell
+$KujoVersion = "v1.11.0"
+$Archive = "kujo-$KujoVersion-windows-x64.zip"
+$BaseUrl = "https://github.com/kujolang/kujo/releases/download/$KujoVersion"
+Invoke-WebRequest "$BaseUrl/$Archive" -OutFile $Archive
+Invoke-WebRequest "$BaseUrl/$Archive.sha256" -OutFile "$Archive.sha256"
+$Expected = ((Get-Content "$Archive.sha256" -TotalCount 1) -split '\s+')[0].ToLowerInvariant()
+$Actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $Archive).Hash.ToLowerInvariant()
+if ($Expected -cne $Actual) { throw "Checksum mismatch for $Archive" }
+Expand-Archive -LiteralPath $Archive -DestinationPath "$HOME\.kujo\bin" -Force
+& "$HOME\.kujo\bin\kujo.exe" --version
+```
+
+The prebuilt Windows release targets x64 only. For Windows ARM64 or other
+unsupported architectures, use `-Source` to build from source.
+
 ## Runtime only
 
 Download the checksum file and matching archive from the
@@ -121,7 +170,11 @@ Platform notes:
 - Ubuntu or Debian: install `build-essential` if the linker is missing.
 - Fedora: install `gcc` and `make` if the linker is missing.
 - Arch Linux: install `base-devel` if the linker is missing.
-- Windows: use the Rust MSVC toolchain. The supported release target is x64.
+- Windows: use the Rust MSVC toolchain (`rustup default stable-x86_64-pc-windows-msvc`),
+  install Visual Studio C++ Build Tools for `link.exe`, and install Perl (such as
+  Strawberry Perl) for the vendored OpenSSL build. The supported prebuilt release
+  target is x64; `install.ps1 -Source` can build from source on other architectures
+  when those prerequisites are present.
 
 ## Verify the install
 
@@ -209,11 +262,22 @@ Remove only the path used by your installer.
 - Cargo: `cargo uninstall kujolang`
 - ecosystem installer: remove `~/.kujo` and any Kujo command shims it placed in
   `~/.local/bin`
+- Windows PowerShell installer: remove `%USERPROFILE%\.kujo` (including
+  `%USERPROFILE%\.kujo\bin\kujo.exe` and `.cmd` shims), then remove
+  `%USERPROFILE%\.kujo\bin` from the User `PATH`:
+
+  ```powershell
+  $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  $cleaned = ($userPath -split ';' | Where-Object { $_.TrimEnd([char[]]@('\', '/')) -ine "$HOME\.kujo\bin" }) -join ';'
+  [Environment]::SetEnvironmentVariable("Path", $cleaned, "User")
+  Remove-Item -Recurse -Force "$HOME\.kujo"
+  ```
+
 - Kennel: remove `~/.kennel` and the PATH line its installer added to your shell
   profile
 
-Before deleting a command, use `command -v kujo` or `command -v kennel` so you do
-not remove a different installation.
+Before deleting a command, use `command -v kujo` or `command -v kennel` (or
+`Get-Command kujo.exe` on Windows) so you do not remove a different installation.
 
 For contributor setup and test commands, continue with
 [CONTRIBUTING.md](CONTRIBUTING.md).
