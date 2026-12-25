@@ -77,6 +77,16 @@ pub(super) fn read(args: &[Value]) -> Result<Value, String> {
     let rows = if csv {
         let body = std::str::from_utf8(&buf[..end])
             .map_err(|e| format!("invalid UTF-8 at byte {}", offset + e.valid_up_to() as u64))?;
+        // csv::Reader strips a signature at the beginning of every new reader.
+        // At a resumed cursor U+FEFF is field data. A skipped blank record
+        // keeps the decoder from treating that field as an encoding marker.
+        let prefixed;
+        let body = if offset != 0 && body.starts_with("\u{feff}") {
+            prefixed = format!("\n{body}");
+            prefixed.as_str()
+        } else {
+            body
+        };
         crate::builtins::parse_csv_rows(body)
             .map_err(|e| format!("CSV batch at byte {offset}: {e}"))?
     } else {

@@ -92,6 +92,11 @@ fn complete_records() {
             run(mode, file(&script), &[file(&input)])
         };
         let parse = |out| serde_json::from_str::<Value>(&pass(out)).unwrap();
+        let resumed = "a,b\n\u{feff}c,d\n";
+        let whole = parse(read(resumed, "csv", 0, 2, 100));
+        let last = parse(read(resumed, "csv", 4, 1, 100));
+        assert_eq!(last["rows"][0], whole["rows"][1]);
+        assert_eq!(last["rows"][0][0], "\u{feff}c");
         let header = "\u{feff}a,b\r\n";
         let data = format!("{header}\"x\"\"y\r\nz\",é\r\n");
         for b in header.len()..data.len() {
@@ -172,5 +177,41 @@ fn pipeline_waves() {
         assert!(stop.exists());
         fs::write(&stop, "stop").unwrap();
         assert_eq!(jobs().trim(), "0");
+    }
+}
+
+#[test]
+fn stage_limits_and_permissions() {
+    for mode in MODES {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("pipe.kujo");
+        let call = |opts: &str, flags: &[&str]| {
+            fs::write(
+                &script,
+                format!(
+                    r#"let p := pipe_bytes([[args()[0],"--version"]],{opts})
+print(p["success"])
+print(p["stdout_truncated"])
+print(byte_length(p["stdout"]))"#
+                ),
+            )
+            .unwrap();
+            Command::new(BIN)
+                .args(["run", mode, "--untrusted"])
+                .args(flags)
+                .args([file(&script), "--", BIN])
+                .output()
+                .unwrap()
+        };
+        fail(call("{}", &[]), "allow-process-exec");
+        let exec = ["--allow-process-exec"];
+        fail(call(r#"{"cancel_file":"stop"}"#, &exec), "allow-fs-read");
+        fail(call(r#"{"stream_stdout_path":"out"}"#, &exec), "allow-fs-write");
+        assert_eq!(
+            pass(call(r#"{"max_output_bytes":2,"inherit_env":false}"#, &exec))
+                .lines()
+                .collect::<Vec<_>>(),
+            ["true", "true", "2"]
+        );
     }
 }

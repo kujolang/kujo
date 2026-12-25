@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feat/serious-scripting-phase-c]
-    paths: ['.github/workflows/streaming-data.yml', 'scripts/phase-c/data.cjs', 'examples/stream_orders.kujo', 'modules/validation.kujo', 'modules/pipeline_jobs.kujo', 'tests/serious_scripting_phase_c.rs', 'tests/fixtures/phase_c/**']
+    paths: ['src/interpreter/native_functions/web_data/records.rs', '.github/workflows/streaming-data.yml', 'scripts/phase-c/data.cjs', 'examples/stream_orders.kujo', 'modules/validation.kujo', 'modules/pipeline_jobs.kujo', 'tests/serious_scripting_phase_c.rs', 'tests/fixtures/phase_c/**']
   schedule:
     - cron: '27 5 * * 1'
 permissions:
