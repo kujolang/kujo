@@ -51,11 +51,21 @@ for mode in control kujo;do
       run_case || rc=$?
       cp "$tmp/original.cfg" "$core/init.cfg"
     fi
+    # Newer kernels give /proc/cmdline a real size. Retain the raw skip,
+    # then supply another stable text file with the required zero stat size.
+    if [[ $rc = 77 && $item = diff/brief-vs-stat-zero-kernel-lies ]] && grep -q '/proc/cmdline has nonzero size' "$log";then
+      echo "PROBE $mode $item stock SKIP /proc/cmdline nonzero"
+      cp "$log" "$log.stock"
+      test "$(stat -c %s /proc/version)" = 0
+      sed 's|^boot=/proc/cmdline$|boot=/proc/version|' "$dir/$script" >"$dir/zero-stat"
+      script=zero-stat
+      rc=0
+      run_case || rc=$?
+    fi
     if [[ $mode = kujo && $t != diff && $rc = 0 ]];then
       grep -q "^$t (Kujo Tiny Builds)" "$log" || rc=99
     fi
     echo "SCRIPT $mode $item $rc"
-    if [[ $rc = 77 && $item = diff/brief-vs-stat-zero-kernel-lies ]] && grep -q '/proc/cmdline has nonzero size' "$log";then continue;fi
     if [[ $rc != 0 ]];then tail -20 "$log";failed=1;fi
   done
 done

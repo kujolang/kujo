@@ -7,6 +7,7 @@ on:
       - .github/workflows/tiny-batch3.yml
       - benchmarks/tiny-builds/batch3/*.kujo
       - benchmarks/tiny-builds/batch3/*.py
+      - benchmarks/tiny-builds/batch3/tests/*.py
       - src/runtime_cli/native/**
       - benchmarks/tiny-builds/batch3/*.sh
 permissions:
@@ -33,6 +34,11 @@ jobs:
           cd target/batch3
           python3 ../../benchmarks/tiny-builds/batch3/verify.py
           sed 's/^/REPORT /' report.json
+      - name: Exercise boundaries and multi-batch inputs
+        run: |
+          cd target/batch3
+          set -o pipefail
+          python3 ../../benchmarks/tiny-builds/batch3/tests/stress.py | tee stress.log
       - name: Run selected upstream scripts
         if: always() && hashFiles('target/batch3/xargs') != ''
         run: |
@@ -46,3 +52,4 @@ jobs:
           path: |
             target/batch3/report.json
             target/batch3/*.log
+            target/batch3/*.log.stock
