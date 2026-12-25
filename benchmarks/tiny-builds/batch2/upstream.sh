@@ -17,6 +17,9 @@ if ! test -f coreutils-9.4/src/sort; then
   (cd coreutils-9.4 && CFLAGS='-O1 -g0' ./configure --disable-nls >../config.out 2>&1 && make -j2 >../make.out 2>&1)
 fi
 cd coreutils-9.4
+# Perl dispatch uses the absolute configured path, even in a copied tree.
+configured=$(sed -n 's/^abs_top_builddir = //p' Makefile)
+test "$configured" -ef . || { echo "Reconfigure in this directory before testing" >&2; exit 1; }
 tools=(echo yes head sort uniq base64)
 for t in "${tools[@]}"; do
   if ! test -f "../gnu-$t"; then cp "src/$t" "../gnu-$t"; fi
@@ -65,6 +68,9 @@ for mode in control kujo; do
       run_case
       cp ../stock.cfg init.cfg
       trap - EXIT
+    fi
+    if [[ "$testfile" = tests/head/head-elide-tail.pl && "$mode" = kujo ]]; then
+      grep -q '^head (Kujo Tiny Builds)' tests/head/head-elide-tail.log || result=ERROR
     fi
     echo "$mode $testfile $result"
     if [[ "$result" != PASS ]]; then tail -20 "${testfile%.*}.log" >&2 || true; fi

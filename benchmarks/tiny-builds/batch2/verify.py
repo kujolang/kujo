@@ -109,6 +109,8 @@ def verify():
             case('uniq',args,data)
         for args in [[],['-r'],['-ru'],['-z'],['-n'],['-f'],['-b']]:
             case('sort',args,data)
+    for flag in ['--lines=-1', '--bytes=-2']:
+        case('head',[flag,'---presume-input-pipe'],b'ab\ncd\nef')
     for arg in ['-1c','-1b','-2k','-2','-n-2','--bytes=-3']:
         case('head',[arg],b'one\ntwo\nthree\n'*10000)
     for args in [['--group'],['--group=prepend'],['--group=both'],['--group=append'],

@@ -46,7 +46,7 @@ func output(s) {
         native_exit(1)
     }
 }
-func take(input,limit,bytes,negative,delimiter) {
+func take(input,limit,bytes,negative,delimiter,pipe) {
     mut left := limit
     if negative {
         // Keep a sliding suffix. Only the withheld records plus one block
@@ -89,7 +89,7 @@ func take(input,limit,bytes,negative,delimiter) {
                 size = size - end
             }
         }
-        native_rewind(input,size)
+        if !pipe { native_rewind(input,size) }
         return
     }
     while left > 0 {
@@ -124,6 +124,7 @@ mut limit := 10
 mut delim := 10
 mut bytes := false
 mut neg := false
+mut pipe := false
 while i <= argc {
     let s := native_arg(i)
     let n := native_size(s)
@@ -134,6 +135,8 @@ while i <= argc {
     if s == "--" { flags = false continue }
     if s == "--version" { output("head (Kujo Tiny Builds) experimental\n") native_exit(0) }
     if s == "--help" { output("Usage: head [-qvz] [-n N | -c N] [FILE]...\nPrint the first ten lines by default.\n") native_exit(0) }
+    // Force streaming even on a seekable input and leave it consumed.
+    if s == "---presume-input-pipe" { pipe = true continue }
     if s == "--quiet" { mode = 1 continue }
     if s == "--silent" { mode = 1 continue }
     if s == "--verbose" { mode = 2 continue }
@@ -216,7 +219,7 @@ while f < files {
             if printed { output("\n") }
             output("==> ") output(name) output(" <==\n") printed = true
         }
-        take(input,limit,bytes,neg,delim)
+        take(input,limit,bytes,neg,delim,pipe)
     } else {
         status = 1
         if err == 21 { native_warn("head: error reading '") native_warn(name) native_warn("': Is a directory\n") }
