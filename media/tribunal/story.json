@@ -1,0 +1,8 @@
+{
+ "kind":"release","music":"launch","tool":"TRIBUNAL","category":"KUJO  /  AI DECISION REVIEW",
+ "hook":["SPLIT THE MONOLITH?","WHO’S ","ON CALL?"],
+ "intro":"Hear the case against your plan.",
+ "detail":"5 ROLES    /    1 DECISION PACKET",
+ "closing":"BUILT WITH KUJO","action":"Put your next decision on trial.","url":"github.com/kujolang/tribunal",
+ "sources":["https://github.com/kujolang/tribunal/tree/580ef939d29edbfb1035a519a2c3b19bc3327993","evidence/docket.md","evidence/cross-examination.md","evidence/decision-packet.md","evidence/ruling.md","evidence/verification.json"]
+}

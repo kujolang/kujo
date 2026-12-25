@@ -1,0 +1,11 @@
+{
+  "artifactsChecked": 30,
+  "errors": [],
+  "manifestSha256": "f5da871a37209ab4b4b25432ea788f14421636facad371b38287cda0606fa4e5",
+  "mismatched": [],
+  "missing": [],
+  "ok": true,
+  "runId": "2026-12-25-architecture-md-6529",
+  "signature": "absent",
+  "unexpected": []
+}

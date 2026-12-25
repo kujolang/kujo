@@ -1,0 +1,44 @@
+{
+  "model_id": "eleven_v4",
+  "voice_id": "nPczCjzI2devNBz1zQrb",
+  "settings": {
+    "stability": 0.5
+  },
+  "bed_db": -1,
+  "duck_db": 12,
+  "attack_ms": 150,
+  "release_ms": 430,
+  "cues": [
+    {
+      "start": 0.1,
+      "end": 3.94,
+      "text": "Splitting your monolith? Who’s on call?"
+    },
+    {
+      "start": 4,
+      "end": 8.05,
+      "text": "Eight engineers. One ops owner. Four hours to recover."
+    },
+    {
+      "start": 8.1,
+      "end": 11.98,
+      "text": "Kujo’s Tribunal tests your plan from five angles.",
+      "spoken": "Koo-joe’s Tribunal tests your plan from five angles."
+    },
+    {
+      "start": 12,
+      "end": 17.94,
+      "text": "The builder says, start small. The operator asks, who rolls it back?"
+    },
+    {
+      "start": 18,
+      "end": 21.6,
+      "text": "The ruling? Prove you can roll back first."
+    },
+    {
+      "start": 21.7,
+      "end": 25.28,
+      "text": "Put your next decision on trial."
+    }
+  ]
+}

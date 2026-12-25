@@ -1,0 +1,31 @@
+1
+00:00:00,100 --> 00:00:02,670
+Splitting your monolith?
+Who’s on call?
+
+2
+00:00:04,000 --> 00:00:08,019
+Eight engineers. One ops owner.
+Four hours to recover.
+
+3
+00:00:08,100 --> 00:00:11,466
+Kujo’s Tribunal tests your plan
+from five angles.
+
+4
+00:00:12,000 --> 00:00:14,270
+The builder says, start small.
+
+5
+00:00:14,350 --> 00:00:16,972
+The operator asks, who rolls it back?
+
+6
+00:00:18,000 --> 00:00:20,949
+The ruling?
+Prove you can roll back first.
+
+7
+00:00:21,700 --> 00:00:23,880
+Put your next decision on trial.

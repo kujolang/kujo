@@ -1,0 +1,11 @@
+Splitting your monolith? Who’s on call?
+
+Eight engineers. One ops owner. Four hours to recover.
+
+Kujo’s Tribunal tests your plan from five angles.
+
+The builder says, start small. The operator asks, who rolls it back?
+
+The ruling? Prove you can roll back first.
+
+Put your next decision on trial.

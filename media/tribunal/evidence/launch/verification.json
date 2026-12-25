@@ -1,0 +1,11 @@
+{
+  "artifactsChecked": 21,
+  "errors": [],
+  "manifestSha256": "6987c23d9a21a579b6a6f1d85e545d979f2ed1b00093375194c9e0f0f028f48d",
+  "mismatched": [],
+  "missing": [],
+  "ok": true,
+  "runId": "2026-12-25-launch-md-4320",
+  "signature": "absent",
+  "unexpected": []
+}
