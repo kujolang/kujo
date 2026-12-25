@@ -1,0 +1,150 @@
+// util-linux canonical (-C) and default little-endian word layouts.
+func puthex(buf,end,value,width) {
+    mut v := value mut i := end
+    while i > end - width {
+        i = i - 1
+        native_set(buf,i,native_byte("0123456789abcdef",native_and(v,15)))
+        v = native_shr(v,4)
+    }
+}
+func row(out,pos,addr,s,canonical) {
+    let n := native_size(s)
+    mut p := pos
+    if canonical {
+        puthex(out,p + 8,addr,8)
+        p = p + 8
+        native_set(out,p,32) p = p + 1
+        mut i := 0
+        while i < 16 {
+            if i == 8 { native_set(out,p,32) p = p + 1 }
+            native_set(out,p,32)
+            if i < n { puthex(out,p + 3,native_byte(s,i),2) }
+            else { native_set(out,p + 1,32) native_set(out,p + 2,32) }
+            p = p + 3 i = i + 1
+        }
+        native_copy_into(out,p,"  |") p = p + 3 i = 0
+        while i < n {
+            mut c := native_byte(s,i)
+            if c < 32 { c = 46 }
+            if c > 126 { c = 46 }
+            native_set(out,p,c) p = p + 1 i = i + 1
+        }
+        native_set(out,p,124) p = p + 1
+    } else {
+        puthex(out,p + 7,addr,7) p = p + 7
+        mut i := 0
+        while i < 16 {
+            native_set(out,p,32)
+            if i < n {
+                mut word := native_byte(s,i)
+                if i + 1 < n { word = word + native_byte(s,i + 1) * 256 }
+                puthex(out,p + 5,word,4)
+            } else { native_copy_into(out,p,"     ") }
+            p = p + 5 i = i + 2
+        }
+    }
+    native_set(out,p,10)
+    return p + 1
+}
+func decimal(s) {
+    mut i := 0 mut n := 0
+    while i < native_size(s) {
+        let d := native_byte(s,i) - 48
+        if d < 0 { native_exit(1) }
+        if d > 9 { native_exit(1) }
+        if n > 922337203685477579 { native_exit(1) }
+        n = n * 10 + d i = i + 1
+    }
+    if i == 0 { native_exit(1) }
+    return n
+}
+mut canonical := false mut verbose := false mut limit := 9223372036854775807 mut skip := 0
+mut flags := true mut files := 0 mut i := 1
+let paths := native_alloc((native_argc() + 1) * 8)
+while i <= native_argc() {
+    mut s := native_arg(i) i = i + 1
+    mut option := false
+    if flags { if native_size(s) > 1 { option = native_byte(s,0) == 45 } }
+    if !option { native_put_word(paths,files,i - 1) files = files + 1 continue }
+    if s == "--" { flags = false continue }
+    if s == "--help" { s = "-h" }
+    if s == "--version" { s = "-V" }
+    if s == "--canonical" { s = "-C" }
+    if s == "--no-squeezing" { s = "-v" }
+    if s == "--length" { s = "-n" }
+    if s == "--skip" { s = "-s" }
+    mut j := 1
+    while j < native_size(s) {
+        let c := native_byte(s,j) j = j + 1
+        if c == 67 { canonical = true continue }
+        if c == 118 { verbose = true continue }
+        if c == 104 { native_write("Usage: hexdump [-Cv] [-n length] [-s skip] [FILE]...\nDisplay hexadecimal data.\n",1) native_exit(0) }
+        if c == 86 { native_write("hexdump (Kujo Tiny Builds) experimental\n",1) native_exit(0) }
+        if native_find_byte("ns",0,c) >= 0 {
+            mut arg := native_span(s,j,native_size(s))
+            if arg == "" { arg = native_arg(i) i = i + 1 }
+            if c == 110 { limit = decimal(arg) } else { skip = decimal(arg) }
+            break
+        }
+        if c == 45 { native_warn("hexdump: unrecognized option '") native_warn(s) }
+        else { native_warn("hexdump: invalid option -- '") native_warn(native_span(s,j - 1,j)) }
+        native_warn("'\nTry 'hexdump --help' for more information.\n") native_exit(1)
+    }
+}
+if files == 0 { native_put_word(paths,0,native_argc() + 1) files = 1 }
+let out := native_alloc(65536)
+let pending := native_bytes(16)
+let old := native_bytes(16)
+mut have := false mut star := false mut n := 0 mut used := 0
+mut status := 0 mut opened := false mut f := 0 mut addr := 0
+while f < files {
+    let idx := native_get_word(paths,f) f = f + 1
+    let stream := native_open(idx)
+    if native_error(stream) != 0 {
+        native_warn("hexdump: ") native_warn(native_arg(idx)) native_warn(": No such file or directory\n")
+        status = 1 native_close(stream) continue
+    }
+    opened = true
+    while limit > 0 {
+        let block := native_read(stream)
+        if block == "" { break }
+        mut pos := 0
+        if skip > 0 {
+            pos = native_size(block)
+            if pos > skip { pos = skip }
+            addr = addr + pos skip = skip - pos
+        }
+        while pos < native_size(block) {
+            if limit == 0 { break }
+            mut take := 16 - n
+            if take > limit { take = limit }
+            if take > native_size(block) - pos { take = native_size(block) - pos }
+            native_copy_into(pending,n,native_span(block,pos,pos + take))
+            n = n + take limit = limit - take pos = pos + take
+            if n == 16 {
+                let line := native_view(pending,16)
+                mut duplicate := false
+                if have { if !verbose { duplicate = line == native_view(old,16) } }
+                if duplicate {
+                    if !star { native_copy_into(out,used,"*\n") used = used + 2 star = true }
+                } else {
+                    used = row(out,used,addr,line,canonical)
+                    native_copy_into(old,0,line) star = false have = true
+                }
+                n = 0 addr = addr + 16
+                if used > 65000 { native_write(native_view(out,used),1) used = 0 }
+            }
+        }
+    }
+    native_close(stream)
+}
+if !opened { native_warn("hexdump: all input file arguments failed\n") native_exit(1) }
+if n > 0 { used = row(out,used,addr,native_view(pending,n),canonical) addr = addr + n }
+if addr > 0 {
+    mut width := 7
+    if canonical { width = 8 }
+    puthex(out,used + width,addr,width)
+    native_set(out,used + width,10)
+    native_write(native_view(out,used + width + 1),1)
+}
+native_exit(status)

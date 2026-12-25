@@ -1,0 +1,158 @@
+func write(s) {
+    if native_try_write(s) != 0 { native_warn("base64: write error: No space left on device\n") native_exit(1) }
+}
+func invalid(out,n) {
+    write(native_view(out,n))
+    native_warn("base64: invalid input\n")
+    native_exit(1)
+}
+func decode(input,alphabet,ignore) {
+    let lut := native_bytes(256)
+    mut i := 0
+    while i < 64 {
+        native_set(lut,native_byte(alphabet,i),i + 1)
+        i = i + 1
+    }
+    let table := native_view(lut,256)
+    let out := native_alloc(65536)
+    mut pos := 0
+    mut carry := 0
+    // Positions 1 and 2 have a partial byte. Position 4 needs one more '='.
+    while true {
+        let block := native_read(input)
+        if native_size(block) == 0 { break }
+        i = 0
+        mut n := 0
+        while i < native_size(block) {
+            let c := native_byte(block,i)
+            i = i + 1
+            if c == 10 { continue }
+            let d := native_byte(table,c) - 1
+            if d < 0 {
+                if c == 61 {
+                    if pos == 2 { pos = 4 continue }
+                    if pos >= 3 { pos = 0 continue }
+                } else { if ignore { continue } }
+                invalid(out,n)
+            }
+            if pos == 4 { invalid(out,n) }
+            if pos == 0 { carry = d * 4 pos = 1 continue }
+            if pos == 1 {
+                native_set(out,n,carry + native_shr(d,4))
+                carry = native_and(d,15) * 16 pos = 2
+            } else {
+                if pos == 2 {
+                    native_set(out,n,carry + native_shr(d,2))
+                    carry = native_and(d,3) * 64 pos = 3
+                } else { native_set(out,n,carry + d) pos = 0 }
+            }
+            n = n + 1
+        }
+        write(native_view(out,n))
+    }
+    if pos != 0 { invalid(out,0) }
+}
+func encode(input,alphabet,width) {
+    let out := native_alloc(196608)
+    mut col := 0
+    mut pending := 0
+    mut carry := 0
+    while true {
+        let block := native_read(input)
+        let lenb := native_size(block)
+        mut i := 0
+        mut n := 0
+        while true {
+            if pending < 3 {
+                if i < lenb {
+                    carry = carry * 256 + native_byte(block,i)
+                    i = i + 1 pending = pending + 1
+                    continue
+                }
+                if lenb > 0 { break }
+                if pending == 0 { break }
+                if pending == 1 { carry = carry * 65536 } else { carry = carry * 256 }
+            }
+            mut j := 0
+            while j < 4 {
+                mut c := 61
+                if j <= pending { c = native_byte(alphabet,native_shr(carry,18)) }
+                native_set(out,n,c)
+                carry = native_and(carry,262143) * 64
+                n = n + 1 j = j + 1 col = col + 1
+                if col == width { native_set(out,n,10) n = n + 1 col = 0 }
+            }
+            pending = 0 carry = 0
+        }
+        if lenb == 0 {
+            if width > 0 { if col > 0 { native_set(out,n,10) n = n + 1 } }
+            write(native_view(out,n)) break
+        }
+        write(native_view(out,n))
+    }
+}
+func usage() {
+    native_warn("'\nTry 'base64 --help' for more information.\n")
+    native_exit(1)
+}
+func bad(s) {
+    native_warn("base64: invalid wrap size: '") native_warn(s) native_warn("'\n") native_exit(1)
+}
+func widthof(s) {
+    if s == "" { bad(s) }
+    mut n := 0 mut j := 0
+    while j < native_size(s) {
+        let d := native_byte(s,j) - 48
+        if d < 0 { bad(s) }
+        if d > 9 { bad(s) }
+        if n > 922337203685477579 { bad(s) }
+        n = n * 10 + d j = j + 1
+    }
+    return n
+}
+mut dec := false mut ignore := false mut width := 76
+mut file := native_argc() + 1
+mut i := 1 mut flags := true
+while i <= native_argc() {
+    let s := native_arg(i)
+    let n := native_size(s)
+    i = i + 1
+    mut option := false
+    if flags { if n > 1 { option = native_byte(s,0) == 45 } }
+    if !option {
+        if file <= native_argc() { native_warn("base64: extra operand '") native_warn(s) usage() }
+        file = i - 1 continue
+    }
+    if s == "--" { flags = false continue }
+    if s == "--help" { write("Usage: base64 [-di] [-w COLS] [FILE]\nEncode or decode (-d). Use -w0 for no wrapping.\n") native_exit(0) }
+    if s == "--version" { write("base64 (Kujo Tiny Builds) experimental\n") native_exit(0) }
+    if s == "--decode" { dec = true continue }
+    if s == "--ignore-garbage" { ignore = true continue }
+    if s == "--wrap" { width = widthof(native_arg(i)) i = i + 1 continue }
+    if native_find(s,0,"--wrap=") == 0 { width = widthof(native_span(s,7,n)) continue }
+    if native_byte(s,1) == 45 { native_warn("base64: unrecognized option '") native_warn(s) usage() }
+    mut j := 1
+    while j < n {
+        let c := native_byte(s,j)
+        j = j + 1
+        if c == 100 { dec = true continue }
+        if c == 105 { ignore = true continue }
+        if c == 119 {
+            if j == n {
+                if i > native_argc() { native_warn("base64: option requires an argument -- 'w") usage() }
+                width = widthof(native_arg(i)) i = i + 1
+            } else { width = widthof(native_span(s,j,n)) }
+            break
+        }
+        native_warn("base64: invalid option -- '") native_warn(native_span(s,j - 1,j)) usage()
+    }
+}
+let input := native_open(file)
+let err := native_error(input)
+if err != 0 {
+    native_warn("base64: ") native_warn(native_arg(file))
+    if err == 21 { native_warn(": Is a directory\n") } else { native_warn(": No such file or directory\n") }
+    native_exit(1)
+}
+let alphabet := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+if dec { decode(input,alphabet,ignore) } else { encode(input,alphabet,width) }

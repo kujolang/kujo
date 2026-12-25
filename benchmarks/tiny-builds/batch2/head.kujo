@@ -1,0 +1,186 @@
+func fail(s) {
+    native_warn("head: ")
+    native_warn(s)
+    native_warn("'\nTry 'head --help' for more information.\n")
+    native_exit(1)
+}
+func badcount(s,bytes) {
+    if bytes { native_warn("head: invalid number of bytes: '") }
+    else { native_warn("head: invalid number of lines: '") }
+    native_warn(s)
+    native_warn("'\n")
+    native_exit(1)
+}
+func count(s,bytes) {
+    mut i := 0
+    let end := native_size(s)
+    if end > 0 { if native_byte(s,0) == 43 { i = 1 } }
+    if i == end { badcount(s,bytes) }
+    mut n := 0
+    while i < end {
+        let c := native_byte(s,i)
+        if c < 48 { badcount(s,bytes) }
+        if c > 57 {
+            if i + 1 == end {
+                if c == 75 { return n * 1024 }
+                if c == 77 { return n * 1048576 }
+                if c == 98 { return n * 512 }
+            }
+            badcount(s,bytes)
+        }
+        if n > 922337203685477579 { badcount(s,bytes) }
+        n = n * 10 + (c - 48)
+        i = i + 1
+    }
+    return n
+}
+func output(s) {
+    let e := native_try_write(s)
+    if e != 0 {
+        if e == 28 { native_warn("head: write error: No space left on device\n") }
+        else { native_warn("head: write error\n") }
+        native_exit(1)
+    }
+}
+func take(input,limit,bytes,negative,delimiter) {
+    mut left := limit
+    if negative {
+        let s := native_collect(input)
+        mut end := native_size(s)
+        if bytes { end = end - left } else {
+            if left > 0 {
+                if end > 0 { if native_byte(s,end - 1) == delimiter { end = end - 1 } }
+                while end > 0 {
+                    if native_byte(s,end - 1) == delimiter {
+                        left = left - 1
+                        if left == 0 { break }
+                    }
+                    end = end - 1
+                }
+            }
+        }
+        if end > 0 { output(native_span(s,0,end)) }
+        return
+    }
+    while left > 0 {
+        let s := native_read(input)
+        let n := native_size(s)
+        if n == 0 { break }
+        mut end := n
+        if bytes {
+            if end > left { end = left }
+            left = left - end
+        } else {
+            mut p := 0
+            while left > 0 {
+                let hit := native_find_byte(s,p,delimiter)
+                if hit < 0 { break }
+                left = left - 1
+                p = hit + 1
+                if left == 0 { end = p }
+            }
+        }
+        output(native_span(s,0,end))
+        if end < n { native_rewind(input,n - end) }
+    }
+}
+let argc := native_argc()
+let paths := native_alloc((argc + 1) * 8)
+mut files := 0
+mut i := 1
+mut flags := true
+mut mode := 0
+mut limit := 10
+mut delim := 10
+mut bytes := false
+mut neg := false
+while i <= argc {
+    let s := native_arg(i)
+    let n := native_size(s)
+    mut option := false
+    if flags { if n > 1 { option = native_byte(s,0) == 45 } }
+    if !option { native_put_word(paths,files,i) files = files + 1 i = i + 1 continue }
+    i = i + 1
+    if s == "--" { flags = false continue }
+    if s == "--version" { output("head (Kujo Tiny Builds) experimental\n") native_exit(0) }
+    if s == "--help" { output("Usage: head [-qvz] [-n N | -c N] [FILE]...\nPrint the first ten lines by default.\n") native_exit(0) }
+    if s == "--quiet" { mode = 1 continue }
+    if s == "--silent" { mode = 1 continue }
+    if s == "--verbose" { mode = 2 continue }
+    if s == "--zero-terminated" { delim = 0 continue }
+    mut p := 1
+    if native_byte(s,1) == 45 {
+        let eq := native_find_byte(s,2,61)
+        mut name := s
+        if eq >= 0 { name = native_span(s,0,eq) }
+        bytes = name == "--bytes"
+        if !bytes { if name != "--lines" {
+            native_warn("head: unrecognized option '") native_warn(s)
+            native_warn("'\nTry 'head --help' for more information.\n") native_exit(1)
+        } }
+        p = n
+        if eq >= 0 { p = eq + 1 }
+    } else {
+        while p < n {
+            let c := native_byte(s,p)
+            if c == 113 { mode = 1 p = p + 1 continue }
+            if c == 118 { mode = 2 p = p + 1 continue }
+            if c == 122 { delim = 0 p = p + 1 continue }
+            break
+        }
+        if p == n { continue }
+        let c := native_byte(s,p)
+        bytes = c == 99
+        if bytes { p = p + 1 } else {
+            if c == 110 { p = p + 1 } else {
+                mut digit := c >= 48
+                if c > 57 { digit = false }
+                if !digit {
+                    native_warn("head: invalid option -- '") native_warn(native_span(s,p,p + 1))
+                    native_warn("'\nTry 'head --help' for more information.\n") native_exit(1)
+                }
+            }
+        }
+    }
+    mut arg := native_span(s,p,n)
+    if p == n {
+        if i > argc {
+            if bytes { fail("option requires an argument -- 'c") }
+            fail("option requires an argument -- 'n")
+        }
+        arg = native_arg(i)
+        i = i + 1
+    }
+    neg = false
+    if native_size(arg) > 0 { if native_byte(arg,0) == 45 { neg = true arg = native_span(arg,1,native_size(arg)) } }
+    limit = count(arg,bytes)
+}
+if files == 0 { native_put_word(paths,0,argc + 1) files = 1 }
+mut headers := files > 1
+if mode == 1 { headers = false }
+if mode == 2 { headers = true }
+mut printed := false
+mut status := 0
+mut f := 0
+while f < files {
+    let idx := native_get_word(paths,f)
+    f = f + 1
+    let input := native_open(idx)
+    mut name := native_arg(idx)
+    if idx > argc { name = "-" }
+    if name == "-" { name = "standard input" }
+    let err := native_error(input)
+    if err == 0 {
+        if headers {
+            if printed { output("\n") }
+            output("==> ") output(name) output(" <==\n") printed = true
+        }
+        take(input,limit,bytes,neg,delim)
+    } else {
+        status = 1
+        if err == 21 { native_warn("head: error reading '") native_warn(name) native_warn("': Is a directory\n") }
+        else { native_warn("head: cannot open '") native_warn(name) native_warn("' for reading: No such file or directory\n") }
+    }
+    native_close(input)
+}
+native_exit(status)

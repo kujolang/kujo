@@ -1,0 +1,154 @@
+func fail() {
+    native_warn("'\nTry 'uniq --help' for more information.\n")
+    native_exit(1)
+}
+func output(s) {
+    if native_try_write(s) != 0 { native_warn("uniq: write error: No space left on device\n") native_exit(1) }
+}
+func number(s) {
+    mut n := 0 mut p := 0
+    while p < native_size(s) {
+        let c := native_byte(s,p)
+        if c < 48 { native_exit(1) }
+        if c > 57 { native_exit(1) }
+        if n < 2147483648 { n = n * 10 + (c - 48) }
+        p = p + 1
+    }
+    if p == 0 { native_exit(1) }
+    return n
+}
+func blank(c) {
+    if c == 32 { return true }
+    return c == 9
+}
+func key(line,fields,chars,width) {
+    mut p := 0
+    let n := native_size(line)
+    mut f := 0
+    while f < fields {
+        if p == n { break }
+        while p < n { if !blank(native_byte(line,p)) { break } p = p + 1 }
+        while p < n { if blank(native_byte(line,p)) { break } p = p + 1 }
+        f = f + 1
+    }
+    p = p + chars
+    if p > n { p = n }
+    mut end := p + width
+    if end > n { end = n }
+    return native_span(line,p,end)
+}
+func folded(c) {
+    if c >= 65 { if c <= 90 { return c + 32 } }
+    return c
+}
+func same(a,b,ignore) {
+    if !ignore { return a == b }
+    if native_size(a) != native_size(b) { return false }
+    mut p := 0
+    while p < native_size(a) {
+        if folded(native_byte(a,p)) != folded(native_byte(b,p)) { return false }
+        p = p + 1
+    }
+    return true
+}
+func emit(line,sep,count,counts,only,unique,all) {
+    if count == 0 { return }
+    if all { return }
+    if only { if count == 1 { return } }
+    if unique { if count > 1 { return } }
+    if counts { output(native_number(count,7)) output(" ") }
+    output(line) output(sep)
+}
+mut counts := false mut only := false mut unique := false mut ignore := false mut all := false
+mut sep := "\n" mut width := 922337203685477580 mut fields := 0 mut chars := 0
+mut file := native_argc() + 1 mut i := 1 mut flags := true
+while i <= native_argc() {
+    mut s := native_arg(i)
+    i = i + 1
+    mut option := false
+    if flags { if native_size(s) > 1 { option = native_byte(s,0) == 45 } }
+    if !option {
+        if file <= native_argc() { native_warn("uniq: output paths unsupported\n") native_exit(1) }
+        file = i - 1 continue
+    }
+    if s == "--" { flags = false continue }
+    if s == "--version" { output("uniq (Kujo Tiny Builds) experimental\n") native_exit(0) }
+    if s == "--help" { output("Usage: uniq [-cdiuDz] [-f N] [-s N] [-w N] [INPUT]\nFilter adjacent matching records.\n") native_exit(0) }
+    if s == "--count" { s = "-c" }
+    if s == "--repeated" { s = "-d" }
+    if s == "--all-repeated" { s = "-D" }
+    if s == "--unique" { s = "-u" }
+    if s == "--ignore-case" { s = "-i" }
+    if s == "--zero-terminated" { s = "-z" }
+    if native_byte(s,1) == 45 {
+        let eq := native_find_byte(s,2,61)
+        mut name := s
+        if eq >= 0 { name = native_span(s,0,eq) }
+        mut arg := ""
+        if eq >= 0 { arg = native_span(s,eq + 1,native_size(s)) } else { arg = native_arg(i) i = i + 1 }
+        if name == "--skip-fields" { fields = number(arg) continue }
+        if name == "--skip-chars" { chars = number(arg) continue }
+        if name == "--check-chars" { width = number(arg) continue }
+        native_warn("uniq: unrecognized option '") native_warn(s) fail()
+    }
+    mut j := 1
+    while j < native_size(s) {
+        let c := native_byte(s,j)
+        j = j + 1
+        if c == 99 { counts = true continue }
+        if c == 100 { only = true continue }
+        if c == 68 { all = true continue }
+        if c == 117 { unique = true continue }
+        if c == 105 { ignore = true continue }
+        if c == 122 { sep = native_hex("00") continue }
+        if native_find_byte("fsw",0,c) >= 0 {
+            mut arg := native_span(s,j,native_size(s))
+            if arg == "" { arg = native_arg(i) i = i + 1 }
+            let n := number(arg)
+            if c == 102 { fields = n }
+            if c == 115 { chars = n }
+            if c == 119 { width = n }
+            break
+        }
+        native_warn("uniq: invalid option -- '") native_warn(native_span(s,j - 1,j)) fail()
+    }
+}
+let input := native_open(file)
+if native_error(input) != 0 {
+    native_warn("uniq: ") native_warn(native_arg(file)) native_warn(": No such file or directory\n") native_exit(1)
+}
+let reader := native_reader(input)
+mut previous := ""
+mut previousKey := ""
+mut count := 0
+mut cap := 4096
+mut saved := native_alloc(cap)
+while true {
+    let block := native_next(reader,sep)
+    if native_size(block) == 0 { break }
+    mut p := 0
+    while p < native_size(block) {
+        mut end := native_find_byte(block,p,native_byte(sep,0))
+        if end < 0 { end = native_size(block) }
+        let line := native_span(block,p,end)
+        let k := key(line,fields,chars,width)
+        if same(previousKey,k,ignore) {
+            if count > 0 {
+                if all {
+                    if count == 1 { output(previous) output(sep) }
+                    output(line) output(sep)
+                }
+                count = count + 1 p = end + 1 continue
+            }
+        }
+        emit(previous,sep,count,counts,only,unique,all)
+        previous = line previousKey = k count = 1
+        p = end + 1
+    }
+    // Retain the last record before the reader reuses its backing buffer.
+    if native_size(previous) > cap { cap = native_size(previous) * 2 saved = native_alloc(cap) }
+    native_copy_into(saved,0,previous)
+    previous = native_view(saved,native_size(previous))
+    previousKey = key(previous,fields,chars,width)
+}
+emit(previous,sep,count,counts,only,unique,all)

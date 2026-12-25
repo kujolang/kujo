@@ -1,0 +1,45 @@
+let count := native_argc()
+mut first := 1
+let arg := native_arg(1)
+if arg == "--version" { native_write("yes (Kujo Tiny Builds) experimental\n",1) native_exit(0) }
+if arg == "--help" { native_write("Usage: yes [STRING]...\nRepeat a line until the output closes.\n",1) native_exit(0) }
+if arg == "--" { first = 2 } else {
+    if native_size(arg) > 1 { if native_byte(arg,0) == 45 {
+        if native_byte(arg,1) == 45 { native_warn("yes: unrecognized option '") native_warn(arg) }
+        else { native_warn("yes: invalid option -- '") native_warn(native_span(arg,1,2)) }
+        native_warn("'\nTry 'yes --help' for more information.\n")
+        native_exit(1)
+    } }
+}
+mut size := 0
+mut i := first
+while i <= count { size = size + native_size(native_arg(i)) + 1 i = i + 1 }
+if first > count { size = 2 }
+mut capacity := size
+if size < 65536 { capacity = 65536 }
+let b := native_alloc(capacity)
+mut used := 0
+i = first
+if i > count { native_copy_into(b,0,"y\n") used = 2 }
+while i <= count {
+    let s := native_arg(i)
+    native_copy_into(b,used,s)
+    used = used + native_size(s)
+    native_set(b,used,32)
+    used = used + 1
+    i = i + 1
+}
+native_set(b,used - 1,10)
+// Doubling preserves whole lines, including empty arguments.
+while used * 2 <= capacity {
+    native_copy_into(b,used,native_view(b,used))
+    used = used * 2
+}
+let block := native_view(b,used)
+while true {
+    let e := native_try_write(block)
+    if e != 0 {
+        if e == 28 { native_warn("yes: standard output: No space left on device\n") } else { native_warn("yes: standard output: Broken pipe\n") }
+        native_exit(1)
+    }
+}
