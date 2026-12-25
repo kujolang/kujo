@@ -4,20 +4,52 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>Dexter’s Laboratory · Miami</title>
+        <meta name="theme-color" content="#090608" />
         <style>
+            @font-face {
+                font-family: Oswald;
+                font-weight: 600;
+                src: url(data:font/woff2;base64,FONT_oswald);
+            }
+            @font-face {
+                font-family: Barlow;
+                font-weight: 600;
+                src: url(data:font/woff2;base64,FONT_barlow-condensed);
+            }
+            h1 span {
+                color: #ff263c;
+                -webkit-text-stroke: 0.5px #6d0009;
+                text-shadow: 0 1px 6px #150004;
+            }
+            header > div:first-child {
+                background: linear-gradient(98deg, #090506e6, #090506a6 78%, transparent);
+                padding: 8px 32px 11px 14px;
+                border-left: 3px solid #c20d24;
+            }
+            button,
+            select {
+                touch-action: manipulation;
+            }
+            #fit {
+                position: absolute;
+                right: 8px;
+                top: 8px;
+                font-size: 15px;
+            }
+
             * {
                 box-sizing: border-box;
             }
             :root {
                 color-scheme: dark;
-                --paper: #fbf2dd;
-                --mint: #9ce3d5;
-                --ink: #122323;
+                --paper: #fff6f0;
+                --scarlet: #ff6068;
+                --ink: #10090b;
                 --line: #ffffff30;
             }
             body {
                 margin: 0;
-                background: #152422;
+                background: #090709;
                 color: var(--paper);
                 font: 15px/1.45 system-ui;
                 overflow: hidden;
@@ -44,7 +76,7 @@
                 font: inherit;
                 color: inherit;
                 border: 1px solid var(--line);
-                background: #162724;
+                background: #181315;
                 border-radius: 6px;
                 padding: 9px 13px;
                 cursor: pointer;
@@ -52,28 +84,31 @@
             button,
             select {
                 font-size: 14px;
-                font-weight: 550;
+                font:
+                    600 17px/1.15 Barlow,
+                    sans-serif;
+                letter-spacing: 0.025em;
             }
             button:hover,
             select:hover,
             button.on {
-                background: #365450;
-                border-color: var(--mint);
+                background: #510b16;
+                border-color: var(--scarlet);
             }
             button:disabled {
                 opacity: 0.45;
                 cursor: auto;
             }
             button.primary {
-                background: var(--mint);
-                color: #10211e;
+                background: #af0c23;
+                color: #fff9f5;
                 border-color: transparent;
             }
             button.primary:hover {
-                background: #c5f9ea;
+                background: #dc112d;
             }
             :focus-visible {
-                outline: 3px solid #e9aa63;
+                outline: 3px solid #ff6376;
                 outline-offset: 2px;
             }
             header,
@@ -102,8 +137,11 @@
             }
             h1,
             h2 {
-                font: normal clamp(26px, 3vw, 52px)/1.12 Georgia;
-                letter-spacing: -0.035em;
+                font:
+                    600 clamp(27px, 3vw, 52px)/1.14 Oswald,
+                    sans-serif;
+                letter-spacing: -0.015em;
+                text-transform: uppercase;
             }
             h1 {
                 text-shadow: 0 2px 12px #130c09;
@@ -118,10 +156,10 @@
                 text-transform: uppercase;
             }
             small {
-                color: var(--mint);
+                color: var(--scarlet);
             }
             header small {
-                color: #fff3d6;
+                color: #ffe8e1;
                 text-shadow: 0 1px 6px #000;
             }
             footer {
@@ -139,8 +177,8 @@
             nav,
             .glass {
                 padding: 6px;
-                border: 1px solid #eedcb441;
-                background: #13201fee;
+                border: 1px solid #f5d6cf38;
+                background: #0b090af5;
                 box-shadow: 0 7px 25px #10080042;
                 border-radius: 10px;
             }
@@ -153,7 +191,7 @@
             }
             nav span {
                 font-size: 20px;
-                color: var(--mint);
+                color: var(--scarlet);
             }
             #status {
                 font-size: 13px;
@@ -197,7 +235,7 @@
                 inset: 0;
                 display: grid;
                 grid-template-columns: 1fr min(360px, 35vw);
-                background: radial-gradient(#344340, #0b1516);
+                background: radial-gradient(#31141b, #080607);
                 overflow: auto;
             }
             #optics {
@@ -218,7 +256,7 @@
             }
             aside,
             dialog {
-                background: #112120;
+                background: #0f0b0c;
                 color: var(--paper);
                 padding: 22px;
                 border: 1px solid var(--line);
@@ -243,19 +281,19 @@
             #key,
             #observations {
                 background: #ffffff09;
-                border-left: 2px solid #80baad;
+                border-left: 2px solid #ac0e27;
                 padding: 10px;
                 font-size: 14px;
             }
             #readout {
                 font: 13px/1.6 monospace;
                 white-space: pre-line;
-                color: var(--mint);
+                color: var(--scarlet);
             }
             textarea {
                 width: 100%;
                 resize: vertical;
-                background: #081615;
+                background: #080607;
                 cursor: text;
             }
             #tools {
@@ -266,10 +304,10 @@
             input[type="range"] {
                 padding: 0;
                 width: 100%;
-                accent-color: var(--mint);
+                accent-color: var(--scarlet);
             }
             input[type="checkbox"] {
-                accent-color: var(--mint);
+                accent-color: var(--scarlet);
             }
             dialog {
                 width: min(690px, 95%);
@@ -277,7 +315,7 @@
                 border-radius: 12px;
             }
             dialog::backdrop {
-                background: #040807aa;
+                background: #070204bf;
             }
             #proof {
                 width: min(100%, 36vh);
@@ -297,7 +335,7 @@
                 font-size: 13px;
                 color: #fff;
                 z-index: 4;
-                background: #0a1a19eb;
+                background: #16070beb;
                 padding: 5px 10px;
                 border-radius: 5px;
             }
@@ -307,8 +345,8 @@
                 top: 10%;
                 transform: translateX(-50%);
                 z-index: 9;
-                background: #ffe5ac;
-                color: #221608;
+                background: #9c0c22;
+                color: #fff8f1;
                 padding: 10px 15px;
                 border-radius: 5px;
             }
@@ -328,7 +366,7 @@
                     transform: translateY(-50%);
                 }
                 body {
-                    background: linear-gradient(#462917, #947353 40%, #312519);
+                    background: #090608;
                 }
             }
             @media (max-width: 760px) {
@@ -363,7 +401,7 @@
                     height: 46dvh;
                     position: sticky;
                     top: 0;
-                    background: #192e2b;
+                    background: #14090c;
                     z-index: 2;
                 }
                 aside {
@@ -383,6 +421,132 @@
                 #status {
                     text-align: center;
                     font-size: 12px;
+                }
+            }
+
+            @media (max-width: 760px) {
+                header {
+                    top: max(10px, env(safe-area-inset-top));
+                    gap: 6px;
+                }
+                header > div:first-child {
+                    padding: 4px 18px 7px 9px;
+                }
+                footer {
+                    bottom: max(12px, env(safe-area-inset-bottom));
+                    gap: 5px;
+                }
+                button,
+                select,
+                nav button {
+                    min-height: 44px;
+                    font-size: 16px;
+                    padding: 7px 10px;
+                }
+                #tools {
+                    display: grid;
+                    grid-template-columns: repeat(4, 1fr);
+                }
+                #tools button {
+                    padding: 6px 3px;
+                }
+                #study {
+                    height: 100dvh;
+                    display: grid;
+                    grid-template-columns: 100%;
+                    grid-template-rows: 45dvh 1fr;
+                    overflow: hidden;
+                }
+                aside {
+                    padding: 12px 14px 30px;
+                    overscroll-behavior: contain;
+                }
+                #optics {
+                    height: auto;
+                    position: relative;
+                }
+                #tray {
+                    top: auto;
+                    bottom: 12dvh;
+                    max-height: 66dvh;
+                }
+                #status {
+                    font-size: 12px;
+                    padding: 3px 6px;
+                }
+                nav {
+                    padding: 4px;
+                }
+                #wallTools {
+                    display: flex;
+                    gap: 4px;
+                    padding: 4px;
+                }
+                #wallTools button {
+                    font-size: 15px;
+                    padding: 5px 8px;
+                }
+                #alert {
+                    width: max-content;
+                    max-width: 90vw;
+                    text-align: center;
+                }
+                textarea {
+                    font-size: 16px;
+                }
+            }
+            @media (max-width: 390px) {
+                nav button {
+                    padding: 6px 7px;
+                    font-size: 15px;
+                }
+            }
+            @media (orientation: landscape) and (max-height: 510px) {
+                #study {
+                    display: grid;
+                    grid-template-columns: 1fr min(46vw, 330px);
+                    grid-template-rows: 100%;
+                }
+                #optics {
+                    height: 100%;
+                    position: relative;
+                }
+                header {
+                    top: 6px;
+                }
+                header small,
+                #status {
+                    display: none;
+                }
+                header h1 {
+                    font-size: 21px;
+                }
+                header > div:first-child {
+                    padding: 4px 15px 6px 8px;
+                }
+                footer {
+                    bottom: 6px;
+                    gap: 3px;
+                }
+                #tray {
+                    top: 17%;
+                    bottom: 16%;
+                    width: 260px;
+                    max-height: none;
+                }
+                button,
+                select,
+                nav button {
+                    min-height: 38px;
+                    font-size: 15px;
+                    padding: 5px 8px;
+                }
+                #wallTools {
+                    position: fixed;
+                    left: 6px;
+                    top: 24%;
+                    display: grid;
+                    max-width: 99px;
                 }
             }
             @media print {
@@ -417,7 +581,7 @@
         <header>
             <div>
                 <small>Miami &nbsp; / &nbsp; Synthetic training study</small>
-                <h1>Dexter’s Laboratory</h1>
+                <h1><span>Dexter’s</span> Laboratory</h1>
             </div>
             <div class="strip">
                 <select aria-label="Study mode" id="mode">
@@ -430,7 +594,7 @@
         </header>
         <div id="loading">Open Laboratory.html after running npm run build.</div>
         <footer>
-            <div id="status">Drag to orbit · Scroll to zoom · Select an instrument</div>
+            <div id="status">Drag to orbit · Pinch or scroll to zoom</div>
             <nav>
                 <button data-go="drawer"><span>▥</span>Slides</button>
                 <button data-go="inspect" class="primary" id="inspect">Inspect 01</button>
@@ -456,7 +620,8 @@
                     id="view"
                     tabindex="0"
                     aria-label="Overhead specimen. Arrow keys move the cursor. Enter starts and finishes a mark."
-                ></canvas>
+                ></canvas
+                ><button id="fit" aria-label="Reset specimen zoom">1× · Reset</button>
             </div>
             <aside>
                 <div class="between">
@@ -485,7 +650,7 @@
                 <div id="key" hidden></div>
                 <div class="strip">
                     <label for="zoom">Focus</label
-                    ><input type="range" id="zoom" min="1" max="5" step=".1" value="1" />
+                    ><input type="range" id="zoom" min="1" max="5" step=".001" value="1" />
                 </div>
                 <div class="strip">
                     <select id="compare" aria-label="Compare slide"></select
@@ -526,7 +691,8 @@
                 measure 08, then solve 12 on the thread wall.
             </p>
             <p>
-                Drag the room to orbit. In the overhead view drag to measure, then adjust the short axis.
+                Drag the room to orbit. Pinch to zoom the room or specimen. Pan with two fingers on a
+                magnified specimen. In the overhead view drag to measure, then adjust the short axis.
                 Zoom and drag with Shift to pan. Arrow keys move the cursor, Shift moves faster, Enter
                 marks, Escape cancels or returns. Use Tab to reach all stations.
             </p>

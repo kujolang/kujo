@@ -1,3 +1,5 @@
+import { gestures } from "./gestures.js";
+import { specimens } from "./specimens.js";
 import { laboratory } from "./core.js";
 import { makeRoom } from "./room.js";
 import { studies } from "./studies.js";
@@ -11,7 +13,8 @@ async function load(src) {
 async function start() {
     const { wasm, bay, cards } = window.media;
     const lab = laboratory(Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0)));
-    const [sky, ...images] = await Promise.all([bay, ...cards].map(load));
+    const [sky, drop] = await Promise.all([bay, window.media.drop].map(load));
+    const { previews: images, image } = specimens(cards, drop);
     const plate = document.createElement("canvas");
     plate.width = plate.height = 1200;
     const ctx = plate.getContext("2d");
@@ -149,7 +152,7 @@ async function start() {
             : "Axis " + bearing + " · Center offset " + round(miss) + " px";
     }
     function paint(c, slide, preview = null, wire = false) {
-        c.drawImage(images[slide - 1], 0, 0, 600, 600);
+        c.drawImage(image(slide - 1), 0, 0, 600, 600);
         const lines = [];
         function line(x, y, u, w) {
             c.beginPath();
@@ -239,6 +242,13 @@ async function start() {
         const pair = other() && !overlay,
             side = Math.min(w / (pair ? 2 : 1), h) * 0.91,
             scale = (side * Number($("#zoom").value)) / 600;
+        const constrain = (n, axis) =>
+            Math.min(
+                Math.max(0, (600 * scale - axis) / 2),
+                Math.max(-Math.max(0, (600 * scale - axis) / 2), n),
+            );
+        pan = [constrain(pan[0], pair ? w / 2 : w), constrain(pan[1], h)];
+        $("#fit").textContent = Number($("#zoom").value).toFixed(1) + "×  ·  Reset";
         const x = w / (pair ? 4 : 2) - scale * 300 + pan[0],
             y = h / 2 - scale * 300 + pan[1];
         bounds = { x, y, scale };
@@ -256,7 +266,7 @@ async function start() {
                 v.strokeRect(cursor[0] - 5, cursor[1] - 5, 10, 10);
             }
             v.restore();
-            v.fillStyle = "#142a29";
+            v.fillStyle = "#16090d";
             v.fillRect(shift + 8, 8, 115, 24);
             v.fillStyle = "white";
             v.font = "12px monospace";
@@ -317,7 +327,7 @@ async function start() {
                           : "Orbit the card · Trace axes in Inspect · Select Flag mark to pin a point"
                     : station === "drawer"
                       ? "Choose a glass carrier or select a numbered slide"
-                      : "Drag to orbit · Scroll to zoom · Select an instrument";
+                      : "Drag to orbit · Pinch or scroll to zoom";
             room.threads(paint(ctx, i, null, station === "wall"));
             room.refresh();
         }
@@ -383,7 +393,7 @@ async function start() {
             b = document.createElement("button");
         b.value = n;
         b.title = name;
-        b.innerHTML = '<img alt="" src="' + cards[i] + '">' + num(n);
+        b.innerHTML = '<img alt="" src="' + images[i].toDataURL() + '">' + num(n);
         b.onclick = () => {
             select(n);
             go("bench");
@@ -438,6 +448,10 @@ async function start() {
             if (!edit(...row)) update();
         }
     };
+    $("#fit").onclick = () => {
+        $("#zoom").value = 1;
+        $("#zoom").oninput();
+    };
     $("#zoom").oninput = () => {
         pan = [0, 0];
         optics();
@@ -471,58 +485,71 @@ async function start() {
     let down = null,
         moved = false,
         hover;
-    stage.onpointerdown = (e) => {
-        down = [e.clientX, e.clientY];
-        moved = false;
-        stage.setPointerCapture(e.pointerId);
-        $("#tip").hidden = true;
-    };
-    stage.onpointermove = (e) => {
-        if (!room) return;
-        const x = e.clientX,
-            y = e.clientY;
-        if (down) {
-            const dx = x - down[0],
-                dy = y - down[1];
-            if (moved || Math.hypot(dx, dy) > 3) {
-                moved = true;
-                room.orbit(-dx * 0.004, dy * 0.004, 1);
-                down = [x, y];
-                draw();
+    gestures(stage, {
+        start(e) {
+            down = [e.clientX, e.clientY];
+            moved = false;
+            stage.setPointerCapture(e.pointerId);
+            $("#tip").hidden = true;
+        },
+        move(e) {
+            if (!room) return;
+            const x = e.clientX,
+                y = e.clientY;
+            if (down) {
+                const dx = x - down[0],
+                    dy = y - down[1];
+                if (moved || Math.hypot(dx, dy) > 3) {
+                    moved = true;
+                    room.orbit(-dx * 0.004, dy * 0.004, 1);
+                    down = [x, y];
+                    draw();
+                }
+                return;
             }
-            return;
-        }
-        if (hover || station === "wall") return;
-        hover = requestAnimationFrame(() => {
-            hover = 0;
-            const pick = room.pick(x, y),
-                tip = $("#tip");
-            tip.hidden = typeof pick !== "string" || !!down;
-            stage.style.cursor = tip.hidden ? "grab" : "pointer";
-            if (tip.hidden) return;
-            tip.textContent = pick.startsWith("slide")
-                ? "Load " + num(pick.slice(5))
-                : {
-                      inspect: "Inspect specimen",
-                      drawer: "Slide archive",
-                      wall: "Thread wall",
-                      report: "File report",
-                  }[pick];
-            tip.style.left = Math.min(innerWidth - 145, x + 14) + "px";
-            tip.style.top = y + 16 + "px";
-        });
-    };
-    stage.onpointercancel = () => (down = null);
-    stage.onpointerup = (e) => {
-        down = null;
-        if (moved || !room) return;
-        const hit = room.pick(e.clientX, e.clientY);
-        if (typeof hit === "string") go(hit);
-        else if (flag && hit) {
-            flag = false;
-            edit(3, ...hit);
-        }
-    };
+        },
+        pinch(a, b) {
+            room?.orbit((a.x - b.x) * 0.002, (b.y - a.y) * 0.002, a.d / b.d);
+            draw();
+        },
+        hover(e) {
+            const x = e.clientX,
+                y = e.clientY;
+            if (!room || hover || station === "wall") return;
+            hover = requestAnimationFrame(() => {
+                hover = 0;
+                const pick = room.pick(x, y),
+                    tip = $("#tip");
+                tip.hidden = typeof pick !== "string" || !!down;
+                stage.style.cursor = tip.hidden ? "grab" : "pointer";
+                if (tip.hidden) return;
+                tip.textContent = pick.startsWith("slide")
+                    ? "Load " + num(pick.slice(5))
+                    : {
+                          inspect: "Inspect specimen",
+                          drawer: "Slide archive",
+                          wall: "Thread wall",
+                          report: "File report",
+                      }[pick];
+                tip.style.left = Math.min(innerWidth - 145, x + 14) + "px";
+                tip.style.top = y + 16 + "px";
+            });
+        },
+        cancel() {
+            down = null;
+            moved = true;
+        },
+        end(e) {
+            down = null;
+            if (moved || !room) return;
+            const hit = room.pick(e.clientX, e.clientY);
+            if (typeof hit === "string") go(hit);
+            else if (flag && hit) {
+                flag = false;
+                edit(3, ...hit);
+            }
+        },
+    });
     stage.onwheel = (e) => {
         e.preventDefault();
         room?.orbit(0, 0, Math.exp(e.deltaY * 0.001));
@@ -572,32 +599,56 @@ async function start() {
             if (!edit(...row)) update();
         }
     }
-    let panning;
-    view.onpointerdown = (e) => {
-        view.setPointerCapture(e.pointerId);
-        cursor = null;
-        if (e.shiftKey || e.button === 1) {
-            panning = [e.clientX - pan[0], e.clientY - pan[1]];
-            return;
-        }
-        const pt = point(e);
-        if (pt.every((n) => n >= 0 && n <= 600)) begin(pt);
-        else alertUser("Mark the active card. Use Swap to edit the comparison.");
-    };
-    view.onpointermove = (e) => {
-        if (panning) {
-            pan = [e.clientX - panning[0], e.clientY - panning[1]];
+    let panning, pending;
+    gestures(view, {
+        start(e) {
+            cursor = null;
+            if (e.shiftKey || e.button === 1) {
+                panning = [e.clientX - pan[0], e.clientY - pan[1]];
+                return;
+            }
+            const pt = point(e);
+            if (pt.some((n) => n < 0 || n > 600)) {
+                pending = null;
+                return;
+            }
+            if (tool >= 3) pending = pt;
+            else begin(pt);
+        },
+        move(e) {
+            if (panning) {
+                pan = [e.clientX - panning[0], e.clientY - panning[1]];
+                optics();
+            } else if (drag) move(point(e).map(limit));
+        },
+        end(e) {
+            panning = null;
+            if (pending) {
+                const pt = pending;
+                pending = null;
+                begin(pt);
+            } else if (drag) finish(point(e));
+        },
+        cancel() {
+            drag = pending = panning = null;
+            $("#readout").textContent = describe(read().findLast((r) => r[0] <= 4));
             optics();
-        } else if (drag && !cursor) move(point(e).map(limit));
-    };
-    view.onpointerup = (e) => {
-        panning = null;
-        if (!cursor) finish(point(e));
-    };
-    view.onpointercancel = () => {
-        drag = panning = null;
-        update();
-    };
+        },
+        pinch(a, b) {
+            const box = view.getBoundingClientRect(),
+                zoom = $("#zoom");
+            const prior = Number(zoom.value);
+            zoom.value = (prior * b.d) / a.d;
+            const ratio = Number(zoom.value) / prior;
+            const pane = other() && !overlay ? box.width / 2 : box.width;
+            const centerX = box.left + pane * (a.x - box.left > pane ? 1.5 : 0.5);
+            pan = [
+                pan[0] * ratio + (a.x - centerX) * (1 - ratio) + b.x - a.x,
+                pan[1] * ratio + (a.y - box.top - box.height / 2) * (1 - ratio) + b.y - a.y,
+            ];
+            optics();
+        },
+    });
     view.onkeydown = (e) => {
         const arrows = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
         if (!arrows[e.key] && e.key !== "Enter") return;

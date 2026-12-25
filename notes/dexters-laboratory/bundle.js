@@ -3,7 +3,8 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const data = (path) => readFileSync(path).toString("base64");
 const assets = {
     wasm: data("lab.wasm"),
-    bay: "data:image/png;base64," + data("bay.png"),
+    bay: "data:image/webp;base64," + data("bay.webp"),
+    drop: "data:image/webp;base64," + data("slides/drop.webp"),
     cards: Array.from(
         { length: 12 },
         (_, i) =>
@@ -17,7 +18,15 @@ const bundle = await build({
     write: false,
     format: "iife",
 });
-const source = readFileSync("index.html", "utf8");
+const fonts = ["oswald", "barlow-condensed"];
+const source = fonts.reduce(
+    (html, font) =>
+        html.replace(
+            "FONT_" + font,
+            data("node_modules/@fontsource/" + font + "/files/" + font + "-latin-600-normal.woff2"),
+        ),
+    readFileSync("index.html", "utf8"),
+);
 writeFileSync(
     "Laboratory.html",
     source
@@ -33,6 +42,7 @@ writeFileSync(
         ) +
         "<!-- " +
         readFileSync("node_modules/three/LICENSE", "utf8") +
+        fonts.map((f) => readFileSync("node_modules/@fontsource/" + f + "/LICENSE", "utf8")).join("\n") +
         " -->",
 );
 
