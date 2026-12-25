@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const data = (path) => readFileSync(path).toString("base64");
 const assets = {
     wasm: data("lab.wasm"),
@@ -35,3 +35,7 @@ writeFileSync(
         readFileSync("node_modules/three/LICENSE", "utf8") +
         " -->",
 );
+
+// Only the self-contained application is public. Keep local studies and test output private.
+mkdirSync("worker-assets", { recursive: true });
+copyFileSync("Laboratory.html", "worker-assets/index.html");

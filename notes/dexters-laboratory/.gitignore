@@ -1,3 +1,5 @@
 node_modules/
 Laboratory.html
 verification/
+worker-assets/
+.wrangler/
