@@ -1,0 +1,29 @@
+1
+00:00:00,080 --> 00:00:03,147
+One launch memo. Thirteen detections.
+
+2
+00:00:03,780 --> 00:00:06,965
+Before you hit send, run Redact locally.
+
+3
+00:00:07,880 --> 00:00:11,099
+Your policy decides
+what stays and what goes.
+
+4
+00:00:11,680 --> 00:00:15,462
+Keep the roles.
+Strip the names and the API key.
+
+5
+00:00:15,880 --> 00:00:18,972
+Verify the copy. Review the audit trail.
+
+6
+00:00:19,280 --> 00:00:21,765
+No cloud. No AI calls.
+
+7
+00:00:22,080 --> 00:00:24,315
+Redact. Built with Kujo.

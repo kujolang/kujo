@@ -1,0 +1,49 @@
+{
+  "model_id": "eleven_v4",
+  "voice_id": "nPczCjzI2devNBz1zQrb",
+  "settings": {
+    "stability": 0.5
+  },
+  "bed_db": -0.6,
+  "duck_db": 11,
+  "attack_ms": 150,
+  "release_ms": 350,
+  "cues": [
+    {
+      "start": 0.08,
+      "end": 3.64,
+      "text": "One launch memo. Thirteen detections."
+    },
+    {
+      "start": 3.78,
+      "end": 7.74,
+      "text": "Before you hit send, run Redact locally."
+    },
+    {
+      "start": 7.88,
+      "end": 11.54,
+      "text": "Your policy decides what stays and what goes."
+    },
+    {
+      "start": 11.68,
+      "end": 15.74,
+      "text": "Keep the roles. Strip the names and the API key."
+    },
+    {
+      "start": 15.88,
+      "end": 19.14,
+      "text": "Verify the copy. Review the audit trail."
+    },
+    {
+      "start": 19.28,
+      "end": 21.94,
+      "text": "No cloud. No AI calls."
+    },
+    {
+      "start": 22.08,
+      "end": 25.44,
+      "text": "Redact. Built with Kujo.",
+      "spoken": "Redact. Built with Koo-joe."
+    }
+  ]
+}

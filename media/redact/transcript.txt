@@ -1,0 +1,13 @@
+One launch memo. Thirteen detections.
+
+Before you hit send, run Redact locally.
+
+Your policy decides what stays and what goes.
+
+Keep the roles. Strip the names and the API key.
+
+Verify the copy. Review the audit trail.
+
+No cloud. No AI calls.
+
+Redact. Built with Kujo.
