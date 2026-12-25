@@ -1,0 +1,286 @@
+{
+  "commit": "12d4c58e371f345b223f4eb8251347caa3f04c90",
+  "run": "https://github.com/kujolang/kujo/actions/runs/51794166161/job/160122204688",
+  "target": "ubuntu-24.04 x86_64",
+  "profile": "release --locked --all-features, LTO off, 16 codegen units",
+  "s3_csv_bytes": 73,
+  "batch_bytes": 3544,
+  "single_bytes": 259,
+  "measurements": [
+    {
+      "first_us": 4388,
+      "median_us": 3781,
+      "mode": "spawn",
+      "p95_us": 4019,
+      "raw_us": [
+        4388,
+        4019,
+        3894,
+        3870,
+        3781,
+        3747,
+        3791,
+        3815,
+        3781,
+        3774,
+        3721,
+        3670,
+        3609,
+        3659,
+        3665,
+        3685,
+        3716,
+        3818,
+        3832,
+        3803,
+        3755
+      ],
+      "reports_per_second": 263.1809807877884
+    },
+    {
+      "first_us": 11868,
+      "median_us": 12128,
+      "mode": "batch",
+      "p95_us": 12565,
+      "raw_us": [
+        11868,
+        12258,
+        12438,
+        12383,
+        12565,
+        12062,
+        12088,
+        12289,
+        13662,
+        12257,
+        12377,
+        12128,
+        11856,
+        12364,
+        12144,
+        11910,
+        11917,
+        11803,
+        11949,
+        11849,
+        11657
+      ],
+      "reports_per_second": 1313.40296453812
+    },
+    {
+      "first_us": 4343,
+      "median_us": 4085,
+      "mode": "s3_source",
+      "p95_us": 5201,
+      "raw_us": [
+        4343,
+        4042,
+        3915,
+        3767,
+        4468,
+        3807,
+        3790,
+        5102,
+        5227,
+        5201,
+        5121,
+        4520,
+        3917,
+        3851,
+        4277,
+        4199,
+        4076,
+        4024,
+        4139,
+        4079,
+        4085
+      ],
+      "reports_per_second": 233.46303501945525
+    },
+    {
+      "first_us": 2348,
+      "median_us": 1005,
+      "mode": "fresh_library",
+      "p95_us": 1183,
+      "raw_us": [
+        2348,
+        1183,
+        1042,
+        1026,
+        1028,
+        1017,
+        990,
+        989,
+        1013,
+        999,
+        999,
+        979,
+        968,
+        991,
+        1005,
+        983,
+        1014,
+        1132,
+        1079,
+        981,
+        981
+      ],
+      "reports_per_second": 923.1986635600299
+    },
+    {
+      "first_us": 8764,
+      "median_us": 8589,
+      "mode": "fresh_library_batch",
+      "p95_us": 9202,
+      "raw_us": [
+        8764,
+        8613,
+        8551,
+        8547,
+        8572,
+        8572,
+        9080,
+        10170,
+        8643,
+        8554,
+        8502,
+        8644,
+        8773,
+        8990,
+        8883,
+        8541,
+        8500,
+        8589,
+        8553,
+        9202,
+        8526
+      ],
+      "reports_per_second": 1828.3823713466363
+    }
+  ],
+  "lifecycle": {
+    "after_peak_bytes": 18251776,
+    "before_peak_bytes": 18251776,
+    "cycles": 200,
+    "threads": [
+      1,
+      1
+    ]
+  },
+  "pipeline": [
+    {
+      "mib": 4,
+      "rss_bytes": 16687104
+    },
+    {
+      "mib": 40,
+      "rss_bytes": 16334848
+    },
+    {
+      "mib": 256,
+      "rss_bytes": 15654912
+    }
+  ],
+  "data": [
+    {
+      "format": "csv",
+      "n": 10000,
+      "groups": 4,
+      "rows": 128,
+      "seconds": 0.047593728,
+      "peak": 19185664,
+      "input": 115020,
+      "atomicTemp": 63
+    },
+    {
+      "format": "jsonl",
+      "n": 10000,
+      "groups": 4,
+      "rows": 128,
+      "seconds": 0.056967589000000006,
+      "peak": 19337216,
+      "input": 415000,
+      "atomicTemp": 63
+    },
+    {
+      "format": "csv",
+      "n": 10000,
+      "groups": 4,
+      "rows": 4096,
+      "seconds": 0.049859755000000006,
+      "peak": 26103808,
+      "input": 115020,
+      "atomicTemp": 63
+    },
+    {
+      "format": "jsonl",
+      "n": 10000,
+      "groups": 4,
+      "rows": 4096,
+      "seconds": 0.06351678999999999,
+      "peak": 26578944,
+      "input": 415000,
+      "atomicTemp": 63
+    },
+    {
+      "format": "csv",
+      "n": 10000,
+      "groups": 100,
+      "rows": 128,
+      "seconds": 0.047625855,
+      "peak": 19439616,
+      "input": 124520,
+      "atomicTemp": 1485
+    },
+    {
+      "format": "jsonl",
+      "n": 10000,
+      "groups": 100,
+      "rows": 128,
+      "seconds": 0.05786790000000002,
+      "peak": 20111360,
+      "input": 424500,
+      "atomicTemp": 1485
+    },
+    {
+      "format": "csv",
+      "n": 10000,
+      "groups": 100,
+      "rows": 4096,
+      "seconds": 0.05249262199999998,
+      "peak": 26320896,
+      "input": 124520,
+      "atomicTemp": 1485
+    },
+    {
+      "format": "jsonl",
+      "n": 10000,
+      "groups": 100,
+      "rows": 4096,
+      "seconds": 0.064217806,
+      "peak": 26861568,
+      "input": 424500,
+      "atomicTemp": 1485
+    },
+    {
+      "format": "csv",
+      "n": 1000000,
+      "groups": 100,
+      "rows": 4096,
+      "seconds": 3.997385273,
+      "peak": 28364800,
+      "input": 12450020,
+      "atomicTemp": 1685
+    },
+    {
+      "format": "jsonl",
+      "n": 1000000,
+      "groups": 100,
+      "rows": 4096,
+      "seconds": 5.446152132000001,
+      "peak": 28889088,
+      "input": 42450000,
+      "atomicTemp": 1685
+    }
+  ]
+}
