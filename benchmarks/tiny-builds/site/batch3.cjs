@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const {pathToFileURL} = require('node:url')
 const {chromium} = require('playwright')
 process.chdir(__dirname)
-const root='../batch3/results/'
+const root='../batch3/results/hardening/'
 const link='https://github.com/kujolang/kujo/tree/bench/tiny-builds-batch-3/benchmarks/tiny-builds/batch3'
 const hosts={hosted:'GitHub Actions · Ubuntu 24.04',local:'Local VM · Ubuntu 26.04'}
 const views={size:'Executable bytes',short:'Short runs · ms',large:'Larger runs · ms'}
@@ -15,7 +15,7 @@ const data={}
 const upstream=[]
 const scriptCounts={cut:2,tr:2,tail:33,diff:23,find:14,du:30,xargs:2}
 function suite(host,title){
-  const ledger=fs.readFileSync(root+host+'-gnu.txt','utf8').trim().split('\n').map(line=>{
+  const ledger=fs.readFileSync((host==='baseline'?'../batch3/results/':root)+host+'-gnu.txt','utf8').trim().split('\n').map(line=>{
     const match=line.match(/^GNU (kujo|control) (\w+) (.+) (PASS|FAIL|SKIP|ERROR|XFAIL|XPASS|UNRESOLVED|TIMEOUT|UNSUPPORTED|UNTESTED)$/)
     assert(match,'Malformed result '+line)
     const [,mode,tool,id,result]=match
@@ -45,7 +45,7 @@ function suite(host,title){
   assert.equal(tests.length,106)
   return '<article><h3>'+title+'</h3><p>'+n+' of '+tests.length+' scripts passed on Kujo</p>'+
     table('Scripts',false)+table('DejaGNU',true)+
-    '<div class="links"><a href="'+link+'/results/'+host+'-gnu.txt">All '+(host==='hosted'?'hosted':'local')+' outcomes ↗</a></div></article>'
+    '<div class="links"><a href="'+link+'/results/'+(host==='baseline'?'':'hardening/')+host+'-gnu.txt">All '+host+' outcomes ↗</a></div></article>'
 }
 
 for (const [host,title] of Object.entries(hosts)) {
@@ -137,19 +137,19 @@ const page=`<!doctype html>
 <style>.evidence{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:24px;margin:40px 0}.evidence p,section p{margin:9px 0 15px}.links{flex-wrap:wrap;margin:20px 0 36px}.links a{font:14px var(--mono)}.command small{line-height:1.35}.row .bars{min-width:0}#controls{flex-wrap:wrap}.spec{flex-wrap:wrap}.gnu{padding-top:18px;border-top:1px solid var(--line)}.gnu article{min-width:0}.gnu h3,summary{font:16px var(--mono)}.gnu .evidence{margin:20px 0 0}.gnu table{width:100%;font:12px/1.7 var(--mono);border-collapse:collapse;margin:16px 0;text-align:left}.gnu td,.gnu th{padding:9px 4px;vertical-align:top;border-bottom:1px solid var(--line)}.gnu th{font-weight:400}.gnu th:first-child{width:20%}.gnu td{width:40%}.gnu td span{display:inline-block;white-space:nowrap;color:#f6b089}.gnu td .r-PASS{color:var(--mint)}.gnu td :is(.r-SKIP,.r-XFAIL){color:var(--dim)}.gnu details{margin:0 0 32px}.gnu summary{color:var(--blue);cursor:pointer}.gnu details article{max-width:650px}@media(max-width:450px){.gnu table{font-size:11px}.gnu td,.gnu th{padding:7px 1px}}
 </style>
 <header><div class="wrap nav"><a class="brand" href="https://kujolang.ai"><img src="k.svg" alt="" width="34">Kujo</a> / Tiny Builds</div></header>
-<main class="wrap"><div class="hero"><div class="intro"><div class="label"><i></i> Batch 03 · Experimental</div>
+<main class="wrap"><div class="hero"><div class="intro"><div class="label"><i></i> Batch 03 · a6ffb0ed · Experimental</div>
 <h1>Seven <span>dev tools</span></h1><p>Native Kujo vs GNU on selected workloads. <a href="#suites">GNU compatibility is incomplete ↓</a></p>
 <div class="spec"><span>Linux x86-64</span><span>No libc</span><span>No runtime</span></div></div><div class="chip"></div></div>
-<div class="datasets"><a href="/">GNU tools</a><a href="/phase-5">Phase 5 · Native vs VM</a><a href="/batch-2">Batch 2</a><a aria-current="page" href="/batch-3">Batch 3</a></div>
+<div class="datasets"><a href="/showcase">All 17 tools</a><a href="/">GNU tools</a><a href="/phase-5">Phase 5 · Native vs VM</a><a href="/batch-2">Batch 2</a><a aria-current="page" href="/batch-3">Batch 3</a></div>
 <section class="panel"><div class="switch"><button data-view="size" aria-pressed="true">Binary size</button><button data-view="short" aria-pressed="false">Short runs</button><button data-view="large" aria-pressed="false">Larger runs</button></div>
 <div class="inside"><div class="title"><div class="legend"><span>Kujo</span><span>GNU</span></div><div id="controls"><button data-host="hosted" aria-pressed="true">Hosted</button><button data-host="local" aria-pressed="false">Local VM</button></div></div>
 <div aria-live="polite">${charts.map(c=>c.html).join('')}</div>
 <p>Each row has its own scale. Negative percentages mean fewer bytes or less time.</p>
-<div class="links"><a id="download" download href="share/batch3-hosted-size.png">Download chart ↓</a><a href="${link}/results">Samples and script results ↗</a></div></div></section>
+<div class="links"><a id="download" download href="share/batch3-hosted-size.png">Download chart ↓</a><a href="${link}/results/hardening">Samples and script results ↗</a></div></div></section>
 <div class="evidence">${evidence.join('')}</div>
 <section class="gnu" id="suites"><h2>GNU compatibility</h2>
 <p>Both runners tested one replacement at a time against coreutils 9.4, diffutils 3.10 and findutils 4.9.0. These are experimental tools. Keep the GNU originals installed.</p>
-<p>The 106 command scripts include skips and expected failures (XFAIL). An unexpected pass (XPASS) is shown separately. In the VM, diff’s large-subopt script reported XPASS even though the comparison stopped at the memory limit. DejaGNU reports individual outcomes for find and xargs. One case can produce multiple errors or failures, so those counts are not test totals.</p>
+<p>The 106 command scripts include skips and expected failures (XFAIL). An unexpected pass (XPASS) is shown separately. The large-subopt XPASS is checked separately. Both forward and reverse patches reconstructed the target under a 64 MiB limit. Both walkers also matched GNU across 96 roots under that limit. DejaGNU reports individual outcomes for find and xargs. One case can produce multiple errors or failures, so those counts are not test totals.</p>
 <div class="evidence">${upstream.join('')}</div>
 <details><summary>Compare the original hosted run</summary>${baseline}</details></section>
 <section><h2>What the numbers cover</h2><p>Each timing is the median of 15 alternating pairs after three warmups. Launch and exit are included. Output goes to /dev/null after a separate byte comparison. The diff cases compare identical files. Both xargs programs launch /bin/echo. Executable sizes exclude shared libraries and child programs.</p>

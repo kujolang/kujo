@@ -1,6 +1,6 @@
 # Kujo Tiny Builds · Batch 3
 
-Seven experimental Linux x86-64 tools on `bench/tiny-builds-batch-3`, branched from Batch 2 at 6435cc70. [Earlier dashboard and social charts](https://kujo-tiny-builds.devio-digital.workers.dev/batch-3) · [Earlier hosted verification](https://github.com/kujolang/kujo/actions/runs/51796443579).
+Seven experimental Linux x86-64 tools on `bench/tiny-builds-batch-3`, branched from Batch 2 at 6435cc70. [Dashboard and social charts](https://kujo-tiny-builds.devio-digital.workers.dev/batch-3) · [Earlier hosted verification](https://github.com/kujolang/kujo/actions/runs/51796443579).
 
 The compiler lowers Kujo directly to ELF. Each candidate is a standalone file without libc, a Kujo runtime, interpreter or dynamic dependencies. The compiler itself uses Rust. The benchmarks run external GNU programs only as separate controls. The `xargs` benchmarks run the specified child program on each side. The `find` benchmarks only inspect files. Its size is excluded from both file sizes, and execution time includes the child.
 
@@ -20,7 +20,7 @@ Both walkers store directory batches for the active path, capped at roughly 16 M
 
 ## Hardening at a6ffb0ed
 
-See the [audit and measurements](../../../docs/audits/repository-hardening.md), [raw results](results/hardening/) and [hosted run](https://github.com/kujolang/kujo/actions/runs/51801429911). The walkers now reuse storage across roots. Invalid predicates are checked before traversal, file lists respect type filters, and empty xargs calls with suppressed dispatch skip command lookup. The large-subopt pipeline below missed a failed diff in the earlier build. The new test checks exit status and applies both directions of the patch under a 64 MiB address-space limit. The older dashboard and tables below describe the previous binaries.
+See the [audit and measurements](../../../docs/audits/repository-hardening.md), [raw results](results/hardening/) and [hosted run](https://github.com/kujolang/kujo/actions/runs/51801429911). The walkers now reuse storage across roots. Invalid predicates are checked before traversal, file lists respect type filters, and empty xargs calls with suppressed dispatch skip command lookup. The large-subopt pipeline below missed a failed diff in the earlier build. The new test checks exit status and applies both directions of the patch under a 64 MiB address-space limit. The historical tables below describe the previous binaries.
 
 ## Reproduce
 
