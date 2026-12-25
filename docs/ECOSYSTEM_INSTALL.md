@@ -29,6 +29,53 @@ The installer uses user-owned directories by default and does not require `sudo`
 
 Use `--prefix` and `--bin-dir` to change these locations. Use a release tag or commit ref for reproducible onboarding; `main` is the development default.
 
+### Windows (native PowerShell)
+
+[`install.ps1`](../install.ps1) is the native Windows counterpart to `install.sh`.
+It supports Windows PowerShell 5.1 and PowerShell 7+, runs without Bash, and
+mirrors the same profiles, pinned ref validation, release manifest rules, and
+checksum-verified runtime install:
+
+```powershell
+irm https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 | iex
+```
+
+For scripted or customized installs, download `install.ps1` and invoke it with
+parameters such as `-Core`, `-Group <name>`, `-All`, `-Package dispatch`,
+`-ReleaseManifest <path-or-url>`, `-Ref`, `-RepoRef`, `-Prefix`, `-BinDir`,
+`-Version`, `-Source`, `-RuntimeOnly`, `-NoModifyPath`, or `-DryRun`:
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1 -List
+powershell -ExecutionPolicy Bypass -File install.ps1 -Package dispatch -ReleaseManifest .\dispatch-v1.2.0.refs
+```
+
+Windows default locations:
+
+| Location | Purpose |
+| --- | --- |
+| `%USERPROFILE%\.kujo\sources\` | Source snapshots for the selected tools, with `.kujo-install-ref` markers |
+| `%USERPROFILE%\.kujo\install.json` | Selected ref, profiles, and install paths |
+| `%USERPROFILE%\.kujo\bin\` | `kujo.exe` and native `.cmd` command shims |
+
+`set "DISPATCH_ROOT=..."`, `AI_SDK_PATH`, and `DISPATCH_SDK_BRIDGE_SCRIPT` are set
+by the generated `dispatch.cmd`. Shell-kind ecosystem tools receive `.cmd`
+wrappers that invoke Git Bash (or Node.js for `.js` entrypoints); library and
+content repos receive no shim. `-RuntimeOnly` installs only the checksum-verified
+`kujo.exe`. `KUJO_GITHUB_TOKEN` is sent only to supported GitHub hosts, and
+remote release manifests must use HTTPS.
+
+Verify a Windows install in PowerShell:
+
+```powershell
+$env:Path = "$HOME\.kujo\bin;$env:Path"
+kujo --version
+kujo doctor --json
+.\kennel.cmd --version
+.\eval.cmd --help
+```
+
 ### Reproducible product installs
 
 Products that span repositories publish a release manifest containing strict `repo=ref` pins. Install the tested dependency closure with `--package` and `--release-manifest`:

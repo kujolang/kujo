@@ -194,6 +194,17 @@ Expand-Archive $Archive -DestinationPath "$HOME\.kujo\bin" -Force
 & "$HOME\.kujo\bin\kujo.exe" --version
 ```
 
+For an automated checksum-verified install with optional ecosystem `.cmd` shims,
+use [`install.ps1`](../install.ps1) instead of the manual commands above:
+
+```powershell
+irm https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 | iex
+```
+
+By default it installs the verified `kujo.exe` into `%USERPROFILE%\.kujo\bin`,
+which `kujo upgrade` recognizes as a standalone installation; pass
+`-RuntimeOnly` to skip ecosystem sources and shims.
+
 You can run Kujo by full path, from the extracted directory, or by placing the
 binary directory on your `PATH`.
 

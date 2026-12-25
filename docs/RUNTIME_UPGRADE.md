@@ -62,6 +62,12 @@ identified. Use the original package manager for those installations. A custom
 Cargo home is recognized through its Cargo receipts. No ownership claim or
 runtime receipt is written into ecosystem `install.json`.
 
+On Windows, `install.ps1` publishes the checksum-verified `kujo.exe` into
+`%USERPROFILE%\.kujo\bin` (or the directory passed to `-BinDir`) as a standalone
+executable without manager markers, so `kujo upgrade` applies to it. Re-running
+`install.ps1` replaces that executable from a verified release and preserves
+previously installed ecosystem sources and `.cmd` shims.
+
 ## Verification, replacement, and recovery
 
 Requests require HTTPS, allow at most five redirects, use a 10-second connect
