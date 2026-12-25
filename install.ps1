@@ -24,6 +24,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$Script:SavedProgressPreference = $ProgressPreference
+$ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 function Get-EnvValue([string]$Name, [string]$Default) {
@@ -73,7 +75,9 @@ function New-InstallTempDir([string]$Label) {
     $root = Get-EnvValue "TEMP" ""
     if ([string]::IsNullOrEmpty($root)) { $root = Get-EnvValue "TMP" "" }
     if ([string]::IsNullOrEmpty($root)) { $root = [IO.Path]::GetTempPath() }
-    $path = Join-Path $root ("kujo-install-" + $Label + "-" + [guid]::NewGuid().ToString("N"))
+    # Keep temp directory names short so deep archive paths stay well below
+    # Windows MAX_PATH (260 chars) on PowerShell 5.1 / .NET Framework.
+    $path = Join-Path $root ("kj-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
     New-Item -ItemType Directory -Path $path -Force | Out-Null
     $Script:InstallTempPaths.Add($path)
     return $path
@@ -229,9 +233,35 @@ function Download-File([string]$Url, [string]$OutFile, [switch]$AllowFailure) {
         New-Item -ItemType Directory -Path $parent -Force | Out-Null
     }
     $lastError = ""
+    # Prefer native curl.exe (built into Windows 10/11): streams directly to
+    # disk at full bandwidth, avoids PS 5.1 Invoke-WebRequest buffering/progress
+    # overhead, and handles IPv4/IPv6 fallback on NAT64 networks.
+    $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+    if ($null -ne $curl) {
+        $curlArgs = @(
+            "-fsSL",
+            "--retry", "3",
+            "--retry-delay", "1",
+            "--connect-timeout", "15",
+            "--max-time", "300",
+            "--proto-redir", "=https",
+            "--output", $OutFile
+        )
+        if ($headers.ContainsKey("Authorization")) {
+            $token = [Environment]::GetEnvironmentVariable("KUJO_GITHUB_TOKEN")
+            $curlArgs += @("-H", "Authorization: Bearer $token")
+        }
+        $curlArgs += $Url
+        & $curl.Source @curlArgs 2>$null
+        if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $OutFile)) { return $true }
+        $lastError = "curl.exe exited with code $LASTEXITCODE"
+        if (Test-Path -LiteralPath $OutFile) {
+            Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue
+        }
+    }
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         try {
-            Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing -Headers $headers -TimeoutSec 30
+            Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing -Headers $headers -TimeoutSec 60
             return $true
         } catch {
             $lastError = $_.Exception.Message
@@ -241,21 +271,29 @@ function Download-File([string]$Url, [string]$OutFile, [switch]$AllowFailure) {
             if ($attempt -lt 3) { Start-Sleep -Seconds ([Math]::Pow(2, $attempt - 1)) }
         }
     }
-    # Some Windows hosts resolve GitHub to unreachable NAT64 addresses in .NET.
-    # Fall back to curl.exe with the same HTTPS and token scoping rules.
-    $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
-    if ($null -ne $curl) {
-        $curlArgs = @("-fsSL", "--retry", "3", "--proto-redir", "=https", "--max-time", "180", "--output", $OutFile)
-        if ($headers.ContainsKey("Authorization")) {
-            $token = [Environment]::GetEnvironmentVariable("KUJO_GITHUB_TOKEN")
-            $curlArgs += @("-H", "Authorization: Bearer $token")
-        }
-        $curlArgs += $Url
-        & $curl.Source @curlArgs 2>$null
-        if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $OutFile)) { return $true }
-    }
     if ($AllowFailure) { return $false }
     Die "download failed after 3 attempts: $Url ($lastError)"
+}
+
+function Expand-ZipArchive([string]$Archive, [string]$DestinationDir) {
+    if (-not (Test-Path -LiteralPath $DestinationDir)) {
+        New-Item -ItemType Directory -Path $DestinationDir -Force | Out-Null
+    }
+    # Prefer Windows built-in bsdtar (tar.exe) when available: extracts ZIPs in
+    # native code and handles deep repository paths without .NET MAX_PATH errors.
+    $tar = Get-Command tar.exe -ErrorAction SilentlyContinue
+    if ($null -ne $tar) {
+        & $tar.Source -xf $Archive -C $DestinationDir 2>$null
+        if ($LASTEXITCODE -eq 0) { return }
+        Get-ChildItem -LiteralPath $DestinationDir -Force -ErrorAction SilentlyContinue |
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    try {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($Archive, $DestinationDir)
+    } catch {
+        Expand-Archive -LiteralPath $Archive -DestinationPath $DestinationDir -Force
+    }
 }
 
 function Load-ReleaseManifest([string]$Source) {
@@ -325,13 +363,13 @@ function Fetch-Repo([string]$Repo) {
         return
     }
     $tempDir = New-InstallTempDir ("source-" + $Repo)
-    $archive = Join-Path $tempDir "source.zip"
-    $extractDir = Join-Path $tempDir "extract"
+    $archive = Join-Path $tempDir "s.zip"
+    $extractDir = Join-Path $tempDir "x"
     New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
 
     Log "downloading $($Script:Owner)/$Repo at $selectedRef"
     Download-File (Get-CodeloadUrl $Repo $selectedRef) $archive | Out-Null
-    Expand-Archive -LiteralPath $archive -DestinationPath $extractDir -Force
+    Expand-ZipArchive $archive $extractDir
     $topDirs = @(Get-ChildItem -LiteralPath $extractDir -Force -Directory)
     if ($topDirs.Count -ne 1) { Die "GitHub archive for $Repo did not contain a single source directory" }
 
@@ -423,7 +461,7 @@ function Install-KujoFromRelease([string]$ReleaseTag, [bool]$AllowUnavailable) {
 
     $extractDir = Join-Path $tempDir "extract"
     New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
-    Expand-Archive -LiteralPath $archive -DestinationPath $extractDir -Force
+    Expand-ZipArchive $archive $extractDir
     $extractedExe = Join-Path $extractDir "kujo.exe"
     if (-not (Test-Path -LiteralPath $extractedExe -PathType Leaf)) {
         Die "Kujo release artifact did not contain a file named kujo.exe"
@@ -458,6 +496,42 @@ function Install-KujoFromSource {
     Log "installed source-built Kujo to $($Script:BinPath)\kujo.exe"
 }
 
+function Fetch-KujoModules {
+    # Prebuilt binary installs only need the shared modules/*.kujo files (~75 KB)
+    # rather than the full 150+ MB kujo source archive (which includes vendor/).
+    $selectedRef = Get-RepoRef "kujo"
+    $destination = Get-RepoDir "kujo"
+    $modulesDir = Join-Path $destination "modules"
+    $marker = Join-Path $destination ".kujo-install-ref"
+    if ((Test-Path -LiteralPath $marker -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $modulesDir "cli.kujo") -PathType Leaf) -and
+        ((Get-Content -LiteralPath $marker -TotalCount 1).Trim() -ceq $selectedRef)) {
+        Log "kujo modules already installed at ref $selectedRef"
+        return
+    }
+    if ($Script:DryRunFlag) {
+        Log "would download shared Kujo modules from $($Script:Owner)/kujo at $selectedRef"
+        return
+    }
+    $tempDir = New-InstallTempDir "kujo-modules"
+    $stagedModules = Join-Path $tempDir "modules"
+    New-Item -ItemType Directory -Path $stagedModules -Force | Out-Null
+    $baseRaw = "https://raw.githubusercontent.com/$($Script:Owner)/kujo/$selectedRef/modules"
+    Log "downloading shared Kujo modules at $selectedRef"
+    $cliOk = Download-File "$baseRaw/cli.kujo" (Join-Path $stagedModules "cli.kujo") -AllowFailure
+    if (-not $cliOk) {
+        Log "lightweight module fetch unavailable for $selectedRef; falling back to full kujo source archive"
+        Fetch-Repo "kujo"
+        return
+    }
+    foreach ($moduleName in @("awk.kujo", "du.kujo", "find.kujo", "jq.kujo", "search.kujo")) {
+        Download-File "$baseRaw/$moduleName" (Join-Path $stagedModules $moduleName) -AllowFailure | Out-Null
+    }
+    New-Item -ItemType Directory -Path $modulesDir -Force | Out-Null
+    Copy-Item -Path (Join-Path $stagedModules "*.kujo") -Destination $modulesDir -Force
+    Write-Utf8NoBom $marker ($selectedRef + "`n")
+}
+
 function Install-Kujo {
     $selectedRef = Get-RepoRef "kujo"
     $releaseTag = if ($selectedRef -eq "main") { $Script:ReleaseVersion } else { $selectedRef }
@@ -480,8 +554,9 @@ function Install-Kujo {
     }
     Publish-KujoBinary $extractedExe
     if (-not $Script:RuntimeOnlyFlag) {
-        # Ecosystem tools import modules/cli.kujo; retain the selected Kujo sources.
-        Fetch-Repo "kujo"
+        # Ecosystem tools import modules/cli.kujo; fetch only shared modules
+        # instead of downloading the 150+ MB vendored source archive.
+        Fetch-KujoModules
     }
     Log "installed Kujo $releaseTag (windows-x64) to $($Script:BinPath)\kujo.exe"
 }
@@ -751,7 +826,7 @@ function Resolve-Options {
 }
 
 function Show-Summary {
-    $profiles = if ($Script:SelectedGroups.Count -gt 0) { $Script:SelectedGroups -join " " } else { "none" }
+    $profiles = if ($Script:RuntimeOnlyFlag) { "runtime-only" } elseif ($Script:SelectedGroups.Count -gt 0) { $Script:SelectedGroups -join " " } else { "none" }
     $packageLabel = if ($Script:InstallPackage) { $Script:InstallPackage } else { "none" }
     @"
 
@@ -798,4 +873,5 @@ try {
     Show-Summary
 } finally {
     Cleanup-InstallTemp
+    $ProgressPreference = $Script:SavedProgressPreference
 }

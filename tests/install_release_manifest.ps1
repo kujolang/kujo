@@ -232,7 +232,7 @@ try {
         throw "unexpected mock download: $Url"
     }
 
-    foreach ($name in @("Get-EnvValue", "Die", "Log", "Cleanup-InstallTemp", "New-InstallTempDir", "Get-UniqueBackupPath", "Get-WindowsTarget", "Verify-Sha256", "Publish-KujoBinary", "Install-KujoFromRelease")) {
+    foreach ($name in @("Get-EnvValue", "Die", "Log", "Cleanup-InstallTemp", "New-InstallTempDir", "Get-UniqueBackupPath", "Get-WindowsTarget", "Verify-Sha256", "Expand-ZipArchive", "Publish-KujoBinary", "Install-KujoFromRelease")) {
         Import-InstallerFunction $name
     }
 
