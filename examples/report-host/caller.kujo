@@ -1,0 +1,25 @@
+# Runner, trusted entrypoint, deadline in ms and optional cancellation file.
+func reject(reason) {
+    print(to_json({"host_error":reason}))
+    exit(6)
+}
+
+let argv := args()
+mut raw := ""
+try { raw = read_stdin(65536) } except problem { reject("input") }
+mut options := {"inherit_env":false,"env":{"KUJO_MODULE_PATH":path_absolute("modules")},
+    "stdin":raw,"timeout_ms":parse_int(argv[2]),"max_output_bytes":8192}
+if len(argv) == 4 { options["cancel_file"] = argv[3] }
+let child := spawn_process([argv[0],"run","--untrusted","--isolated-imports",argv[1]],options)
+if child.cancelled { reject("cancelled") }
+if child.timed_out { reject("timeout") }
+if child.stdout_truncated { reject("oversize") }
+mut reply := null
+try { reply = parse_json(child.stdout) } except problem { reject("protocol") }
+if type(reply) != "dict" || get_default(reply,"v",0) != 1 { reject("protocol") }
+if child.exitcode == 0 && get_default(reply,"ok",null) == true && has_key(reply,"results") == 1 {
+    print(trim(child.stdout))
+} else if child.exitcode == 4 && get_default(reply,"ok",null) == false && has_key(reply,"error") == 1 {
+    print(trim(child.stdout))
+    exit(4)
+} else { reject("protocol") }

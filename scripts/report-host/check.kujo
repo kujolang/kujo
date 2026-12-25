@@ -1,0 +1,47 @@
+# The same fixture table and transport faults drive every consumer.
+async func cancel_later(path) {
+    sleep(500)
+    write_file(path,"cancel")
+    return true
+}
+
+func check(prefix,runner,entry,input,expected,status,deadline,cancel) {
+    mut command := [...prefix,runner,entry,to_string(deadline)]
+    if cancel != "" { command = push(command,cancel) }
+    let result := spawn_process(command,{"stdin":input,"max_output_bytes":8192,"timeout_ms":10000})
+    if result.timed_out || result.stdout_truncated || result.exitcode != status || result.stderr != "" {
+        throw("host transport mismatch for " + entry + " (exit " + to_string(result.exitcode) + ")")
+    }
+    if to_json(parse_json(result.stdout)) != to_json(expected) { throw("host payload mismatch for " + entry) }
+}
+
+let argv := args()
+let runner := argv[0]
+let marker := argv[4]
+let base := "examples/report-host/"
+let fixtures := "tests/fixtures/report_host/"
+let cases := json_file_read(fixtures + "cases.json",65536)
+let clients := [
+    ["kujo",runner,"run","--allow-fs-read","--allow-process-exec",base + "caller.kujo","--"],
+    ["php",argv[1],base + "caller.php"],
+    ["javascript",argv[2],base + "caller.mjs"],
+    ["python",argv[3],base + "caller.py"]
+]
+for client in clients {
+    let prefix := slice(client,1,len(client))
+    print(client[0])
+    for item in cases {
+        check(prefix,runner,base + "invoke.kujo",item["input"],item["output"],item["exit"],5000,"")
+        print(item["name"] + " " + to_string(item["exit"]))
+    }
+    check(prefix,runner,fixtures + "oversize.kujo","",{"host_error":"oversize"},6,5000,"")
+    check(prefix,runner,fixtures + "malformed.kujo","",{"host_error":"protocol"},6,5000,"")
+    check(prefix,runner,fixtures + "noisy.kujo","",{"v":1,"ok":true,"results":[]},0,5000,"")
+    check(prefix,runner,fixtures + "stall.kujo","",{"host_error":"timeout"},6,200,"")
+    let stop := marker + "-" + client[0]
+    let pending := cancel_later(stop)
+    check(prefix,runner,fixtures + "stall.kujo","",{"host_error":"cancelled"},6,5000,stop)
+    promise_wait(pending)
+    delete_file(stop)
+    print("output limit, malformed reply, stderr separation, deadline and cancellation passed")
+}

@@ -1,0 +1,2 @@
+eprint("application diagnostic")
+print(to_json({"v":1,"ok":true,"results":[]}))
