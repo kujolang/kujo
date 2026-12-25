@@ -305,6 +305,7 @@ adoption. Use process isolation for workloads that require it.
 ## Verification and release checklist
 
 **V1–V4 verified · 2026-12-25.** V5 awaits an independent participant.
+[Follow-up hardening across all twelve initiatives](audits/repository-hardening-2026-12-25-serious-scripting.md) records the corrected contracts, regression runs and before/after measurements.
 
 [Integrated candidate and evidence by gate](audits/serious-scripting-qualification.md)
 
