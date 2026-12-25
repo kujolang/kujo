@@ -1,50 +1,6 @@
 import { bindZoom } from "./microscope.js";
-import { patterns } from "./photos.js";
-// Fictional records shared by the two evidence boards and the laboratory form.
-export const files = [
-    {
-        number: "06-04182",
-        name: "Elena Ríos",
-        scene: "Coral Inn · Room 312",
-        date: "06 OCT 2006",
-        time: "08:42",
-    },
-    {
-        number: "06-04205",
-        name: "Peter Walsh",
-        scene: "South Basin · Pier 4",
-        date: "08 OCT 2006",
-        time: "19:15",
-    },
-    {
-        number: "06-04316",
-        name: "Ruth Bell",
-        scene: "Palm Diner · Rear lot",
-        date: "14 OCT 2006",
-        time: "23:09",
-    },
-];
-
-// These are fictional desk notes, distinct from the user's saved observations.
-const logs = [
-    [
-        "Check key log",
-        "Room 312",
-        "The front desk log shows a second key issued at 07:10. Compare the key register with the entry camera. The scene overview shows marker 3 beside the bed.",
-    ],
-    [
-        "Who had keys?",
-        "Pier four",
-        "The dockmaster reported a gate left open at dusk. Match the south gate log to the marina photographs. The pool study is indexed to the concrete approach.",
-    ],
-    [
-        "Pull CCTV!",
-        "Rear exit",
-        "A handbag was logged at marker 7. Review the diner’s rear camera and compare the trail and partial tread exhibits against the scene log.",
-    ],
-];
 export function caseGallery(lab, atlas, plates) {
-    return files.map((file, index) => {
+    return lab.files.map((file, index) => {
         const photos = [file.name, file.scene].map((label, row) => {
             const image = document.createElement("canvas");
             image.width = image.height = 504;
@@ -57,11 +13,11 @@ export function caseGallery(lab, atlas, plates) {
             if (lab.caseId(18 + i) === index + 1)
                 photos.push({
                     image,
-                    label: "S" + (i + 1) + " / " + patterns[i].title,
+                    label: "S" + (i + 1) + " / " + lab.studies[17 + i][0],
                     id: 18 + i,
                 });
         }
-        return { ...file, log: logs[index], photos };
+        return { ...file, log: [5, 6, 7].map((k) => lab.text(1, index + 1, k)), photos };
     });
 }
 

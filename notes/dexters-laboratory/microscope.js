@@ -1,6 +1,6 @@
 import { gestures } from "./gestures.js";
-import { photos, credit } from "./photos.js";
-export function microscope(touch, images, place) {
+import { credit } from "./photos.js";
+export function microscope(touch, photos, images, place) {
     const $ = (id) => document.getElementById(id);
     const field = $("field"),
         photo = $("microImage"),

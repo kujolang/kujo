@@ -9,7 +9,8 @@ export function laboratory(bytes) {
         if (!pointer) throw Error("Cannot allocate the Blood engine");
         return pointer;
     };
-    const graph = allocate(16384 * 8),
+    const utf8 = allocate(2048),
+        graph = allocate(16384 * 8),
         scratch = allocate(size * 8),
         offsets = allocate(4096 * 4),
         synopsis = allocate(14 * 8),
@@ -21,6 +22,15 @@ export function laboratory(bytes) {
         gridSize = 226 * 256 + 2,
         grid = allocate(gridSize * 8),
         pixels = allocate(256 * 112);
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const decode = (n) => decoder.decode(new Uint8Array(e.memory.buffer, utf8, n));
+    const text = (section, id, field = 0) => decode(e.lab_text(utf8, 2048, section, id, field));
+    const studies = Array.from({ length: 21 }, (_, i) => [0, 1, 2].map((k) => text(0, i + 1, k)));
+    const files = Array.from({ length: 3 }, (_, i) =>
+        Object.fromEntries(
+            ["number", "name", "scene", "date", "time"].map((key, k) => [key, text(1, i + 1, k)]),
+        ),
+    );
     const room = {
         model() {
             const n = e.lab_scene(graph, 16384);
@@ -157,6 +167,11 @@ export function laboratory(bytes) {
         a,
         select,
         edit,
+        text,
+        studies,
+        files,
+        describe: (row, sequence = 0, id = 0) =>
+            decode(e.lab_describe(utf8, 2048, sequence, id, ...(row ?? [0, 0, 0, 0, 0, 0]))),
         rows,
         summary,
         prev: e.lab_prev,

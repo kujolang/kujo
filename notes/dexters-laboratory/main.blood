@@ -1237,3 +1237,347 @@ fn refreshments(mut g: [f64]) {
     tube(mut g,cup,coffee,0.0,0.31,0.0,0.104,0.006,0.104)
     let _ = ring(mut g,cup,cream,-0.113,0.16,0.0,0.074,0.02,8.0,24.0)
 }
+
+// Training catalog. The browser keeps licensed asset provenance with the images.
+
+fn study_text(id: u32, field: u32) -> str {
+    if id == 1 {
+        if field == 0 { return "Oblique" }
+        if field == 1 { return "Estimate the short axis as a fraction of the long one. Flatten the bench to check." }
+        if field == 2 { return "108 / 216 source pixels = 0.50. Tilt changes the view. The slide stays the same." }
+    }
+    if id == 2 {
+        if field == 0 { return "Round" }
+        if field == 1 { return "Which way does its long axis point?" }
+        if field == 2 { return "Equal diameters. No unique long axis." }
+    }
+    if id == 3 {
+        if field == 0 { return "Needle" }
+        if field == 1 { return "Compare this with slide 01." }
+        if field == 2 { return "48 / 320 = 0.15. A much narrower ellipse." }
+    }
+    if id == 4 {
+        if field == 0 { return "Satellites" }
+        if field == 1 { return "Which marks belong inside the central outline?" }
+        if field == 2 { return "The central circle stands alone. Keep the detached dots separate." }
+    }
+    if id == 5 {
+        if field == 0 { return "Taper" }
+        if field == 1 { return "Follow the row from left to right." }
+        if field == 2 { return "Seven marks decrease in size. Their order in time is unknown." }
+    }
+    if id == 6 {
+        if field == 0 { return "Fan" }
+        if field == 1 { return "Look for a common orientation." }
+        if field == 2 { return "The axes spread across a range of orientations." }
+    }
+    if id == 7 {
+        if field == 0 { return "Mist" }
+        if field == 1 { return "Would counting visible shapes recover every dot?" }
+        if field == 2 { return "Some overlap. A visible blob can contain multiple dots." }
+    }
+    if id == 8 {
+        if field == 0 { return "Overlap" }
+        if field == 1 { return "Can you trace two complete boundaries?" }
+        if field == 2 { return "Both contours are interrupted. Skip a single ellipse fit." }
+    }
+    if id == 9 {
+        if field == 0 { return "Crop" }
+        if field == 1 { return "Look at all four edges of the frame." }
+        if field == 2 { return "Both shapes are clipped. Full lengths are unavailable." }
+    }
+    if id == 10 {
+        if field == 0 { return "Brush" }
+        if field == 1 { return "Try to identify one continuous oval." }
+        if field == 2 { return "The parallel streaks have irregular ends. Reject the ellipse model." }
+    }
+    if id == 11 {
+        if field == 0 { return "Arc" }
+        if field == 1 { return "Compare the left and right ends." }
+        if field == 2 { return "The long axes turn along the curve. The shape alone gives no time sequence." }
+    }
+    if id == 12 {
+        if field == 0 { return "Outlier" }
+        if field == 1 { return "One axis misses the center. Find it before revealing the lines." }
+        if field == 2 { return "Upper left, around ten o’clock. The lines show construction geometry only." }
+    }
+    if id == 13 {
+        if field == 0 { return "Blood drops" }
+        if field == 1 { return "Compare the isolated drops with the larger joined stain. Flag a boundary you can trace." }
+        if field == 2 { return "" }
+    }
+    if id == 14 {
+        if field == 0 { return "Dried drops" }
+        if field == 1 { return "Four dried plasma samples on glass. Compare the rims and cracks as the red cell fraction changes from 0 to 15, 30 and 45 percent." }
+        if field == 2 { return "" }
+    }
+    if id == 15 {
+        if field == 0 { return "Blood smear" }
+        if field == 1 { return "Giemsa-stained adult blood smear. Compare the large purple cells with the smaller, pale-centered discs." }
+        if field == 2 { return "" }
+    }
+    if id == 16 {
+        if field == 0 { return "Red cells" }
+        if field == 1 { return "Human red cells photographed at 1,000×. Find an isolated cell and compare its outline with a cluster." }
+        if field == 2 { return "" }
+    }
+    if id == 17 {
+        if field == 0 { return "Fluorescence" }
+        if field == 1 { return "Red cell membranes stained with a fluorescent dye on glass. Inspect the bright rims and the original 20 µm scale bar." }
+        if field == 2 { return "" }
+    }
+    if id == 18 {
+        if field == 0 { return "Droplets" }
+        if field == 1 { return "A cluster of round deposits and fine satellite spots on glazed tile. Flag a detail for the report." }
+        if field == 2 { return "A cluster of round deposits and fine satellite spots on glazed tile." }
+    }
+    if id == 19 {
+        if field == 0 { return "Pool" }
+        if field == 1 { return "A continuous dark deposit with an irregular margin on concrete. Flag a detail for the report." }
+        if field == 2 { return "A continuous dark deposit with an irregular margin on concrete." }
+    }
+    if id == 20 {
+        if field == 0 { return "Drip trail" }
+        if field == 1 { return "A diagonal sequence of separate drops on a pale floor. Flag a detail for the report." }
+        if field == 2 { return "A diagonal sequence of separate drops on a pale floor." }
+    }
+    if id == 21 {
+        if field == 0 { return "Tread transfer" }
+        if field == 1 { return "A partial tread pattern with gaps and a smeared edge. Flag a detail for the report." }
+        if field == 2 { return "A partial tread pattern with gaps and a smeared edge." }
+    }
+    ""
+}
+
+fn file_text(id: u32, field: u32) -> str {
+    if id == 1 {
+        if field == 0 { return "06-04182" }
+        if field == 1 { return "Elena Ríos" }
+        if field == 2 { return "Coral Inn · Room 312" }
+        if field == 3 { return "06 OCT 2006" }
+        if field == 4 { return "08:42" }
+        if field == 5 { return "Check key log" }
+        if field == 6 { return "Room 312" }
+        if field == 7 { return "The front desk log shows a second key issued at 07:10. Compare the key register with the entry camera. The scene overview shows marker 3 beside the bed." }
+    }
+    if id == 2 {
+        if field == 0 { return "06-04205" }
+        if field == 1 { return "Peter Walsh" }
+        if field == 2 { return "South Basin · Pier 4" }
+        if field == 3 { return "08 OCT 2006" }
+        if field == 4 { return "19:15" }
+        if field == 5 { return "Who had keys?" }
+        if field == 6 { return "Pier four" }
+        if field == 7 { return "The dockmaster reported a gate left open at dusk. Match the south gate log to the marina photographs. The pool study is indexed to the concrete approach." }
+    }
+    if id == 3 {
+        if field == 0 { return "06-04316" }
+        if field == 1 { return "Ruth Bell" }
+        if field == 2 { return "Palm Diner · Rear lot" }
+        if field == 3 { return "14 OCT 2006" }
+        if field == 4 { return "23:09" }
+        if field == 5 { return "Pull CCTV!" }
+        if field == 6 { return "Rear exit" }
+        if field == 7 { return "A handbag was logged at marker 7. Review the diner’s rear camera and compare the trail and partial tread exhibits against the scene log." }
+    }
+    ""
+}
+
+fn tool_text(id: u32, field: u32) -> str {
+    if id == 0 {
+        if field == 0 { return "" }
+        if field == 1 { return "" }
+    }
+    if id == 1 {
+        if field == 0 { return "Calipers" }
+        if field == 1 { return "Drag along the long diameter. Set the short axis below." }
+    }
+    if id == 2 {
+        if field == 0 { return "Thread" }
+        if field == 1 { return "Drag through a mark to extend its axis across the card." }
+    }
+    if id == 3 {
+        if field == 0 { return "Flag" }
+        if field == 1 { return "Select a point to flag it for review." }
+    }
+    if id == 4 {
+        if field == 0 { return "Exclusion" }
+        if field == 1 { return "Select an unreliable boundary and give a reason." }
+    }
+    ""
+}
+
+fn status_text(id: u32, field: u32) -> str {
+    if id == 0 {
+        if field == 0 { return "Pending" }
+    }
+    if id == 1 {
+        if field == 0 { return "Recorded" }
+    }
+    if id == 2 {
+        if field == 0 { return "Within reference tolerance" }
+    }
+    if id == 3 {
+        if field == 0 { return "Review the mark" }
+    }
+    if id == 4 {
+        if field == 0 { return "Excluded with reason" }
+    }
+    ""
+}
+
+// All generated text uses caller-owned UTF-8 storage. Return the new end
+// offset so a report can be built without heap allocations or callbacks.
+fn append(mut dest: [u8], at: u64, s: str) -> u64 {
+    let n = s.len()
+    if at+n > dest.len() { return at }
+    for i in 0..n { dest[at+i] = s.byte(i) }
+    at+n
+}
+
+fn digit(mut dest: [u8], at: u64, v: u64) -> u64 {
+    if at >= dest.len() { return at }
+    dest[at] = (48+v%10).to_u8()
+    at+1
+}
+
+fn integer(mut dest: [u8], at: u64, v: u64) -> u64 {
+    let divisor: u64 = 1
+    while v/divisor >= 10 { divisor = divisor*10 }
+    let pos = at
+    while divisor > 0 {
+        pos = digit(mut dest,pos,v/divisor)
+        divisor = divisor/10
+    }
+    pos
+}
+
+fn decimal(mut dest: [u8], at: u64, v: f64) -> u64 {
+    let scaled = (std.f64.abs(v)*100.0+0.5).to_u64()
+    let pos = at
+    if v < 0.0 { pos = append(mut dest,pos,"-") }
+    pos = integer(mut dest,pos,scaled/100)
+    if scaled%100 == 0 { return pos }
+    pos = append(mut dest,pos,".")
+    pos = digit(mut dest,pos,scaled/10)
+    if scaled%10 == 0 { return pos }
+    digit(mut dest,pos,scaled)
+}
+
+fn plate_name(mut dest: [u8], at: u64, id: u32) -> u64 {
+    let pos = at
+    let number = id.to_u64()
+    if category(id) == 2 {
+        pos = append(mut dest,pos,"S")
+        number = number-17
+    } else if category(id) == 1 {
+        pos = append(mut dest,pos,"P")
+        number = number-12
+    } else if id < 10 {
+        pos = append(mut dest,pos,"0")
+    }
+    integer(mut dest,pos,number)
+}
+
+fn orientation(mut dest: [u8], at: u64, degrees: f64) -> u64 {
+    if degrees < 0.0 { return append(mut dest,at,"undefined") }
+    let pos = decimal(mut dest,at,degrees)
+    append(mut dest,pos,"°")
+}
+
+// Shared by the live preview, journal replay, printed form and export.
+// Personal notes stay in the browser and are appended as text at the end.
+@export("lab_describe")
+pub fn describe(mut out: [u8], sequence: u32, id: u32, op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> u32 {
+    let at: u64 = 0
+    if sequence > 0 {
+        at = append(mut out,at,"#")
+        at = integer(mut out,at,sequence.to_u64())
+        at = append(mut out,at," · ")
+        at = plate_name(mut out,at,id)
+        at = append(mut out,at," · ")
+    }
+    if op == 0 { return append(mut out,at,"No marks yet").to_u32() }
+    if op == 5 { return append(mut out,at,"Cleared marks").to_u32() }
+    if op == 6 { return append(mut out,at,"Revealed reference").to_u32() }
+    if op == 7 { return append(mut out,at,"Note · ").to_u32() }
+    if op == 8 { return append(mut out,at,"Hid reference").to_u32() }
+    if op >= 3 {
+        at = append(mut out,at,tool_text(op,0))
+        at = append(mut out,at," at ")
+        at = decimal(mut out,at,x)
+        at = append(mut out,at,", ")
+        at = decimal(mut out,at,y)
+        if op == 4 { at = append(mut out,at," · ") }
+        return at.to_u32()
+    }
+    let len = distance(u-x,v-y)
+    if len < 1.0 { return append(mut out,at,"Drag at least one pixel.").to_u32() }
+    let angle = metric(2,x,y,u,v,width)
+    if op == 1 {
+        at = decimal(mut out,at,len)
+        at = append(mut out,at," × ")
+        at = decimal(mut out,at,width)
+        at = append(mut out,at," px  /  ")
+        at = decimal(mut out,at,width/len)
+        at = append(mut out,at,"\nOrientation ")
+        return orientation(mut out,at,angle).to_u32()
+    }
+    at = append(mut out,at,"Axis ")
+    at = orientation(mut out,at,angle)
+    at = append(mut out,at," · Center offset ")
+    at = decimal(mut out,at,metric(3,x,y,u,v,width))
+    append(mut out,at," px").to_u32()
+}
+
+fn report_text(mut out: [u8], id: u32, field: u32) -> u64 {
+    let file = case_number(id)
+    if field == 0 {
+        if file > 0 { return append(mut out,0,"AI-generated training reconstruction") }
+        if category(id) == 1 { return append(mut out,0,"Photographic reference") }
+        return append(mut out,0,"Synthetic training study")
+    }
+    if field == 1 {
+        if category(id) == 0 { return append(mut out,0,"source pixels") }
+        return append(mut out,0,"600 × 600 display grid pixels")
+    }
+    if field == 2 {
+        if file == 0 { return append(mut out,0,"Reference only") }
+        let at = append(mut out,0,"HC ")
+        return append(mut out,at,file_text(file,0))
+    }
+    if field == 3 {
+        if file == 0 { return append(mut out,0,"Unassigned") }
+        return append(mut out,0,file_text(file,1))
+    }
+    if field == 4 {
+        if file == 0 { return append(mut out,0,"Reference library") }
+        return append(mut out,0,file_text(file,2))
+    }
+    if field == 5 {
+        if file == 0 { return append(mut out,0,"N/A") }
+        let at = append(mut out,0,file_text(file,3))
+        at = append(mut out,at," ")
+        return append(mut out,at,file_text(file,4))
+    }
+    if field == 6 {
+        let at: u64 = 0
+        if file > 0 {
+            at = append(mut out,at,study_text(id,2))
+            at = append(mut out,at," ")
+        }
+        at = append(mut out,at,"Visual inspection on a 600 × 600 grid. Measurements are in ")
+        if category(id) == 0 { return append(mut out,at,"source pixels.") }
+        return append(mut out,at,"display grid pixels.")
+    }
+    plate_name(mut out,0,id)
+}
+
+@export("lab_text")
+pub fn read_text(mut out: [u8], section: u32, id: u32, field: u32) -> u32 {
+    if section == 0 { return append(mut out,0,study_text(id,field)).to_u32() }
+    if section == 1 { return append(mut out,0,file_text(id,field)).to_u32() }
+    if section == 2 { return append(mut out,0,tool_text(id,field)).to_u32() }
+    if section == 3 { return append(mut out,0,status_text(id,field)).to_u32() }
+    report_text(mut out,id,field).to_u32()
+}

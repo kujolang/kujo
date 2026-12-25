@@ -190,3 +190,13 @@ test("Blood supplies a complete acyclic room graph and all animated handles", ()
     for (let id = 1; id <= 10; id++) assert.ok(actions.has(id));
     for (let id = 32; id < 44; id++) assert.ok(handles.has(id) && actions.has(id));
 });
+test("The Blood catalog and report writer preserve UTF-8, units, bearings and case labels", () => {
+    const l = lab();
+    assert.ok(l.studies.every(([name, prompt]) => name && prompt));
+    assert.equal(l.files[0].name, "Elena Ríos");
+    assert.equal(l.text(4, 21, 2), "HC 06-04316");
+    assert.equal(l.text(4, 15, 2), "Reference only");
+    assert.equal(l.text(4, 13, 7), "P1");
+    assert.equal(l.describe([3, 1.5, 20.158, 0, 0, 0], 9, 18), "#9 · S1 · Flag at 1.5, 20.16");
+    assert.equal(l.describe([1, 10, 10, 50, 10, 20]), "40 × 20 px  /  0.5\nOrientation 0°");
+});

@@ -1,16 +1,11 @@
-import { files, caseGallery, dossier } from "./cases.js";
+import { caseGallery, dossier } from "./cases.js";
 import { gestures } from "./gestures.js";
 import { specimens } from "./specimens.js";
 import { laboratory } from "./core.js";
 import { makeRoom } from "./room.js";
-import { studies as diagrams } from "./studies.js";
-import { photos, patterns, photoFor, credit } from "./photos.js";
+import { archive, credit } from "./photos.js";
 import { microscope } from "./microscope.js";
 import { spill } from "./film.js";
-const studies = [
-    ...diagrams,
-    ...[...photos, ...patterns].map((p) => [p.title, p.prompt, p.work + " · " + p.author]),
-];
 const $ = (s) => document.querySelector(s);
 async function load(src) {
     const i = new Image();
@@ -21,12 +16,15 @@ async function load(src) {
 async function start() {
     const { wasm, bay, cards } = window.media;
     const lab = laboratory(Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0)));
+    const { files, studies, text } = lab;
+    const photos = archive(studies),
+        photoFor = (id) => photos[id - 13];
     const [sky, drop] = await Promise.all([bay, window.media.drop].map(load));
     const { previews: images, image } = specimens(lab.brush, cards, drop);
     const photoImages = await Promise.all(window.media.photos.map(load));
     const [atlas, cases] = await Promise.all([window.media.stains, window.media.cases].map(load));
     const size = Math.floor(atlas.width / 2);
-    for (let i = 0; i < patterns.length; i++) {
+    for (let i = 0; i < photos.length - 5; i++) {
         const tile = document.createElement("canvas");
         tile.width = tile.height = size;
         tile.getContext("2d").drawImage(atlas, -(i % 2) * size, -Math.floor(i / 2) * size);
@@ -49,7 +47,7 @@ async function start() {
         paintPhoto(c, photo);
         images.push(thumbnail);
     }
-    const openLens = microscope(lab.touch, photoImages, (n) => {
+    const openLens = microscope(lab.touch, photos, photoImages, (n) => {
         select(n, 0);
         go("bench");
     });
@@ -58,8 +56,7 @@ async function start() {
     plate.width = plate.height = 1200;
     const ctx = plate.getContext("2d");
     ctx.scale(2, 2);
-    const num = (id) =>
-        id >= 18 ? "S" + (id - 17) : id > 12 ? "P" + (id - 12) : String(id).padStart(2, "0");
+    const num = (id) => text(4, id, 7);
     const id = () => lab.a[2],
         other = () => lab.a[3];
     const stage = $("#room"),
@@ -80,20 +77,12 @@ async function start() {
     reduced.checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const read = () => lab.rows(id());
     const last = (code) => read().findLast((row) => row[0] === code);
-    function historyLine({ sequence, slide, row }) {
-        const op = row[0];
-        const event =
-            op <= 4
-                ? describe(row)
-                : op === 7
-                  ? "Note · " + (notes[row[5]] || "removed")
-                  : op === 5
-                    ? "Cleared marks"
-                    : op === 6
-                      ? "Revealed reference"
-                      : "Hid reference";
-        return "#" + sequence + " · " + num(slide) + " · " + event;
+    function describe(row, sequence, slide) {
+        let line = lab.describe(row, sequence, slide);
+        if (row?.[0] === 4 || row?.[0] === 7) line += notes[row[5]] || "removed";
+        return line;
     }
+    const historyLine = ({ sequence, slide, row }) => describe(row, sequence, slide);
     let timeout;
     function alertUser(message) {
         $("#alert").hidden = false;
@@ -168,41 +157,6 @@ async function start() {
     function draw(ms = 0) {
         until = Math.max(until, performance.now() + ms);
         if (!frame) frame = requestAnimationFrame(render);
-    }
-    const names = ["", "Calipers", "Thread", "Flag", "Exclusion"];
-    const instructions = [
-        "",
-        "Drag along the long diameter. Set the short axis below.",
-        "Drag through a mark to extend its axis across the card.",
-        "Select a point to flag it for review.",
-        "Select an unreliable boundary and give a reason.",
-    ];
-    const labels = [
-        "Pending",
-        "Recorded",
-        "Within reference tolerance",
-        "Review the mark",
-        "Excluded with reason",
-    ];
-    const round = (n) => Math.round(n * 100) / 100;
-    function describe(row) {
-        if (!row) return "No marks yet";
-        const [op, x, y, u, w, width] = row;
-        if (op >= 3)
-            return (
-                names[op] + " at " + round(x) + ", " + round(y) + (op === 4 ? " · " + notes[width] : "")
-            );
-        const [length, ratio, angle, miss] = lab.metrics(row);
-        const bearing = angle < 0 ? "undefined" : round(angle) + "°";
-        return op === 1
-            ? round(length) +
-                  " × " +
-                  round(width) +
-                  " px  /  " +
-                  round(ratio) +
-                  "\nOrientation " +
-                  bearing
-            : "Axis " + bearing + " · Center offset " + round(miss) + " px";
     }
     function paint(c, slide, preview = null, wire = false) {
         if (photoFor(slide)) paintPhoto(c, photoImages[slide - 13]);
@@ -353,7 +307,7 @@ async function start() {
         $("#mode").selectedIndex = info.selected;
         $("#title").textContent = name;
         $("#question").textContent = q;
-        $("#help").textContent = instructions[tool];
+        $("#help").textContent = text(2, tool, 1);
         $("#widthBox").hidden = tool !== 1;
         $("#width").max = info.max;
         $("#width").value = info.width;
@@ -369,7 +323,7 @@ async function start() {
             i === 12 ? "File report" : i === 1 ? "Next · 08" : i === 8 ? "Next · 12" : "Continue";
         $("#reveal").textContent = $("#wallReveal").textContent = revealed ? "Hide reference" : "Reveal";
         $("#key").hidden = !revealed;
-        $("#key").textContent = labels[info.score] + " · " + key;
+        $("#key").textContent = text(3, info.score) + " · " + key;
         $("#wallFlag").classList.toggle("on", flag);
         $("#alternate").classList.toggle("on", alternate);
         for (const b of document.querySelectorAll("[data-tool]"))
@@ -784,27 +738,22 @@ async function start() {
         const rows = lab.rows(id(), 1),
             info = lab.summary(id());
         return {
-            label:
-                id() >= 18
-                    ? "AI-generated training reconstruction"
-                    : photoFor(id())
-                      ? "Photographic reference"
-                      : "Synthetic training study",
+            label: text(4, id(), 0),
             source: photoFor(id()),
             trainingCase: files[info.file - 1] ?? null,
             slide: id(),
             name: studies[id() - 1][0],
             dimensions: [600, 600],
-            units: photoFor(id()) ? "600 × 600 display grid pixels" : "source pixels",
+            units: text(4, id(), 1),
             annotations: rows.map((r) => ({
-                type: names[r[0]],
+                type: text(2, r[0]),
                 start: r.slice(1, 3),
                 ...(r[0] <= 2 ? { end: r.slice(3, 5), width: r[5] } : {}),
                 observation: describe(r),
             })),
             note: notes[info.note],
             reference: lab.revealed(id()) ? studies[id() - 1][2] : null,
-            status: labels[info.status],
+            status: text(3, info.status),
             study: snapshot(),
         };
     }
@@ -819,17 +768,17 @@ async function start() {
         paint(c, id());
         alternate = prev;
         $("#proof").src = proof.toDataURL();
-        const file = r.trainingCase;
+
         $("#heading").textContent = "Blood report · Laboratory examination";
         $("#reportType").textContent = r.label;
         $("#report").classList.toggle("paper", paper);
         const fields = {
-            "Case no.": file ? "HC " + file.number : "Reference only",
+            "Case no.": text(4, id(), 2),
             "Exhibit ID": num(id()),
             "Requesting unit": "Homicide / 04",
-            Victim: file?.name ?? "Unassigned",
-            Scene: file?.scene ?? "Reference library",
-            "Scene log": file ? file.date + " " + file.time : "N/A",
+            Victim: text(4, id(), 3),
+            Scene: text(4, id(), 4),
+            "Scene log": text(4, id(), 5),
         };
         $("#caseFields").replaceChildren(
             ...Object.entries(fields).map(([name, value]) => {
@@ -846,11 +795,7 @@ async function start() {
             }),
         );
         $("#exhibitName").textContent = num(id()) + "  /  " + r.name;
-        $("#method").textContent =
-            (r.source?.description ?? "") +
-            " Visual inspection on a 600 × 600 grid. Measurements are in " +
-            r.units.replace("600 × 600 ", "") +
-            ".";
+        $("#method").textContent = text(4, id(), 6);
         $("#observations").textContent = [
             r.annotations.length
                 ? "Recorded marks (" + r.annotations.length + ")"
