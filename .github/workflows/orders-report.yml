@@ -2,7 +2,7 @@ name: orders-report
 on:
   workflow_dispatch:
   push:
-    branches: [feat/serious-scripting-phase-b]
+    branches: [feat/serious-scripting-phase-b, feat/serious-scripting-hardening]
     paths: ['scripts/orders-bundle/**', 'examples/orders-report/**', 'modules/cli.kujo', '.github/workflows/orders-report.yml']
   pull_request:
     paths: ['scripts/orders-bundle/**', 'examples/orders-report/**', 'modules/cli.kujo', '.github/workflows/orders-report.yml']

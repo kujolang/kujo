@@ -6,6 +6,13 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Check optional process dictionaries in strict and editor modes, index
+  diagnostic locations and API aliases, and read record batches on demand.
+- Preserve CLI option boundaries and empty values, validate pipeline controls,
+  and identify empty unknown field names with the same wildcard as other extras.
+- Reject incorrect recovery argument counts, stale run markers and malformed
+  Orders Report response envelopes in the four example callers.
+
 - Add a versioned Orders Report example with bounded batches, shared Kujo,
   PHP, JavaScript and Python fixtures and a private Rust measurement tool.
 

@@ -2,7 +2,7 @@ name: scripting-qualification
 on:
   workflow_dispatch:
   push:
-    branches: [feat/serious-scripting-qualification]
+    branches: [feat/serious-scripting-qualification, feat/serious-scripting-hardening]
     paths: ['src/**', 'tests/**', 'modules/**', 'examples/**', 'Cargo.*', 'docs/STANDARD_LIBRARY*.md', 'docs/generated/V1_CODE_TODO_TRIAGE.*', '.github/workflows/scripting-qualification.yml']
 permissions:
   contents: read

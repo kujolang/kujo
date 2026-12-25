@@ -2,8 +2,8 @@ name: report-host-probe
 on:
   workflow_dispatch:
   push:
-    branches: [feat/serious-scripting-phase-e, feat/serious-scripting-qualification]
-    paths: ['.github/workflows/report-host-probe.yml', 'examples/report_host_probe.rs', 'src/interpreter/native_functions/system/pipeline.rs', 'examples/report-host/invoke.kujo', 'modules/paid_orders.kujo']
+    branches: [feat/serious-scripting-phase-e, feat/serious-scripting-qualification, feat/serious-scripting-hardening]
+    paths: ['.github/workflows/report-host-probe.yml', 'examples/report_host_probe.rs', 'src/interpreter/native_functions/system/pipeline.rs', 'examples/report-host/**', 'scripts/report-host/**', 'tests/fixtures/report_host/**', 'modules/validation.kujo', 'modules/paid_orders.kujo']
 permissions:
   contents: read
 jobs:
