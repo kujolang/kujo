@@ -1,0 +1,49 @@
+name: scripting-qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/serious-scripting-qualification]
+    paths: ['src/**', 'tests/**', 'modules/**', 'examples/**', 'Cargo.*', '.github/workflows/scripting-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  combined:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo fmt --check
+      - run: cargo check --locked --all-features
+      - name: Exercise all Cargo targets in disk-bounded batches
+        run: |
+          set -euo pipefail
+          status=0
+          test_all() {
+            cargo test --locked --all-features --no-fail-fast "$@" || status=1
+          }
+          test_all --lib --bins --examples
+          test_all --doc
+          cargo metadata --locked --no-deps --format-version 1 > "$RUNNER_TEMP/metadata.json"
+          mapfile -t tests < <(jq -r '.packages[] | select(.name=="kujolang") | .targets[] | select(.kind==["test"]) | .name' "$RUNNER_TEMP/metadata.json")
+          (( ${#tests[@]} > 0 ))
+          for ((i=0; i<${#tests[@]}; i+=24)); do
+            args=()
+            for name in "${tests[@]:i:24}"; do args+=(--test "$name"); done
+            test_all "${args[@]}"
+            # Only remove this batch's linked test executables in the disposable runner.
+            for name in "${tests[@]:i:24}"; do
+              find target/debug/deps -maxdepth 1 -type f -executable -name "${name//-/_}-*" -delete
+            done
+          done
+          echo "Integration targets: ${#tests[@]}"
+          exit "$status"
+      - name: Run language fixtures
+        if: success() || failure()
+        run: |
+          for mode in vm interpreter dual; do target/debug/kujo test --runtime "$mode"; done

@@ -2,7 +2,7 @@ name: report-host-probe
 on:
   workflow_dispatch:
   push:
-    branches: [feat/serious-scripting-phase-e]
+    branches: [feat/serious-scripting-phase-e, feat/serious-scripting-qualification]
     paths: ['.github/workflows/report-host-probe.yml', 'examples/report_host_probe.rs', 'examples/report-host/invoke.kujo', 'modules/paid_orders.kujo']
 permissions:
   contents: read
@@ -24,3 +24,11 @@ jobs:
           export KUJO_ISOLATED_IMPORTS=1
           unset KUJO_MODULE_PATH
           target/release/examples/report_host_probe "$PWD/target/release/kujo"
+      - name: Recheck pipeline budgets and the independent data oracle
+        env:
+          KUJO: ${{ github.workspace }}/target/release/kujo
+        run: |
+          node scripts/phase-c/pipeline.cjs --large
+          node scripts/phase-c/data.cjs
+      - name: Verify release consumers
+        run: scripts/report-host/verify.sh "$PWD/target/release/kujo"
