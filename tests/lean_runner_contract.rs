@@ -165,3 +165,18 @@ fn integer_leaves_do_not_exhaust_recursive_plan_capacity() {
     );
     compare_safe(&source, 1);
 }
+
+#[test]
+fn launcher_drains_suspended_tasks_and_propagates_errors() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("task.kujo");
+    fs::write(&path, "func work() { return 42 } print(await await_task(spawn_task(work)))")
+        .unwrap();
+    let out = run(&[path.to_str().unwrap()]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"42\n");
+    fs::write(&path, "assert_equal(1, 2)").unwrap();
+    let failure = run(&[path.to_str().unwrap()]);
+    assert_eq!(failure.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&failure.stderr).contains("Error:"));
+}

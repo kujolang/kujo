@@ -81,26 +81,42 @@ fn run(args: RunArgs) -> Result<(), String> {
         .compile(&parsed.stmts)
         .map_err(|error| format!("Compilation failed: {error}"))?;
 
-    let runner = std::thread::Builder::new()
+    let execute = move || -> Result<(), String> {
+        let mut vm = VM::new_for_script();
+        for search_path in entry_script_search_paths(&args.file) {
+            vm.add_module_search_path(search_path);
+        }
+        let result = match vm.execute_until_suspend(chunk)? {
+            VmExecutionResult::Completed => Ok(()),
+            VmExecutionResult::Suspended { .. } => vm.run_scheduler_until_complete_unbounded(),
+        };
+        if std::env::var_os("KUJO_TRACE_SAFE_BACKEND").is_some() {
+            eprintln!("safe_backend_calls={}", vm.safe_backend_calls());
+        }
+        result
+    };
+
+    // Match the full CLI's stack size and supported stack-switch targets.
+    // Keep panic translation identical to the worker-thread path.
+    #[cfg(all(
+        any(target_os = "linux", target_os = "macos"),
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        stacker::grow(EXECUTION_STACK_SIZE, execute)
+    }));
+    #[cfg(not(all(
+        any(target_os = "linux", target_os = "macos"),
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    )))]
+    let result = std::thread::Builder::new()
         .name("kujo-runtime".to_string())
         .stack_size(EXECUTION_STACK_SIZE)
-        .spawn(move || -> Result<(), String> {
-            let mut vm = VM::new_for_script();
-            for search_path in entry_script_search_paths(&args.file) {
-                vm.add_module_search_path(search_path);
-            }
-            let result = match vm.execute_until_suspend(chunk)? {
-                VmExecutionResult::Completed => Ok(()),
-                VmExecutionResult::Suspended { .. } => vm.run_scheduler_until_complete_unbounded(),
-            };
-            if std::env::var_os("KUJO_TRACE_SAFE_BACKEND").is_some() {
-                eprintln!("safe_backend_calls={}", vm.safe_backend_calls());
-            }
-            result
-        })
-        .map_err(|error| format!("Failed to start runtime worker: {error}"))?;
+        .spawn(execute)
+        .map_err(|error| format!("Failed to start runtime worker: {error}"))?
+        .join();
 
-    runner.join().map_err(|_| "Runtime worker panicked".to_string())?
+    result.map_err(|_| "Runtime worker panicked".to_string())?
 }
 
 fn main() {
