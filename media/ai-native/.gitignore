@@ -1,0 +1,7 @@
+private/
+node_modules/
+frame*.png
+*.wav
+*.mp4
+*.log
+sheet*.jpg
