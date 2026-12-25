@@ -110,3 +110,46 @@ validated_order converts only CSV strings and constructs Order after success.
 [Publish fixture](../../tests/fixtures/phase_c/publish.kujo) checks ok before
 writing. The streaming example specializes the same checks in its hot loop
 to avoid building a schema and struct per row.
+
+## 05a–e process evidence
+
+[Runtime 3fa0ae9c](https://github.com/kujolang/kujo/commit/3fa0ae9c)
+and [five-target fixture 14ea5696](https://github.com/kujolang/kujo/actions/runs/51745308901)
+use `cargo build --locked --all-features --bin kujo` with dev debug info
+disabled and `node scripts/phase-c/pipeline.cjs`. The producer waits for
+the slow reader's first-block acknowledgement. Both fill stderr. The
+harness compares every output byte, including NUL and invalid UTF-8, and
+checks per-stage capture size, exit codes, cleanup, broken pipe, startup
+failure, timeout, cancellation, redaction and permission denial.
+The weekly Linux job also runs `--large` with 256 MiB.
+
+| Parent peak RSS in bytes | 4 MiB | 40 MiB |
+|---|---:|---:|
+| [Linux x64](https://github.com/kujolang/kujo/actions/runs/51745308901/job/159965475782) | 49,537,024 | 49,356,800 |
+| [Linux arm64](https://github.com/kujolang/kujo/actions/runs/51745308901/job/159965475919) | 35,348,480 | 35,426,304 |
+| [macOS arm64](https://github.com/kujolang/kujo/actions/runs/51745308901/job/159965475585) | 22,888,448 | 22,888,448 |
+| [Windows x64](https://github.com/kujolang/kujo/actions/runs/51745308901/job/159965475741) | 13,729,792 | 12,984,320 |
+
+Unix uses process_usage from inside Kujo. Windows samples PeakWorkingSet64
+from a retained process handle. These single-run checks qualify the stated
+memory budget only.
+
+[Job waves cde4d7c8](https://github.com/kujolang/kujo/commit/cde4d7c8)
+accept at most 256 pipelines in waves of 1–8. Use a fresh stop path for
+each group. An external marker stops active pipelines and prevents the next
+wave. Each async worker has its own pipeline deadline and 1024-byte stream
+captures. The [overlap test](../../tests/fixtures/phase_c/cancel.kujo)
+requires two child processes to rendezvous before requesting cancellation.
+The initial synchronous mapper ran serially on the interpreted callback
+path. Async callbacks allow both jobs to start before the join.
+
+## 08a–d validation evidence
+
+[Adapter and fixtures f4bf83ff](https://github.com/kujolang/kujo/commit/f4bf83ff)
+and [contract tests 24c3e081](https://github.com/kujolang/kujo/commit/24c3e081)
+use `cargo test --locked --all-features --test serious_scripting_phase_c typed_boundary`.
+VM and interpreter output must match byte for byte. The recorded API body,
+first JSONL object and first CSV data row all yield USD, 125, true.
+Nested array diagnostics stop at two and mark truncation. The fixtures cover
+absent, null, unknown and sensitive inputs, defaults, depth, references,
+invalid decimal conversion and publication after validation.
