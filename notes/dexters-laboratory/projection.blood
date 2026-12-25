@@ -1,0 +1,254 @@
+namespace lab
+
+// Reconstruction renderer. Project all trajectories, markers and their hit
+// targets through the same perspective camera. Only rasterization is native
+// to the canvas. The optical axis intersects the center above the floor.
+const grid_ink: u32 = 5
+const rail_ink: u32 = 6
+const arc_ink: u32 = 7
+const hot_ink: u32 = 8
+const sample_ink: u32 = 9
+const highlight_ink: u32 = 10
+const release_ink: u32 = 11
+const correct_ink: u32 = 12
+const trace_ink: u32 = 13
+const label_disc: u32 = 5
+const project_x: u64 = 25
+const project_y: u64 = 26
+const project_depth: u64 = 27
+
+fn prepare_view(mut s: [f64], w: f64, h: f64) {
+    s[trial_width] = w
+    s[trial_height] = h
+    s[trial_scale] = std.f64.min(w/6.1,h/5.2)*s[trial_zoom]
+    s[trial_cos_y] = std.f64.cos(s[trial_yaw])
+    s[trial_sin_y] = std.f64.sin(s[trial_yaw])
+    s[trial_cos_p] = std.f64.cos(s[trial_pitch])
+    s[trial_sin_p] = std.f64.sin(s[trial_pitch])
+}
+
+fn project(mut s: [f64], x: f64, y: f64, z: f64) {
+    let side = x*s[trial_cos_y]-z*s[trial_sin_y]
+    let forward = z*s[trial_cos_y]+x*s[trial_sin_y]
+    let up = y-0.61
+    let depth = forward*s[trial_cos_p]+up*s[trial_sin_p]
+    let scale = s[trial_scale]*10.0/(10.0-depth)
+    let vertical = up*s[trial_cos_p]-forward*s[trial_sin_p]
+    s[project_x] = s[trial_width]*0.5+scale*side
+    s[project_y] = s[trial_height]*0.46-scale*vertical
+    s[project_depth] = depth
+}
+
+fn world_line(mut s: [f64], mut list: [f64], ink: u32, width: f64,
+              x: f64, y: f64, z: f64, u: f64, v: f64, w: f64) {
+    project(mut s,x,y,z)
+    let a = s[project_x]
+    let b = s[project_y]
+    project(mut s,u,v,w)
+    stroke(mut list,segment,ink,a,b,s[project_x],s[project_y],0.0,width)
+}
+
+fn grid_floor(mut s: [f64], mut list: [f64]) {
+    for k in 0..21 {
+        let d = k.to_f64()*0.25-2.5
+        let ink = if k%10 == 0 { rail_ink } else { grid_ink }
+        let width = if k%10 == 0 { 1.35 } else { 0.8 }
+        world_line(mut s,mut list,ink,width,-2.5,0.0,d,2.5,0.0,d)
+        world_line(mut s,mut list,ink,width,d,0.0,-2.5,d,0.0,2.5)
+    }
+    // Quarter-unit ticks rise from the corners of the measurement cage.
+    for corner in 0..4 {
+        let x = if corner < 2 { -2.5 } else { 2.5 }
+        let z = if corner%2 == 0 { -2.5 } else { 2.5 }
+        world_line(mut s,mut list,rail_ink,1.0,x,0.0,z,x,2.5,z)
+        for j in 1..11 {
+            let y = j.to_f64()*0.25
+            let length = if j%2 == 1 { 0.988 } else { 0.962 }
+            world_line(mut s,mut list,rail_ink,1.0,x,y,z,x*length,y,z)
+        }
+    }
+}
+
+fn trial_color(s: [f64], index: u64) -> u32 {
+    let number = (index+1).to_f64()
+    if s[trial_result] != 0.0 && s[trial_answer] == number { return correct_ink }
+    if s[trial_choice] == number { return hot_ink }
+    arc_ink
+}
+
+// Sample the elliptical footprint in its ground plane before projection.
+// The minor axis is determined by the generated velocity at contact.
+fn footprint(mut s: [f64], mut list: [f64], index: u64, landed: bool) {
+    let p = path_at(index)
+    let x = s[p+7]
+    let z = s[p+8]
+    let angle = s[p+11]
+    let dx = std.f64.cos(angle)
+    let dz = std.f64.sin(angle)
+    let radius = s[p+9]
+    let width = radius*s[p+10]
+    let color = trial_color(s,index)
+    let ink = if landed { sample_ink } else { rail_ink }
+    let thickness = if landed { 2.4 } else { 1.0 }
+    for i in 0..15 {
+        let phase = (i.to_f64()-7.0)/7.0
+        let u = phase*radius
+        let v = std.f64.sqrt(1.0-phase*phase)*width
+        let cx = x+dx*u
+        let cz = z+dz*u
+        let vx = dz*v
+        let vz = dx*v
+        world_line(mut s,mut list,ink,thickness,cx+vx,0.0,cz-vz,cx-vx,0.0,cz+vz)
+    }
+    if landed {
+        let sx = x+dx*radius*0.31
+        let sz = z+dz*radius*0.31
+        world_line(mut s,mut list,highlight_ink,1.3,sx,0.01,sz,x,0.01,z)
+    }
+    if color != arc_ink {
+        let r = radius*1.6
+        for i in 0..24 {
+            let a = std.f64.PI*i.to_f64()/12.0
+            let b = std.f64.PI*(i.to_f64()+1.0)/12.0
+            let ax = x+r*std.f64.cos(a)
+            let az = z+r*std.f64.sin(a)
+            let bx = x+r*std.f64.cos(b)
+            let bz = z+r*std.f64.sin(b)
+            world_line(mut s,mut list,color,1.8,ax,0.0,az,bx,0.0,bz)
+        }
+    }
+}
+
+fn release_point(mut s: [f64], mut list: [f64], p: u64) {
+    let x = s[p]
+    let y = s[p+1]
+    let z = s[p+2]
+    for i in 0..10 {
+        let top = y*i.to_f64()/10.0
+        world_line(mut s,mut list,release_ink,1.2,x,top,z,x,top+y*0.05,z)
+    }
+    project(mut s,x,y,z)
+    let u = s[project_x]
+    let v = s[project_y]
+    stroke(mut list,ellipse,release_ink,u,v,8.0,8.0,0.0,1.7)
+    stroke(mut list,solid_ellipse,release_ink,u,v,2.8,2.8,0.0,1.0)
+}
+
+fn trial_arc(mut s: [f64], mut list: [f64], index: u64, now: f64) {
+    let p = path_at(index)
+    let color = trial_color(s,index)
+    let width = if color == arc_ink { 1.55 } else { 3.0 }
+    let duration = s[p+6]
+    let last_x = s[p]
+    let last_y = s[p+1]
+    let last_z = s[p+2]
+    for j in 1..41 {
+        let t = duration*j.to_f64()/40.0
+        let x = s[p]+t*s[p+3]
+        let y = flight_height(s[p+1],s[p+4],t)
+        let z = s[p+2]+t*s[p+5]
+        if t <= now {
+            world_line(mut s,mut list,color,width,last_x,last_y,last_z,x,y,z)
+        } else if s[trial_ghost] > 0.0 && j%2 == 0 {
+            world_line(mut s,mut list,trace_ink,1.0,last_x,last_y,last_z,x,y,z)
+        }
+        last_x = x
+        last_y = y
+        last_z = z
+    }
+}
+
+fn moving_bead(mut s: [f64], mut list: [f64], index: u64, now: f64) {
+    let p = path_at(index)
+    if now >= s[p+6] { return }
+    let x = s[p]+now*s[p+3]
+    let y = flight_height(s[p+1],s[p+4],now)
+    let z = s[p+2]+now*s[p+5]
+    project(mut s,x,y,z)
+    let u = s[project_x]
+    let v = s[project_y]
+    let r = std.f64.max(3.0,s[p+9]*s[trial_scale]*0.64)
+    stroke(mut list,solid_ellipse,sample_ink,u,v,r,r,0.0,1.0)
+    stroke(mut list,ellipse,trial_color(s,index),u,v,r,r,0.0,1.4)
+    stroke(mut list,solid_ellipse,highlight_ink,u-r*0.25,v-r*0.25,r*0.28,r*0.28,0.0,1.0)
+}
+
+// Give nearby projected labels room to breathe when orbiting past an edge.
+// Hit tests use the adjusted label and original landing point.
+fn trial_label(mut s: [f64], mut list: [f64], index: u64) {
+    let p = path_at(index)
+    project(mut s,s[p+7],0.0,s[p+8])
+    let x = s[project_x]
+    let y = s[project_y]
+    s[p+14] = x
+    s[p+15] = y
+    let dx = x-s[trial_width]*0.5
+    let dy = y-s[trial_height]*0.46
+    let length = std.f64.max(1.0,distance(dx,dy))
+    let u = x+30.0*dx/length
+    let v = y+30.0*dy/length
+    let sign = if dy < 0.0 { -1.0 } else { 1.0 }
+    for i in 0..index {
+        let prior = path_at(i)
+        if distance(u-s[prior+12],v-s[prior+13]) < 34.0 {
+            v = s[prior+13]+sign*35.0
+        }
+    }
+    u = std.f64.clamp(u,17.0,s[trial_width]-17.0)
+    v = std.f64.clamp(v,17.0,s[trial_height]-17.0)
+    s[p+12] = u
+    s[p+13] = v
+    let color = trial_color(s,index)
+    let shade = if color == arc_ink { highlight_ink } else { color }
+    stroke(mut list,segment,shade,x,y,u,v,0.0,1.0)
+    stroke(mut list,label_disc,shade,u,v,13.0,13.0,(index+1).to_f64(),1.5)
+}
+
+// Sort the paths back to front, drawing the selected track last.
+fn depth_order(mut s: [f64], now: f64) {
+    for i in 0..trial_count {
+        let p = path_at(i)
+        let t = std.f64.min(now,s[p+6])
+        let x = s[p]+s[p+3]*t
+        let y = flight_height(s[p+1],s[p+4],t)
+        let z = s[p+2]+s[p+5]*t
+        project(mut s,x,y,z)
+        let depth = if s[trial_choice] == (i+1).to_f64() { 100.0 } else { s[project_depth] }
+        let j = i
+        while j > 0 {
+            if s[160+j-1] <= depth { break }
+            s[160+j] = s[160+j-1]
+            s[170+j] = s[170+j-1]
+            j = j-1
+        }
+        s[160+j] = depth
+        s[170+j] = i.to_f64()
+    }
+}
+
+@export("lab_projection")
+pub fn projection(mut s: [f64], mut list: [f64], width: f64, height: f64, now: f64) {
+    list[0] = 0.0
+    if width < 40.0 || height < 40.0 { return }
+    trial_update(mut s,now)
+    prepare_view(mut s,width,height)
+    grid_floor(mut s,mut list)
+    let elapsed = s[trial_time]*s[trial_duration]
+    depth_order(mut s,elapsed)
+    for i in 0..trial_count {
+        let p = path_at(i)
+        let landed = elapsed >= s[p+6]
+        footprint(mut s,mut list,i,landed)
+        if s[p] > 0.0 { release_point(mut s,mut list,p) }
+    }
+    let common = if s[path_at(0)] < 0.0 { path_at(0) } else { path_at(1) }
+    release_point(mut s,mut list,common)
+    for k in 0..trial_count {
+        let index = s[170+k].to_u64()
+        trial_arc(mut s,mut list,index,elapsed)
+    }
+    for k in 0..trial_count {
+        moving_bead(mut s,mut list,s[170+k].to_u64(),elapsed)
+    }
+    for i in 0..trial_count { trial_label(mut s,mut list,i) }
+}

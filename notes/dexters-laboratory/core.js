@@ -9,7 +9,9 @@ export function laboratory(bytes) {
         if (!pointer) throw Error("Cannot allocate the Blood engine");
         return pointer;
     };
-    const capacity = 1 + 8 * (4096 * 3 + 32),
+    const simulation = allocate(192 * 8),
+        candidate = allocate(192 * 8),
+        capacity = 1 + 8 * (4096 * 3 + 32),
         plot = allocate(capacity * 8),
         layout = allocate(256 * 8),
         utf8 = allocate(2048),
@@ -28,6 +30,15 @@ export function laboratory(bytes) {
     const decoder = new TextDecoder("utf-8", { fatal: true });
     const decode = (n) => decoder.decode(new Uint8Array(e.memory.buffer, utf8, n));
     const text = (section, id, field = 0) => decode(e.lab_text(utf8, 2048, section, id, field));
+    const trial = {
+        state: new Float64Array(e.memory.buffer, simulation, 192),
+        command: (action, x = 0, y = 0, now = 0) => e.lab_trial(simulation, 192, action, x, y, now),
+        text: (field) => decode(e.lab_trial_text(simulation, 192, utf8, 2048, field)),
+        draw: (w, h, t) => {
+            e.lab_projection(simulation, 192, plot, capacity, w, h, t);
+            return new Float64Array(e.memory.buffer, plot, capacity);
+        },
+    };
     const studies = Array.from({ length: 21 }, (_, i) => [0, 1, 2].map((k) => text(0, i + 1, k)));
     const files = Array.from({ length: 3 }, (_, i) =>
         Object.fromEntries(
@@ -133,6 +144,7 @@ export function laboratory(bytes) {
     function snapshot() {
         return {
             version: 1,
+            ...(trial.state[0] ? { reconstruction: Array.from(trial.state.slice(0, 6)) } : {}),
             slide: a[2],
             compare: a[3],
             entries: Array.from(a.slice(4, 4 + a[0] * 7)),
@@ -150,6 +162,15 @@ export function laboratory(bytes) {
             !entries.every(Number.isFinite)
         )
             throw Error("Incompatible study");
+        const staged = new Float64Array(e.memory.buffer, candidate, 192);
+        staged.fill(0);
+        if (data.reconstruction !== undefined) {
+            const r = data.reconstruction;
+            if (!Array.isArray(r) || r.length !== 6 || !r.every(Number.isFinite))
+                throw Error("Invalid exercise");
+            new Float64Array(e.memory.buffer, scratch, 6).set(r);
+            if (!e.lab_trial_import(candidate, 192, scratch, 6)) throw Error("Invalid exercise");
+        }
         new Float64Array(e.memory.buffer, scratch, size).set(entries, 4);
         const code = e.lab_restore(
             p,
@@ -163,6 +184,7 @@ export function laboratory(bytes) {
         );
         if (code)
             throw Error(["", "Incompatible study", "Invalid journal entry", "Invalid notes"][code]);
+        trial.state.set(staged);
     }
     const metrics = ([op, ...points]) => [0, 1, 2, 3].map((k) => e.lab_metric(k, ...points));
     const references = Array.from({ length: 12 }, (_, i) => [
@@ -221,6 +243,7 @@ export function laboratory(bytes) {
             },
         },
         room,
+        trial,
         pose: e.lab_pose,
         flow: e.lab_flow,
         liquid,

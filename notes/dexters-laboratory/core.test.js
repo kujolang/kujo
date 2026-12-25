@@ -218,3 +218,38 @@ test("Blood projects wall links and shares annotation geometry between report an
     assert.equal(l.drawing(1, false, [3, 80, 80, 0, 0, 0])[0], 6);
     assert.equal(l.rows(1).length, 1);
 });
+test("Seeded reconstruction uses actual landing order, stable hit targets and replayable answers", () => {
+    const l = lab(),
+        t = l.trial,
+        s = t.state;
+    t.command(0, 1719);
+    for (let round = 0; round < 12; round++) {
+        const paths = Array.from({ length: 6 }, (_, i) => s.subarray(32 + i * 16, 48 + i * 16));
+        const duration = paths.map((row) => row[6]);
+        const expected =
+            [
+                paths.findIndex((row) => row[0] > 0),
+                duration.indexOf(Math.min(...duration)),
+                duration.indexOf(Math.max(...duration)),
+            ][round % 3] + 1;
+        assert.equal(s[12], expected);
+        assert.ok(t.draw(350, 300, 0).every(Number.isFinite));
+        const winner = paths[expected - 1];
+        assert.ok(Math.abs(winner[0] + winner[3] * winner[6] - winner[7]) < 1e-6);
+        assert.ok(Math.abs(winner[1] + winner[4] * winner[6] - 3.2 * winner[6] ** 2) < 1e-6);
+        t.command(3, winner[12], winner[13]);
+        assert.equal(s[2], expected);
+        t.command(5);
+        t.command(5);
+        assert.equal(s[4], round + 1);
+        assert.match(t.text(2), /Correct/);
+        const saved = l.snapshot();
+        t.command(6);
+        l.restore(saved);
+        assert.equal(s[12], expected);
+        assert.equal(s[3], 1);
+        assert.throws(() => l.restore({ ...saved, reconstruction: [0] }));
+        assert.deepEqual(l.snapshot(), saved);
+        t.command(6);
+    }
+});

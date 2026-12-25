@@ -1,3 +1,4 @@
+import { reconstruction, raster } from "./replay.js";
 import { caseGallery, dossier } from "./cases.js";
 import { gestures } from "./gestures.js";
 import { specimens } from "./specimens.js";
@@ -63,6 +64,7 @@ async function start() {
         view = $("#view"),
         v = view.getContext("2d");
     const storage = "miami.lab.v1";
+    let priorMode = 0;
     let station = "bench",
         tool = 1,
         overlay = false,
@@ -161,30 +163,7 @@ async function start() {
     function paint(c, slide, preview = null, wire = false) {
         if (photoFor(slide)) paintPhoto(c, photoImages[slide - 13]);
         else c.drawImage(image(slide - 1), 0, 0, 600, 600);
-        const lines = [];
-        const data = lab.drawing(slide, alternate, preview);
-        const colors = ["#008278", "#197fb1", "#dc730a", "#ce6205", "#50615f"];
-        c.save();
-        for (let j = 0; j < data[0]; j++) {
-            const i = 1 + j * 8;
-            const [kind, ink, x, y, u, v, angle, width] = data.subarray(i, i + 8);
-            if (kind === 3) {
-                lines.push([x, y, u, v, ink === 2]);
-                if (wire) continue;
-            }
-            c.lineWidth = width;
-            c.strokeStyle = colors[ink];
-            c.setLineDash(ink === 2 ? [9, 6] : ink === 1 ? [7, 5] : []);
-            c.beginPath();
-            if (kind === 2) c.ellipse(x, y, u, v, angle, 0, Math.PI * 2);
-            else {
-                c.moveTo(x, y);
-                c.lineTo(u, v);
-            }
-            c.stroke();
-        }
-        c.restore();
-        return lines;
+        return raster(c, lab.drawing(slide, alternate, preview), wire);
     }
 
     function optics() {
@@ -252,7 +231,7 @@ async function start() {
             : "Synthetic study  /  " + num(i) + " of " + info.count;
         credit($("#photoCredit"), photo);
         $("#reveal").hidden = $("#wallReveal").hidden = !!photo;
-        $("#mode").selectedIndex = info.selected;
+        $("#mode").selectedIndex = priorMode = info.selected;
         $("#title").textContent = name;
         $("#question").textContent = q;
         $("#help").textContent = text(2, tool, 1);
@@ -449,7 +428,14 @@ async function start() {
         notes.push(e.target.value);
         edit(7, 0, 0, 0, 0, notes.length - 1);
     };
+    const openTrial = reconstruction(lab, save);
+
     $("#mode").onchange = () => {
+        if ($("#mode").selectedIndex === 5) {
+            $("#mode").selectedIndex = priorMode;
+            openTrial();
+            return;
+        }
         const target = lab.mode($("#mode").selectedIndex);
         if (!target) {
             $("#mode").selectedIndex = 0;

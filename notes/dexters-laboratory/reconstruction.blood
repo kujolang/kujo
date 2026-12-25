@@ -1,0 +1,355 @@
+namespace lab
+
+// Synthetic trajectory exercise in dimensionless scene units. The generator
+// knows the release points. No parameters are fitted to specimen photographs.
+// Session slots 0..5 persist. All geometry can be regenerated from the seed.
+const trial_seed: u64 = 0
+const trial_round: u64 = 1
+const trial_choice: u64 = 2
+const trial_result: u64 = 3
+const trial_wins: u64 = 4
+const trial_attempts: u64 = 5
+const trial_yaw: u64 = 6
+const trial_pitch: u64 = 7
+const trial_zoom: u64 = 8
+const trial_time: u64 = 9
+const trial_running: u64 = 10
+const trial_clock: u64 = 11
+const trial_answer: u64 = 12
+const trial_duration: u64 = 13
+const trial_kind: u64 = 14
+const trial_ghost: u64 = 15
+const trial_width: u64 = 16
+const trial_height: u64 = 17
+const trial_scale: u64 = 18
+const trial_cos_y: u64 = 19
+const trial_sin_y: u64 = 20
+const trial_cos_p: u64 = 21
+const trial_sin_p: u64 = 22
+const trial_hint: u64 = 23
+const trial_tick: u64 = 24
+const trial_count: u64 = 6
+const acceleration: f64 = 6.4
+
+// Each path holds the release point, velocity, arrival time, landing
+// coordinates, spot radius and heading. Last four slots cache projection.
+fn path_at(index: u64) -> u64 {
+    32+index*16
+}
+
+fn stable_fraction(value: u64) -> f64 {
+    value.to_f64()/2147483647.0
+}
+
+fn flight_height(initial: f64, speed: f64, t: f64) -> f64 {
+    std.f64.max(0.0,initial+speed*t-0.5*acceleration*t*t)
+}
+
+fn landing_time(initial: f64, vertical: f64) -> f64 {
+    let discriminant = vertical*vertical+2.0*acceleration*initial
+    (vertical+std.f64.sqrt(discriminant))/acceleration
+}
+
+fn make_path(mut s: [f64], index: u64, seed: u64, order: u64, other: bool) {
+    let p = path_at(index)
+    let angle = std.f64.PI*(index.to_f64()/3.0+stable_fraction(seed)*0.075)
+    let radial = 1.65+stable_fraction(random_step(seed))*0.54
+    let end_x = radial*std.f64.cos(angle)
+    let end_z = radial*std.f64.sin(angle)
+    let start_x = if other { 0.86 } else { -0.45 }
+    let start_z = if other { -0.69 } else { 0.28 }
+    let initial = if other { 1.04 } else { 1.68 }
+    // Distinct speed bands keep the first and last arrivals unambiguous.
+    let vertical = 0.12+order.to_f64()*0.52+stable_fraction(seed)*0.14
+    let duration = landing_time(initial,vertical)
+    let vx = (end_x-start_x)/duration
+    let vz = (end_z-start_z)/duration
+    let normal_speed = acceleration*duration-vertical
+    let total_speed = std.f64.sqrt(vx*vx+vz*vz+normal_speed*normal_speed)
+    s[p] = start_x
+    s[p+1] = initial
+    s[p+2] = start_z
+    s[p+3] = vx
+    s[p+4] = vertical
+    s[p+5] = vz
+    s[p+6] = duration
+    s[p+7] = end_x
+    s[p+8] = end_z
+    s[p+9] = 0.079+0.044*stable_fraction(random_step(random_step(seed)))
+    s[p+10] = normal_speed/total_speed
+    s[p+11] = std.f64.atan2(vz,vx)
+}
+
+fn trial_reset_camera(mut s: [f64]) {
+    s[trial_yaw] = 0.36
+    s[trial_pitch] = 0.64
+    s[trial_zoom] = 1.0
+}
+
+fn trial_generate(mut s: [f64]) {
+    let seed = s[trial_seed].to_u64()
+    let kind = (s[trial_round].to_u64()-1)%3
+    let odd = random_step(seed)%trial_count
+    s[trial_kind] = kind.to_f64()
+    // Permute the six speed bands independently from the angular ordering.
+    for i in 0..trial_count {
+        s[140+i] = i.to_f64()
+    }
+    for k in 0..5 {
+        seed = random_step(seed)
+        let i = 5-k
+        let j = seed%(i+1)
+        let swap = s[140+i]
+        s[140+i] = s[140+j]
+        s[140+j] = swap
+    }
+    let earliest: f64 = 100.0
+    let latest: f64 = 0.0
+    let answer_id = odd
+    for i in 0..trial_count {
+        seed = random_step(seed)
+        let rank = s[140+i].to_u64()
+        make_path(mut s,i,seed,rank,kind == 0 && i == odd)
+        let duration = s[path_at(i)+6]
+        if duration < earliest {
+            earliest = duration
+            if kind == 1 { answer_id = i }
+        }
+        if duration > latest {
+            latest = duration
+            if kind == 2 { answer_id = i }
+        }
+    }
+    s[trial_answer] = (answer_id+1).to_f64()
+    s[trial_duration] = latest
+    s[trial_time] = 1.0
+    s[trial_running] = 0.0
+    s[trial_ghost] = 1.0
+    s[trial_hint] = 0.0
+    trial_reset_camera(mut s)
+}
+
+// Never accept a restored answer key or coordinates from an exported file.
+// Validate before changing the live exercise. The legacy format has no trial.
+@export("lab_trial_import")
+pub fn trial_import(mut s: [f64], record: [f64]) -> u32 {
+    if record.len() != 6 { return 0 }
+    if !integer_in(record[0],1.0,2147483646.0) { return 0 }
+    if !integer_in(record[1],1.0,1000000.0) { return 0 }
+    if !integer_in(record[2],0.0,6.0) { return 0 }
+    if !integer_in(record[3],0.0,2.0) { return 0 }
+    if !integer_in(record[4],0.0,record[5]) { return 0 }
+    if !integer_in(record[5],0.0,record[1]) { return 0 }
+    if record[3] > 0.0 && (record[2] == 0.0 || record[5] == 0.0) { return 0 }
+    for i in 0..6 { s[i] = record[i] }
+    trial_generate(mut s)
+    if s[trial_result] > 0.0 {
+        s[trial_result] = if s[trial_choice] == s[trial_answer] { 1.0 } else { 2.0 }
+    }
+    1
+}
+
+fn trial_new(mut s: [f64], seed: u32) {
+    s[trial_seed] = (1+seed.to_u64()%2147483646).to_f64()
+    s[trial_round] = 1.0
+    s[trial_choice] = 0.0
+    s[trial_result] = 0.0
+    s[trial_wins] = 0.0
+    s[trial_attempts] = 0.0
+    trial_generate(mut s)
+}
+
+fn trial_submit(mut s: [f64]) {
+    if s[trial_choice] == 0.0 || s[trial_result] != 0.0 { return }
+    s[trial_attempts] = s[trial_attempts]+1.0
+    if s[trial_choice] == s[trial_answer] {
+        s[trial_result] = 1.0
+        s[trial_wins] = s[trial_wins]+1.0
+    } else {
+        s[trial_result] = 2.0
+    }
+    s[trial_time] = 1.0
+    s[trial_running] = 0.0
+    s[trial_ghost] = 1.0
+}
+
+fn trial_next(mut s: [f64]) {
+    if s[trial_round] >= 1000000.0 { return }
+    s[trial_seed] = random_step(s[trial_seed].to_u64()).to_f64()
+    s[trial_round] = s[trial_round]+1.0
+    s[trial_choice] = 0.0
+    s[trial_result] = 0.0
+    trial_generate(mut s)
+}
+
+fn trial_choose(mut s: [f64], choice: u64) {
+    if s[trial_result] != 0.0 || choice > trial_count { return }
+    s[trial_choice] = choice.to_f64()
+}
+
+fn trial_pick(mut s: [f64], x: f64, y: f64) {
+    let nearest: f64 = 34.0
+    let choice: u64 = 0
+    for i in 0..trial_count {
+        let p = path_at(i)
+        let label = distance(x-s[p+12],y-s[p+13])
+        let dot = distance(x-s[p+14],y-s[p+15])
+        let hit = std.f64.min(label,dot)
+        if hit < nearest {
+            nearest = hit
+            choice = i+1
+        }
+    }
+    if choice > 0 { trial_choose(mut s,choice) }
+}
+
+fn trial_update(mut s: [f64], now: f64) {
+    if s[trial_running] == 0.0 { return }
+    let elapsed = std.f64.max(0.0,now-s[trial_clock])
+    s[trial_time] = std.f64.min(1.0,s[trial_time]+elapsed/4200.0)
+    s[trial_clock] = now
+    if s[trial_time] >= 1.0 { s[trial_running] = 0.0 }
+}
+
+// All commands, including pointer and keyboard selection, share one state.
+@export("lab_trial")
+pub fn trial(mut s: [f64], action: u32, a: f64, b: f64, now: f64) {
+    if action == 0 {
+        trial_new(mut s,a.to_u32())
+        return
+    }
+    trial_update(mut s,now)
+    if action == 1 {
+        s[trial_yaw] = s[trial_yaw]+a*0.009
+        s[trial_pitch] = std.f64.clamp(s[trial_pitch]+b*0.009,0.18,1.56)
+    }
+    if action == 2 {
+        s[trial_zoom] = std.f64.clamp(s[trial_zoom]*a,0.6,2.4)
+    }
+    if action == 3 { trial_pick(mut s,a,b) }
+    if action == 4 { trial_choose(mut s,a.to_u64()) }
+    if action == 5 { trial_submit(mut s) }
+    if action == 6 { trial_next(mut s) }
+    if action == 7 {
+        s[trial_time] = std.f64.clamp(a,0.0,1.0)
+        s[trial_running] = 0.0
+    }
+    if action == 8 {
+        if s[trial_time] >= 1.0 { s[trial_time] = 0.0 }
+        s[trial_running] = 1.0-s[trial_running]
+        s[trial_clock] = now
+    }
+    if action == 9 { trial_reset_camera(mut s) }
+    if action == 10 { s[trial_ghost] = 1.0-s[trial_ghost] }
+    if action == 11 { s[trial_hint] = 1.0-s[trial_hint] }
+    if action == 12 { s[trial_running] = 0.0 }
+    if action == 13 {
+        s[trial_pitch] = 1.56
+        s[trial_yaw] = 0.0
+        s[trial_zoom] = 1.0
+    }
+    if action == 14 {
+        s[trial_pitch] = 0.22
+        s[trial_yaw] = 0.42
+        s[trial_zoom] = 1.0
+    }
+}
+
+// On-screen coaching, reveal and playback share the same synthetic clock.
+fn trial_question(kind: u32) -> str {
+    if kind == 0 { return "Which mark came from the second release point?" }
+    if kind == 1 { return "Which drop landed first?" }
+    "Which drop spent the longest time in flight?"
+}
+
+fn trial_clue(kind: u32) -> str {
+    if kind == 0 { return "Drag sideways to separate the two gold rings. Follow the path from the lower ring." }
+    if kind == 1 { return "Rewind, then advance the time slider until the first moving bead becomes a flat mark." }
+    "Use the side view. Watch which bead stays above the floor after all the others land."
+}
+
+fn trial_explanation(mut out: [u8], s: [f64]) -> u64 {
+    let at: u64 = 0
+    if s[trial_result] == 1.0 {
+        at = append(mut out,at,"Correct · ")
+    } else {
+        at = append(mut out,at,"Review · ")
+    }
+    let key = s[trial_answer].to_u64()
+    let p = path_at(key-1)
+    at = append(mut out,at,"Mark ")
+    at = integer(mut out,at,key)
+    if s[trial_kind] == 0.0 {
+        return append(mut out,at," starts at the lower ring. The five other paths share the upper ring.")
+    }
+    if s[trial_kind] == 1.0 {
+        at = append(mut out,at," landed first at ")
+    } else {
+        at = append(mut out,at," landed last at ")
+    }
+    at = decimal(mut out,at,s[p+6])
+    append(mut out,at," s. All six drops were released together.")
+}
+
+fn trial_details(mut out: [u8], s: [f64]) -> u64 {
+    if s[trial_choice] == 0.0 { return append(mut out,0,"Tap a numbered mark to examine it.") }
+    let id = s[trial_choice].to_u64()
+    let p = path_at(id-1)
+    let at = append(mut out,0,"Mark ")
+    at = integer(mut out,at,id)
+    let time_now = s[trial_time]*s[trial_duration]
+    let elapsed = std.f64.min(time_now,s[p+6])
+    let height = flight_height(s[p+1],s[p+4],elapsed)
+    if elapsed < s[p+6] {
+        at = append(mut out,at," · In flight · Height ")
+        at = decimal(mut out,at,height)
+        return append(mut out,at," units")
+    }
+    at = append(mut out,at," · Landed · Axis ratio ")
+    at = decimal(mut out,at,s[p+10])
+    if s[trial_result] > 0.0 {
+        at = append(mut out,at," · Flight ")
+        at = decimal(mut out,at,s[p+6])
+        at = append(mut out,at," s")
+    }
+    at
+}
+
+@export("lab_trial_text")
+pub fn trial_text(s: [f64], mut out: [u8], field: u32) -> u32 {
+    let kind = s[trial_kind].to_u32()
+    let at: u64 = 0
+    if field == 0 {
+        at = append(mut out,0,"Exercise ")
+        at = integer(mut out,at,s[trial_round].to_u64())
+        at = append(mut out,at,"   /   ")
+        at = integer(mut out,at,s[trial_wins].to_u64())
+        at = append(mut out,at," of ")
+        at = integer(mut out,at,s[trial_attempts].to_u64())
+        at = append(mut out,at," correct")
+    }
+    if field == 1 {
+        at = append(mut out,0,trial_question(kind))
+    }
+    if field == 2 {
+        if s[trial_result] > 0.0 {
+            at = trial_explanation(mut out,s)
+        } else if s[trial_hint] > 0.0 {
+            at = append(mut out,0,trial_clue(kind))
+        } else {
+            at = append(mut out,0,"Drag to orbit. Pinch to zoom. Scrub time to follow a drop.")
+        }
+    }
+    if field == 3 {
+        at = trial_details(mut out,s)
+    }
+    if field == 4 {
+        at = decimal(mut out,0,s[trial_time]*s[trial_duration])
+        at = append(mut out,at," s")
+    }
+    if field == 5 {
+        let caption = if s[trial_running] > 0.0 { "Pause" } else if s[trial_time] >= 1.0 { "Replay" } else { "Play" }
+        at = append(mut out,0,caption)
+    }
+    at.to_u32()
+}
