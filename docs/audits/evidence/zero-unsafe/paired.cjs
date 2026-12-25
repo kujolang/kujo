@@ -1,5 +1,5 @@
 // Release comparison harness. Node observes wall time outside both Kujo builds.
-// Usage: node paired.cjs BASELINE_DIR CANDIDATE_DIR OUTPUT.json [pairs] [--launcher-only|--runtime-cli|--startup-cli|--safe-backend|--safe-default]
+// Usage: node paired.cjs BASELINE_DIR CANDIDATE_DIR OUTPUT.json [pairs] [--launcher-only|--runtime-cli|--startup-cli|--safe-backend|--safe-default|--safe-startup]
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
@@ -8,7 +8,8 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const [base, candidate, output, count = '20'] = process.argv.slice(2);
 const pairs = Number(count);
-const safeDefault = process.argv[6] === '--safe-default';
+const safeStartup = process.argv[6] === '--safe-startup';
+const safeDefault = safeStartup || process.argv[6] === '--safe-default';
 const compareSafe = safeDefault || process.argv[6] === '--safe-backend';
 const launcherOnly = compareSafe || process.argv[6] === '--launcher-only';
 const runtimeCli = process.argv[6] === '--runtime-cli';
@@ -66,6 +67,7 @@ function measure(build, mode, input) {
     return input === 'startup' ? { wall_ns } : { wall_ns, kernel_ns: Number(text) };
 }
 for (const [mode, input] of cases) {
+    if (safeStartup && input !== 'startup') continue;
     if (startupCli && (mode !== 'cli' || input === 'calls_sustained')) continue;
     if (runtimeCli && (mode === 'codec' || mode === 'cli' || input === 'startup')) continue;
     if (launcherOnly && mode !== 'vm' && mode !== 'jit') continue;
