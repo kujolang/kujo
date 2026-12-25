@@ -167,6 +167,9 @@ fn pipeline_waves() {
         let stop = dir.path().join("stop");
         let jobs = || pass(run(mode, "tests/fixtures/phase_c/jobs.kujo", &[BIN, file(&stop)]));
         assert_eq!(jobs().lines().collect::<Vec<_>>(), ["3", "true", "true", "true"]);
+        let active = pass(run(mode, "tests/fixtures/phase_c/cancel.kujo", &[BIN, file(&stop)]));
+        assert_eq!(active.lines().collect::<Vec<_>>(), ["true", "true"]);
+        assert!(stop.exists());
         fs::write(&stop, "stop").unwrap();
         assert_eq!(jobs().trim(), "0");
     }

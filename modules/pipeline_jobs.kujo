@@ -10,7 +10,7 @@ export func pipeline_jobs(jobs, width, stop_path, timeout_ms) {
             wave = push(wave, [jobs[i],stop_path,timeout_ms])
             i += 1
         }
-        let pending := parallel_map(wave, func(task) {
+        let pending := parallel_map(wave, async func(task) {
             return pipe_bytes(task[0], {"cancel_file":task[1],"timeout_ms":task[2],"max_output_bytes":1024})
         }, width)
         let completed := promise_wait(pending)

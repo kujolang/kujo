@@ -1,0 +1,9 @@
+from pipeline_jobs import pipeline_jobs
+let argv := args()
+let a := argv[1] + ".a"
+let b := argv[1] + ".b"
+let worker := "tests/fixtures/phase_c/worker.kujo"
+let first := [[argv[0],"run",worker,"--",a,b,argv[1]]]
+let second := [[argv[0],"run",worker,"--",b,a,argv[1]]]
+let results := pipeline_jobs([first,second,first],2,argv[1],5000)
+for result in results { print(result["cancelled"]) }

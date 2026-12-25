@@ -1,0 +1,5 @@
+let argv := args()
+write_file(argv[0],"ready")
+while !file_exists(argv[1]) { sleep(10) }
+write_file(argv[2],"stop")
+sleep(15000)
