@@ -57,3 +57,56 @@ observes SIGTERM/SIGINT. On interruption terminate Unix process groups or
 Windows jobs and reap children. Escaped Unix descendants are outside the group.
 Startup interruption and spawn errors raise a runtime error with zero-based
 stage after cleanup. Drain and publication errors also raise runtime errors.
+
+## Record processing
+
+Call `read_records(path, format, offset, max_rows, max_bytes)` at offset 0,
+then use the returned offset until eof, or stop between calls. Offsets count
+source bytes including terminators. Each call opens the stable regular file
+again. Use only cursors from the same unmodified input. No snapshot is held.
+The reader looks ahead at most one byte past its budget. Records must fit
+within the budget, including a leading UTF-8 signature and CRLF. Empty lines
+can yield a batch with no rows and a larger offset. Never infer EOF from
+row count. CSV retains strings and embedded newlines. Quoting and common
+width are checked per batch. Check expected width on every row across calls.
+JSONL returns decoded values, skips whitespace lines and keeps the final
+value of repeated object keys. Errors identify the batch or record start
+in bytes and, when available, the local parse position.
+
+[Streaming orders](../../examples/stream_orders.kujo) uses a fixed three-column
+header and accepts only three-letter uppercase currencies, unsigned minor
+amounts up to 18 digits and lowercase true/false in CSV. JSONL requires
+exactly those three fields with string, int and bool types. Reject bad rows
+even when unpaid. Repeated paid currencies add with checked signed 64-bit
+totals. Reject a new paid key beyond the configured limit (maximum 4096).
+JSON keys sort lexically. Use the batch API to constrain input allocations
+and the key limit to constrain retained state. No sort spill is needed.
+The only temporary output is json_file_write's no-replace staging file.
+
+For a database producer, fetch a bounded page in stable primary-key order
+within a consistent snapshot and carry the last key. A spreadsheet adapter
+can project a bounded range with explicit cell types and sheet row numbers.
+A columnar reader can project a row group into bounded slices with explicit
+null masks. Each should provide rows, a continuation and eof to the same
+consumer. No second workload currently justifies a new package owner.
+
+## Typed boundary
+
+[validation.kujo](../../modules/validation.kujo) takes explicit JSON Schema
+descriptors. Map int, numeric, bool and string fields to integer, number,
+boolean and string. Use object properties, required names and array items
+recursively. Omit optional names from required. Only type null accepts
+explicit null. Set additionalProperties to false to close the shape,
+otherwise extras are allowed. The order descriptor is closed. References,
+defaults, combinators, non-identifier field names and descriptors deeper
+than 16 are unsupported. The existing validator enforces resource limits
+before a second pass rejects integral floats at int fields.
+
+validate_fields returns ok, errors and truncated for ordinary validation
+results. Errors carry a trusted schema path, row (pass null if unavailable),
+expected type and actual kind. Unknown names become /*. Request 1–64 errors.
+Invalid descriptors and exhausted validation budgets return a problem.
+validated_order converts only CSV strings and constructs Order after success.
+[Publish fixture](../../tests/fixtures/phase_c/publish.kujo) checks ok before
+writing. The streaming example specializes the same checks in its hot loop
+to avoid building a schema and struct per row.

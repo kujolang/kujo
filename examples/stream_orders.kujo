@@ -1,0 +1,61 @@
+# Run against an immutable input. Only the final successful batch permits publication.
+func report(argv) {
+    if len(argv) == 0 {
+        print("stream_orders FORMAT INPUT OUTPUT BATCH_ROWS MAX_CURRENCIES")
+        return
+    }
+    if len(argv) != 5 { throw("expected format, input, output, batch size and key budget") }
+    let format := argv[0]
+    let batch_size := parse_int(argv[3])
+    let budget := parse_int(argv[4])
+    if budget < 1 || budget > 4096 { throw("currency budget must be 1..4096") }
+    mut offset := 0
+    mut number := 0
+    mut totals := {}
+    mut done := false
+    while !done {
+        let batch := read_records(argv[1], format, offset, batch_size, 1048576)
+        offset = batch["offset"]
+        done = batch["eof"]
+        for row in batch["rows"] {
+            number += 1
+            mut currency := ""
+            mut amount := 0
+            mut paid := false
+            if format == "csv" {
+                if len(row) != 3 { throw("expected three fields at row " + to_string(number)) }
+                if number == 1 {
+                    if join(row,",") != "currency,minor,paid" { throw("invalid header at row 1") }
+                    continue
+                }
+                if !regex_match(row[1],"^[0-9]{1,18}$") || (row[2] != "true" && row[2] != "false") {
+                    throw("invalid minor or paid at row " + to_string(number))
+                }
+                currency = row[0]
+                amount = parse_int(row[1])
+                paid = row[2] == "true"
+            } else {
+                if type(row) != "dict" || len(row) != 3 || type(get_default(row,"minor",null)) != "int" || type(get_default(row,"currency",null)) != "string" || type(get_default(row,"paid",null)) != "bool" {
+                    throw("invalid fields at row " + to_string(number))
+                }
+                currency = row["currency"]
+                amount = row["minor"]
+                paid = row["paid"]
+            }
+            if !regex_match(currency,"^[A-Z]{3}$") || amount < 0 || amount > 999999999999999999 {
+                throw("invalid currency or amount at row " + to_string(number))
+            }
+            if !paid { continue }
+            if has_key(totals,currency) == 0 && len(totals) >= budget {
+                throw("currency budget exceeded at row " + to_string(number))
+            }
+            let previous := get_default(totals,currency,0)
+            if previous > 9223372036854775807 - amount { throw("overflow at row " + to_string(number)) }
+            totals[currency] = previous + amount
+        }
+    }
+    if format == "csv" && number == 0 { throw("missing CSV header") }
+    json_file_write(argv[2],totals,1048576)
+    print(to_json(totals))
+}
+report(args())

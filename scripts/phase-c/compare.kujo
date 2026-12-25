@@ -1,0 +1,13 @@
+from std.awk import visit_records
+from std.jq import visit_json
+func show_text(line,n,events) { print(line); return true }
+func show_json(row,options,events) { print(to_json(row)); return true }
+let csv := "examples/orders-report/orders.csv"
+let jsonl := "tests/fixtures/phase_c/orders.jsonl"
+let dest := args()[0]
+print(to_json(parse_csv_rows(read_file(csv))))
+print(to_json(jsonl_read_chunk(jsonl,0,16,4096)["rows"]))
+jsonl_sort(jsonl,dest,["currency"],65536)
+print(to_json(jsonl_read_chunk(dest,0,16,4096)["rows"]))
+visit_records(["-F",",","NR > 1 && $3 == \"true\" {print $1,$2}",csv],show_text,false)
+visit_json(["select(.paid)",jsonl],show_json,false)

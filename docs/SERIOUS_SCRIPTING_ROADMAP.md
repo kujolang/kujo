@@ -171,8 +171,8 @@ Owner — process runtime maintainers. Requires 02b for result shapes. Keep
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 05a | Done | Specify a separate argv-based byte pipeline. Define input, output sinks, per-stage stderr limits, exit codes, timeout scope, cancellation and early consumer exit behavior. Preserve the process versus shell permission distinction. |
-| 05b | Done | Start connected stages concurrently, drain diagnostic streams independently and bound queues. Reuse existing environment, working directory and redaction controls. Close descriptors and reap started children on partial startup. |
+| 05a | Active | Specify a separate argv-based byte pipeline. Define input, output sinks, per-stage stderr limits, exit codes, timeout scope, cancellation and early consumer exit behavior. Preserve the process versus shell permission distinction. |
+| 05b | Active | Start connected stages concurrently, drain diagnostic streams independently and bound queues. Reuse existing environment, working directory and redaction controls. Close descriptors and reap started children on partial startup. |
 | 05c | Active | Use portable fixture programs to pass invalid UTF-8, zero bytes and input larger than capture limits. Require the downstream stage to acknowledge a first chunk before the producer finishes. Compare final bytes and stage statuses. |
 | 05d | Active | Exercise a slow consumer, a missing middle command, simultaneous stderr traffic, early exit, timeout and cancellation. Check bounded completion, no leaked children and documented platform differences. |
 | 05e | Active | Compare peak memory at 1× and 10× input with fixed queues. Add a scheduled large-log trial. Prototype bounded parallel jobs and group shutdown in a Kujo module before considering native supervision. |
@@ -190,9 +190,9 @@ Use 05 only for external producers.
 |---|---|---|
 | 06a | Active | Compare CSV parsing, JSONL chunks, external sort, awk and jq visitors on the report. Record type conversions, maximum record sizes, ordering and error offsets. |
 | 06b | Active | Provide a common Kujo iteration pattern for CSV and JSONL. Add incremental CSV support if required. Test split quotes, multiline fields, BOM, CRLF, split UTF-8, empty input, malformed rows and early stop. |
-| 06c | Open | Compose filter, projection, grouping and integer aggregation in Kujo. Specify overflow, duplicate keys, missing values and stable order. Bound distinct keys or spill to an existing external sort with cleanup. |
-| 06d | Open | Generate one million records and compare against independently calculated totals. Vary chunk size and cardinality independently. Track elapsed time, peak memory and temporary disk use. Simulate write failure and verify no partial final file. |
-| 06e | Open | Document extension points for database cursors, spreadsheets and columnar formats. Assign a package owner only where a real second workload needs one. |
+| 06c | Active | Compose filter, projection, grouping and integer aggregation in Kujo. Specify overflow, duplicate keys, missing values and stable order. Bound distinct keys or spill to an existing external sort with cleanup. |
+| 06d | Active | Generate one million records and compare against independently calculated totals. Vary chunk size and cardinality independently. Track elapsed time, peak memory and temporary disk use. Simulate write failure and verify no partial final file. |
+| 06e | Active | Document extension points for database cursors, spreadsheets and columnar formats. Assign a package owner only where a real second workload needs one. |
 
 **Pass** when tiny and large CSV and JSONL equivalents agree, bad records have
 actionable locations and high cardinality either stays bounded or fails cleanly.
@@ -205,9 +205,9 @@ and S2. Coordinate error locations with 06.
 | ID | State | Implementation and verification |
 |---|---|---|
 | 08a | Active | Map supported struct fields, arrays, optional fields and nested values to the existing JSON Schema subset. Specify absent versus null, unknown fields, defaults and unsupported recursive shapes. |
-| 08b | Open | Implement a Kujo adapter first. Reuse validation before constructing a typed value. Keep CSV string conversion explicit and avoid silent numeric, boolean or currency coercion. |
-| 08c | Open | Return bounded errors with field path, row when available, expected type and actual kind. Omit sensitive values. Test malformed input, deep nesting, multiple errors and the error count limit. |
-| 08d | Open | Validate the same order from JSON, CSV and a recorded API response. Compare results in both runtimes and demonstrate a failed row cannot reach the publish step. |
+| 08b | Active | Implement a Kujo adapter first. Reuse validation before constructing a typed value. Keep CSV string conversion explicit and avoid silent numeric, boolean or currency coercion. |
+| 08c | Active | Return bounded errors with field path, row when available, expected type and actual kind. Omit sensitive values. Test malformed input, deep nesting, multiple errors and the error count limit. |
+| 08d | Active | Validate the same order from JSON, CSV and a recorded API response. Compare results in both runtimes and demonstrate a failed row cannot reach the publish step. |
 
 **Pass** when valid representations yield equal values, invalid data fails at
 the boundary and unsupported shapes produce an explicit diagnostic.

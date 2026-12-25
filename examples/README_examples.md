@@ -142,3 +142,11 @@ fails with status 2 and no partial totals.
 
 [Package and run the report offline](../docs/ORDERS_REPORT.md) using a
 pinned release runtime and a verified directory.
+
+### Streaming orders
+
+Run `kujo run examples/stream_orders.kujo -- csv examples/orders-report/orders.csv totals.json 128 32`
+with a fresh destination. Substitute `jsonl tests/fixtures/phase_c/orders.jsonl`
+for the format and input to read the equivalent typed records. The last two
+arguments bound rows per batch and paid currencies. See the
+[record and validation contracts](../docs/audits/serious-scripting-phase-c.md).
