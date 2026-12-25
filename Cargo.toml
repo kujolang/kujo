@@ -170,6 +170,8 @@ apple-native-keyring-store = { version = "1.0.1", features = ["keychain"], optio
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust", "vendored"], optional = true }
 
 [patch.crates-io]
+# Share main's read-only object table layout to reduce ELF loader relocations.
+openssl-src = { path = "vendor/openssl-src-300.6.1+3.6.3" }
 # v1.11.0 packed HTML and Unicode tables avoid per-entry loader relocations.
 web_atoms = { path = "vendor/web_atoms-0.2.6" }
 regex-syntax = { path = "vendor/regex-syntax-0.8.11" }
@@ -198,6 +200,15 @@ name = "v1_perf_benchmarks"
 harness = false
 
 [profile.release]
-lto = "thin"
+lto = "fat"
 codegen-units = 1
 strip = "symbols"
+
+[profile.release.package.printpdf]
+opt-level = "s"
+
+[profile.release.package.azul-layout]
+opt-level = "s"
+
+[profile.release.package.allsorts-azul]
+opt-level = "s"
