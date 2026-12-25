@@ -1,0 +1,65 @@
+namespace browser
+
+// Liquid frame presentation and cancellation.
+fn film_module() -> Block {
+    let b = block()
+    b.routine("spill", [sym("canvas"), sym("lab"), sym("reduced"), sym("resume")], film_spill(), true, false)
+    b
+}
+
+fn film_spill() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.stop()
+    b.branch(negate(member("canvas", "hidden")), yes1, block())
+    b.bind(sym("finish"), callback([], film_finish(), false))
+    b.set(member("canvas", "onpointerdown"), sym("finish"))
+    b.set(member("canvas", "hidden"), sym("false"))
+    b.bind(sym("c"), sym("canvas").call("getContext", [lit("2d")]))
+    let yes2 = block()
+    yes2.set(member("canvas", "width"), num(1))
+    yes2.set(member("canvas", "style").get("background"), lit("radial-gradient(#780010cc,#350004ee)"))
+    yes2.send(invoke("setTimeout", [sym("finish"), num(900)]))
+    b.branch(either(sym("reduced"), negate(sym("c"))), yes2, block())
+    b.bind(sym("film"), sym("lab").call("spill", [over(sym("innerWidth"), sym("innerHeight"))]))
+    b.set(member("canvas", "width"), member("film", "width"))
+    b.set(member("canvas", "height"), member("film", "height"))
+    b.bind(
+        sym("image"),
+        construct(sym("ImageData"), [
+            member("film", "data"),
+            member("film", "width"),
+            member("film", "height")
+        ])
+    )
+    b.bind(sym("start"), sym("performance").call("now", []))
+    b.routine("frame", [sym("now")], film_frame(), false, false)
+    b.emit(invoke("requestAnimationFrame", [sym("frame")]))
+    b
+}
+
+fn film_frame() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.stop()
+    b.branch(different(member("canvas", "onpointerdown"), sym("finish")), yes1, block())
+    b.bind(sym("t"), sym("Math").call("max", [num(0), over(minus(sym("now"), sym("start")), num(1000))]))
+    let yes2 = block()
+    yes2.send(invoke("finish", []))
+    b.branch(negate(sym("film").call("frame", [sym("t")])), yes2, block())
+    b.emit(sym("c").call("putImageData", [sym("image"), num(0), num(0)]))
+    b.emit(invoke("requestAnimationFrame", [sym("frame")]))
+    b
+}
+
+fn film_finish() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.stop()
+    b.branch(different(member("canvas", "onpointerdown"), sym("finish")), yes1, block())
+    b.set(member("canvas", "hidden"), sym("true"))
+    b.set(member("canvas", "style").get("background"), lit(""))
+    b.set(member("canvas", "onpointerdown"), sym("null"))
+    b.emit(invoke("resume", []))
+    b
+}

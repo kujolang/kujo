@@ -1,0 +1,68 @@
+namespace browser
+
+// Pointer capture and touch dispatch.
+fn gestures_module() -> Block {
+    let b = block()
+    b.routine("gestures", [sym("touch"), sym("surface"), sym("handlers")], gestures_gestures(), true, false)
+    b
+}
+
+fn gestures_gestures() -> Block {
+    let b = block()
+    b.bind(record([sym("track"), sym("pair")]), sym("touch").call("contacts", []))
+    b.bind(
+        sym("callbacks"),
+        array([
+            sym("null"),
+            member("handlers", "start"),
+            member("handlers", "move"),
+            member("handlers", "end"),
+            member("handlers", "cancel")
+        ])
+    )
+    b.routine("dispatch", [sym("op"), sym("event")], gestures_dispatch(), false, false)
+    b.set(member("surface", "onpointerdown"), callback([sym("e")], gestures_onpointerdown(), false))
+    b.set(member("surface", "onpointermove"), lambda([sym("e")], invoke("dispatch", [num(1), sym("e")])))
+    b.set(member("surface", "onpointerup"), lambda([sym("e")], invoke("dispatch", [num(2), sym("e")])))
+    b.set(
+        member("surface", "onpointercancel"),
+        assign(
+            member("surface", "onlostpointercapture"),
+            lambda([sym("e")], invoke("dispatch", [num(3), sym("e")]))
+        )
+    )
+    b
+}
+
+fn gestures_onpointerdown() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.stop()
+    b.branch(above(member("e", "button"), num(1)), yes1, block())
+    b.emit(sym("surface").call("setPointerCapture", [member("e", "pointerId")]))
+    b.emit(invoke("dispatch", [num(0), sym("e")]))
+    b
+}
+
+fn gestures_dispatch() -> Block {
+    let b = block()
+    b.bind(
+        sym("code"),
+        invoke("track", [
+            sym("op"),
+            member("event", "pointerId"),
+            member("event", "clientX"),
+            member("event", "clientY")
+        ])
+    )
+    let yes1 = block()
+    yes1.emit(sym("handlers").call("pinch", [invoke("pair", [num(2)]), invoke("pair", [num(5)])]))
+    let no2 = block()
+    let yes3 = block()
+    yes3.emit(member("handlers", "hover").maybe_call([sym("event")]))
+    let no4 = block()
+    no4.emit(sym("callbacks").at(sym("code")).maybe_call([sym("event")]))
+    no2.branch(both(same(sym("code"), num(6)), same(member("event", "pointerType"), lit("mouse"))), yes3, no4)
+    b.branch(same(sym("code"), num(5)), yes1, no2)
+    b
+}

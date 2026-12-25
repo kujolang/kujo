@@ -1,0 +1,216 @@
+namespace browser
+
+// Canvas strokes and the trajectory dialog.
+fn replay_module() -> Block {
+    let b = block()
+    b.include([sym("gestures")], "./gestures.js")
+    b.routine(
+        "raster",
+        [sym("c"), sym("styles"), sym("data"), default_arg(sym("wire"), sym("false"))],
+        replay_raster(),
+        true,
+        false
+    )
+    b.routine(
+        "reconstruction",
+        [
+            record([sym("trial"), sym("touch"), sym("styles"), sym("room"), sym("controls")]),
+            sym("save"),
+            sym("assign")
+        ],
+        replay_reconstruction(),
+        true,
+        false
+    )
+    b
+}
+
+fn replay_reconstruction() -> Block {
+    let b = block()
+    b.bind(sym("lookup"), lambda([sym("id")], sym("document").call("getElementById", [sym("id")])))
+    b.bind(sym("dialog"), element("trial"))
+    b.bind(sym("canvas"), element("volume"))
+    b.bind(sym("c"), sym("canvas").call("getContext", [lit("2d")]))
+    b.bind(sym("s"), member("trial", "state"))
+    b.declare(sym("frame"))
+    b.routine("paint", [], replay_paint(), false, false)
+    b.routine(
+        "act",
+        [sym("code"), default_arg(sym("x"), num(0)), default_arg(sym("y"), num(0))],
+        replay_act(),
+        false,
+        false
+    )
+    let iteration1 = block()
+    iteration1.bind(sym("b"), create_node("button"))
+    iteration1.set(member("b", "textContent"), assign(member("b", "value"), sym("i")))
+    iteration1.set(member("b", "onclick"), lambda([], invoke("act", [num(4), sym("i")])))
+    iteration1.emit(element("choices").call("append", [sym("b")]))
+    b.repeat(default_arg(sym("i"), num(1)), at_most(sym("i"), num(6)), increment(sym("i")), iteration1)
+    let item2 = block()
+    item2.set(member("b", "onclick"), lambda([], invoke("act", [numeric(member("b", "dataset").get("trial"))])))
+    b.each(sym("b"), sym("dialog").call("querySelectorAll", [lit("[data-trial]")]), item2)
+    b.set(element("play").get("onclick"), lambda([], invoke("act", [num(8)])))
+    b.set(
+        element("timeSlider").get("oninput"),
+        lambda([sym("e")], invoke("act", [num(7), numeric(member("e", "target").get("value"))]))
+    )
+    b.emit(
+        invoke("gestures", [
+            sym("touch"),
+            sym("canvas"),
+            record([
+                field(
+                    "start",
+                    lambda([sym("e")], invoke("act", [num(15), member("e", "offsetX"), member("e", "offsetY")]))
+                ),
+                field(
+                    "move",
+                    lambda([sym("e")], invoke("act", [num(16), member("e", "offsetX"), member("e", "offsetY")]))
+                ),
+                field(
+                    "end",
+                    lambda([sym("e")], invoke("act", [num(17), member("e", "offsetX"), member("e", "offsetY")]))
+                ),
+                field("cancel", lambda([], invoke("act", [num(18)]))),
+                field(
+                    "pinch",
+                    lambda([sym("a"), sym("b")], invoke("act", [num(2), over(member("b", "d"), member("a", "d"))]))
+                )
+            ])
+        ])
+    )
+    b.set(member("canvas", "onwheel"), callback([sym("e")], replay_onwheel(), false))
+    b.emit(construct(sym("ResizeObserver"), [sym("paint")]).call("observe", [sym("canvas")]))
+    b.set(member("dialog", "onclose"), lambda([], invoke("act", [num(12)])))
+    b.send(callback([], replay_open(), false))
+    b
+}
+
+fn replay_open() -> Block {
+    let b = block()
+    b.emit(sym("dialog").call("showModal", []))
+    let yes1 = block()
+    yes1.emit(
+        invoke("act", [
+            num(0),
+            sym("Math").call("floor", [times(sym("Math").call("random", []), num(2147483646))])
+        ])
+    )
+    let no2 = block()
+    no2.emit(invoke("paint", []))
+    b.branch(negate(sym("s").at(num(0))), yes1, no2)
+    b
+}
+
+fn replay_onwheel() -> Block {
+    let b = block()
+    b.emit(sym("e").call("preventDefault", []))
+    b.emit(invoke("act", [num(19), member("e", "deltaY")]))
+    b
+}
+
+fn replay_act() -> Block {
+    let b = block()
+    b.bind(
+        sym("changed"),
+        sym("trial").call("command", [sym("code"), sym("x"), sym("y"), sym("performance").call("now", [])])
+    )
+    b.emit(invoke("paint", []))
+    let yes1 = block()
+    yes1.emit(invoke("save", []))
+    b.branch(sym("changed"), yes1, block())
+    b
+}
+
+fn replay_paint() -> Block {
+    let b = block()
+    b.emit(invoke("cancelAnimationFrame", [sym("frame")]))
+    let yes1 = block()
+    yes1.stop()
+    b.branch(negate(member("dialog", "open")), yes1, block())
+    b.bind(sym("w"), member("canvas", "clientWidth"))
+    b.bind(sym("h"), member("canvas", "clientHeight"))
+    b.bind(sym("d"), sym("room").call("density", [sym("w"), sym("h"), sym("devicePixelRatio"), num(0)]))
+    b.set(member("canvas", "width"), sym("Math").call("round", [times(sym("w"), sym("d"))]))
+    b.set(member("canvas", "height"), sym("Math").call("round", [times(sym("h"), sym("d"))]))
+    b.emit(sym("c").call("scale", [sym("d"), sym("d")]))
+    b.emit(
+        invoke("raster", [
+            sym("c"),
+            sym("styles"),
+            sym("trial").call("draw", [sym("w"), sym("h"), sym("performance").call("now", [])])
+        ])
+    )
+    b.emit(invoke("assign", [sym("controls").call("panel", [])]))
+    let yes2 = block()
+    yes2.set(sym("frame"), invoke("requestAnimationFrame", [sym("paint")]))
+    b.branch(sym("s").at(num(130)), yes2, block())
+    b
+}
+
+fn replay_raster() -> Block {
+    let b = block()
+    b.bind(sym("lines"), array([]))
+    b.emit(sym("c").call("save", []))
+    b.set(member("c", "font"), lit("bold 14px monospace"))
+    b.set(member("c", "textAlign"), lit("center"))
+    b.set(member("c", "textBaseline"), lit("middle"))
+    let iteration1 = block()
+    iteration1.bind(sym("i"), plus(num(1), times(sym("j"), num(8))))
+    iteration1.bind(
+        array([sym("kind"), sym("ink"), sym("x"), sym("y"), sym("u"), sym("v"), sym("angle"), sym("width")]),
+        sym("data").call("subarray", [sym("i"), plus(sym("i"), num(8))])
+    )
+    let yes2 = block()
+    yes2.emit(
+        sym("lines").call("push", [array([sym("x"), sym("y"), sym("u"), sym("v"), same(sym("ink"), num(2))])])
+    )
+    let yes3 = block()
+    yes3.skip()
+    yes2.branch(sym("wire"), yes3, block())
+    iteration1.branch(same(sym("kind"), num(3)), yes2, block())
+    iteration1.set(member("c", "lineWidth"), sym("width"))
+    iteration1.set(
+        member("c", "strokeStyle"),
+        assign(member("c", "fillStyle"), sym("styles").at(sym("ink")).get("color"))
+    )
+    iteration1.emit(sym("c").call("setLineDash", [sym("styles").at(sym("ink")).get("dash")]))
+    iteration1.emit(sym("c").call("beginPath", []))
+    let yes4 = block()
+    yes4.emit(sym("c").call("moveTo", [sym("x"), sym("y")]))
+    yes4.emit(sym("c").call("lineTo", [sym("u"), sym("v")]))
+    let no5 = block()
+    no5.emit(
+        sym("c").call("ellipse", [
+            sym("x"),
+            sym("y"),
+            sym("u"),
+            sym("v"),
+            choose(same(sym("kind"), num(5)), num(0), sym("angle")),
+            num(0),
+            times(member("Math", "PI"), num(2))
+        ])
+    )
+    iteration1.branch(either(same(sym("kind"), num(1)), same(sym("kind"), num(3))), yes4, no5)
+    let yes6 = block()
+    yes6.emit(sym("c").call("fill", []))
+    let no7 = block()
+    let yes8 = block()
+    yes8.emit(sym("c").call("fill", []))
+    yes8.set(member("c", "fillStyle"), sym("styles").at(num(14)).get("color"))
+    yes8.emit(sym("c").call("fillText", [sym("angle"), sym("x"), plus(sym("y"), num(1))]))
+    let no9 = block()
+    no9.emit(sym("c").call("stroke", []))
+    no7.branch(same(sym("kind"), num(5)), yes8, no9)
+    iteration1.branch(same(sym("kind"), num(4)), yes6, no7)
+    b.repeat(
+        default_arg(sym("j"), num(0)),
+        below(sym("j"), sym("data").at(num(0))),
+        increment(sym("j")),
+        iteration1
+    )
+    b.emit(sym("c").call("restore", []))
+    b.send(sym("lines"))
+    b
+}

@@ -1,0 +1,169 @@
+namespace browser
+
+// Microscope and pinch controls.
+fn microscope_module() -> Block {
+    let b = block()
+    b.include([sym("gestures")], "./gestures.js")
+    b.include([sym("credit")], "./photos.js")
+    b.routine(
+        "microscope",
+        [sym("touch"), sym("photos"), sym("images"), sym("place")],
+        microscope_microscope(),
+        true,
+        false
+    )
+    b.routine(
+        "bindZoom",
+        [sym("touch"), sym("field"), sym("photo"), sym("dial")],
+        microscope_bindZoom(),
+        true,
+        false
+    )
+    b
+}
+
+fn microscope_bindZoom() -> Block {
+    let b = block()
+    b.bind(sym("transform"), sym("touch").call("photo", []))
+    b.routine(
+        "paint",
+        [
+            sym("op"),
+            default_arg(sym("x"), num(0)),
+            default_arg(sym("y"), num(0)),
+            default_arg(sym("u"), num(0)),
+            default_arg(sym("v"), num(0)),
+            default_arg(sym("r"), num(1))
+        ],
+        microscope_paint(),
+        false,
+        false
+    )
+    b.set(member("dial", "oninput"), lambda([], invoke("paint", [num(4), numeric(member("dial", "value"))])))
+    b.emit(
+        invoke("gestures", [
+            sym("touch"),
+            sym("field"),
+            record([
+                field(
+                    "start",
+                    lambda([sym("e")], invoke("paint", [num(1), member("e", "clientX"), member("e", "clientY")]))
+                ),
+                field(
+                    "move",
+                    lambda([sym("e")], invoke("paint", [num(2), member("e", "clientX"), member("e", "clientY")]))
+                ),
+                method("end", [], microscope_end(), false, false),
+                method("cancel", [], microscope_cancel(), false, false),
+                method("pinch", [sym("a"), sym("b")], microscope_pinch(), false, false)
+            ])
+        ])
+    )
+    b.send(lambda([], invoke("paint", [num(0)])))
+    b
+}
+
+fn microscope_pinch() -> Block {
+    let b = block()
+    b.bind(sym("box"), sym("field").call("getBoundingClientRect", []))
+    b.bind(sym("x"), plus(member("box", "left"), over(member("box", "width"), num(2))))
+    b.bind(sym("y"), plus(member("box", "top"), over(member("box", "height"), num(2))))
+    b.emit(
+        invoke("paint", [
+            num(3),
+            minus(member("a", "x"), sym("x")),
+            minus(member("a", "y"), sym("y")),
+            minus(member("b", "x"), sym("x")),
+            minus(member("b", "y"), sym("y")),
+            over(member("b", "d"), member("a", "d"))
+        ])
+    )
+    b
+}
+
+fn microscope_cancel() -> Block {
+    let b = block()
+    b
+}
+
+fn microscope_end() -> Block {
+    let b = block()
+    b
+}
+
+fn microscope_paint() -> Block {
+    let b = block()
+    b.bind(
+        array([sym("left"), sym("top"), sym("scale")]),
+        invoke("transform", [
+            sym("op"),
+            member("field", "clientWidth"),
+            member("field", "clientHeight"),
+            numeric(member("dial", "max")),
+            sym("x"),
+            sym("y"),
+            sym("u"),
+            sym("v"),
+            sym("r")
+        ])
+    )
+    b.set(member("dial", "value"), sym("scale"))
+    b.set(
+        member("photo", "style").get("transform"),
+        plus(
+            plus(
+                plus(plus(plus(plus(lit("translate("), sym("left")), lit("px,")), sym("top")), lit("px) scale(")),
+                sym("scale")
+            ),
+            lit(")")
+        )
+    )
+    b
+}
+
+fn microscope_microscope() -> Block {
+    let b = block()
+    b.bind(sym("lookup"), lambda([sym("id")], sym("document").call("getElementById", [sym("id")])))
+    b.bind(sym("field"), element("field"))
+    b.bind(sym("photo"), element("microImage"))
+    b.bind(sym("dial"), element("magnify"))
+    b.bind(sym("dialog"), element("microscope"))
+    b.bind(sym("i"), num(15))
+    b.bind(sym("reset"), invoke("bindZoom", [sym("touch"), sym("field"), sym("photo"), sym("dial")]))
+    b.routine("change", [sym("next")], microscope_change(), false, false)
+    b.set(
+        element("microPrev").get("onclick"),
+        lambda([], invoke("change", [sym("touch").call("micro", [sym("i"), negative(num(1))])]))
+    )
+    b.set(
+        element("microNext").get("onclick"),
+        lambda([], invoke("change", [sym("touch").call("micro", [sym("i"), num(1)])]))
+    )
+    b.set(element("loadPhoto").get("onclick"), callback([], microscope_inspect(), false))
+    b.send(callback([sym("id")], microscope_open(), false))
+    b
+}
+
+fn microscope_open() -> Block {
+    let b = block()
+    b.emit(invoke("change", [sym("touch").call("micro", [sym("id"), num(0)])]))
+    b.emit(sym("dialog").call("showModal", []))
+    b
+}
+
+fn microscope_inspect() -> Block {
+    let b = block()
+    b.emit(sym("dialog").call("close", []))
+    b.emit(invoke("place", [sym("i")]))
+    b
+}
+
+fn microscope_change() -> Block {
+    let b = block()
+    b.set(sym("i"), sym("next"))
+    b.set(member("photo", "src"), sym("images").at(minus(sym("i"), num(13))).get("src"))
+    b.set(element("microName").get("textContent"), sym("photos").at(minus(sym("i"), num(13))).get("title"))
+    b.emit(invoke("credit", [element("microCredit"), sym("photos").at(minus(sym("i"), num(13)))]))
+    b.emit(invoke("reset", []))
+    b
+}

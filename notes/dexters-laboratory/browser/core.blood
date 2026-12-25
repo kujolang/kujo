@@ -1,0 +1,1237 @@
+namespace browser
+
+// Typed WebAssembly views, journal access and host value conversion.
+fn core_module() -> Block {
+    let b = block()
+    b.routine("laboratory", [sym("bytes"), sym("instrument")], core_laboratory(), true, false)
+    b
+}
+
+fn core_laboratory() -> Block {
+    let b = block()
+    b.bind(
+        sym("e"),
+        construct(member("WebAssembly", "Instance"), [
+            construct(member("WebAssembly", "Module"), [sym("bytes")])
+        ]).get("exports")
+    )
+    b.emit(sym("e").call("__wasm_call_ctors", []))
+    // Complete all allocations before taking views. Later memory growth
+    // would detach the live journal and every typed rendering buffer.
+    b.bind(sym("size"), plus(num(4), times(num(4096), num(7))))
+    b.bind(sym("allocate"), callback([sym("bytes")], core_allocate(), false))
+    b.bind(sym("panes"), invoke("allocate", [times(num(32), num(8))]))
+    b.bind(sym("dye"), invoke("allocate", [times(times(num(760), num(256)), num(4))]))
+    b.bind(sym("ink"), invoke("allocate", [times(num(164), num(8))]))
+    b.bind(sym("contacts"), invoke("allocate", [times(times(num(56), num(8)), num(5))]))
+    b.bind(sym("surfaceId"), num(0))
+    b.bind(sym("views"), invoke("allocate", [num(80)]))
+    b.bind(sym("pool"), invoke("allocate", [num(8192)]))
+    b.bind(sym("viewId"), num(0))
+    b.bind(sym("simulation"), invoke("allocate", [times(num(192), num(8))]))
+    b.bind(sym("candidate"), invoke("allocate", [times(num(192), num(8))]))
+    b.bind(sym("capacity"), plus(num(1), times(num(8), plus(times(num(4096), num(3)), num(32)))))
+    b.bind(sym("plot"), invoke("allocate", [times(sym("capacity"), num(8))]))
+    b.bind(sym("layout"), invoke("allocate", [times(num(256), num(8))]))
+    b.bind(sym("utf8"), invoke("allocate", [num(2048)]))
+    b.bind(sym("graph"), invoke("allocate", [times(num(24576), num(8))]))
+    b.bind(sym("materials"), invoke("allocate", [times(num(864), num(8))]))
+    b.bind(sym("surface"), invoke("allocate", [times(times(num(1536), num(768)), num(4))]))
+    b.bind(sym("scratch"), invoke("allocate", [times(sym("size"), num(8))]))
+    b.bind(sym("offsets"), invoke("allocate", [times(num(4097), num(4))]))
+    b.bind(sym("synopsis"), invoke("allocate", [times(num(14), num(8))]))
+    b.bind(sym("brushPtr"), invoke("allocate", [times(num(4000), num(8))]))
+    b.bind(sym("scope"), invoke("allocate", [times(num(32), num(8))]))
+    b.bind(sym("roomPtr"), invoke("allocate", [times(num(432), num(8))]))
+    b.bind(sym("p"), invoke("allocate", [times(sym("size"), num(8))]))
+    b.bind(sym("cacheSize"), plus(num(6400), times(times(num(3), num(768)), num(336))))
+    b.bind(sym("glass"), invoke("allocate", [times(sym("cacheSize"), num(8))]))
+    b.bind(sym("gridSize"), plus(times(num(226), num(256)), num(2)))
+    b.bind(sym("grid"), invoke("allocate", [times(sym("gridSize"), num(8))]))
+    b.bind(sym("decoder"), construct(sym("TextDecoder"), [lit("utf-8"), record([field("fatal", sym("true"))])]))
+    b.bind(
+        sym("decode"),
+        lambda(
+            [sym("n")],
+            sym("decoder").call("decode", [
+                construct(sym("Uint8Array"), [engine_memory(), sym("utf8"), sym("n")])
+            ])
+        )
+    )
+    b.bind(
+        sym("text"),
+        lambda(
+            [sym("section"), sym("id"), default_arg(sym("field"), num(0))],
+            invoke("decode", [
+                engine_call("text", [sym("utf8"), num(2048), sym("section"), sym("id"), sym("field")])
+            ])
+        )
+    )
+    b.bind(
+        sym("trial"),
+        record([
+            field("state", construct(sym("Float64Array"), [engine_memory(), sym("simulation"), num(192)])),
+            field(
+                "command",
+                lambda(
+                    [
+                        sym("action"),
+                        default_arg(sym("x"), num(0)),
+                        default_arg(sym("y"), num(0)),
+                        default_arg(sym("now"), num(0))
+                    ],
+                    engine_call("trial", [
+                        sym("simulation"),
+                        num(192),
+                        sym("action"),
+                        sym("x"),
+                        sym("y"),
+                        sym("now")
+                    ])
+                )
+            ),
+            field("draw", callback([sym("w"), sym("h"), sym("t")], core_draw(), false))
+        ])
+    )
+    b.bind(
+        sym("studies"),
+        sym("Array").call("from", [
+            record([field("length", num(21))]),
+            lambda(
+                [sym("_"), sym("i")],
+                array([num(0), num(1), num(2)]).call("map", [
+                    lambda([sym("k")], invoke("text", [num(0), plus(sym("i"), num(1)), sym("k")]))
+                ])
+            )
+        ])
+    )
+    b.bind(
+        sym("photos"),
+        sym("studies")
+            .call("slice", [num(12)])
+            .call("map", [
+                callback([array([sym("title"), sym("prompt")]), sym("i")], core_photo_credit(), false)
+            ])
+    )
+    b.bind(
+        sym("files"),
+        sym("Array").call("from", [
+            record([field("length", num(3))]),
+            lambda(
+                [sym("_"), sym("i")],
+                sym("Object").call("fromEntries", [
+                    array([lit("number"), lit("name"), lit("scene"), lit("date"), lit("time")]).call("map", [
+                        lambda(
+                            [sym("key"), sym("k")],
+                            array([sym("key"), invoke("text", [num(1), plus(sym("i"), num(1)), sym("k")])])
+                        )
+                    ])
+                ])
+            )
+        ])
+    )
+    b.bind(sym("state"), construct(sym("Float64Array"), [engine_memory(), sym("scope"), num(32)]))
+    b.bind(
+        sym("stations"),
+        array([lit("bench"), lit("clasp"), lit("coffee"), lit("wall"), lit("drawer"), lit("inspect")])
+    )
+    b.bind(sym("output"), array([sym("layout"), num(256), sym("pool"), num(8192), sym("utf8"), num(2048)]))
+    b.bind(
+        sym("controls"),
+        record([
+            method("panes", [sym("w"), sym("h"), sym("d"), sym("zoom")], core_panes(), false, false),
+            field(
+                "focus",
+                lambda([spread(sym("args"))], engine_call("focus", [sym("scope"), num(32), spread(sym("args"))]))
+            ),
+            method("display", [sym("mode"), sym("graphics"), sym("paper")], core_display(), false, false),
+            method(
+                "panel",
+                [
+                    default_arg(sym("file"), num(0)),
+                    default_arg(sym("slot"), num(0)),
+                    default_arg(sym("events"), num(0))
+                ],
+                core_panel(),
+                false,
+                false
+            ),
+            method("assignments", [sym("n")], core_assignments(), false, true),
+            field(
+                "command",
+                lambda(
+                    [sym("action"), sym("value"), sym("graphics")],
+                    engine_call("command", [
+                        sym("scope"),
+                        num(32),
+                        sym("p"),
+                        sym("size"),
+                        sym("roomPtr"),
+                        num(432),
+                        sym("action"),
+                        sym("value"),
+                        numeric(sym("graphics"))
+                    ])
+                )
+            ),
+            method("key", [spread(sym("args"))], core_key(), false, false),
+            method("hint", [spread(sym("args"))], core_hint(), false, false),
+            method("station", [], core_station(), true, false),
+            sym("state"),
+            field(
+                "input",
+                lambda(
+                    [
+                        sym("op"),
+                        default_arg(sym("x"), num(0)),
+                        default_arg(sym("y"), num(0)),
+                        default_arg(sym("width"), num(0))
+                    ],
+                    engine_call("input", [
+                        sym("scope"),
+                        num(32),
+                        sym("p"),
+                        sym("size"),
+                        sym("op"),
+                        sym("x"),
+                        sym("y"),
+                        sym("width")
+                    ])
+                )
+            ),
+            field(
+                "label",
+                lambda(
+                    [sym("field")],
+                    invoke("decode", [
+                        engine_call("ui_text", [
+                            sym("scope"),
+                            num(32),
+                            sym("p"),
+                            sym("size"),
+                            sym("utf8"),
+                            num(2048),
+                            sym("field")
+                        ])
+                    ])
+                )
+            ),
+            method("drag", [], core_drag(), true, false),
+            method("alternate", [], core_alternate(), true, false),
+            method("flag", [], core_flag(), true, false)
+        ])
+    )
+    b.emit(engine_call("materials", [sym("materials"), num(864)]))
+    b.bind(
+        sym("room"),
+        record([
+            field(
+                "request",
+                lambda(
+                    [sym("ms")],
+                    engine_call("redraw", [sym("roomPtr"), num(432), sym("performance").call("now", []), sym("ms")])
+                )
+            ),
+            field(
+                "running",
+                lambda(
+                    [sym("focused"), sym("reduced")],
+                    engine_call("running", [
+                        sym("roomPtr"),
+                        num(432),
+                        sym("performance").call("now", []),
+                        numeric(sym("focused")),
+                        numeric(sym("reduced"))
+                    ])
+                )
+            ),
+            field("density", sym("e").get("lab_resolution_scale")),
+            method("ray", [sym("x"), sym("y"), sym("b")], core_ray(), false, false),
+            method("wallHit", [record([sym("x"), sym("y")])], core_wallHit(), false, false),
+            field("surfaces", construct(sym("Float64Array"), [engine_memory(), sym("materials"), num(864)])),
+            method("pixels", [sym("id"), sym("w"), sym("h")], core_pixels(), false, false),
+            method("inscription", [sym("id")], core_inscription(), false, true),
+            field(
+                "navigate",
+                lambda(
+                    [
+                        sym("op"),
+                        default_arg(sym("x"), num(0)),
+                        default_arg(sym("y"), num(0)),
+                        default_arg(sym("r"), num(1))
+                    ],
+                    engine_call("navigation", [sym("roomPtr"), num(432), sym("op"), sym("x"), sym("y"), sym("r")])
+                )
+            ),
+            field("thread", callback([sym("line")], core_thread(), false)),
+            method("model", [], core_model(), false, false),
+            field("state", construct(sym("Float64Array"), [engine_memory(), sym("roomPtr"), num(432)])),
+            field(
+                "onWall",
+                lambda([], same(sym("stations").at(member("room", "state").at(num(0))), lit("wall")))
+            ),
+            field(
+                "station",
+                lambda(
+                    [sym("name")],
+                    engine_call("station", [
+                        sym("roomPtr"),
+                        num(432),
+                        sym("stations").call("indexOf", [sym("name")])
+                    ])
+                )
+            ),
+            field("light", lambda([], negate(negate(engine_call("light", [sym("roomPtr"), num(432)]))))),
+            field("print", lambda([sym("t")], engine_call("print", [sym("roomPtr"), num(432), sym("t")]))),
+            field(
+                "frame",
+                lambda(
+                    [sym("t"), sym("aspect"), sym("id"), sym("reduced")],
+                    engine_call("frame", [
+                        sym("roomPtr"),
+                        num(432),
+                        sym("t"),
+                        sym("aspect"),
+                        sym("id"),
+                        numeric(sym("reduced"))
+                    ])
+                )
+            )
+        ])
+    )
+    b.emit(sym("room").call("station", [lit("bench")]))
+    b.bind(sym("a"), construct(sym("Float64Array"), [engine_memory(), sym("p"), sym("size")]))
+    b.bind(
+        sym("select"),
+        lambda(
+            [sym("id"), default_arg(sym("compare"), num(0))],
+            engine_call("select", [sym("p"), sym("size"), sym("id"), sym("compare")])
+        )
+    )
+    b.emit(invoke("select", [num(1)]))
+    b.bind(sym("session"), array([sym("p"), sym("size"), sym("simulation"), num(192)]))
+    b.routine("snapshot", [sym("notes")], core_snapshot(), false, false)
+    b.routine("stage", [sym("ptr"), sym("limit"), sym("array"), sym("error")], core_stage(), false, false)
+    b.routine(
+        "restore",
+        [
+            record([
+                sym("entries"),
+                sym("slide"),
+                sym("compare"),
+                sym("version"),
+                sym("notes"),
+                sym("reconstruction")
+            ])
+        ],
+        core_restore(),
+        false,
+        false
+    )
+    b.bind(
+        sym("api"),
+        record([
+            field(
+                "storage",
+                lambda(
+                    [sym("event"), default_arg(sym("amount"), num(0))],
+                    engine_call("storage", [sym("scope"), num(32), sym("event"), sym("amount")])
+                )
+            ),
+            sym("a"),
+            method(
+                "readout",
+                [sym("notes"), default_arg(sym("preview"), sym("false"))],
+                core_readout(),
+                false,
+                false
+            ),
+            sym("select"),
+            sym("text"),
+            field(
+                "styles",
+                sym("Array").call("from", [
+                    record([field("length", num(15))]),
+                    callback([sym("_"), sym("i")], core_stroke_style(), false)
+                ])
+            ),
+            sym("studies"),
+            sym("photos"),
+            method("crop", [sym("kind"), sym("index"), sym("w"), sym("h")], core_crop(), false, false),
+            sym("files"),
+            method("drawing", [sym("id"), sym("alternate"), sym("preview")], core_drawing(), false, false),
+            method(
+                "document",
+                [sym("mode"), sym("notes"), default_arg(sym("id"), sym("a").at(num(2)))],
+                core_document(),
+                false,
+                false
+            ),
+            field("companion", sym("e").get("lab_companion")),
+            field("exhibit", sym("e").get("lab_exhibit")),
+            sym("snapshot"),
+            sym("restore"),
+            method("fixture", [sym("index"), sym("source")], core_fixture(), false, false),
+            field(
+                "touch",
+                record([
+                    method("contacts", [], core_contacts(), false, false),
+                    field("micro", sym("e").get("lab_micrograph")),
+                    method("photo", [], core_photo(), false, false)
+                ])
+            ),
+            field(
+                "title",
+                record([
+                    field(
+                        "pixels",
+                        construct(sym("Uint8ClampedArray"), [
+                            engine_memory(),
+                            sym("dye"),
+                            times(times(num(760), num(256)), num(4))
+                        ])
+                    ),
+                    field(
+                        "init",
+                        lambda(
+                            [],
+                            engine_call("lettering", [
+                                sym("ink"),
+                                num(164),
+                                sym("dye"),
+                                times(times(num(760), num(256)), num(4))
+                            ])
+                        )
+                    ),
+                    field(
+                        "start",
+                        lambda(
+                            [sym("x"), sym("reduced")],
+                            engine_call("bleed", [
+                                sym("ink"),
+                                num(164),
+                                sym("performance").call("now", []),
+                                sym("x"),
+                                numeric(sym("reduced"))
+                            ])
+                        )
+                    ),
+                    field(
+                        "frame",
+                        lambda(
+                            [sym("t")],
+                            engine_call("drips", [
+                                sym("ink"),
+                                num(164),
+                                sym("dye"),
+                                times(times(num(760), num(256)), num(4)),
+                                sym("t")
+                            ])
+                        )
+                    )
+                ])
+            ),
+            sym("controls"),
+            sym("room"),
+            sym("trial"),
+            method(
+                "spill",
+                [
+                    sym("aspect"),
+                    default_arg(
+                        sym("seed"),
+                        sym("Math").call("floor", [times(sym("Math").call("random", []), num(2147483646))])
+                    )
+                ],
+                core_spill(),
+                false,
+                false
+            )
+        ])
+    )
+    b.emit(
+        sym("instrument").maybe_call([
+            sym("api"),
+            record([
+                sym("grid"),
+                sym("gridSize"),
+                sym("surface"),
+                sym("e"),
+                sym("p"),
+                sym("size"),
+                sym("scope"),
+                sym("stations"),
+                sym("roomPtr"),
+                sym("layout"),
+                sym("synopsis"),
+                sym("offsets"),
+                sym("simulation"),
+                sym("utf8"),
+                sym("decode")
+            ])
+        ])
+    )
+    b.send(sym("api"))
+    b
+}
+
+fn core_spill() -> Block {
+    let b = block()
+    b.bind(sym("args"), array([sym("grid"), sym("gridSize"), sym("glass"), sym("cacheSize")]))
+    b.bind(
+        sym("cols"),
+        engine_call("spill", [spread(sym("args")), sym("layout"), num(2), sym("aspect"), sym("seed")])
+    )
+    let yes1 = block()
+    yes1.raise(invoke("Error", [lit("Invalid film dimensions")]))
+    b.branch(negate(sym("cols")), yes1, block())
+    b.bind(
+        array([sym("width"), sym("height")]),
+        construct(sym("Float64Array"), [engine_memory(), sym("layout"), num(2)])
+    )
+    b.bind(
+        sym("data"),
+        construct(sym("Uint8ClampedArray"), [
+            engine_memory(),
+            sym("surface"),
+            times(times(sym("width"), sym("height")), num(4))
+        ])
+    )
+    b.send(
+        record([
+            sym("width"),
+            sym("height"),
+            sym("data"),
+            field(
+                "frame",
+                lambda(
+                    [sym("t")],
+                    engine_call("spill_frame", [
+                        spread(sym("args")),
+                        sym("surface"),
+                        member("data", "length"),
+                        sym("cols"),
+                        sym("t")
+                    ])
+                )
+            )
+        ])
+    )
+    b
+}
+
+fn core_photo() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.raise(invoke("Error", [lit("Too many photo viewers")]))
+    b.branch(at_least(sym("viewId"), num(2)), yes1, block())
+    b.bind(sym("ptr"), plus(sym("views"), times(num(40), increment(sym("viewId")))))
+    b.send(callback([spread(sym("args"))], core_photo_transform(), false))
+    b
+}
+
+fn core_photo_transform() -> Block {
+    let b = block()
+    b.emit(engine_call("photo_view", [sym("ptr"), num(5), spread(sym("args"))]))
+    b.send(construct(sym("Float64Array"), [engine_memory(), sym("ptr"), num(3)]))
+    b
+}
+
+fn core_contacts() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.raise(invoke("Error", [lit("Too many contact tables")]))
+    b.branch(at_least(sym("surfaceId"), num(5)), yes1, block())
+    b.bind(sym("ptr"), plus(sym("contacts"), times(times(num(56), num(8)), increment(sym("surfaceId")))))
+    b.bind(sym("state"), construct(sym("Float64Array"), [engine_memory(), sym("ptr"), num(56)]))
+    b.send(
+        record([
+            field(
+                "track",
+                lambda(
+                    [sym("op"), sym("id"), sym("x"), sym("y")],
+                    engine_call("contacts", [sym("ptr"), num(56), sym("op"), sym("id"), sym("x"), sym("y")])
+                )
+            ),
+            field(
+                "pair",
+                lambda(
+                    [sym("i")],
+                    record([
+                        field("x", sym("state").at(sym("i"))),
+                        field("y", sym("state").at(plus(sym("i"), num(1)))),
+                        field("d", sym("state").at(plus(sym("i"), num(2))))
+                    ])
+                )
+            )
+        ])
+    )
+    b
+}
+
+fn core_fixture() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.raise(invoke("Error", [lit("Oversized fixture")]))
+    b.branch(above(member("source", "length"), times(sym("size"), num(8))), yes1, block())
+    b.emit(
+        construct(sym("Uint8Array"), [engine_memory(), sym("scratch"), member("source", "length")]).call(
+            "set",
+            [sym("source")]
+        )
+    )
+    b.bind(
+        sym("args"),
+        array([
+            sym("scratch"),
+            member("source", "length"),
+            sym("surface"),
+            times(times(num(600), num(600)), num(4)),
+            sym("plot"),
+            sym("capacity"),
+            sym("brushPtr"),
+            num(4000)
+        ])
+    )
+    b.bind(sym("count"), engine_call("fixture", [spread(sym("args")), sym("index")]))
+    let yes2 = block()
+    yes2.raise(invoke("Error", [plus(lit("Invalid slide "), plus(sym("index"), num(1)))]))
+    b.branch(negate(sym("count")), yes2, block())
+    b.send(
+        record([
+            field(
+                "pixels",
+                construct(sym("Uint8ClampedArray"), [
+                    engine_memory(),
+                    sym("surface"),
+                    times(times(num(600), num(600)), num(4))
+                ])
+            ),
+            field(
+                "paths",
+                construct(sym("Float64Array"), [engine_memory(), sym("plot"), times(sym("count"), num(209))])
+            )
+        ])
+    )
+    b
+}
+
+fn core_document() -> Block {
+    let b = block()
+    b.bind(
+        sym("count"),
+        engine_call("records", [
+            sym("p"),
+            sym("size"),
+            sym("offsets"),
+            num(4096),
+            sym("id"),
+            choose(same(sym("mode"), num(2)), num(2), num(1))
+        ])
+    )
+    b.bind(sym("info"), construct(sym("Float64Array"), [engine_memory(), sym("synopsis"), num(14)]))
+    b.bind(
+        sym("args"),
+        array([
+            sym("p"),
+            sym("size"),
+            sym("offsets"),
+            sym("count"),
+            sym("synopsis"),
+            num(14),
+            spread(sym("output")),
+            sym("mode")
+        ])
+    )
+    b.routine("read", [sym("index")], core_read(), false, false)
+    b.bind(sym("header"), invoke("read", [num(0)]))
+    b.bind(
+        sym("rows"),
+        sym("Array").call("from", [
+            record([field("length", sym("count"))]),
+            lambda([sym("_"), sym("i")], invoke("read", [plus(sym("i"), num(1))]))
+        ])
+    )
+    let yes1 = block()
+    yes1.send(record([spread(sym("header")), field("annotations", sym("rows"))]))
+    b.branch(same(sym("mode"), num(1)), yes1, block())
+    b.bind(
+        sym("lines"),
+        sym("rows").call("map", [
+            lambda([sym("r")], plus(fallback(member("r", "prefix"), lit("")), member("r", "observation")))
+        ])
+    )
+    let yes2 = block()
+    yes2.send(sym("lines"))
+    b.branch(same(sym("mode"), num(2)), yes2, block())
+    b.send(
+        array([
+            member("header", "heading"),
+            spread(sym("lines")),
+            member("header", "note"),
+            member("header", "reference")
+        ])
+            .call("filter", [sym("Boolean")])
+            .call("join", [lit("\n")])
+    )
+    b
+}
+
+fn core_read() -> Block {
+    let b = block()
+    b.bind(sym("item"), record([]))
+    let item1 = block()
+    let choices2 = block()
+    let variant3 = block()
+    variant3.set(sym("item").at(sym("key")), sym("line"))
+    variant3.exit_loop()
+    choices2.option(num(0), variant3)
+    let variant4 = block()
+    variant4.set(sym("item").at(sym("key")), sym("n"))
+    variant4.exit_loop()
+    choices2.option(num(1), variant4)
+    let variant5 = block()
+    variant5.set(
+        sym("item").at(sym("key")),
+        sym("Array").call("from", [sym("info").call("subarray", [sym("n"), plus(sym("n"), num(2))])])
+    )
+    variant5.exit_loop()
+    choices2.option(num(2), variant5)
+    let variant6 = block()
+    variant6.set(sym("item").at(sym("key")), sym("notes").at(sym("n")))
+    variant6.exit_loop()
+    choices2.option(num(3), variant6)
+    let variant7 = block()
+    variant7.set(sym("item").at(sym("key")), sym("photos").at(sym("n")))
+    variant7.exit_loop()
+    choices2.option(num(4), variant7)
+    let variant8 = block()
+    variant8.set(sym("item").at(sym("key")), fallback(sym("files").at(sym("n")), sym("null")))
+    variant8.exit_loop()
+    choices2.option(num(5), variant8)
+    let variant9 = block()
+    variant9.set(sym("item").at(sym("key")), sym("null"))
+    variant9.exit_loop()
+    choices2.option(num(6), variant9)
+    let variant10 = block()
+    variant10.set(
+        sym("item").at(sym("key")),
+        plus(sym("line"), either(sym("notes").at(sym("n")), lit("removed")))
+    )
+    variant10.exit_loop()
+    choices2.option(num(7), variant10)
+    let variant11 = block()
+    let yes12 = block()
+    yes12.set(sym("item").at(sym("key")), plus(sym("line"), sym("notes").at(sym("n"))))
+    variant11.branch(sym("notes").at(sym("n")), yes12, block())
+    variant11.exit_loop()
+    choices2.option(num(8), variant11)
+    item1.select(sym("type"), choices2)
+    b.each(
+        array([sym("key"), sym("type"), sym("n"), sym("line")]),
+        sym("controls").call("assignments", [engine_call("document", [spread(sym("args")), sym("index")])]),
+        item1
+    )
+    b.send(sym("item"))
+    b
+}
+
+fn core_drawing() -> Block {
+    let b = block()
+    b.emit(
+        engine_call("draw", [
+            sym("p"),
+            sym("size"),
+            sym("plot"),
+            sym("capacity"),
+            sym("id"),
+            numeric(sym("alternate")),
+            spread(fallback(sym("preview"), array([num(0), num(0), num(0), num(0), num(0), num(0)])))
+        ])
+    )
+    b.send(construct(sym("Float64Array"), [engine_memory(), sym("plot"), sym("capacity")]))
+    b
+}
+
+fn core_crop() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.raise(invoke("Error", [lit("Invalid image size")]))
+    b.branch(
+        negate(engine_call("crop", [sym("layout"), num(8), sym("kind"), sym("index"), sym("w"), sym("h")])),
+        yes1,
+        block()
+    )
+    b.send(construct(sym("Float64Array"), [engine_memory(), sym("layout"), num(8)]))
+    b
+}
+
+fn core_stroke_style() -> Block {
+    let b = block()
+    b.bind(sym("dash"), invoke("text", [num(12), sym("i"), num(1)]))
+    b.send(
+        record([
+            field("color", invoke("text", [num(12), sym("i")])),
+            field(
+                "dash",
+                choose(
+                    sym("dash"),
+                    sym("dash")
+                        .call("split", [lit(" ")])
+                        .call("map", [sym("Number")]),
+                    array([])
+                )
+            )
+        ])
+    )
+    b
+}
+
+fn core_readout() -> Block {
+    let b = block()
+    b.bind(
+        sym("line"),
+        invoke("decode", [
+            engine_call("readout", [
+                sym("p"),
+                sym("size"),
+                sym("scope"),
+                num(32),
+                sym("utf8"),
+                num(2048),
+                sym("synopsis"),
+                num(1),
+                numeric(sym("preview"))
+            ])
+        ])
+    )
+    b.bind(array([sym("note")]), construct(sym("Float64Array"), [engine_memory(), sym("synopsis"), num(1)]))
+    b.send(
+        choose(
+            below(sym("note"), num(0)),
+            sym("line"),
+            plus(sym("line"), either(sym("notes").at(sym("note")), lit("removed")))
+        )
+    )
+    b
+}
+
+fn core_restore() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.raise(invoke("Error", [invoke("text", [num(7), num(8)])]))
+    b.branch(
+        negate(
+            array([sym("slide"), sym("compare"), sym("version")]).call("every", [member("Number", "isFinite")])
+        ),
+        yes1,
+        block()
+    )
+    b.emit(invoke("stage", [plus(sym("scratch"), num(32)), minus(sym("size"), num(4)), sym("entries"), num(8)]))
+    let yes2 = block()
+    let yes3 = block()
+    yes3.raise(invoke("Error", [invoke("text", [num(7), num(10)])]))
+    yes2.branch(negate(sym("reconstruction").optional("length")), yes3, block())
+    yes2.emit(invoke("stage", [sym("layout"), num(6), sym("reconstruction"), num(10)]))
+    b.branch(different(sym("reconstruction"), sym("undefined")), yes2, block())
+    b.bind(
+        sym("record"),
+        array([
+            sym("layout"),
+            fallback(sym("reconstruction").optional("length"), num(0)),
+            sym("version"),
+            member("entries", "length"),
+            sym("slide"),
+            sym("compare"),
+            fallback(sym("notes").optional("length"), num(4294967295))
+        ])
+    )
+    b.bind(
+        sym("args"),
+        array([
+            sym("p"),
+            sym("size"),
+            sym("scratch"),
+            sym("size"),
+            sym("simulation"),
+            num(192),
+            sym("candidate"),
+            num(192)
+        ])
+    )
+    b.bind(sym("code"), engine_call("session", [spread(sym("args")), spread(sym("record"))]))
+    let yes4 = block()
+    yes4.raise(invoke("Error", [invoke("text", [num(7), sym("code")])]))
+    b.branch(sym("code"), yes4, block())
+    b
+}
+
+fn core_stage() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.raise(invoke("Error", [invoke("text", [num(7), sym("error")])]))
+    b.branch(
+        either(
+            either(
+                negate(sym("Array").call("isArray", [sym("array")])),
+                above(member("array", "length"), sym("limit"))
+            ),
+            negate(sym("array").call("every", [member("Number", "isFinite")]))
+        ),
+        yes1,
+        block()
+    )
+    b.emit(
+        construct(sym("Float64Array"), [engine_memory(), sym("ptr"), member("array", "length")]).call("set", [
+            sym("array")
+        ])
+    )
+    b
+}
+
+fn core_snapshot() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.raise(invoke("Error", [lit("Invalid journal")]))
+    b.branch(negate(engine_call("snapshot", [spread(sym("session")), sym("layout"), num(5)])), yes1, block())
+    b.bind(
+        array([sym("version"), sym("slide"), sym("compare"), sym("end"), sym("n")]),
+        construct(sym("Float64Array"), [engine_memory(), sym("layout"), num(5)])
+    )
+    b.bind(sym("data"), record([sym("version"), sym("slide"), sym("compare")]))
+    b.bind(sym("source"), sym("a"))
+    let yes2 = block()
+    yes2.bind(
+        sym("args"),
+        array([
+            sym("p"),
+            sym("size"),
+            sym("scratch"),
+            sym("size"),
+            sym("offsets"),
+            num(4097),
+            member("notes", "length")
+        ])
+    )
+    yes2.bind(sym("used"), engine_call("notebook", [spread(sym("args"))]))
+    let yes3 = block()
+    yes3.raise(invoke("Error", [lit("Invalid note reference")]))
+    yes2.branch(negate(sym("used")), yes3, block())
+    yes2.set(
+        member("data", "notes"),
+        sym("Array").call("from", [
+            construct(sym("Uint32Array"), [engine_memory(), sym("offsets"), sym("used")]),
+            lambda([sym("i")], sym("notes").at(sym("i")))
+        ])
+    )
+    yes2.set(sym("source"), construct(sym("Float64Array"), [engine_memory(), sym("scratch"), sym("size")]))
+    b.branch(sym("notes"), yes2, block())
+    b.set(
+        member("data", "entries"),
+        sym("Array").call("from", [sym("source").call("subarray", [num(4), sym("end")])])
+    )
+    let yes4 = block()
+    yes4.set(
+        member("data", "reconstruction"),
+        sym("Array").call("from", [member("trial", "state").call("subarray", [num(0), sym("n")])])
+    )
+    b.branch(sym("n"), yes4, block())
+    b.send(sym("data"))
+    b
+}
+
+fn core_model() -> Block {
+    let b = block()
+    b.bind(sym("n"), engine_call("scene", [sym("graph"), num(24576), sym("layout"), num(256)]))
+    let yes1 = block()
+    yes1.raise(invoke("Error", [lit("Invalid room model")]))
+    b.branch(either(negate(sym("n")), at_least(sym("n"), num(1536))), yes1, block())
+    b.emit(engine_call("rig", [sym("roomPtr"), num(432), sym("graph"), num(24576)]))
+    b.send(
+        construct(sym("Float64Array"), [
+            engine_memory(),
+            sym("graph"),
+            times(plus(sym("n"), num(1)), num(16))
+        ])
+    )
+    b
+}
+
+fn core_thread() -> Block {
+    let b = block()
+    b.emit(engine_call("thread", [sym("layout"), num(4), spread(sym("line"))]))
+    b.send(construct(sym("Float64Array"), [engine_memory(), sym("layout"), num(4)]))
+    b
+}
+
+fn core_inscription() -> Block {
+    let b = block()
+    b.emit(engine_call("inscription", [sym("plot"), sym("capacity"), sym("utf8"), num(2048), sym("id")]))
+    b.bind(sym("commands"), construct(sym("Float64Array"), [engine_memory(), sym("plot"), num(1600)]))
+    let iteration1 = block()
+    iteration1.bind(
+        array([sym("start"), sym("end")]),
+        sym("commands").call("subarray", [plus(sym("i"), num(8)), plus(sym("i"), num(10))])
+    )
+    iteration1.emit(
+        produce(
+            array([
+                spread(sym("commands").call("subarray", [sym("i"), plus(sym("i"), num(8))])),
+                choose(
+                    sym("commands").at(sym("i")),
+                    sym("decoder").call("decode", [
+                        construct(sym("Uint8Array"), [
+                            engine_memory(),
+                            plus(sym("utf8"), sym("start")),
+                            minus(sym("end"), sym("start"))
+                        ])
+                    ]),
+                    lit("")
+                )
+            ])
+        )
+    )
+    b.repeat(
+        default_arg(sym("i"), num(10)),
+        at_most(sym("i"), times(sym("commands").at(num(0)), num(10))),
+        increase(sym("i"), num(10)),
+        iteration1
+    )
+    b
+}
+
+fn core_pixels() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.send(
+        construct(sym("Uint8ClampedArray"), [
+            engine_memory(),
+            sym("surface"),
+            times(times(sym("w"), sym("h")), num(4))
+        ])
+    )
+    b.branch(
+        engine_call("texture", [sym("surface"), times(times(num(1536), num(768)), num(4)), sym("id")]),
+        yes1,
+        block()
+    )
+    b
+}
+
+fn core_wallHit() -> Block {
+    let b = block()
+    b.emit(engine_call("wall_hit", [sym("layout"), num(2), sym("x"), sym("y")]))
+    b.send(construct(sym("Float64Array"), [engine_memory(), sym("layout"), num(2)]))
+    b
+}
+
+fn core_ray() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.send(construct(sym("Float64Array"), [engine_memory(), sym("layout"), num(2)]))
+    b.branch(
+        engine_call("ray", [
+            sym("layout"),
+            num(2),
+            minus(sym("x"), member("b", "left")),
+            minus(sym("y"), member("b", "top")),
+            member("b", "width"),
+            member("b", "height")
+        ]),
+        yes1,
+        block()
+    )
+    b
+}
+
+fn core_flag() -> Block {
+    let b = block()
+    b.send(negate(negate(sym("state").at(num(23)))))
+    b
+}
+
+fn core_alternate() -> Block {
+    let b = block()
+    b.send(negate(negate(sym("state").at(num(22)))))
+    b
+}
+
+fn core_drag() -> Block {
+    let b = block()
+    b.send(
+        choose(
+            either(same(sym("state").at(num(9)), num(1)), same(sym("state").at(num(9)), num(4))),
+            sym("state").call("subarray", [num(10), num(16)]),
+            sym("null")
+        )
+    )
+    b
+}
+
+fn core_station() -> Block {
+    let b = block()
+    b.send(sym("stations").at(sym("state").at(num(24))))
+    b
+}
+
+fn core_hint() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.send(construct(sym("Float64Array"), [engine_memory(), sym("layout"), num(2)]))
+    b.branch(
+        engine_call("hover", [
+            sym("scope"),
+            num(32),
+            sym("roomPtr"),
+            num(432),
+            sym("layout"),
+            num(2),
+            spread(sym("args"))
+        ]),
+        yes1,
+        block()
+    )
+    b
+}
+
+fn core_key() -> Block {
+    let b = block()
+    b.bind(sym("op"), engine_call("key", [sym("scope"), num(32), sym("layout"), num(2), spread(sym("args"))]))
+    b.send(array([sym("op"), spread(construct(sym("Float64Array"), [engine_memory(), sym("layout"), num(2)]))]))
+    b
+}
+
+fn core_assignments() -> Block {
+    let b = block()
+    b.bind(sym("data"), construct(sym("Float64Array"), [engine_memory(), sym("layout"), num(256)]))
+    b.bind(
+        sym("part"),
+        lambda(
+            [sym("start"), sym("end")],
+            sym("decoder").call("decode", [
+                construct(sym("Uint8Array"), [
+                    engine_memory(),
+                    plus(sym("pool"), sym("start")),
+                    minus(sym("end"), sym("start"))
+                ])
+            ])
+        )
+    )
+    let iteration1 = block()
+    iteration1.bind(
+        array([sym("property"), sym("number"), sym("start"), sym("middle"), sym("end")]),
+        sym("data").call("subarray", [sym("i"), plus(sym("i"), num(5))])
+    )
+    iteration1.emit(
+        produce(
+            array([
+                invoke("part", [sym("start"), sym("middle")]),
+                sym("property"),
+                sym("number"),
+                invoke("part", [sym("middle"), sym("end")])
+            ])
+        )
+    )
+    b.repeat(
+        default_arg(sym("i"), num(2)),
+        below(sym("i"), plus(num(2), times(num(5), sym("n")))),
+        increase(sym("i"), num(5)),
+        iteration1
+    )
+    b
+}
+
+fn core_panel() -> Block {
+    let b = block()
+    b.bind(sym("args"), array([sym("simulation"), num(192), sym("p"), sym("size"), spread(sym("output"))]))
+    b.send(
+        sym("this").call("assignments", [
+            engine_call("panel", [spread(sym("args")), sym("file"), sym("slot"), sym("events")])
+        ])
+    )
+    b
+}
+
+fn core_display() -> Block {
+    let b = block()
+    b.bind(
+        sym("args"),
+        array([sym("scope"), num(32), sym("p"), sym("size"), sym("synopsis"), num(14), spread(sym("output"))])
+    )
+    b.send(
+        sym("this").call("assignments", [
+            engine_call("display", [
+                spread(sym("args")),
+                sym("mode"),
+                numeric(sym("graphics")),
+                numeric(sym("paper"))
+            ])
+        ])
+    )
+    b
+}
+
+fn core_panes() -> Block {
+    let b = block()
+    b.emit(
+        engine_call("panes", [
+            sym("scope"),
+            num(32),
+            sym("p"),
+            sym("size"),
+            sym("panes"),
+            num(32),
+            sym("w"),
+            sym("h"),
+            sym("d"),
+            sym("zoom")
+        ])
+    )
+    b.send(construct(sym("Float64Array"), [engine_memory(), sym("panes"), num(32)]))
+    b
+}
+
+fn core_photo_credit() -> Block {
+    let b = block()
+    b.bind(sym("fields"), lit("file author work url license terms description").call("split", [lit(" ")]))
+    b.bind(
+        sym("source"),
+        sym("fields")
+            .call("map", [
+                lambda(
+                    [sym("k"), sym("j")],
+                    array([sym("k"), invoke("text", [num(8), plus(sym("i"), num(13)), sym("j")])])
+                )
+            ])
+            .call("filter", [lambda([array([sym(""), sym("v")])], sym("v"))])
+    )
+    b.send(record([sym("title"), sym("prompt"), spread(sym("Object").call("fromEntries", [sym("source")]))]))
+    b
+}
+
+fn core_draw() -> Block {
+    let b = block()
+    b.emit(
+        engine_call("projection", [
+            sym("simulation"),
+            num(192),
+            sym("plot"),
+            sym("capacity"),
+            sym("w"),
+            sym("h"),
+            sym("t")
+        ])
+    )
+    b.send(construct(sym("Float64Array"), [engine_memory(), sym("plot"), sym("capacity")]))
+    b
+}
+
+fn core_allocate() -> Block {
+    let b = block()
+    b.bind(sym("pointer"), sym("e").call("blood_alloc", [sym("bytes"), num(16)]))
+    let yes1 = block()
+    yes1.raise(invoke("Error", [lit("Cannot allocate the Blood engine")]))
+    b.branch(negate(sym("pointer")), yes1, block())
+    b.send(sym("pointer"))
+    b
+}

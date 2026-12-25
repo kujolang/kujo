@@ -1,0 +1,157 @@
+namespace browser
+
+// Case photo gallery and dossier events.
+fn cases_module() -> Block {
+    let b = block()
+    b.include([sym("crop")], "./photos.js")
+    b.include([sym("bindZoom")], "./microscope.js")
+    b.routine("caseGallery", [sym("lab"), sym("atlas"), sym("plates")], cases_caseGallery(), true, false)
+    b.routine(
+        "dossier",
+        [sym("lab"), sym("gallery"), sym("assign"), sym("historyFor"), sym("load")],
+        cases_dossier(),
+        true,
+        false
+    )
+    b
+}
+
+fn cases_dossier() -> Block {
+    let b = block()
+    b.bind(sym("lookup"), lambda([sym("id")], sym("document").call("getElementById", [sym("id")])))
+    b.bind(sym("dialog"), element("dossier"))
+    b.bind(
+        sym("reset"),
+        invoke("bindZoom", [
+            member("lab", "touch"),
+            element("caseFrame"),
+            element("casePhoto"),
+            element("caseZoom")
+        ])
+    )
+    b.send(callback([sym("index"), sym("initial")], cases_show_dossier(), false))
+    b
+}
+
+fn cases_show_dossier() -> Block {
+    let b = block()
+    b.bind(sym("file"), sym("gallery").at(sym("index")))
+    b.bind(
+        sym("events"),
+        invoke("historyFor", [sym("lab").call("exhibit", [plus(sym("index"), num(1)), num(0)])])
+    )
+    b.set(element("history").get("textContent"), sym("events").call("join", [lit("\n")]))
+    b.bind(
+        sym("prints"),
+        member("file", "photos").call("map", [
+            callback([record([sym("image"), sym("label")]), sym("n")], cases_make_print(), false)
+        ])
+    )
+    b.routine("choose", [sym("n")], cases_choose(), false, false)
+    b.emit(element("prints").call("replaceChildren", [spread(sym("prints"))]))
+    b.emit(sym("dialog").call("showModal", []))
+    b.emit(invoke("choose", [sym("initial")]))
+    b.set(member("dialog", "scrollTop"), num(0))
+    b
+}
+
+fn cases_choose() -> Block {
+    let b = block()
+    b.bind(sym("photo"), member("file", "photos").at(sym("n")))
+    b.bind(sym("slide"), sym("lab").call("exhibit", [plus(sym("index"), num(1)), sym("n")]))
+    b.set(element("casePhoto").get("src"), sym("prints").at(sym("n")).get("firstChild").get("src"))
+    b.set(
+        element("casePhoto").get("alt"),
+        assign(element("caption").get("textContent"), member("photo", "label"))
+    )
+    b.emit(
+        sym("prints").call("forEach", [
+            lambda(
+                [sym("b"), sym("i")],
+                sym("b").call("setAttribute", [lit("aria-pressed"), invoke("String", [same(sym("i"), sym("n"))])])
+            )
+        ])
+    )
+    b.emit(invoke("reset", []))
+    b.bind(sym("other"), sym("lab").call("companion", [sym("slide")]))
+    b.emit(
+        invoke("assign", [
+            member("lab", "controls").call("panel", [
+                plus(sym("index"), num(1)),
+                sym("n"),
+                member("events", "length")
+            ])
+        ])
+    )
+    b.set(element("paired").get("onclick"), callback([], cases_compare(), false))
+    let item1 = block()
+    item1.bind(sym("report"), same(sym("action"), lit("fileReport")))
+    item1.set(sym("lookup").invoke([sym("action")]).get("onclick"), callback([], cases_open_slide(), false))
+    b.each(sym("action"), array([lit("studyCase"), lit("fileReport")]), item1)
+    b
+}
+
+fn cases_open_slide() -> Block {
+    let b = block()
+    b.emit(sym("dialog").call("close", []))
+    b.emit(invoke("load", [sym("slide"), sym("report")]))
+    b
+}
+
+fn cases_compare() -> Block {
+    let b = block()
+    b.emit(sym("dialog").call("close", []))
+    b.emit(invoke("load", [sym("slide"), sym("false"), sym("other")]))
+    b
+}
+
+fn cases_make_print() -> Block {
+    let b = block()
+    b.bind(sym("b"), create_node("button"))
+    b.bind(sym("img"), construct(sym("Image"), []))
+    b.set(member("img", "src"), sym("image").call("toDataURL", []))
+    b.set(member("img", "alt"), sym("label"))
+    b.emit(sym("b").call("append", [sym("img")]))
+    b.set(member("b", "onclick"), lambda([], invoke("choose", [sym("n")])))
+    b.send(sym("b"))
+    b
+}
+
+fn cases_caseGallery() -> Block {
+    let b = block()
+    b.send(
+        member("lab", "files").call("map", [
+            callback([sym("file"), sym("index")], cases_build_gallery(), false)
+        ])
+    )
+    b
+}
+
+fn cases_build_gallery() -> Block {
+    let b = block()
+    b.bind(sym("photos"), array([]))
+    let iteration1 = block()
+    iteration1.bind(sym("slide"), sym("lab").call("exhibit", [plus(sym("index"), num(1)), sym("n")]))
+    let yes2 = block()
+    yes2.exit_loop()
+    iteration1.branch(negate(sym("slide")), yes2, block())
+    iteration1.bind(
+        sym("image"),
+        choose(
+            below(sym("n"), num(2)),
+            invoke("crop", [sym("lab"), sym("atlas"), num(2), plus(times(sym("n"), num(3)), sym("index"))]),
+            sym("plates").at(minus(sym("slide"), num(18)))
+        )
+    )
+    iteration1.emit(
+        sym("photos").call("push", [
+            record([
+                sym("image"),
+                field("label", sym("lab").call("text", [num(11), plus(times(sym("index"), num(4)), sym("n"))]))
+            ])
+        ])
+    )
+    b.repeat(default_arg(sym("n"), num(0)), below(sym("n"), num(4)), increment(sym("n")), iteration1)
+    b.send(record([spread(sym("file")), sym("photos")]))
+    b
+}

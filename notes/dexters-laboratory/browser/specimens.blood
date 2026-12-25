@@ -1,0 +1,117 @@
+namespace browser
+
+// Canvas clipping and specimen cache.
+fn specimens_module() -> Block {
+    let b = block()
+    b.routine("specimens", [sym("fixture"), sym("cards"), sym("drop")], specimens_specimens(), true, false)
+    b
+}
+
+fn specimens_specimens() -> Block {
+    let b = block()
+    b.bind(sym("base"), create_node("canvas"))
+    b.set(member("base", "width"), assign(member("base", "height"), num(600)))
+    b.routine("plate", [sym("i"), sym("size")], specimens_plate(), false, false)
+    b.bind(
+        sym("previews"),
+        sym("cards").call("map", [lambda([sym("_"), sym("i")], invoke("plate", [sym("i"), num(240)]))])
+    )
+    b.bind(sym("cache"), construct(sym("Map"), []))
+    b.routine("image", [sym("i")], specimens_image(), false, false)
+    b.send(record([sym("previews"), sym("image")]))
+    b
+}
+
+fn specimens_image() -> Block {
+    let b = block()
+    let yes1 = block()
+    let yes2 = block()
+    yes2.emit(sym("cache").call("delete", [sym("cache").call("keys", []).call("next", []).get("value")]))
+    yes1.branch(same(member("cache", "size"), num(2)), yes2, block())
+    yes1.emit(sym("cache").call("set", [sym("i"), invoke("plate", [sym("i"), num(1800)])]))
+    b.branch(negate(sym("cache").call("has", [sym("i")])), yes1, block())
+    b.send(sym("cache").call("get", [sym("i")]))
+    b
+}
+
+fn specimens_plate() -> Block {
+    let b = block()
+    b.bind(
+        sym("source"),
+        sym("Uint8Array").call("from", [
+            invoke("atob", [
+                sym("cards")
+                    .at(sym("i"))
+                    .call("split", [lit(",")])
+                    .at(num(1))
+            ]),
+            lambda([sym("c")], sym("c").call("charCodeAt", [num(0)]))
+        ])
+    )
+    b.bind(record([sym("pixels"), sym("paths")]), invoke("fixture", [sym("i"), sym("source")]))
+    b.emit(
+        sym("base")
+            .call("getContext", [lit("2d")])
+            .call("putImageData", [
+                construct(sym("ImageData"), [sym("pixels"), num(600), num(600)]),
+                num(0),
+                num(0)
+            ])
+    )
+    b.bind(sym("canvas"), create_node("canvas"))
+    b.set(member("canvas", "width"), assign(member("canvas", "height"), sym("size")))
+    b.bind(sym("c"), sym("canvas").call("getContext", [lit("2d")]))
+    b.emit(sym("c").call("scale", [over(sym("size"), num(600)), over(sym("size"), num(600))]))
+    b.emit(sym("c").call("drawImage", [sym("base"), num(0), num(0)]))
+    let iteration1 = block()
+    iteration1.emit(sym("c").call("save", []))
+    iteration1.emit(
+        sym("c").call("transform", [
+            spread(sym("paths").call("subarray", [sym("p"), plus(sym("p"), num(6))]))
+        ])
+    )
+    iteration1.emit(sym("c").call("beginPath", []))
+    let iteration2 = block()
+    iteration2.emit(sym("c").call("lineTo", [sym("paths").at(sym("k")), sym("paths").at(plus(sym("k"), num(1)))]))
+    iteration1.repeat(
+        default_arg(sym("k"), plus(sym("p"), num(6))),
+        below(sym("k"), plus(sym("p"), num(206))),
+        increase(sym("k"), num(2)),
+        iteration2
+    )
+    iteration1.emit(sym("c").call("closePath", []))
+    iteration1.emit(sym("c").call("clip", []))
+    iteration1.set(member("c", "fillStyle"), lit("#55040a"))
+    iteration1.emit(
+        sym("c").call("fillRect", [
+            negative(fraction(1.15)),
+            negative(fraction(1.15)),
+            fraction(2.3),
+            fraction(2.3)
+        ])
+    )
+    iteration1.bind(
+        array([sym("rotation"), sym("extent"), sym("alpha")]),
+        sym("paths").call("subarray", [plus(sym("p"), num(206)), plus(sym("p"), num(209))])
+    )
+    iteration1.emit(sym("c").call("rotate", [sym("rotation")]))
+    iteration1.set(member("c", "globalAlpha"), sym("alpha"))
+    iteration1.emit(
+        sym("c").call("drawImage", [
+            sym("drop"),
+            negative(sym("extent")),
+            negative(sym("extent")),
+            times(num(2), sym("extent")),
+            times(num(2), sym("extent"))
+        ])
+    )
+    iteration1.emit(sym("c").call("restore", []))
+    b.repeat(
+        default_arg(sym("p"), num(0)),
+        below(sym("p"), member("paths", "length")),
+        increase(sym("p"), num(209)),
+        iteration1
+    )
+    b.send(sym("canvas"))
+    b
+}

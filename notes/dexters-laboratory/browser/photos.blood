@@ -1,0 +1,82 @@
+namespace browser
+
+// Image cropping and license links.
+fn photos_module() -> Block {
+    let b = block()
+    b.routine(
+        "crop",
+        [
+            sym("lab"),
+            sym("image"),
+            sym("kind"),
+            sym("index"),
+            default_arg(sym("c"), create_node("canvas").call("getContext", [lit("2d")]))
+        ],
+        photos_crop(),
+        true,
+        false
+    )
+    b.routine("credit", [sym("element"), sym("photo")], photos_credit(), true, false)
+    b
+}
+
+fn photos_credit() -> Block {
+    let b = block()
+    b.emit(sym("element").call("replaceChildren", []))
+    b.set(member("element", "hidden"), negate(sym("photo")))
+    let yes1 = block()
+    yes1.stop()
+    b.branch(negate(sym("photo")), yes1, block())
+    let yes2 = block()
+    yes2.set(member("element", "textContent"), lit("AI-generated training reconstruction"))
+    yes2.stop()
+    b.branch(member("photo", "description"), yes2, block())
+    b.bind(
+        sym("link"),
+        lambda(
+            [sym("text"), sym("href")],
+            sym("Object").call("assign", [
+                create_node("a"),
+                record([
+                    field("textContent", sym("text")),
+                    sym("href"),
+                    field("target", lit("_blank")),
+                    field("rel", lit("noopener noreferrer"))
+                ])
+            ])
+        )
+    )
+    b.emit(
+        sym("element").call("append", [
+            invoke("link", [member("photo", "work"), member("photo", "url")]),
+            plus(plus(lit(" · "), member("photo", "author")), lit(" · ")),
+            invoke("link", [member("photo", "license"), member("photo", "terms")])
+        ])
+    )
+    b
+}
+
+fn photos_crop() -> Block {
+    let b = block()
+    b.bind(
+        sym("rect"),
+        sym("lab").call("crop", [
+            sym("kind"),
+            sym("index"),
+            member("image", "width"),
+            member("image", "height")
+        ])
+    )
+    let yes1 = block()
+    yes1.set(
+        member("c", "canvas").get("width"),
+        assign(member("c", "canvas").get("height"), sym("rect").at(num(2)))
+    )
+    let no2 = block()
+    no2.set(member("c", "fillStyle"), lit("#eeeae3"))
+    no2.emit(sym("c").call("fillRect", [num(0), num(0), num(600), num(600)]))
+    b.branch(sym("kind"), yes1, no2)
+    b.emit(sym("c").call("drawImage", [sym("image"), spread(sym("rect"))]))
+    b.send(member("c", "canvas"))
+    b
+}

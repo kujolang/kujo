@@ -1,0 +1,29 @@
+namespace browser
+
+// DOM handles belong to the emitted module's lookup function. The page
+// accepts selectors, while the modal panels bind lookup to getElementById.
+fn element(selector: str) -> Expr {
+    sym("lookup").invoke([lit(selector)])
+}
+
+fn create_node(tag: str) -> Expr {
+    sym("document").call("createElement", [lit(tag)])
+}
+
+fn member(owner: str, key: str) -> Expr {
+    sym(owner).get(key)
+}
+
+fn invoke(name: str, args: [Expr]) -> Expr {
+    sym(name).invoke(args)
+}
+
+// The engine export namespace and its single memory are shared by the
+// controls, 3D renderer, authoring tools and report views.
+fn engine_call(name: str, args: [Expr]) -> Expr {
+    sym("e").call("lab_$name", args)
+}
+
+fn engine_memory() -> Expr {
+    member("e", "memory").get("buffer")
+}

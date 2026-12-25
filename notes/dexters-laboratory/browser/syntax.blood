@@ -1,0 +1,241 @@
+namespace browser
+
+// Build-time browser backend. Expressions are distinct from statement blocks.
+// The public constructors accept identifiers, literal values or other nodes.
+// Only this backend knows the output language's punctuation and precedence.
+struct Expr { js: str }
+struct Block { js: str }
+
+fn block() -> Block { Block { js: "" } }
+
+fn identifier(name: str) -> str {
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c == 95 || c == 36 || c >= 65 && c <= 90 || c >= 97 && c <= 122 { continue }
+        if i > 0 && c >= 48 && c <= 57 { continue }
+        return "invalid identifier"
+    }
+    name.clone()
+}
+
+fn sym(name: str) -> Expr { Expr { js: identifier(name) } }
+fn lit(value: str) -> Expr { Expr { js: std.json.encode(value) } }
+fn num(value: u32) -> Expr { Expr { js: "$value" } }
+fn fraction(value: f64) -> Expr { Expr { js: "$value" } }
+
+fn join(items: [Expr]) -> str {
+    let text = ""
+    for i in 0..items.len() {
+        if i > 0 { text.push(", ") }
+        text.push(items[i].js)
+    }
+    text
+}
+
+fn Expr.get(x: Expr, key: str) -> Expr {
+    let name = identifier(key)
+    Expr { js: "${x.js}.$name" }
+}
+
+fn Expr.at(x: Expr, i: Expr) -> Expr {
+    let s = x.js.clone()
+    s.push("[")
+    s.push(i.js)
+    s.push("]")
+    Expr { js: s }
+}
+
+fn Expr.invoke(x: Expr, args: [Expr]) -> Expr {
+    let values = join(args)
+    Expr { js: "${x.js}($values)" }
+}
+
+fn Expr.call(x: Expr, method: str, args: [Expr]) -> Expr {
+    x.get(method).invoke(args)
+}
+
+
+fn Expr.optional(x: Expr, key: str) -> Expr {
+    let name = identifier(key)
+    Expr { js: "${x.js}?.$name" }
+}
+
+fn Expr.maybe_call(x: Expr, args: [Expr]) -> Expr {
+    let values = join(args)
+    Expr { js: "${x.js}?.($values)" }
+}
+
+fn construct(x: Expr, args: [Expr]) -> Expr {
+    let values = join(args)
+    Expr { js: "(new ${x.js}($values))" }
+}
+
+fn array(items: [Expr]) -> Expr {
+    let s = join(items)
+    Expr { js: "[$s]" }
+}
+
+fn record(items: [Expr]) -> Expr {
+    let s = join(items)
+    Expr { js: "{$s}" }
+}
+
+fn field(key: str, value: Expr) -> Expr {
+    let name = identifier(key)
+    Expr { js: "$name: ${value.js}" }
+}
+
+fn choose(condition: Expr, yes: Expr, no: Expr) -> Expr {
+    Expr { js: "(${condition.js} ? ${yes.js} : ${no.js})" }
+}
+
+fn default_arg(target: Expr, value: Expr) -> Expr {
+    Expr { js: "${target.js} = ${value.js}" }
+}
+
+fn callback(args: [Expr], body: Block, asynchronous: bool) -> Expr {
+    let prefix = if asynchronous { "async " } else { "" }
+    let params = join(args)
+    Expr { js: "($prefix($params) => {\n${body.js}})" }
+}
+
+fn lambda(args: [Expr], result: Expr) -> Expr {
+    let params = join(args)
+    Expr { js: "(($params) => (${result.js}))" }
+}
+
+fn method(key: str, args: [Expr], body: Block, getter: bool, generator: bool) -> Expr {
+    let prefix = if getter { "get " } else if generator { "*" } else { "" }
+    let name = identifier(key)
+    let params = join(args)
+    Expr { js: "$prefix$name($params) {\n${body.js}}" }
+}
+
+fn Block.routine(mut b: Block, name: str, args: [Expr], body: Block, public_api: bool, asynchronous: bool) {
+    let id = identifier(name)
+    let params = join(args)
+    if public_api { b.js.push("export ") }
+    if asynchronous { b.js.push("async ") }
+    b.js.push("function $id($params) {\n${body.js}}\n")
+}
+
+fn Block.include(mut b: Block, names: [Expr], path: str) {
+    let items = join(names)
+    let source = lit(path)
+    b.js.push("import { $items } from ${source.js};\n")
+}
+
+fn Block.library(mut b: Block, name: str, path: str) {
+    let id = identifier(name)
+    let source = lit(path)
+    b.js.push("import * as $id from ${source.js};\n")
+}
+
+fn Block.bind(mut b: Block, target: Expr, value: Expr) {
+    b.js.push("let ${target.js} = ${value.js};\n")
+}
+
+fn Block.declare(mut b: Block, target: Expr) {
+    b.js.push("let ${target.js};\n")
+}
+
+fn Block.emit(mut b: Block, expr: Expr) {
+    b.js.push("${expr.js};\n")
+}
+
+fn Block.set(mut b: Block, target: Expr, value: Expr) {
+    b.js.push("${target.js} = ${value.js};\n")
+}
+
+fn Block.send(mut b: Block, value: Expr) {
+    b.js.push("return ${value.js};\n")
+}
+
+fn Block.stop(mut b: Block) { b.js.push("return;\n") }
+fn Block.skip(mut b: Block) { b.js.push("continue;\n") }
+fn Block.exit_loop(mut b: Block) { b.js.push("break;\n") }
+fn Block.raise(mut b: Block, value: Expr) { b.js.push("throw ${value.js};\n") }
+fn produce(value: Expr) -> Expr { Expr { js: "yield ${value.js}" } }
+
+fn Block.branch(mut b: Block, condition: Expr, yes: Block, no: Block) {
+    b.js.push("if (${condition.js}) {\n${yes.js}}")
+    if no.js.len() > 0 { b.js.push(" else {\n${no.js}}") }
+    b.js.push("\n")
+}
+
+fn Block.each(mut b: Block, target: Expr, items: Expr, body: Block) {
+    b.js.push("for (let ${target.js} of ${items.js}) {\n${body.js}}\n")
+}
+
+fn Block.repeat(mut b: Block, init: Expr, condition: Expr, update: Expr, body: Block) {
+    b.js.push("for (let ${init.js}; ${condition.js}; ${update.js}) {\n${body.js}}\n")
+}
+
+fn Block.during(mut b: Block, condition: Expr, body: Block) {
+    b.js.push("while (${condition.js}) {\n${body.js}}\n")
+}
+
+fn Block.attempt(mut b: Block, body: Block, name: str, rescue: Block, cleanup: Block) {
+    let id = identifier(name)
+    b.js.push("try {\n${body.js}} catch ($id) {\n${rescue.js}}")
+    if cleanup.js.len() > 0 { b.js.push(" finally {\n${cleanup.js}}") }
+    b.js.push("\n")
+}
+
+fn Block.select(mut b: Block, value: Expr, cases: Block) {
+    b.js.push("switch (${value.js}) {\n${cases.js}}\n")
+}
+
+fn Block.option(mut b: Block, condition: Expr, body: Block) {
+    b.js.push("case ${condition.js}: {\n${body.js}}\n")
+}
+
+fn Block.otherwise(mut b: Block, body: Block) {
+    b.js.push("default: {\n${body.js}}\n")
+}
+
+fn same(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} === ${y.js})" } }
+
+fn different(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} !== ${y.js})" } }
+
+fn below(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} < ${y.js})" } }
+
+fn at_most(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} <= ${y.js})" } }
+
+fn above(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} > ${y.js})" } }
+
+fn at_least(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} >= ${y.js})" } }
+
+fn plus(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} + ${y.js})" } }
+
+fn minus(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} - ${y.js})" } }
+
+fn times(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} * ${y.js})" } }
+
+fn over(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} / ${y.js})" } }
+
+fn modulo(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} % ${y.js})" } }
+
+fn both(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} && ${y.js})" } }
+
+fn either(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} || ${y.js})" } }
+
+fn fallback(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} ?? ${y.js})" } }
+
+fn assign(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} = ${y.js})" } }
+
+fn increase(x: Expr, y: Expr) -> Expr { Expr { js: "(${x.js} += ${y.js})" } }
+
+fn negate(x: Expr) -> Expr { Expr { js: "(! ${x.js})" } }
+
+fn negative(x: Expr) -> Expr { Expr { js: "(- ${x.js})" } }
+
+fn numeric(x: Expr) -> Expr { Expr { js: "(+ ${x.js})" } }
+
+fn kind_of(x: Expr) -> Expr { Expr { js: "(typeof ${x.js})" } }
+
+fn spread(x: Expr) -> Expr { Expr { js: "...${x.js}" } }
+
+fn wait_for(x: Expr) -> Expr { Expr { js: "(await ${x.js})" } }
+
+fn increment(x: Expr) -> Expr { Expr { js: "(${x.js}++)" } }

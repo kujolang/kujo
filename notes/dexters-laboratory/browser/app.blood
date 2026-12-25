@@ -1,0 +1,1241 @@
+namespace browser
+
+// Laboratory startup, DOM bindings, controls, persistence and printing.
+fn app_module() -> Block {
+    let b = block()
+    b.include([sym("reconstruction"), sym("raster")], "./replay.js")
+    b.include([sym("caseGallery"), sym("dossier")], "./cases.js")
+    b.include([sym("gestures")], "./gestures.js")
+    b.include([sym("specimens")], "./specimens.js")
+    b.include([sym("laboratory")], "./core.js")
+    b.include([sym("makeRoom")], "./room.js")
+    b.include([sym("crop"), sym("credit")], "./photos.js")
+    b.include([sym("microscope")], "./microscope.js")
+    b.include([sym("spill")], "./film.js")
+    b.bind(sym("lookup"), lambda([sym("s")], sym("document").call("querySelector", [sym("s")])))
+    b.routine("load", [sym("src")], app_load(), false, true)
+    b.routine("lettering", [sym("title"), sym("reduced")], app_lettering(), false, true)
+    b.routine("start", [], app_start(), false, true)
+    b.emit(invoke("start", []).call("catch", [callback([sym("error")], app_start_failure(), false)]))
+    b
+}
+
+fn app_start_failure() -> Block {
+    let b = block()
+    b.emit(sym("console").call("error", [sym("error")]))
+    b.set(
+        element("#loading").get("textContent"),
+        lit("Unable to load the laboratory. Open the built Laboratory.html file.")
+    )
+    b
+}
+
+fn app_start() -> Block {
+    let b = block()
+    b.bind(record([sym("wasm"), sym("bay"), sym("cards")]), member("window", "media"))
+    b.bind(
+        sym("lab"),
+        invoke("laboratory", [
+            sym("Uint8Array").call("from", [
+                invoke("atob", [sym("wasm")]),
+                lambda([sym("c")], sym("c").call("charCodeAt", [num(0)]))
+            ])
+        ])
+    )
+    b.bind(record([sym("studies"), sym("text")]), sym("lab"))
+    b.bind(sym("photos"), member("lab", "photos"))
+    b.bind(sym("photoFor"), lambda([sym("id")], sym("photos").at(minus(sym("id"), num(13)))))
+    b.bind(
+        array([sym("sky"), sym("drop")]),
+        wait_for(
+            sym("Promise").call("all", [
+                array([sym("bay"), member("window", "media").get("drop")]).call("map", [sym("load")])
+            ])
+        )
+    )
+    b.bind(
+        record([field("previews", sym("images")), sym("image")]),
+        invoke("specimens", [member("lab", "fixture"), sym("cards"), sym("drop")])
+    )
+    b.bind(
+        sym("photoImages"),
+        wait_for(
+            sym("Promise").call("all", [
+                member("window", "media")
+                    .get("photos")
+                    .call("map", [sym("load")])
+            ])
+        )
+    )
+    b.bind(
+        array([sym("atlas"), sym("cases")]),
+        wait_for(
+            sym("Promise").call("all", [
+                array([member("window", "media").get("stains"), member("window", "media").get("cases")]).call(
+                    "map",
+                    [sym("load")]
+                )
+            ])
+        )
+    )
+    let iteration1 = block()
+    iteration1.emit(
+        sym("photoImages").call("push", [invoke("crop", [sym("lab"), sym("atlas"), num(1), sym("i")])])
+    )
+    b.repeat(default_arg(sym("i"), num(0)), below(sym("i"), num(4)), increment(sym("i")), iteration1)
+    let item2 = block()
+    item2.bind(sym("thumbnail"), create_node("canvas"))
+    item2.set(member("thumbnail", "width"), assign(member("thumbnail", "height"), num(240)))
+    item2.bind(sym("c"), sym("thumbnail").call("getContext", [lit("2d")]))
+    item2.emit(sym("c").call("scale", [fraction(0.4), fraction(0.4)]))
+    item2.emit(invoke("crop", [sym("lab"), sym("photo"), num(0), num(0), sym("c")]))
+    item2.emit(sym("images").call("push", [sym("thumbnail")]))
+    b.each(sym("photo"), sym("photoImages"), item2)
+    b.bind(
+        sym("openLens"),
+        invoke("microscope", [
+            member("lab", "touch"),
+            sym("photos"),
+            sym("photoImages"),
+            callback([sym("n")], app_load_micrograph(), false)
+        ])
+    )
+    b.emit(sym("lab").call("select", [num(18)]))
+    b.bind(sym("plate"), create_node("canvas"))
+    b.set(member("plate", "width"), assign(member("plate", "height"), num(1200)))
+    b.bind(sym("ctx"), sym("plate").call("getContext", [lit("2d")]))
+    b.emit(sym("ctx").call("scale", [num(2), num(2)]))
+    b.bind(sym("num"), lambda([sym("id")], invoke("text", [num(4), sym("id"), num(7)])))
+    b.bind(sym("id"), lambda([], member("lab", "a").at(num(2))))
+    b.bind(sym("stage"), element("#room"))
+    b.bind(sym("view"), element("#view"))
+    b.bind(sym("v"), sym("view").call("getContext", [lit("2d")]))
+    b.bind(sym("storage"), lit("miami.lab.v1"))
+    b.bind(sym("notes"), array([lit("")]))
+    b.bind(sym("notice"), lambda([sym("id")], invoke("text", [num(13), sym("id")])))
+    b.bind(sym("limit"), sym("lab").call("storage", [num(4)]))
+    b.bind(sym("reduced"), element("#reduce"))
+    b.set(
+        member("reduced", "checked"),
+        invoke("matchMedia", [lit("(prefers-reduced-motion: reduce)")]).get("matches")
+    )
+    b.emit(wait_for(invoke("lettering", [member("lab", "title"), sym("reduced")])))
+    b.bind(sym("ui"), member("lab", "controls"))
+    b.bind(
+        sym("historyFor"),
+        lambda([sym("slide")], sym("lab").call("document", [num(2), sym("notes"), sym("slide")]))
+    )
+    b.declare(sym("timeout"))
+    b.routine("alertUser", [sym("message")], app_alertUser(), false, false)
+    b.bind(
+        sym("snapshot"),
+        lambda(
+            [],
+            record([
+                spread(sym("lab").call("snapshot", [sym("notes")])),
+                field("mode", element("#mode").get("selectedIndex")),
+                field("reduced", member("reduced", "checked"))
+            ])
+        )
+    )
+    b.routine("restore", [sym("data")], app_restore(), false, false)
+    b.routine("save", [], app_save(), false, false)
+    let attempted3 = block()
+    attempted3.bind(sym("data"), sym("localStorage").call("getItem", [sym("storage")]))
+    let yes4 = block()
+    yes4.emit(invoke("restore", [sym("JSON").call("parse", [sym("data")])]))
+    attempted3.branch(sym("data"), yes4, block())
+    let rescue5 = block()
+    rescue5.emit(sym("lab").call("storage", [num(1)]))
+    rescue5.emit(invoke("alertUser", [invoke("notice", [num(3)])]))
+    rescue5.set(element("#saved").get("textContent"), invoke("notice", [num(4)]))
+    b.attempt(attempted3, "ignored", rescue5, block())
+    b.bind(
+        sym("gallery"),
+        invoke("caseGallery", [sym("lab"), sym("cases"), sym("photoImages").call("slice", [num(5)])])
+    )
+    b.bind(
+        sym("openCase"),
+        invoke("dossier", [
+            sym("lab"),
+            sym("gallery"),
+            sym("assign"),
+            sym("historyFor"),
+            callback(
+                [sym("slide"), sym("showReport"), default_arg(sym("compare"), num(0))],
+                app_open_exhibit(),
+                false
+            )
+        ])
+    )
+    b.declare(sym("room"))
+    let attempted6 = block()
+    attempted6.emit(wait_for(member("document", "fonts").call("load", [lit("600 24px Caveat")])))
+    attempted6.set(
+        sym("room"),
+        invoke("makeRoom", [
+            sym("stage"),
+            sym("sky"),
+            sym("plate"),
+            member("lab", "room"),
+            sym("images"),
+            sym("gallery")
+        ])
+    )
+    let rescue7 = block()
+    rescue7.emit(sym("console").call("warn", [sym("error")]))
+    rescue7.set(
+        element("#status").get("textContent"),
+        lit("WebGL unavailable. Use Inspect for the flat workbench.")
+    )
+    b.attempt(attempted6, "error", rescue7, block())
+    b.declare(sym("frame"))
+    b.routine("render", [sym("t")], app_render(), false, false)
+    b.routine("draw", [default_arg(sym("ms"), num(0))], app_draw(), false, false)
+    b.routine(
+        "paint",
+        [
+            sym("c"),
+            sym("slide"),
+            default_arg(sym("preview"), sym("null")),
+            default_arg(sym("wire"), sym("false")),
+            default_arg(sym("alternate"), member("ui", "alternate"))
+        ],
+        app_paint_slide(),
+        false,
+        false
+    )
+    b.routine("optics", [], app_optics(), false, false)
+    b.routine("display", [default_arg(sym("paper"), sym("false"))], app_display(), false, false)
+    b.routine("assign", [sym("updates"), default_arg(sym("paper"), sym("false"))], app_assign(), false, false)
+    b.routine("update", [], app_update(), false, false)
+    b.bind(sym("openTrial"), invoke("reconstruction", [sym("lab"), sym("save"), sym("assign")]))
+    b.routine("run", [sym("action"), default_arg(sym("value"), num(0))], app_run(), false, false)
+    b.emit(element("#compare").call("add", [construct(sym("Option"), [invoke("notice", [num(13)]), num(0)])]))
+    b.emit(
+        sym("studies").call("forEach", [
+            callback([array([sym("name")]), sym("i")], app_slide_button(), false)
+        ])
+    )
+    let iteration8 = block()
+    iteration8.bind(sym("selector"), invoke("text", [num(5), sym("action")]))
+    let yes9 = block()
+    yes9.skip()
+    iteration8.branch(negate(sym("selector")), yes9, block())
+    let item10 = block()
+    let yes11 = block()
+    yes11.set(
+        member("el", "onchange"),
+        lambda(
+            [],
+            invoke("run", [
+                sym("action"),
+                choose(
+                    same(member("el", "id"), lit("mode")),
+                    member("el", "selectedIndex"),
+                    numeric(member("el", "value"))
+                )
+            ])
+        )
+    )
+    let no12 = block()
+    no12.set(member("el", "onclick"), lambda([], invoke("run", [sym("action")])))
+    item10.branch(same(member("el", "tagName"), lit("SELECT")), yes11, no12)
+    iteration8.each(sym("el"), sym("document").call("querySelectorAll", [sym("selector")]), item10)
+    b.repeat(
+        default_arg(sym("action"), num(1)),
+        at_most(sym("action"), num(31)),
+        increment(sym("action")),
+        iteration8
+    )
+    b.set(element("#width").get("oninput"), callback([sym("e")], app_width_input(), false))
+    b.set(element("#width").get("onchange"), lambda([], invoke("input", [num(9)])))
+    b.set(element("#zoom").get("oninput"), callback([], app_zoom_input(), false))
+    b.set(element("#notes").get("onchange"), callback([sym("e")], app_store_note(), false))
+    b.set(element("#settings").get("onclick"), lambda([], element("#options").call("showModal", [])))
+    b.set(member("reduced", "onchange"), callback([], app_motion_preference(), false))
+    b.emit(
+        sym("document")
+            .call("querySelectorAll", [lit("[data-close]")])
+            .call("forEach", [
+                lambda(
+                    [sym("b")],
+                    assign(
+                        member("b", "onclick"),
+                        lambda(
+                            [],
+                            sym("b")
+                                .call("closest", [lit("dialog")])
+                                .call("close", [])
+                        )
+                    )
+                )
+            ])
+    )
+    b.declare(sym("hover"))
+    b.bind(sym("navigate"), callback([spread(sym("args"))], app_navigate(), false))
+    b.emit(
+        invoke("gestures", [
+            member("lab", "touch"),
+            sym("stage"),
+            record([
+                method("start", [sym("e")], app_orbit_start(), false, false),
+                field(
+                    "move",
+                    lambda([sym("e")], invoke("navigate", [num(1), member("e", "clientX"), member("e", "clientY")]))
+                ),
+                method("end", [sym("e")], app_end(), false, false),
+                field("cancel", lambda([], invoke("navigate", [num(3)]))),
+                field(
+                    "pinch",
+                    lambda(
+                        [sym("a"), sym("b")],
+                        invoke("navigate", [
+                            num(4),
+                            minus(member("b", "x"), member("a", "x")),
+                            minus(member("b", "y"), member("a", "y")),
+                            over(member("a", "d"), member("b", "d"))
+                        ])
+                    )
+                ),
+                method(
+                    "hover",
+                    [record([field("clientX", sym("x")), field("clientY", sym("y"))])],
+                    app_hover(),
+                    false,
+                    false
+                )
+            ])
+        ])
+    )
+    b.set(member("stage", "onwheel"), callback([sym("e")], app_onwheel(), false))
+    b.routine(
+        "input",
+        [sym("op"), default_arg(sym("x"), num(0)), default_arg(sym("y"), num(0))],
+        app_input(),
+        false,
+        false
+    )
+    b.routine("pointer", [sym("op"), sym("e")], app_pointer(), false, false)
+    b.emit(
+        invoke("gestures", [
+            member("lab", "touch"),
+            sym("view"),
+            record([
+                field(
+                    "start",
+                    lambda(
+                        [sym("e")],
+                        invoke("pointer", [
+                            choose(
+                                either(member("e", "shiftKey"), same(member("e", "button"), num(1))),
+                                num(3),
+                                num(2)
+                            ),
+                            sym("e")
+                        ])
+                    )
+                ),
+                field("move", lambda([sym("e")], invoke("pointer", [num(4), sym("e")]))),
+                field("end", lambda([sym("e")], invoke("pointer", [num(5), sym("e")]))),
+                field("cancel", lambda([], invoke("input", [num(6)]))),
+                method("pinch", [sym("a"), sym("b")], app_pinch(), false, false)
+            ])
+        ])
+    )
+    b.bind(
+        sym("keys"),
+        array([
+            lit("ArrowLeft"),
+            lit("ArrowRight"),
+            lit("ArrowUp"),
+            lit("ArrowDown"),
+            lit("Enter"),
+            lit("+"),
+            lit("-"),
+            lit("Escape")
+        ])
+    )
+    b.bind(
+        sym("routes"),
+        array([
+            sym("null"),
+            lambda([], element("#film").get("onpointerdown").maybe_call([])),
+            lambda([], invoke("input", [num(6)])),
+            lambda([], invoke("run", [num(11)])),
+            lambda([sym("x"), sym("y")], invoke("input", [num(7), sym("x"), sym("y")])),
+            lambda([sym("x")], invoke("navigate", [num(5), sym("x")]))
+        ])
+    )
+    b.set(member("document", "onkeydown"), callback([sym("e")], app_shortcut(), false))
+    b.routine("report", [default_arg(sym("paper"), sym("false"))], app_report(), false, false)
+    b.routine("download", [], app_download(), false, false)
+    b.set(element("#save").get("onclick"), assign(element("#export").get("onclick"), sym("download")))
+    b.set(element("#print").get("onclick"), lambda([], sym("window").call("print", [])))
+    b.set(element("#archive").get("onclick"), callback([], app_archive_report(), false))
+    b.set(element("#restore").get("onclick"), lambda([], element("#file").call("click", [])))
+    b.set(element("#file").get("onchange"), callback([sym("e")], app_restore_file(), true))
+    b.set(element("#fresh").get("onclick"), callback([], app_fresh_study(), false))
+    b.set(member("window", "onresize"), callback([], app_onresize(), false))
+    b.emit(sym("ui").call("input", [num(0), num(1)]))
+    b.set(element("#loading").get("hidden"), sym("true"))
+    b.emit(invoke("update", []))
+    b
+}
+
+fn app_onresize() -> Block {
+    let b = block()
+    b.emit(invoke("optics", []))
+    b.emit(invoke("draw", []))
+    b
+}
+
+fn app_fresh_study() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.stop()
+    b.branch(negate(invoke("confirm", [invoke("notice", [num(9)])])), yes1, block())
+    b.emit(
+        sym("lab").call("restore", [
+            record([
+                field("version", num(1)),
+                field("slide", num(1)),
+                field("compare", num(0)),
+                field("entries", array([]))
+            ])
+        ])
+    )
+    b.set(sym("notes"), array([lit("")]))
+    b.emit(sym("lab").call("storage", [num(2)]))
+    b.emit(element("#options").call("close", []))
+    b.emit(sym("ui").call("input", [num(0), num(1)]))
+    b.emit(invoke("run", [num(11)]))
+    b
+}
+
+fn app_restore_file() -> Block {
+    let b = block()
+    let attempted1 = block()
+    attempted1.bind(sym("file"), member("e", "target").get("files").at(num(0)))
+    let yes2 = block()
+    yes2.raise(invoke("Error", []))
+    attempted1.branch(
+        either(negate(sym("file")), negate(sym("lab").call("storage", [num(3), member("file", "size")]))),
+        yes2,
+        block()
+    )
+    attempted1.bind(sym("data"), sym("JSON").call("parse", [wait_for(sym("file").call("text", []))]))
+    let yes3 = block()
+    yes3.stop()
+    attempted1.branch(negate(invoke("confirm", [invoke("notice", [num(7)])])), yes3, block())
+    attempted1.emit(invoke("restore", [member("data", "study")]))
+    attempted1.emit(sym("ui").call("input", [num(0), num(1)]))
+    attempted1.emit(element("#options").call("close", []))
+    attempted1.emit(invoke("run", [num(11)]))
+    let rescue4 = block()
+    rescue4.emit(invoke("alert", [invoke("notice", [num(8)])]))
+    let cleanup5 = block()
+    cleanup5.set(member("e", "target").get("value"), lit(""))
+    b.attempt(attempted1, "ignored", rescue4, cleanup5)
+    b
+}
+
+fn app_archive_report() -> Block {
+    let b = block()
+    b.emit(element("#report").call("close", []))
+    b.emit(invoke("run", [num(11)]))
+    b.emit(sym("room").optional("print").invoke([]))
+    b.emit(invoke("draw", [num(1100)]))
+    b.emit(
+        invoke("alertUser", [
+            choose(invoke("save", []), invoke("notice", [num(5)]), invoke("notice", [num(6)]))
+        ])
+    )
+    b
+}
+
+fn app_download() -> Block {
+    let b = block()
+    b.bind(sym("link"), create_node("a"))
+    b.set(
+        member("link", "href"),
+        sym("URL").call("createObjectURL", [
+            construct(sym("Blob"), [
+                array([
+                    sym("JSON").call("stringify", [
+                        record([
+                            spread(sym("lab").call("document", [num(1), sym("notes")])),
+                            field("study", invoke("snapshot", []))
+                        ]),
+                        sym("null"),
+                        num(2)
+                    ])
+                ]),
+                record([field("type", lit("application/json"))])
+            ])
+        ])
+    )
+    b.set(
+        member("link", "download"),
+        plus(plus(lit("Miami-study-"), invoke("num", [invoke("id", [])])), lit(".json"))
+    )
+    b.emit(sym("link").call("click", []))
+    b.emit(
+        invoke("setTimeout", [
+            lambda([], sym("URL").call("revokeObjectURL", [member("link", "href")])),
+            num(5000)
+        ])
+    )
+    b
+}
+
+fn app_report() -> Block {
+    let b = block()
+    b.bind(sym("proof"), create_node("canvas"))
+    b.set(member("proof", "width"), assign(member("proof", "height"), num(1200)))
+    b.bind(sym("c"), sym("proof").call("getContext", [lit("2d")]))
+    b.emit(sym("c").call("scale", [num(2), num(2)]))
+    b.emit(invoke("paint", [sym("c"), invoke("id", []), sym("null"), sym("false"), sym("false")]))
+    b.set(element("#proof").get("src"), sym("proof").call("toDataURL", []))
+    b.emit(element("#report").get("classList").call("toggle", [lit("paper"), sym("paper")]))
+    b.emit(invoke("display", [sym("true")]))
+    b.set(element("#observations").get("textContent"), sym("lab").call("document", [num(3), sym("notes")]))
+    b.emit(invoke("credit", [element("#reportCredit"), invoke("photoFor", [invoke("id", [])])]))
+    b.emit(element("#report").call("showModal", []))
+    b.set(element("#report").get("scrollTop"), num(0))
+    b
+}
+
+fn app_shortcut() -> Block {
+    let b = block()
+    b.bind(sym("key"), sym("keys").call("indexOf", [member("e", "key")]))
+    let yes1 = block()
+    yes1.stop()
+    b.branch(below(sym("key"), num(0)), yes1, block())
+    b.bind(
+        array([sym("route"), sym("x"), sym("y")]),
+        sym("ui").call("key", [
+            sym("key"),
+            member("e", "shiftKey"),
+            same(member("e", "target"), sym("view")),
+            same(member("e", "target"), member("document", "body")),
+            negate(negate(element("dialog[open]"))),
+            negate(element("#film").get("hidden")),
+            negate(negate(sym("room")))
+        ])
+    )
+    let yes2 = block()
+    yes2.stop()
+    b.branch(negate(sym("route")), yes2, block())
+    b.emit(sym("e").call("preventDefault", []))
+    b.emit(sym("routes").at(sym("route")).invoke([sym("x"), sym("y")]))
+    b
+}
+
+fn app_pinch() -> Block {
+    let b = block()
+    b.bind(sym("box"), sym("view").call("getBoundingClientRect", []))
+    b.bind(sym("zoom"), element("#zoom"))
+    b.set(
+        member("zoom", "value"),
+        sym("ui").call("focus", [
+            member("box", "height"),
+            numeric(member("zoom", "value")),
+            minus(member("a", "x"), member("box", "left")),
+            minus(member("a", "y"), member("box", "top")),
+            minus(member("b", "x"), member("a", "x")),
+            minus(member("b", "y"), member("a", "y")),
+            over(member("b", "d"), member("a", "d"))
+        ])
+    )
+    b.emit(invoke("optics", []))
+    b
+}
+
+fn app_pointer() -> Block {
+    let b = block()
+    b.bind(sym("b"), sym("view").call("getBoundingClientRect", []))
+    b.emit(
+        invoke("input", [
+            sym("op"),
+            minus(member("e", "clientX"), member("b", "left")),
+            minus(member("e", "clientY"), member("b", "top"))
+        ])
+    )
+    b
+}
+
+fn app_input() -> Block {
+    let b = block()
+    b.bind(
+        sym("effect"),
+        sym("ui").call("input", [
+            sym("op"),
+            sym("x"),
+            sym("y"),
+            invoke("Number", [element("#width").get("value")])
+        ])
+    )
+    let yes1 = block()
+    yes1.set(element("#readout").get("textContent"), sym("lab").call("readout", [sym("notes"), sym("true")]))
+    yes1.emit(invoke("optics", []))
+    b.branch(same(sym("effect"), num(1)), yes1, block())
+    let yes2 = block()
+    let yes3 = block()
+    yes3.bind(sym("reason"), invoke("prompt", [invoke("notice", [num(12)]), sym("ui").call("label", [num(7)])]))
+    let yes4 = block()
+    yes4.send(invoke("optics", []))
+    yes3.branch(negate(sym("reason").optional("trim").invoke([])), yes4, block())
+    yes3.emit(sym("notes").call("push", [sym("reason").call("trim", []).call("slice", [num(0), sym("limit")])]))
+    yes2.branch(same(sym("effect"), num(3)), yes3, block())
+    yes2.emit(invoke("run", [num(53), minus(member("notes", "length"), num(1))]))
+    b.branch(either(same(sym("effect"), num(2)), same(sym("effect"), num(3))), yes2, block())
+    let yes5 = block()
+    yes5.emit(invoke("update", []))
+    b.branch(same(sym("effect"), num(4)), yes5, block())
+    b
+}
+
+fn app_onwheel() -> Block {
+    let b = block()
+    b.emit(sym("e").call("preventDefault", []))
+    b.emit(invoke("navigate", [num(6), member("e", "deltaY")]))
+    b
+}
+
+fn app_hover() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.stop()
+    b.branch(
+        either(either(negate(sym("room")), sym("hover")), same(member("ui", "station"), lit("wall"))),
+        yes1,
+        block()
+    )
+    b.set(sym("hover"), invoke("requestAnimationFrame", [callback([], app_show_hint(), false)]))
+    b
+}
+
+fn app_show_hint() -> Block {
+    let b = block()
+    b.set(sym("hover"), num(0))
+    b.bind(sym("tip"), element("#tip"))
+    b.bind(sym("hit"), sym("room").call("pick", [sym("x"), sym("y")]))
+    b.bind(
+        sym("point"),
+        sym("ui").call("hint", [sym("hit"), sym("x"), sym("y"), sym("innerWidth"), sym("innerHeight")])
+    )
+    b.set(member("tip", "hidden"), negate(sym("point")))
+    b.set(member("stage", "style").get("cursor"), choose(member("tip", "hidden"), lit("grab"), lit("pointer")))
+    let yes1 = block()
+    yes1.stop()
+    b.branch(member("tip", "hidden"), yes1, block())
+    b.set(member("tip", "textContent"), invoke("text", [num(6), sym("hit")]))
+    b.set(member("tip", "style").get("left"), plus(sym("point").at(num(0)), lit("px")))
+    b.set(member("tip", "style").get("top"), plus(sym("point").at(num(1)), lit("px")))
+    b
+}
+
+fn app_end() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.stop()
+    b.branch(
+        different(invoke("navigate", [num(2), member("e", "clientX"), member("e", "clientY")]), num(2)),
+        yes1,
+        block()
+    )
+    b.bind(sym("hit"), sym("room").optional("pick").invoke([member("e", "clientX"), member("e", "clientY")]))
+    let yes2 = block()
+    yes2.emit(invoke("run", [sym("hit")]))
+    let no3 = block()
+    let yes4 = block()
+    yes4.emit(invoke("input", [num(14), spread(sym("hit"))]))
+    no3.branch(sym("hit"), yes4, block())
+    b.branch(same(kind_of(sym("hit")), lit("number")), yes2, no3)
+    b
+}
+
+fn app_orbit_start() -> Block {
+    let b = block()
+    b.emit(invoke("navigate", [num(0), member("e", "clientX"), member("e", "clientY")]))
+    b.set(element("#tip").get("hidden"), sym("true"))
+    b
+}
+
+fn app_navigate() -> Block {
+    let b = block()
+    b.bind(sym("effect"), member("lab", "room").call("navigate", [spread(sym("args"))]))
+    let yes1 = block()
+    yes1.emit(invoke("draw", []))
+    b.branch(same(sym("effect"), num(1)), yes1, block())
+    b.send(sym("effect"))
+    b
+}
+
+fn app_motion_preference() -> Block {
+    let b = block()
+    b.emit(invoke("save", []))
+    b.emit(invoke("draw", []))
+    b
+}
+
+fn app_store_note() -> Block {
+    let b = block()
+    b.emit(sym("notes").call("push", [member("e", "target").get("value")]))
+    b.emit(invoke("run", [num(30), minus(member("notes", "length"), num(1))]))
+    b
+}
+
+fn app_zoom_input() -> Block {
+    let b = block()
+    b.emit(sym("ui").call("input", [num(10)]))
+    b.emit(invoke("optics", []))
+    b
+}
+
+fn app_width_input() -> Block {
+    let b = block()
+    b.set(element("#amount").get("textContent"), member("e", "target").get("value"))
+    b.emit(invoke("input", [num(8)]))
+    b
+}
+
+fn app_slide_button() -> Block {
+    let b = block()
+    b.bind(sym("n"), plus(sym("i"), num(1)))
+    b.bind(sym("b"), create_node("button"))
+    b.set(member("b", "value"), sym("n"))
+    b.set(member("b", "title"), sym("name"))
+    b.bind(sym("thumb"), create_node("img"))
+    b.set(member("thumb", "alt"), lit(""))
+    b.set(member("thumb", "src"), sym("images").at(sym("i")).call("toDataURL", []))
+    b.emit(sym("b").call("append", [sym("thumb"), invoke("num", [sym("n")])]))
+    b.set(member("b", "onclick"), lambda([], invoke("run", [plus(sym("n"), num(31))])))
+    b.emit(sym("lookup").invoke([invoke("text", [num(9), sym("n")])]).call("append", [sym("b")]))
+    let item1 = block()
+    item1.emit(
+        sym("lookup")
+            .invoke([sym("field")])
+            .call("add", [construct(sym("Option"), [invoke("text", [num(9), sym("n"), num(1)]), sym("n")])])
+    )
+    b.each(sym("field"), array([lit("#choose"), lit("#compare")]), item1)
+    b
+}
+
+fn app_run() -> Block {
+    let b = block()
+    b.set(element("#tip").get("hidden"), sym("true"))
+    b.bind(sym("result"), sym("ui").call("command", [sym("action"), sym("value"), negate(negate(sym("room")))]))
+    let yes1 = block()
+    yes1.emit(invoke("alertUser", [invoke("text", [num(7), negative(sym("result"))])]))
+    yes1.send(invoke("update", []))
+    b.branch(below(sym("result"), num(0)), yes1, block())
+    let yes2 = block()
+    yes2.send(invoke("openLens", [invoke("id", [])]))
+    b.branch(same(sym("result"), num(4)), yes2, block())
+    let yes3 = block()
+    yes3.send(invoke("report", [same(sym("result"), num(6))]))
+    b.branch(either(same(sym("result"), num(5)), same(sym("result"), num(6))), yes3, block())
+    let yes4 = block()
+    yes4.send(invoke("spill", [element("#film"), sym("lab"), member("reduced", "checked"), sym("draw")]))
+    b.branch(same(sym("result"), num(7)), yes4, block())
+    let yes5 = block()
+    yes5.emit(sym("room").call("switchLight", []))
+    yes5.emit(invoke("alertUser", [invoke("notice", [member("ui", "state").at(num(29))])]))
+    yes5.send(invoke("draw", []))
+    b.branch(same(sym("result"), num(8)), yes5, block())
+    let yes6 = block()
+    yes6.set(element("#mode").get("selectedIndex"), member("ui", "state").at(num(25)))
+    yes6.send(invoke("openTrial", []))
+    b.branch(same(sym("result"), num(9)), yes6, block())
+    let yes7 = block()
+    yes7.send(invoke("openCase", [member("ui", "state").at(num(26)), member("ui", "state").at(num(27))]))
+    b.branch(same(sym("result"), num(10)), yes7, block())
+    let yes8 = block()
+    yes8.set(element("#zoom").get("value"), num(1))
+    yes8.send(invoke("optics", []))
+    b.branch(same(sym("result"), num(11)), yes8, block())
+    let yes9 = block()
+    yes9.emit(sym("room").optional("view").invoke([]))
+    yes9.emit(invoke("draw", [num(1250)]))
+    b.branch(same(sym("result"), num(2)), yes9, block())
+    let yes10 = block()
+    yes10.emit(invoke("draw", [num(1250)]))
+    b.branch(same(sym("result"), num(3)), yes10, block())
+    b.emit(invoke("update", []))
+    b
+}
+
+fn app_update() -> Block {
+    let b = block()
+    b.set(member("document", "body").get("dataset").get("station"), member("ui", "station"))
+    b.bind(sym("i"), invoke("id", []))
+    b.emit(invoke("display", []))
+    b.emit(invoke("credit", [element("#photoCredit"), invoke("photoFor", [sym("i")])]))
+    b.set(element("#amount").get("textContent"), element("#width").get("value"))
+    b.set(element("#readout").get("textContent"), sym("lab").call("readout", [sym("notes")]))
+    let yes1 = block()
+    yes1.emit(
+        sym("room").call("threads", [
+            invoke("paint", [sym("ctx"), sym("i"), sym("null"), same(member("ui", "station"), lit("wall"))])
+        ])
+    )
+    yes1.emit(sym("room").call("refresh", []))
+    b.branch(sym("room"), yes1, block())
+    b.emit(invoke("optics", []))
+    b.emit(invoke("draw", []))
+    b.emit(invoke("save", []))
+    b
+}
+
+fn app_assign() -> Block {
+    let b = block()
+    b.bind(sym("fields"), element("#caseFields"))
+    let yes1 = block()
+    yes1.emit(sym("fields").call("replaceChildren", []))
+    b.branch(sym("paper"), yes1, block())
+    let item2 = block()
+    let yes3 = block()
+    yes3.bind(sym("cell"), create_node("div"))
+    let item4 = block()
+    item4.emit(
+        sym("cell").call("append", [
+            sym("Object").call("assign", [
+                sym("document").call("createElement", [sym("tag")]),
+                record([field("textContent", sym("text"))])
+            ])
+        ])
+    )
+    yes3.each(
+        array([sym("tag"), sym("text")]),
+        array([array([lit("dt"), sym("selector")]), array([lit("dd"), sym("line")])]),
+        item4
+    )
+    yes3.emit(sym("fields").call("append", [sym("cell")]))
+    yes3.skip()
+    item2.branch(same(sym("prop"), num(11)), yes3, block())
+    let item5 = block()
+    let yes6 = block()
+    let yes7 = block()
+    yes7.set(member("el", "textContent"), sym("line"))
+    yes6.branch(different(member("el", "textContent"), sym("line")), yes7, block())
+    let no8 = block()
+    let yes9 = block()
+    yes9.emit(
+        sym("el").call("setAttribute", [
+            lit("aria-pressed"),
+            invoke("String", [
+                choose(
+                    same(sym("prop"), num(12)),
+                    negate(negate(sym("n"))),
+                    same(numeric(member("el", "value")), sym("n"))
+                )
+            ])
+        ])
+    )
+    let no10 = block()
+    let yes11 = block()
+    yes11.emit(member("el", "classList").call("toggle", [lit("on"), negate(negate(sym("n")))]))
+    let no12 = block()
+    let yes13 = block()
+    yes13.set(member("el", "value"), sym("notes").at(sym("n")))
+    let no14 = block()
+    let yes15 = block()
+    yes15.emit(
+        member("el", "classList").call("toggle", [
+            lit("on"),
+            same(numeric(fallback(member("el", "dataset").get("tool"), member("el", "value"))), sym("n"))
+        ])
+    )
+    let no16 = block()
+    let yes17 = block()
+    yes17.set(member("el", "disabled"), same(numeric(member("el", "value")), sym("n")))
+    let no18 = block()
+    no18.set(
+        sym("el").at(
+            array([
+                lit(""),
+                lit("hidden"),
+                lit("disabled"),
+                lit(""),
+                lit("value"),
+                lit("max"),
+                lit("selectedIndex")
+            ]).at(sym("prop"))
+        ),
+        sym("n")
+    )
+    no16.branch(same(sym("prop"), num(10)), yes17, no18)
+    no14.branch(either(same(sym("prop"), num(8)), same(sym("prop"), num(9))), yes15, no16)
+    no12.branch(same(sym("prop"), num(7)), yes13, no14)
+    no10.branch(same(sym("prop"), num(3)), yes11, no12)
+    no8.branch(either(same(sym("prop"), num(12)), same(sym("prop"), num(13))), yes9, no10)
+    item5.branch(same(sym("prop"), num(0)), yes6, no8)
+    item2.each(sym("el"), sym("document").call("querySelectorAll", [sym("selector")]), item5)
+    b.each(array([sym("selector"), sym("prop"), sym("n"), sym("line")]), sym("updates"), item2)
+    b
+}
+
+fn app_display() -> Block {
+    let b = block()
+    b.emit(
+        invoke("assign", [
+            sym("ui").call("display", [
+                element("#mode").get("selectedIndex"),
+                negate(negate(sym("room"))),
+                sym("paper")
+            ]),
+            sym("paper")
+        ])
+    )
+    b
+}
+
+fn app_optics() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.stop()
+    b.branch(
+        either(
+            either(different(member("ui", "station"), lit("inspect")), negate(member("view", "clientWidth"))),
+            negate(member("view", "clientHeight"))
+        ),
+        yes1,
+        block()
+    )
+    b.bind(sym("zoom"), numeric(element("#zoom").get("value")))
+    b.bind(
+        sym("plan"),
+        sym("ui").call("panes", [
+            member("view", "clientWidth"),
+            member("view", "clientHeight"),
+            sym("devicePixelRatio"),
+            sym("zoom")
+        ])
+    )
+    b.bind(array([sym("count"), sym("d"), sym("w"), sym("h")]), sym("plan"))
+    b.set(member("view", "width"), sym("w"))
+    b.set(member("view", "height"), sym("h"))
+    b.emit(sym("v").call("scale", [sym("d"), sym("d")]))
+    b.set(element("#fit").get("textContent"), plus(sym("zoom").call("toFixed", [num(1)]), lit("×  ·  Reset")))
+    let iteration2 = block()
+    iteration2.bind(
+        array([
+            sym("slide"),
+            sym("left"),
+            sym("width"),
+            sym("height"),
+            sym("x"),
+            sym("y"),
+            sym("scale"),
+            sym("alpha"),
+            sym("tx"),
+            sym("ty"),
+            sym("tw"),
+            sym("cursor")
+        ]),
+        sym("plan").call("subarray", [sym("p"), plus(sym("p"), num(12))])
+    )
+    iteration2.emit(sym("v").call("save", []))
+    iteration2.emit(sym("v").call("beginPath", []))
+    iteration2.emit(sym("v").call("rect", [sym("left"), num(0), sym("width"), sym("height")]))
+    iteration2.emit(sym("v").call("clip", []))
+    iteration2.emit(sym("v").call("translate", [sym("x"), sym("y")]))
+    iteration2.emit(sym("v").call("scale", [sym("scale"), sym("scale")]))
+    iteration2.set(member("v", "globalAlpha"), sym("alpha"))
+    iteration2.emit(
+        invoke("paint", [
+            sym("v"),
+            sym("slide"),
+            choose(same(sym("slide"), invoke("id", [])), member("ui", "drag"), sym("null"))
+        ])
+    )
+    let yes3 = block()
+    yes3.set(member("v", "strokeStyle"), lit("#0c867f"))
+    yes3.emit(sym("v").call("strokeRect", [spread(sym("plan").call("subarray", [num(4), num(8)]))]))
+    iteration2.branch(sym("cursor"), yes3, block())
+    iteration2.emit(sym("v").call("restore", []))
+    iteration2.set(member("v", "fillStyle"), lit("#16090d"))
+    iteration2.emit(sym("v").call("fillRect", [sym("tx"), sym("ty"), sym("tw"), num(24)]))
+    iteration2.set(member("v", "fillStyle"), lit("white"))
+    iteration2.set(member("v", "font"), lit("12px 'Departure Mono'"))
+    iteration2.emit(
+        sym("v").call("fillText", [
+            invoke("text", [num(9), sym("slide"), num(2)]),
+            plus(sym("tx"), num(7)),
+            plus(sym("ty"), num(16)),
+            sym("Math").call("max", [minus(sym("tw"), num(14)), num(1)])
+        ])
+    )
+    b.repeat(
+        default_arg(sym("p"), num(8)),
+        below(sym("p"), plus(num(8), times(sym("count"), num(12)))),
+        increase(sym("p"), num(12)),
+        iteration2
+    )
+    b
+}
+
+fn app_paint_slide() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.emit(
+        invoke("crop", [
+            sym("lab"),
+            sym("photoImages").at(minus(sym("slide"), num(13))),
+            num(0),
+            num(0),
+            sym("c")
+        ])
+    )
+    let no2 = block()
+    no2.emit(
+        sym("c").call("drawImage", [
+            invoke("image", [minus(sym("slide"), num(1))]),
+            num(0),
+            num(0),
+            num(600),
+            num(600)
+        ])
+    )
+    b.branch(invoke("photoFor", [sym("slide")]), yes1, no2)
+    b.send(
+        invoke("raster", [
+            sym("c"),
+            member("lab", "styles"),
+            sym("lab").call("drawing", [sym("slide"), sym("alternate"), sym("preview")]),
+            sym("wire")
+        ])
+    )
+    b
+}
+
+fn app_draw() -> Block {
+    let b = block()
+    b.emit(member("lab", "room").call("request", [sym("ms")]))
+    let yes1 = block()
+    yes1.set(sym("frame"), invoke("requestAnimationFrame", [sym("render")]))
+    b.branch(negate(sym("frame")), yes1, block())
+    b
+}
+
+fn app_render() -> Block {
+    let b = block()
+    b.set(sym("frame"), num(0))
+    let yes1 = block()
+    yes1.stop()
+    b.branch(
+        either(
+            either(negate(sym("room")), same(member("ui", "station"), lit("inspect"))),
+            negate(element("#film").get("hidden"))
+        ),
+        yes1,
+        block()
+    )
+    b.emit(sym("room").call("render", [sym("t"), invoke("id", []), member("reduced", "checked")]))
+    let yes2 = block()
+    yes2.set(sym("frame"), invoke("requestAnimationFrame", [sym("render")]))
+    b.branch(
+        member("lab", "room").call("running", [
+            sym("document").call("hasFocus", []),
+            member("reduced", "checked")
+        ]),
+        yes2,
+        block()
+    )
+    b
+}
+
+fn app_open_exhibit() -> Block {
+    let b = block()
+    b.emit(sym("lab").call("select", [sym("slide"), sym("compare")]))
+    b.emit(sym("ui").call("input", [num(0), num(1)]))
+    b.emit(invoke("run", [choose(sym("showReport"), num(11), num(1))]))
+    let yes1 = block()
+    yes1.emit(invoke("report", [sym("true")]))
+    b.branch(sym("showReport"), yes1, block())
+    b
+}
+
+fn app_save() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.send(sym("false"))
+    b.branch(negate(sym("lab").call("storage", [num(0)])), yes1, block())
+    let attempted2 = block()
+    attempted2.emit(
+        sym("localStorage").call("setItem", [
+            sym("storage"),
+            sym("JSON").call("stringify", [invoke("snapshot", [])])
+        ])
+    )
+    attempted2.set(element("#saved").get("textContent"), invoke("notice", [num(1)]))
+    attempted2.send(sym("true"))
+    let rescue3 = block()
+    rescue3.set(element("#saved").get("textContent"), invoke("notice", [num(2)]))
+    b.attempt(attempted2, "ignored", rescue3, block())
+    b
+}
+
+fn app_restore() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.raise(invoke("Error", [lit("Invalid notes")]))
+    b.branch(
+        either(
+            either(
+                negate(sym("Array").call("isArray", [member("data", "notes")])),
+                negate(member("data", "notes").get("length"))
+            ),
+            member("data", "notes").call("some", [
+                lambda(
+                    [sym("n")],
+                    either(different(kind_of(sym("n")), lit("string")), above(member("n", "length"), sym("limit")))
+                )
+            ])
+        ),
+        yes1,
+        block()
+    )
+    b.emit(sym("lab").call("restore", [sym("data")]))
+    b.set(sym("notes"), member("data", "notes"))
+    b.set(member("reduced", "checked"), negate(negate(member("data", "reduced"))))
+    b.set(
+        element("#mode").get("selectedIndex"),
+        sym("lab").call("storage", [
+            num(2),
+            choose(same(kind_of(member("data", "mode")), lit("number")), member("data", "mode"), num(0))
+        ])
+    )
+    b
+}
+
+fn app_alertUser() -> Block {
+    let b = block()
+    b.set(element("#alert").get("hidden"), sym("false"))
+    b.set(element("#alert").get("textContent"), sym("message"))
+    b.emit(invoke("clearTimeout", [sym("timeout")]))
+    b.set(
+        sym("timeout"),
+        invoke("setTimeout", [lambda([], assign(element("#alert").get("hidden"), sym("true"))), num(4000)])
+    )
+    b
+}
+
+fn app_load_micrograph() -> Block {
+    let b = block()
+    b.emit(sym("lab").call("select", [sym("n"), num(0)]))
+    b.emit(sym("ui").call("input", [num(0), num(1)]))
+    b.emit(invoke("run", [num(11)]))
+    b
+}
+
+fn app_lettering() -> Block {
+    let b = block()
+    b.bind(sym("canvas"), element("#drips"))
+    b.bind(sym("name"), member("canvas", "parentElement"))
+    b.bind(sym("c"), sym("canvas").call("getContext", [lit("2d")]))
+    b.emit(wait_for(member("document", "fonts").call("load", [lit("66px \"Departure Mono\"")])))
+    b.set(member("c", "font"), lit("66px \"Departure Mono\""))
+    b.bind(sym("label"), member("name", "textContent").call("trim", []).call("toUpperCase", []))
+    b.emit(
+        sym("c").call("scale", [
+            over(
+                num(760),
+                sym("c")
+                    .call("measureText", [sym("label")])
+                    .get("width")
+            ),
+            num(1)
+        ])
+    )
+    b.emit(sym("c").call("fillText", [sym("label"), num(0), num(60)]))
+    b.emit(
+        member("title", "pixels").call("set", [
+            sym("c")
+                .call("getImageData", [num(0), num(0), num(760), num(256)])
+                .get("data")
+        ])
+    )
+    b.emit(sym("title").call("init", []))
+    b.emit(sym("c").call("resetTransform", []))
+    b.emit(sym("c").call("clearRect", [num(0), num(0), num(760), num(256)]))
+    b.bind(sym("frame"), construct(sym("ImageData"), [member("title", "pixels"), num(760), num(256)]))
+    b.declare(sym("request"))
+    b.declare(sym("timer"))
+    b.routine("paint", [sym("now")], app_paint_title(), false, false)
+    b.routine("bleed", [sym("e")], app_bleed(), false, false)
+    b.set(member("name", "onpointerenter"), callback([sym("e")], app_onpointerenter(), false))
+    b.set(member("name", "onpointerdown"), sym("bleed"))
+    b.set(member("name", "onkeydown"), callback([sym("e")], app_title_key(), false))
+    b
+}
+
+fn app_title_key() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.emit(sym("e").call("preventDefault", []))
+    yes1.emit(invoke("bleed", []))
+    b.branch(array([lit("Enter"), lit(" ")]).call("includes", [member("e", "key")]), yes1, block())
+    b
+}
+
+fn app_onpointerenter() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.emit(invoke("bleed", [sym("e")]))
+    b.branch(same(member("e", "pointerType"), lit("mouse")), yes1, block())
+    b
+}
+
+fn app_bleed() -> Block {
+    let b = block()
+    b.emit(invoke("cancelAnimationFrame", [sym("request")]))
+    b.emit(invoke("clearTimeout", [sym("timer")]))
+    b.bind(sym("bounds"), sym("name").call("getBoundingClientRect", []))
+    b.emit(
+        sym("title").call("start", [
+            choose(
+                sym("e"),
+                over(minus(member("e", "clientX"), member("bounds", "left")), member("bounds", "width")),
+                fraction(0.5)
+            ),
+            member("reduced", "checked")
+        ])
+    )
+    b.emit(member("name", "classList").call("add", [lit("bleeding")]))
+    b.emit(invoke("paint", [sym("performance").call("now", [])]))
+    b
+}
+
+fn app_paint_title() -> Block {
+    let b = block()
+    b.bind(sym("next"), sym("title").call("frame", [sym("now")]))
+    b.emit(sym("c").call("putImageData", [sym("frame"), num(0), num(0)]))
+    let yes1 = block()
+    yes1.set(sym("request"), invoke("requestAnimationFrame", [sym("paint")]))
+    let no2 = block()
+    let yes3 = block()
+    yes3.set(
+        sym("timer"),
+        invoke("setTimeout", [
+            lambda([], invoke("paint", [sym("performance").call("now", [])])),
+            plus(sym("next"), num(1))
+        ])
+    )
+    let no4 = block()
+    no4.emit(member("name", "classList").call("remove", [lit("bleeding")]))
+    no2.branch(above(sym("next"), num(1)), yes3, no4)
+    b.branch(same(sym("next"), num(1)), yes1, no2)
+    b
+}
+
+fn app_load() -> Block {
+    let b = block()
+    b.bind(sym("i"), construct(sym("Image"), []))
+    b.set(member("i", "src"), sym("src"))
+    b.emit(wait_for(sym("i").call("decode", [])))
+    b.send(sym("i"))
+    b
+}

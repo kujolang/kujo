@@ -1,0 +1,892 @@
+namespace browser
+
+// WebGL scene, materials, meshes, lighting and picking.
+fn room_module() -> Block {
+    let b = block()
+    b.include([sym("Reflector")], "three/addons/objects/Reflector.js")
+    b.library("T", "three")
+    b.include([sym("RoundedBoxGeometry")], "three/addons/geometries/RoundedBoxGeometry.js")
+    b.include([sym("RoomEnvironment")], "three/addons/environments/RoomEnvironment.js")
+    b.routine(
+        "makeRoom",
+        [sym("canvas"), sym("bay"), sym("images"), sym("engine"), sym("slides"), sym("gallery")],
+        room_makeRoom(),
+        true,
+        false
+    )
+    b
+}
+
+fn room_makeRoom() -> Block {
+    let b = block()
+    b.bind(
+        sym("renderer"),
+        construct(member("T", "WebGLRenderer"), [
+            record([
+                sym("canvas"),
+                field("antialias", sym("true")),
+                field("powerPreference", lit("high-performance"))
+            ])
+        ])
+    )
+    b.bind(sym("scene"), construct(member("T", "Scene"), []))
+    b.bind(
+        sym("camera"),
+        construct(member("T", "PerspectiveCamera"), [num(43), num(1), fraction(0.025), num(60)])
+    )
+    b.bind(sym("env"), construct(sym("RoomEnvironment"), []))
+    b.bind(sym("pm"), construct(member("T", "PMREMGenerator"), [sym("renderer")]))
+    b.set(
+        member("scene", "environment"),
+        sym("pm")
+            .call("fromScene", [
+                sym("env"),
+                fraction(0.04),
+                fraction(0.1),
+                num(100),
+                record([field("size", num(64))])
+            ])
+            .get("texture")
+    )
+    b.set(member("scene", "environmentIntensity"), fraction(0.38))
+    b.emit(sym("pm").call("dispose", []))
+    b.emit(sym("env").call("dispose", []))
+    b.set(member("scene", "background"), construct(member("T", "Color"), [num(3621694)]))
+    b.set(member("scene", "fog"), construct(sym("T").get("FogExp2"), [num(12094822), fraction(0.027)]))
+    b.bind(
+        sym("vector"),
+        lambda([spread(sym("args"))], construct(sym("T").get("Vector3"), [spread(sym("args"))]))
+    )
+    b.bind(
+        sym("mat"),
+        lambda(
+            [sym("color"), default_arg(sym("metalness"), num(0)), default_arg(sym("roughness"), fraction(0.6))],
+            construct(member("T", "MeshStandardMaterial"), [
+                record([sym("color"), sym("metalness"), sym("roughness")])
+            ])
+        )
+    )
+    b.routine("add", [sym("parent"), sym("obj"), sym("x"), sym("y"), sym("z")], room_add(), false, false)
+    b.routine("group", [sym("parent"), spread(sym("xyz"))], room_group(), false, false)
+    b.routine("mesh", [sym("parent"), sym("g"), sym("m"), spread(sym("xyz"))], room_mesh(), false, false)
+    b.bind(sym("cube"), construct(member("T", "BoxGeometry"), []))
+    b.bind(sym("panel"), construct(member("T", "PlaneGeometry"), []))
+    b.routine(
+        "box",
+        [
+            sym("p"),
+            sym("m"),
+            sym("x"),
+            sym("y"),
+            sym("z"),
+            sym("w"),
+            sym("h"),
+            sym("d"),
+            default_arg(sym("r"), num(0))
+        ],
+        room_box(),
+        false,
+        false
+    )
+    b.routine(
+        "cyl",
+        [
+            sym("p"),
+            sym("m"),
+            sym("x"),
+            sym("y"),
+            sym("z"),
+            sym("r"),
+            sym("h"),
+            default_arg(sym("b"), sym("r"))
+        ],
+        room_cyl(),
+        false,
+        false
+    )
+    b.routine(
+        "face",
+        [sym("p"), sym("m"), sym("x"), sym("y"), sym("z"), sym("w"), sym("h")],
+        room_face(),
+        false,
+        false
+    )
+    b.routine("imageMap", [sym("img")], room_imageMap(), false, false)
+    b.routine("printed", [sym("id"), sym("w"), sym("h")], room_printed(), false, false)
+    b.bind(sym("materials"), array([]))
+    b.bind(sym("banded"), array([]))
+    b.routine("resolve", [sym("id")], room_resolve(), false, false)
+    b.bind(sym("nodes"), array([sym("scene")]))
+    b.bind(sym("handles"), array([]))
+    b.bind(sym("model"), sym("engine").call("model", []))
+    let iteration1 = block()
+    iteration1.bind(
+        array([
+            sym("shape"),
+            sym("parent"),
+            sym("material"),
+            sym("x"),
+            sym("y"),
+            sym("z"),
+            sym("w"),
+            sym("h"),
+            sym("d"),
+            sym("r"),
+            sym("rx"),
+            sym("ry"),
+            sym("rz"),
+            sym("action"),
+            sym("handle"),
+            sym("shadow")
+        ]),
+        sym("model").call("subarray", [sym("i"), plus(sym("i"), num(16))])
+    )
+    iteration1.bind(sym("p"), sym("nodes").at(sym("parent")))
+    iteration1.bind(sym("m"), invoke("resolve", [sym("material")]))
+    iteration1.declare(sym("obj"))
+    let choices2 = block()
+    let variant3 = block()
+    variant3.set(sym("obj"), invoke("group", [sym("p"), sym("x"), sym("y"), sym("z")]))
+    variant3.exit_loop()
+    choices2.option(num(0), variant3)
+    let variant4 = block()
+    variant4.set(
+        sym("obj"),
+        invoke("box", [
+            sym("p"),
+            sym("m"),
+            sym("x"),
+            sym("y"),
+            sym("z"),
+            sym("w"),
+            sym("h"),
+            sym("d"),
+            sym("r")
+        ])
+    )
+    variant4.exit_loop()
+    choices2.option(num(1), variant4)
+    let variant5 = block()
+    variant5.set(
+        sym("obj"),
+        invoke("cyl", [sym("p"), sym("m"), sym("x"), sym("y"), sym("z"), sym("w"), sym("h"), sym("d")])
+    )
+    variant5.exit_loop()
+    choices2.option(num(2), variant5)
+    let variant6 = block()
+    variant6.set(
+        sym("obj"),
+        invoke("mesh", [
+            sym("p"),
+            construct(member("T", "TorusGeometry"), [sym("w"), sym("h"), sym("d"), sym("r")]),
+            sym("m"),
+            sym("x"),
+            sym("y"),
+            sym("z")
+        ])
+    )
+    variant6.exit_loop()
+    choices2.option(num(3), variant6)
+    let variant7 = block()
+    variant7.set(
+        sym("obj"),
+        invoke("mesh", [
+            sym("p"),
+            construct(member("T", "SphereGeometry"), [sym("r"), num(28), num(16)]),
+            sym("m"),
+            sym("x"),
+            sym("y"),
+            sym("z")
+        ])
+    )
+    variant7.emit(member("obj", "scale").call("set", [sym("w"), sym("h"), sym("d")]))
+    variant7.exit_loop()
+    choices2.option(num(4), variant7)
+    let variant8 = block()
+    variant8.set(
+        sym("obj"),
+        invoke("face", [sym("p"), sym("m"), sym("x"), sym("y"), sym("z"), sym("w"), sym("h")])
+    )
+    variant8.exit_loop()
+    choices2.option(num(5), variant8)
+    let variant9 = block()
+    variant9.bind(
+        sym("curve"),
+        construct(sym("T").get("QuadraticBezierCurve3"), [
+            invoke("vector", [sym("w"), sym("h"), num(0)]),
+            invoke("vector", [sym("rx"), sym("ry"), num(0)]),
+            invoke("vector", [sym("d"), sym("r"), num(0)])
+        ])
+    )
+    variant9.set(
+        sym("obj"),
+        invoke("mesh", [
+            sym("p"),
+            construct(member("T", "TubeGeometry"), [sym("curve"), num(8), sym("rz"), num(5), sym("false")]),
+            sym("m"),
+            sym("x"),
+            sym("y"),
+            sym("z")
+        ])
+    )
+    variant9.exit_loop()
+    choices2.option(num(6), variant9)
+    let variant10 = block()
+    variant10.set(
+        sym("obj"),
+        invoke("add", [
+            sym("p"),
+            construct(member("T", "PointLight"), [sym("w"), sym("h"), sym("d")]),
+            sym("x"),
+            sym("y"),
+            sym("z")
+        ])
+    )
+    variant10.exit_loop()
+    choices2.option(num(7), variant10)
+    let variant11 = block()
+    variant11.set(
+        sym("obj"),
+        invoke("add", [
+            sym("p"),
+            construct(member("T", "HemisphereLight"), [sym("w"), sym("d"), sym("h")]),
+            sym("x"),
+            sym("y"),
+            sym("z")
+        ])
+    )
+    variant11.exit_loop()
+    choices2.option(num(8), variant11)
+    let variant12 = block()
+    variant12.set(
+        sym("obj"),
+        invoke("add", [
+            sym("p"),
+            construct(member("T", "DirectionalLight"), [sym("w"), sym("h")]),
+            sym("x"),
+            sym("y"),
+            sym("z")
+        ])
+    )
+    variant12.exit_loop()
+    choices2.option(num(9), variant12)
+    let variant13 = block()
+    variant13.bind(
+        sym("glow"),
+        construct(member("T", "SpriteMaterial"), [
+            record([
+                field("map", member("m", "map")),
+                field("transparent", sym("true")),
+                field("blending", member("T", "AdditiveBlending")),
+                field("depthWrite", sym("false"))
+            ])
+        ])
+    )
+    variant13.set(
+        sym("obj"),
+        invoke("add", [
+            sym("p"),
+            construct(member("T", "Sprite"), [sym("glow")]),
+            sym("x"),
+            sym("y"),
+            sym("z")
+        ])
+    )
+    variant13.exit_loop()
+    choices2.option(num(10), variant13)
+    let other14 = block()
+    other14.raise(invoke("Error", [lit("Unknown scene primitive")]))
+    choices2.otherwise(other14)
+    iteration1.select(sym("shape"), choices2)
+    iteration1.emit(sym("nodes").call("push", [sym("obj")]))
+    let yes15 = block()
+    yes15.emit(member("obj", "rotation").call("set", [sym("rx"), sym("ry"), sym("rz")]))
+    iteration1.branch(different(sym("shape"), num(6)), yes15, block())
+    let yes16 = block()
+    yes16.set(sym("handles").at(sym("handle")), sym("obj"))
+    iteration1.branch(sym("handle"), yes16, block())
+    iteration1.set(member("obj", "userData").get("action"), sym("action"))
+    let yes17 = block()
+    yes17.set(member("obj", "castShadow"), assign(member("obj", "receiveShadow"), sym("true")))
+    iteration1.branch(
+        both(
+            both(sym("shadow"), sym("m").optional("isMeshStandardMaterial")),
+            negate(member("m", "transparent"))
+        ),
+        yes17,
+        block()
+    )
+    b.repeat(
+        default_arg(sym("i"), num(16)),
+        below(sym("i"), member("model", "length")),
+        increase(sym("i"), num(16)),
+        iteration1
+    )
+    let item18 = block()
+    item18.set(member("m", "onBeforeCompile"), callback([sym("s")], room_onBeforeCompile(), false))
+    b.each(sym("m"), sym("banded"), item18)
+    b.bind(
+        array([
+            sym("top"),
+            sym(""),
+            sym("chart"),
+            sym("strings"),
+            sym("screen"),
+            sym("oldCard"),
+            sym("card"),
+            sym("ambient"),
+            sym("sun"),
+            sym("fill"),
+            sym("bulb")
+        ]),
+        sym("handles").call("slice", [num(18)])
+    )
+    b.set(member("top", "receiveShadow"), sym("true"))
+    b.bind(
+        sym("mirror"),
+        invoke("add", [
+            sym("scene"),
+            construct(sym("Reflector"), [
+                construct(member("T", "PlaneGeometry"), [fraction(6.32), fraction(2.55)]),
+                record([
+                    field("textureWidth", num(384)),
+                    field("textureHeight", num(192)),
+                    field("multisample", num(0)),
+                    field("clipBias", fraction(0.001)),
+                    field(
+                        "shader",
+                        record([
+                            spread(member("Reflector", "ReflectorShader")),
+                            field(
+                                "fragmentShader",
+                                member("Reflector", "ReflectorShader")
+                                    .get("fragmentShader")
+                                    .call("replace", [
+                                        lit("vec4 base = texture2DProj( tDiffuse, vUv );"),
+                                        lit(
+                                            "vec4 base = vec4(0.0); for(int i=-4;i<=4;i++){base += texture2D(tDiffuse,vUv.xy/vUv.w+vec2(float(i)*.003,0.0))/9.0;}"
+                                        )
+                                    ])
+                                    .call("replace", [
+                                        lit("vec4( blendOverlay( base.rgb, color ), 1.0 )"),
+                                        lit("vec4(base.rgb,.32)")
+                                    ])
+                            )
+                        ])
+                    )
+                ])
+            ]),
+            num(0),
+            fraction(0.001),
+            num(0)
+        ])
+    )
+    b.set(member("mirror", "rotation").get("x"), over(negative(member("Math", "PI")), num(2)))
+    b.set(member("mirror", "material").get("transparent"), sym("true"))
+    b.set(member("mirror", "material").get("depthWrite"), sym("false"))
+    b.set(member("mirror", "renderOrder"), negative(num(2)))
+    b.set(member("renderer", "shadowMap").get("enabled"), sym("true"))
+    b.set(member("renderer", "shadowMap").get("type"), member("T", "PCFSoftShadowMap"))
+    b.set(member("sun", "castShadow"), sym("true"))
+    b.emit(
+        sym("Object").call("assign", [
+            member("sun", "shadow").get("camera"),
+            record([
+                field("left", negative(num(3))),
+                field("right", num(3)),
+                field("top", fraction(2.5)),
+                field("bottom", negative(fraction(2.5))),
+                field("near", fraction(0.2)),
+                field("far", num(14))
+            ])
+        ])
+    )
+    b.emit(member("sun", "shadow").get("camera").call("updateProjectionMatrix", []))
+    b.emit(member("sun", "shadow").get("mapSize").call("set", [num(1024), num(1024)]))
+    b.set(member("sun", "shadow").get("normalBias"), fraction(0.005))
+    b.set(member("sun", "shadow").get("bias"), negative(fraction(0.00035)))
+    b.set(member("sun", "shadow").get("autoUpdate"), sym("false"))
+    b.set(member("sun", "shadow").get("needsUpdate"), sym("true"))
+    b.bind(sym("solid"), invoke("mat", [num(554868)]))
+    b.bind(
+        sym("dash"),
+        construct(member("T", "LineDashedMaterial"), [
+            record([
+                field("color", num(12269840)),
+                field("dashSize", fraction(0.035)),
+                field("gapSize", fraction(0.025))
+            ])
+        ])
+    )
+    b.bind(
+        sym("strand"),
+        construct(member("T", "CylinderGeometry"), [fraction(0.003), fraction(0.003), num(1), num(8)])
+    )
+    b.routine("threads", [sym("lines")], room_threads(), false, false)
+    b.bind(sym("tex"), construct(member("T", "CanvasTexture"), [sym("images")]))
+    b.set(member("tex", "colorSpace"), member("T", "SRGBColorSpace"))
+    b.set(member("tex", "anisotropy"), num(8))
+    b.set(member("card", "material").get("map"), assign(member("chart", "material").get("map"), sym("tex")))
+    b.bind(sym("monitor"), sym("tex").call("clone", []))
+    b.emit(member("monitor", "repeat").call("set", [fraction(0.68), fraction(0.48)]))
+    b.emit(member("monitor", "offset").call("set", [fraction(0.16), fraction(0.26)]))
+    b.set(member("screen", "material").get("map"), sym("monitor"))
+    b.bind(sym("ray"), construct(member("T", "Raycaster"), []))
+    b.bind(sym("state"), member("engine", "state"))
+    b.routine("switchLight", [], room_switchLight(), false, false)
+    b.emit(sym("engine").call("light", []))
+    b.emit(invoke("switchLight", []))
+    b.routine("view", [], room_view(), false, false)
+    b.routine("pick", [sym("x"), sym("y")], room_pick(), false, false)
+    b.routine("render", [sym("now"), sym("id"), sym("reduced")], room_render(), false, false)
+    b.send(
+        record([
+            sym("switchLight"),
+            sym("view"),
+            sym("pick"),
+            sym("render"),
+            sym("threads"),
+            method("refresh", [], room_refresh(), false, false),
+            method("print", [], room_print(), false, false)
+        ])
+    )
+    b
+}
+
+fn room_print() -> Block {
+    let b = block()
+    b.emit(sym("engine").call("print", [sym("performance").call("now", [])]))
+    b
+}
+
+fn room_refresh() -> Block {
+    let b = block()
+    b.set(member("tex", "needsUpdate"), sym("true"))
+    b.set(member("monitor", "needsUpdate"), sym("true"))
+    b
+}
+
+fn room_render() -> Block {
+    let b = block()
+    b.bind(sym("w"), member("canvas", "clientWidth"))
+    b.bind(sym("h"), member("canvas", "clientHeight"))
+    let yes1 = block()
+    yes1.stop()
+    b.branch(either(negate(sym("w")), negate(sym("h"))), yes1, block())
+    b.bind(sym("ratio"), sym("engine").call("density", [sym("w"), sym("h"), sym("devicePixelRatio"), num(1)]))
+    let yes2 = block()
+    yes2.emit(
+        sym("renderer").call("setSize", [
+            times(sym("w"), sym("ratio")),
+            times(sym("h"), sym("ratio")),
+            sym("false")
+        ])
+    )
+    b.branch(
+        either(
+            different(member("canvas", "width"), sym("Math").call("floor", [times(sym("w"), sym("ratio"))])),
+            different(member("canvas", "height"), sym("Math").call("floor", [times(sym("h"), sym("ratio"))]))
+        ),
+        yes2,
+        block()
+    )
+    b.set(member("camera", "aspect"), over(sym("w"), sym("h")))
+    b.emit(sym("camera").call("updateProjectionMatrix", []))
+    b.bind(sym("current"), sym("state").at(num(20)))
+    b.emit(sym("engine").call("frame", [sym("now"), member("camera", "aspect"), sym("id"), sym("reduced")]))
+    let yes3 = block()
+    yes3.emit(member("oldCard", "material").get("map").optional("dispose").invoke([]))
+    yes3.set(
+        member("oldCard", "material").get("map"),
+        invoke("imageMap", [sym("slides").at(minus(sym("current"), num(1)))])
+    )
+    yes3.set(member("oldCard", "material").get("needsUpdate"), sym("true"))
+    b.branch(both(sym("current"), different(sym("id"), sym("current"))), yes3, block())
+    b.emit(member("camera", "position").call("fromArray", [sym("state"), num(7)]))
+    b.emit(sym("camera").call("lookAt", [invoke("vector", []).call("fromArray", [sym("state"), num(4)])]))
+    b.emit(sym("camera").call("clearViewOffset", []))
+    let yes4 = block()
+    yes4.emit(
+        sym("camera").call("setViewOffset", [
+            sym("w"),
+            sym("h"),
+            num(0),
+            times(sym("h"), sym("state").at(num(420))),
+            sym("w"),
+            sym("h")
+        ])
+    )
+    b.branch(sym("state").at(num(420)), yes4, block())
+    b.set(member("mirror", "visible"), negate(negate(sym("state").at(num(311)))))
+    b.emit(sym("handles").call("forEach", [callback([sym("obj"), sym("i")], room_transform_handle(), false)]))
+    b.emit(sym("renderer").call("render", [sym("scene"), sym("camera")]))
+    b
+}
+
+fn room_transform_handle() -> Block {
+    let b = block()
+    b.bind(sym("k"), plus(num(64), times(sym("i"), num(8))))
+    b.emit(member("obj", "position").call("fromArray", [sym("state"), sym("k")]))
+    b.emit(
+        member("obj", "rotation").call("set", [
+            sym("state").at(plus(sym("k"), num(3))),
+            sym("state").at(plus(sym("k"), num(4))),
+            sym("state").at(plus(sym("k"), num(5)))
+        ])
+    )
+    b.emit(member("obj", "scale").call("setScalar", [sym("state").at(plus(sym("k"), num(6)))]))
+    b.set(member("obj", "visible"), negate(negate(sym("state").at(plus(sym("k"), num(7))))))
+    b
+}
+
+fn room_pick() -> Block {
+    let b = block()
+    b.bind(
+        sym("point"),
+        sym("engine").call("ray", [sym("x"), sym("y"), sym("canvas").call("getBoundingClientRect", [])])
+    )
+    let yes1 = block()
+    yes1.stop()
+    b.branch(negate(sym("point")), yes1, block())
+    b.emit(
+        sym("ray").call("setFromCamera", [
+            record([field("x", sym("point").at(num(0))), field("y", sym("point").at(num(1)))]),
+            sym("camera")
+        ])
+    )
+    let item2 = block()
+    item2.bind(sym("o"), member("hit", "object"))
+    let yes3 = block()
+    yes3.send(sym("engine").call("wallHit", [member("hit", "uv")]))
+    item2.branch(both(sym("engine").call("onWall", []), same(sym("o"), sym("chart"))), yes3, block())
+    item2.bind(sym("hidden"), sym("false"))
+    let iteration4 = block()
+    let yes5 = block()
+    yes5.set(sym("hidden"), sym("true"))
+    iteration4.branch(negate(member("parent", "visible")), yes5, block())
+    item2.repeat(
+        default_arg(sym("parent"), sym("o")),
+        sym("parent"),
+        assign(sym("parent"), member("parent", "parent")),
+        iteration4
+    )
+    let yes6 = block()
+    yes6.skip()
+    item2.branch(sym("hidden"), yes6, block())
+    let cycle7 = block()
+    cycle7.set(sym("o"), member("o", "parent"))
+    item2.during(both(sym("o"), negate(member("o", "userData").get("action"))), cycle7)
+    let yes8 = block()
+    yes8.send(member("o", "userData").get("action"))
+    item2.branch(
+        both(both(sym("o"), member("o", "visible")), negate(sym("engine").call("onWall", []))),
+        yes8,
+        block()
+    )
+    b.each(sym("hit"), sym("ray").call("intersectObjects", [member("scene", "children"), sym("true")]), item2)
+    b
+}
+
+fn room_view() -> Block {
+    let b = block()
+    b.set(member("sun", "shadow").get("needsUpdate"), sym("true"))
+    b
+}
+
+fn room_switchLight() -> Block {
+    let b = block()
+    b.emit(sym("materials").at(num(35)).get("color").call("set", [sym("state").at(num(16))]))
+    b.set(member("sun", "intensity"), sym("state").at(num(11)))
+    b.emit(member("fill", "color").call("set", [sym("state").at(num(17))]))
+    b.set(member("fill", "intensity"), sym("state").at(num(12)))
+    b.emit(member("bulb", "color").call("set", [sym("state").at(num(18))]))
+    b.set(member("bulb", "intensity"), sym("state").at(num(13)))
+    b.set(member("scene", "environmentIntensity"), sym("state").at(num(14)))
+    b.set(member("ambient", "intensity"), sym("state").at(num(15)))
+    b
+}
+
+fn room_threads() -> Block {
+    let b = block()
+    let item1 = block()
+    let yes2 = block()
+    yes2.emit(member("line", "geometry").call("dispose", []))
+    item1.branch(different(member("line", "geometry"), sym("strand")), yes2, block())
+    b.each(sym("line"), member("strings", "children"), item1)
+    b.emit(sym("strings").call("clear", []))
+    let item3 = block()
+    item3.bind(array([sym("x"), sym("y"), sym("a"), sym("b")]), sym("engine").call("thread", [sym("line")]))
+    let yes4 = block()
+    yes4.bind(
+        sym("points"),
+        array([
+            invoke("vector", [sym("x"), sym("y"), fraction(0.001)]),
+            invoke("vector", [sym("a"), sym("b"), fraction(0.001)])
+        ])
+    )
+    yes4.bind(sym("g"), construct(member("T", "BufferGeometry"), []).call("setFromPoints", [sym("points")]))
+    yes4.emit(
+        sym("strings").call("add", [
+            construct(member("T", "Line"), [sym("g"), sym("dash")]).call("computeLineDistances", [])
+        ])
+    )
+    let no5 = block()
+    no5.bind(
+        sym("cord"),
+        invoke("mesh", [sym("strings"), sym("strand"), sym("solid"), sym("x"), sym("y"), fraction(0.001)])
+    )
+    no5.set(member("cord", "scale").get("y"), sym("a"))
+    no5.set(member("cord", "rotation").get("z"), sym("b"))
+    item3.branch(sym("line").at(num(4)), yes4, no5)
+    b.each(sym("line"), sym("lines"), item3)
+    b
+}
+
+fn room_onBeforeCompile() -> Block {
+    let b = block()
+    b.set(
+        member("s", "vertexShader"),
+        plus(
+            lit("varying vec3 world;\n"),
+            member("s", "vertexShader").call("replace", [
+                lit("#include <project_vertex>"),
+                lit("#include <project_vertex>\nworld=(modelMatrix*vec4(transformed,1.)).xyz;")
+            ])
+        )
+    )
+    b.set(
+        member("s", "fragmentShader"),
+        plus(
+            lit("varying vec3 world;\n"),
+            member("s", "fragmentShader").call("replace", [
+                lit("#include <opaque_fragment>"),
+                lit(
+                    "\n float bands=smoothstep(.05,.21,abs(fract(3.2*(world.y+.25*world.x+.12*world.z))-.5));\n float shade=mix(.55,1.,smoothstep(-.1,.7,world.y));\n float wash=smoothstep(-1.3,2.7,world.x);\n outgoingLight*=mix(vec3(.44,.48,.52),vec3(1.42,1.08,.86),mix(bands,.48,wash))*(1.-.20*wash)*shade;\n #include <opaque_fragment>"
+                )
+            ])
+        )
+    )
+    b
+}
+
+fn room_resolve() -> Block {
+    let b = block()
+    let yes1 = block()
+    yes1.send(sym("materials").at(sym("id")))
+    b.branch(either(negate(sym("id")), sym("materials").at(sym("id"))), yes1, block())
+    b.bind(
+        array([
+            sym("color"),
+            sym("metal"),
+            sym("rough"),
+            sym("opacity"),
+            sym("basic"),
+            sym("bands"),
+            sym("w"),
+            sym("h"),
+            sym("fog")
+        ]),
+        member("engine", "surfaces").call("subarray", [
+            times(sym("id"), num(9)),
+            plus(times(sym("id"), num(9)), num(9))
+        ])
+    )
+    b.bind(
+        sym("m"),
+        choose(
+            sym("basic"),
+            construct(member("T", "MeshBasicMaterial"), [record([sym("color")])]),
+            invoke("mat", [sym("color"), sym("metal"), sym("rough")])
+        )
+    )
+    b.set(member("m", "fog"), negate(negate(sym("fog"))))
+    let yes2 = block()
+    yes2.emit(sym("banded").call("push", [sym("m")]))
+    b.branch(sym("bands"), yes2, block())
+    let yes3 = block()
+    yes3.emit(
+        sym("Object").call("assign", [
+            sym("m"),
+            record([field("transparent", sym("true")), sym("opacity"), field("depthWrite", sym("false"))])
+        ])
+    )
+    b.branch(
+        either(
+            either(either(below(sym("opacity"), num(1)), same(sym("id"), num(33))), same(sym("id"), num(34))),
+            same(sym("id"), num(55))
+        ),
+        yes3,
+        block()
+    )
+    let yes4 = block()
+    yes4.set(member("m", "map"), invoke("printed", [sym("id"), sym("w"), sym("h")]))
+    let no5 = block()
+    let yes6 = block()
+    yes6.set(member("m", "map"), invoke("imageMap", [sym("bay")]))
+    let no7 = block()
+    let yes8 = block()
+    yes8.set(member("m", "map"), invoke("imageMap", [sym("slides").at(minus(sym("id"), num(56)))]))
+    let no9 = block()
+    let yes10 = block()
+    yes10.set(
+        member("m", "map"),
+        invoke("imageMap", [
+            sym("gallery")
+                .at(sym("Math").call("floor", [over(minus(sym("id"), num(64)), num(4))]))
+                .get("photos")
+                .at(modulo(sym("id"), num(4)))
+                .get("image")
+        ])
+    )
+    no9.branch(at_least(sym("id"), num(64)), yes10, block())
+    no7.branch(both(at_least(sym("id"), num(56)), below(sym("id"), num(62))), yes8, no9)
+    no5.branch(same(sym("id"), num(35)), yes6, no7)
+    b.branch(sym("w"), yes4, no5)
+    b.send(assign(sym("materials").at(sym("id")), sym("m")))
+    b
+}
+
+fn room_printed() -> Block {
+    let b = block()
+    b.bind(sym("canvas"), create_node("canvas"))
+    b.set(member("canvas", "width"), sym("w"))
+    b.set(member("canvas", "height"), sym("h"))
+    b.bind(sym("c"), sym("canvas").call("getContext", [lit("2d")]))
+    b.bind(sym("pixels"), sym("engine").call("pixels", [sym("id"), sym("w"), sym("h")]))
+    let yes1 = block()
+    yes1.emit(
+        sym("c").call("putImageData", [
+            construct(sym("ImageData"), [sym("pixels"), sym("w"), sym("h")]),
+            num(0),
+            num(0)
+        ])
+    )
+    let no2 = block()
+    let item3 = block()
+    item3.emit(sym("c").call("setTransform", [num(1), num(0), num(0), num(1), sym("x"), sym("y")]))
+    item3.emit(sym("c").call("rotate", [sym("angle")]))
+    item3.set(member("c", "globalAlpha"), sym("alpha"))
+    item3.set(
+        member("c", "fillStyle"),
+        plus(
+            lit("#"),
+            sym("color")
+                .call("toString", [num(16)])
+                .call("padStart", [num(6), lit("0")])
+        )
+    )
+    let yes4 = block()
+    yes4.emit(sym("c").call("fillRect", [num(0), num(0), sym("width"), sym("height")]))
+    let no5 = block()
+    no5.set(
+        member("c", "font"),
+        plus(
+            plus(sym("height"), lit("px ")),
+            choose(same(sym("kind"), num(2)), lit("Caveat"), lit("'Departure Mono'"))
+        )
+    )
+    no5.set(member("c", "textAlign"), choose(same(sym("kind"), num(3)), lit("center"), lit("left")))
+    no5.emit(sym("c").call("fillText", [sym("text"), num(0), num(0), sym("width")]))
+    item3.branch(negate(sym("kind")), yes4, no5)
+    no2.each(
+        array([
+            sym("kind"),
+            sym("color"),
+            sym("alpha"),
+            sym("x"),
+            sym("y"),
+            sym("width"),
+            sym("height"),
+            sym("angle"),
+            sym("text")
+        ]),
+        sym("engine").call("inscription", [sym("id")]),
+        item3
+    )
+    b.branch(sym("pixels"), yes1, no2)
+    b.send(invoke("imageMap", [sym("canvas")]))
+    b
+}
+
+fn room_imageMap() -> Block {
+    let b = block()
+    b.bind(sym("t"), construct(member("T", "Texture"), [sym("img")]))
+    b.set(member("t", "colorSpace"), member("T", "SRGBColorSpace"))
+    b.set(member("t", "needsUpdate"), sym("true"))
+    b.set(member("t", "anisotropy"), num(4))
+    b.send(sym("t"))
+    b
+}
+
+fn room_face() -> Block {
+    let b = block()
+    b.bind(sym("a"), invoke("mesh", [sym("p"), sym("panel"), sym("m"), sym("x"), sym("y"), sym("z")]))
+    b.emit(member("a", "scale").call("set", [sym("w"), sym("h"), num(1)]))
+    b.send(sym("a"))
+    b
+}
+
+fn room_cyl() -> Block {
+    let b = block()
+    b.send(
+        invoke("mesh", [
+            sym("p"),
+            construct(member("T", "CylinderGeometry"), [sym("r"), sym("b"), sym("h"), num(32)]),
+            sym("m"),
+            sym("x"),
+            sym("y"),
+            sym("z")
+        ])
+    )
+    b
+}
+
+fn room_box() -> Block {
+    let b = block()
+    b.bind(
+        sym("b"),
+        invoke("mesh", [
+            sym("p"),
+            choose(
+                sym("r"),
+                construct(sym("RoundedBoxGeometry"), [sym("w"), sym("h"), sym("d"), num(2), sym("r")]),
+                sym("cube")
+            ),
+            sym("m"),
+            sym("x"),
+            sym("y"),
+            sym("z")
+        ])
+    )
+    let yes1 = block()
+    yes1.emit(member("b", "scale").call("set", [sym("w"), sym("h"), sym("d")]))
+    b.branch(negate(sym("r")), yes1, block())
+    b.send(sym("b"))
+    b
+}
+
+fn room_mesh() -> Block {
+    let b = block()
+    b.send(
+        invoke("add", [
+            sym("parent"),
+            construct(member("T", "Mesh"), [sym("g"), sym("m")]),
+            spread(sym("xyz"))
+        ])
+    )
+    b
+}
+
+fn room_group() -> Block {
+    let b = block()
+    b.send(invoke("add", [sym("parent"), construct(member("T", "Group"), []), spread(sym("xyz"))]))
+    b
+}
+
+fn room_add() -> Block {
+    let b = block()
+    b.emit(sym("parent").call("add", [sym("obj")]))
+    b.emit(member("obj", "position").call("set", [sym("x"), sym("y"), sym("z")]))
+    b.send(sym("obj"))
+    b
+}

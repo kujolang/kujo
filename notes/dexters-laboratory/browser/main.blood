@@ -1,0 +1,41 @@
+namespace browser
+
+pub fn main() {}
+
+fn compile_module(index: u32) -> Block {
+    if index == 0 { return core_module() }
+    if index == 1 { return gestures_module() }
+    if index == 2 { return photos_module() }
+    if index == 3 { return microscope_module() }
+    if index == 4 { return specimens_module() }
+    if index == 5 { return film_module() }
+    if index == 6 { return cases_module() }
+    if index == 7 { return replay_module() }
+    if index == 8 { return room_module() }
+    if index == 9 { return app_module() }
+    block()
+}
+
+fn filename(index: u32) -> str {
+    if index == 0 { return "core.js" }
+    if index == 1 { return "gestures.js" }
+    if index == 2 { return "photos.js" }
+    if index == 3 { return "microscope.js" }
+    if index == 4 { return "specimens.js" }
+    if index == 5 { return "film.js" }
+    if index == 6 { return "cases.js" }
+    if index == 7 { return "replay.js" }
+    if index == 8 { return "room.js" }
+    if index == 9 { return "app.js" }
+    ""
+}
+
+@export("browser_source")
+pub fn source(mut out: [u8], index: u32, names: u32) -> u32 {
+    let text = if names != 0 { filename(index) } else { compile_module(index).js }
+    if text.len() > out.len() { return 0 }
+    for i in 0..text.len() {
+        out[i] = text.byte(i)
+    }
+    text.len().to_u32()
+}
