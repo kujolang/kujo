@@ -374,3 +374,23 @@ test("Native display projects photo and challenge states and report fields", () 
     assert.ok(items.some(([key, kind, n]) => key === "#key" && kind === 1 && n === 1));
     assert.equal(u.command(24, 0, true), -5);
 });
+test("Native spill shading covers the glass, transmits light, and clears its last frame", () => {
+    const l = lab();
+    for (const aspect of [0.46, 2.18]) {
+        const film = l.spill(aspect, 88);
+        const coverage = (t) => {
+            film.frame(t);
+            let n = 0;
+            for (let i = 3; i < film.data.length; i += 4) if (film.data[i] > 0) n++;
+            return n / (film.width * film.height);
+        };
+        assert.equal(coverage(0), 0);
+        const early = coverage(0.65);
+        assert.ok(early > 0.2 && early < 0.85);
+        assert.equal(coverage(1.8), 1);
+        assert.ok(film.data[3] < 255 && film.data[3] > 100);
+        assert.ok(film.data[0] > film.data[1]);
+        assert.ok(coverage(3.1) < early);
+        assert.equal(coverage(3.8), 0);
+    }
+});

@@ -1,0 +1,287 @@
+namespace lab
+
+// The simulation steps at 112 rows. The optical surface is supersampled
+// independently. Narrow screens get more samples along each rivulet.
+fn sample_rate(width: u64) -> u64 {
+    if width <= 72 {
+        return 5
+    }
+    if width <= 144 {
+        return 4
+    }
+    return 3
+}
+
+@export("lab_resolution")
+pub fn resolution(width: u32) -> u32 {
+    sample_rate(width.to_u64()).to_u32()
+}
+
+// Opacity, pigment and reflection falloff are tabulated once for the
+// whole spill. The hot path only interpolates depths and samples the tables.
+const optical_levels: u64 = 1024
+const attenuation: u64 = 0
+const reflected: u64 = 1024
+const glints: u64 = 2048
+const wavelengths: u64 = 3072
+const channels: u64 = 6144
+const ripple_start: u64 = 6400
+
+fn setup_glass(mut cache: [f64]) {
+    for i in 0..optical_levels {
+        let u = i.to_f64() / 1023.0
+        let depth = 2.0 * u
+        cache[attenuation + i] = 1.0 - std.f64.exp(-3.9 * depth)
+        cache[reflected + i] = std.f64.exp(-38.0 * u)
+        // Six squarings give a narrow specular lobe.
+        let spec = u
+        for j in 0..6 {
+            spec = spec * spec
+        }
+        cache[glints + i] = spec * 0.72
+        let color = wavelengths + 3 * i
+        cache[color] = 0.91 * std.f64.exp(-1.65 * depth) + 0.036
+        cache[color + 1] = 0.038 * std.f64.exp(-5.0 * depth) + 0.002
+        cache[color + 2] = 0.031 * std.f64.exp(-4.0 * depth) + 0.009
+    }
+}
+
+// A tile of smoothly varying grain. Wrap both axes so the moving
+// thickness field has no seam when it travels more than a screen height.
+fn random_lattice(mut cache: [f64], start: u64, seed: u64) {
+    let s = seed
+    for i in 0..16384 {
+        s = random_step(s)
+        cache[start + i] = s.to_f64() / 2147483647.0
+    }
+}
+
+fn turbulence(cache: [f64], start: u64, x: f64, y: f64) -> f64 {
+    let ix = x.to_u64()
+    let iy = y.to_u64()
+    let fx = ease(x - ix.to_f64())
+    let fy = ease(y - iy.to_f64())
+    let left = ix % 128
+    let right = (ix + 1) % 128
+    let top = start + (iy % 128) * 128
+    let bottom = start + ((iy + 1) % 128) * 128
+    let a = mix(cache[top + left], cache[top + right], fx)
+    let b = mix(cache[bottom + left], cache[bottom + right], fx)
+    mix(a, b, fy)
+}
+
+fn make_ripples(mut cache: [f64], w: u64, h: u64, seed: u64) {
+    let base = ripple_start + 2 * w * h
+    random_lattice(mut cache, base, seed)
+    for j in 0..h {
+        let y = j.to_f64() / h.to_f64()
+        for i in 0..w {
+            let x = i.to_f64() / h.to_f64()
+            let lateral = turbulence(cache, base, 12.0 * x, 12.0 * y)
+            let phase = 6.283185307 * y
+            let bend = lateral + std.f64.sin(phase) * 0.25
+            let a = turbulence(cache, base, 8.0 + x * 16.0 + bend, 4.0 * y)
+            let b = turbulence(cache, base, x * 85.0 + a * 3.0, 7.0 * y)
+            let p = ripple_start + 2 * (j * w + i)
+            // Blend a short wrap strip to avoid a visible horizontal cut.
+            let blend = ease((y - 0.90) * 10.0)
+            let origin = ripple_start + 2 * i
+            cache[p] = mix(a, cache[origin], blend)
+            cache[p + 1] = mix(b, cache[origin + 1], blend)
+        }
+    }
+}
+
+// A subpixel offset moves the boundary of the main film. Sampling is
+// clamped against the last two grid cells at the lower and right edges.
+fn thickness(grid: [f64], cols: u64, x: f64, y: f64) -> f64 {
+    let u = std.f64.clamp(x, 0.0, cols.to_f64() - 1.00001)
+    let v = std.f64.clamp(y, 0.0, 110.99999)
+    let col = u.to_u64()
+    let row = v.to_u64()
+    let fx = u - col.to_f64()
+    let fy = v - row.to_f64()
+    let a = row * cols + col
+    let b = a + cols
+    let top = mix(grid[a], grid[a + 1], fx)
+    let bottom = mix(grid[b], grid[b + 1], fx)
+    std.f64.min(1.0, mix(top, bottom, fy) * 0.5333333333)
+}
+
+fn main_sheet(mut cache: [f64], grid: [f64], cols: u64, scale: u64, scroll: u64) {
+    let w = cols * scale
+    let h = 112 * scale
+    let base = ripple_start + 2 * w * h
+    let step = 1.0 / scale.to_f64()
+    for j in 0..h {
+        let row = ((j + h - scroll) % h) * w
+        let y = (j.to_f64() + 0.5) * step - 0.5
+        for i in 0..w {
+            let q = ripple_start + 2 * (row + i)
+            let x = (i.to_f64() + 0.5) * step - 0.5
+            let dx = cache[q] - 0.5
+            let dy = cache[q + 1] - 0.5
+            let depth = thickness(grid, cols, x + dx, y + dy)
+            cache[base + j * w + i] = depth
+        }
+    }
+}
+
+// Leading droplets use the same height field as the sheet. Joining by
+// maximum height makes the bead disappear when the flood catches up.
+fn rivulet(
+    mut cache: [f64], w: u64, h: u64, lane: u64,
+    center: f64, head: f64, radius: f64
+) {
+    if head < -2.0 * radius || head > h.to_f64() + 10.0 * radius {
+        return
+    }
+    let base = ripple_start + 2 * w * h
+    let top = std.f64.max(0.0, head - 9.0 * radius).to_u64()
+    let end = std.f64.min(h.to_f64(), head + 1.4 * radius + 1.0).to_u64()
+    for j in top..end {
+        let y = j.to_f64()
+        let bend = std.f64.sin(31.0 * y / h.to_f64() + lane.to_f64())
+        let mid = center + h.to_f64() * 0.002 * bend
+        let left = std.f64.max(0.0, mid - radius - 1.0).to_u64()
+        let right = std.f64.min(w.to_f64(), mid + radius + 1.0).to_u64()
+        let v = (y - head) * 0.79 / radius
+        if left >= right {
+            continue
+        }
+        for i in left..right {
+            let u = (i.to_f64() - mid) / radius
+            let bulb = 1.0 - distance(u, v)
+            let tail = 0.28 - 0.042 * std.f64.abs(v) - std.f64.abs(u)
+            let shape = if v < 0.0 { std.f64.max(bulb, tail) } else { bulb }
+            let amount = 0.68 * ease(shape / 0.54)
+            let p = base + j * w + i
+            cache[p] = std.f64.max(cache[p], amount)
+        }
+    }
+}
+
+fn leading_drops(mut cache: [f64], w: u64, h: u64, t: f64) {
+    let size = h.to_f64()
+    let lanes = 1 + 14 * w / h
+    for i in 0..lanes {
+        let speed = cache[channels + 2 * i]
+        let offset = cache[channels + 2 * i + 1]
+        let elapsed = t - 0.08 - 0.32 * speed
+        if elapsed <= 0.0 {
+            continue
+        }
+        let head = elapsed * (0.45 + speed * 0.62 + 0.54 * elapsed)
+        let center = (i.to_f64() + 0.28 + 0.46 * offset) / 14.0
+        let radius = 0.004 + 0.01 * speed
+        rivulet(mut cache, w, h, i, center * size, head * size, radius * size)
+    }
+}
+
+fn index01(value: f64) -> u64 {
+    (std.f64.clamp(value, 0.0, 1.0) * 1023.0).to_u64()
+}
+
+fn sheen(cache: [f64], x: f64, y: f64) -> f64 {
+    let inv = 1.0 / std.f64.sqrt(1.0 + x * x + y * y)
+    let nx = x * inv
+    let ny = y * inv
+    let rx = 2.0 * nx * inv
+    let ry = 2.0 * ny * inv
+    let band = cache[reflected + index01(std.f64.abs(ry + 0.54))]
+    let reflection = band * (1.0 - ease(std.f64.abs(rx) / 0.97)) * 0.22
+    let dot = (inv - nx * 0.4 - ny * 0.55) * 0.826898
+    reflection + cache[glints + index01(dot)]
+}
+
+fn shade_pixel(
+    mut rgba: [u8], cache: [f64], index: u64, height: f64,
+    dx: f64, dy: f64, wake: f64, streak: f64, drain: f64
+) {
+    let rim = distance(dx, dy)
+    let x = dx * 3.7 + 0.072 * (wake - 0.5)
+    let y = dy * 3.7 + 0.072 * (streak - 0.5)
+    let depth = height * (0.72 + 0.48 * wake + 0.22 * streak) + 0.16 * rim
+    let level = index01(depth * 0.5)
+    let edge_index = index01(std.f64.abs(height - 0.11) * 0.868)
+    let edge = cache[reflected + edge_index] * std.f64.min(1.0, rim * 5.0)
+    let light = sheen(cache, x, y) + edge * 0.34
+    let pigment = wavelengths + 3 * level
+    let alpha = cache[attenuation + level] * ease((height - 0.012) / 0.052)
+    if drain > 0.0 {
+        let thin = ease((height - 0.076) / 0.047)
+        alpha = thin * (0.36 + 0.6 * ease((depth - 0.1) / 0.44))
+    }
+    let fade = 1.0 - ease((drain - 0.86) / 0.14)
+    let p = 4 * index
+    rgba[p] = channel(255.0 * (cache[pigment] + light))
+    rgba[p + 1] = channel(255.0 * (cache[pigment + 1] + light * 0.81))
+    rgba[p + 2] = channel(255.0 * (cache[pigment + 2] + light * 0.7))
+    rgba[p + 3] = channel(255.0 * std.f64.min(0.985, alpha + 0.46 * edge) * fade)
+}
+
+fn illuminate(
+    mut rgba: [u8], cache: [f64], w: u64, h: u64,
+    reach: u64, scroll: u64, drain: f64
+) {
+    let base = ripple_start + 2 * w * h
+    for j in 0..h {
+        let moving = ((j + h - scroll) % h) * w
+        let top = if j < reach { 0 } else { j - reach }
+        let bottom = if j + reach >= h { h - 1 } else { j + reach }
+        for i in 0..w {
+            let index = j * w + i
+            let p = base + index
+            let height = cache[p]
+            if height < 0.012 {
+                rgba[4 * index + 3] = 0
+                continue
+            }
+            let left = if i < reach { 0 } else { i - reach }
+            let right = if i + reach >= w { w - 1 } else { i + reach }
+            let dx = cache[base + j * w + right] - cache[base + j * w + left]
+            let dy = cache[base + bottom * w + i] - cache[base + top * w + i]
+            let q = ripple_start + 2 * (moving + i)
+            let wake = cache[q]
+            let streak = cache[q + 1]
+            shade_pixel(mut rgba, cache, index, height, dx, dy, wake, streak, drain)
+        }
+    }
+}
+
+@export("lab_prime")
+pub fn prime(mut cache: [f64], width: u32, seed: u32) {
+    let cols = width.to_u64()
+    let scale = sample_rate(cols)
+    let w = cols * scale
+    let h = 112 * scale
+    if cols < 32 || cols > 256 || cache.len() < ripple_start + 3 * w * h {
+        return
+    }
+    setup_glass(mut cache)
+    let s = seed.to_u64() + 1
+    for i in channels..ripple_start {
+        s = random_step(s)
+        cache[i] = s.to_f64() / 2147483647.0
+    }
+    make_ripples(mut cache, w, h, s)
+}
+
+@export("lab_refract")
+pub fn refract(mut rgba: [u8], mut cache: [f64], grid: [f64], width: u32, t: f64) {
+    let cols = width.to_u64()
+    let scale = sample_rate(cols)
+    let w = cols * scale
+    let h = 112 * scale
+    if cols < 32 || cols > 256 || cache.len() < ripple_start + 3 * w * h {
+        return
+    }
+    if grid.len() < cols * 112 || rgba.len() < w * h * 4 {
+        return
+    }
+    let scroll = (h.to_f64() * t * 0.68).to_u64() % h
+    main_sheet(mut cache, grid, cols, scale, scroll)
+    leading_drops(mut cache, w, h, t)
+    let drain = flow(t, 1)
+    illuminate(mut rgba, cache, w, h, scale, scroll, drain)
+}

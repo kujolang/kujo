@@ -165,7 +165,7 @@ async function start() {
         until = 0;
     function render(t) {
         frame = 0;
-        if (!room || station === "inspect") return;
+        if (!room || station === "inspect" || !$("#film").hidden) return;
         const moving = room.render(t, id(), station === "drawer", reduced.checked);
         if (
             (moving ||
@@ -277,7 +277,7 @@ async function start() {
         }
         if (result === 4) return openLens(id());
         if (result === 5 || result === 6) return report(result === 6);
-        if (result === 7) return spill($("#film"), lab, reduced.checked);
+        if (result === 7) return spill($("#film"), lab, reduced.checked, draw);
         if (result === 8) {
             alertUser(room.switchLight() ? "Night shift · 11:47 PM" : "Day shift · 6:12 AM");
             return draw();

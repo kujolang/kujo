@@ -31,6 +31,8 @@ export function laboratory(bytes) {
         contact = allocate(24),
         roomPtr = allocate(64 * 8),
         p = allocate(size * 8),
+        cacheSize = 6400 + 3 * 768 * 336,
+        glass = allocate(cacheSize * 8),
         gridSize = 226 * 256 + 2,
         grid = allocate(gridSize * 8),
         pixels = allocate(256 * 112);
@@ -323,6 +325,26 @@ export function laboratory(bytes) {
         pose: e.lab_pose,
         flow: e.lab_flow,
         liquid,
+        spill(aspect, seed = Math.floor(Math.random() * 2147483646)) {
+            const sim = liquid(aspect, seed),
+                width = sim.width,
+                scale = e.lab_resolution(width);
+            e.lab_prime(glass, cacheSize, width, seed);
+            const data = new Uint8ClampedArray(
+                e.memory.buffer,
+                surface,
+                width * scale * 112 * scale * 4,
+            );
+            return {
+                data,
+                width: width * scale,
+                height: 112 * scale,
+                frame(t) {
+                    sim.advance(t);
+                    e.lab_refract(surface, data.length, glass, cacheSize, grid, gridSize, width, t);
+                },
+            };
+        },
         next: e.lab_next,
         tool: e.lab_tool,
         extend: ([, x, y, u, v]) => [0, 1, 2, 3].map((k) => e.lab_clip(k, x, y, u, v)),
