@@ -114,7 +114,12 @@ correct result field offline, then verify the example under 01.
 
 ## Phase B
 
-**Active · 2026-12-25.** [Audit and acceptance evidence](audits/serious-scripting-phase-b.md)
+**Verified · 2026-12-25.** [Audit and acceptance evidence](audits/serious-scripting-phase-b.md)
+covers S2, S3 and all nine Phase B rows. The [orders report](ORDERS_REPORT.md)
+ships as a relocatable directory with a pinned runtime. All five
+[recipient targets](audits/serious-scripting-phase-b.md#target-evidence)
+passed, including offline Linux x64 and arm64 runs. The one-file experiment
+remains a comparison only.
 
 **Give someone a working tool.** Start with the report and its data files.
 Success means the recipient can run and troubleshoot it without a source tree.
@@ -127,9 +132,9 @@ Owner — first-party Kujo module maintainers. Starts with S2. Extend the
 | ID | State | Implementation and verification |
 |---|---|---|
 | 04a | Verified | Inventory two existing Kujo CLIs for duplicated parsing and rendering. Define a reusable command description for subcommands, option types, defaults, examples and help. |
-| 04b | Active | Layer conversion, validation and explicit precedence for flags, allowed environment values, config and defaults above parsing. Keep config and environment reads opt-in. |
-| 04c | Active | Generate help and one shell completion from the same description. Route progress and diagnostics separately from JSON. Disable prompts and color for noninteractive tests. |
-| 04d | Active | Convert the report and trial a second existing tool. Test aliases, repeated flags, empty values, spaces, Unicode paths, the option terminator, invalid input, exit codes and redirected streams. |
+| 04b | Verified | Layer conversion, validation and explicit precedence for flags, allowed environment values, config and defaults above parsing. Keep config and environment reads opt-in. |
+| 04c | Verified | Generate help and one shell completion from the same description. Route progress and diagnostics separately from JSON. Disable prompts and color for noninteractive tests. |
+| 04d | Verified | Convert the report and trial a second existing tool. Test aliases, repeated flags, empty values, spaces, Unicode paths, the option terminator, invalid input, exit codes and redirected streams. |
 
 **Pass** when both consumers share the parser and help logic, existing syntax
 still works and a caller can parse successful JSON without filtering output.
@@ -141,11 +146,11 @@ contract from 04. Coordinate with the [native compiler checklist](NATIVE_COMPILA
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 03a | Active | Compare source plus runtime, [explicit bytecode plus matching runner](BYTECODE_ARTIFACTS.md) and the experimental AOT subset against the same report. Record supported imports, assets, external tools, size, startup and restrictions. |
-| 03b | Open | Assemble a relocatable directory for one target. Pin the runner, entry, dependency closure, lock provenance, asset paths and checksums. Reject unsupported imports, missing files, path collisions and incompatible runners before launch. |
-| 03c | Open | Define read-only asset lookup relative to the application, separate writable user data and preserve capability controls. Test an unrelated working directory, moved bundle, denied read and modified asset. Exclude credentials and review captured module text. |
-| 03d | Open | Build twice from pinned inputs and compare manifests and payloads. Test on a clean Linux x64 host offline with no Kujo, Kennel, project tree or warm cache. Verify stdout, stderr, exit status and rollback to the previous bundle. |
-| 03e | Open | Measure one-file packaging against the directory baseline. Decide whether extraction, signing, updates and size justify it. Qualify Linux arm64, macOS x64 and arm64, and Windows x64 separately before advertising those targets. |
+| 03a | Verified | Compare source plus runtime, [explicit bytecode plus matching runner](BYTECODE_ARTIFACTS.md) and the experimental AOT subset against the same report. Record supported imports, assets, external tools, size, startup and restrictions. |
+| 03b | Verified | Assemble a relocatable directory for one target. Pin the runner, entry, dependency closure, lock provenance, asset paths and checksums. Reject unsupported imports, missing files, path collisions and incompatible runners before launch. |
+| 03c | Verified | Define read-only asset lookup relative to the application, separate writable user data and preserve capability controls. Test an unrelated working directory, moved bundle, denied read and modified asset. Exclude credentials and review captured module text. |
+| 03d | Verified | Build twice from pinned inputs and compare manifests and payloads. Test on a clean Linux x64 host offline with no Kujo, Kennel, project tree or warm cache. Verify stdout, stderr, exit status and rollback to the previous bundle. |
+| 03e | Verified | Measure one-file packaging against the directory baseline. Decide whether extraction, signing, updates and size justify it. Qualify Linux arm64, macOS x64 and arm64, and Windows x64 separately before advertising those targets. |
 
 **Pass** the first target when an independent recipient reproduces the report
 and the missing-asset diagnostic. Label whether the deliverable is a directory,

@@ -139,3 +139,6 @@ From the repository root, run
 The [report](orders-report/report.kujo) sums paid minor units by currency.
 Omit `--json` for sorted lines. [Invalid input](orders-report/invalid.csv)
 fails with status 2 and no partial totals.
+
+[Package and run the report offline](../docs/ORDERS_REPORT.md) using a
+pinned release runtime and a verified directory.
