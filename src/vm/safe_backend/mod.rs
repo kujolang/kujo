@@ -4,6 +4,7 @@ use super::{BytecodeChunk, Constant, Environment, Mutex, OpCode, Value};
 use std::collections::HashMap;
 
 mod fold;
+pub(super) use fold::try_indexed_sum;
 mod frontend;
 #[cfg(feature = "runtime-jit")]
 pub(crate) use frontend::analyze;

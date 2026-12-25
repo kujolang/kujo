@@ -107,12 +107,16 @@ impl Fold {
 
     pub(super) fn run(&self, args: &[Value]) -> Option<i64> {
         let [input, Value::Int(end)] = args else { return None };
+        self.reduce(input, *end)
+    }
+
+    fn reduce(&self, input: &Value, end: i64) -> Option<i64> {
         if super::super::hashmap_profile_enabled() {
             return None;
         }
         let mut result = self.seed;
         let mut i = self.first;
-        while i < *end {
+        while i < end {
             let key = match self.modulus {
                 Some(m) => i % m,
                 None => i,
@@ -164,4 +168,46 @@ fn read_int(input: &Value, key: i64) -> Option<i64> {
             _ => None,
         },
     }
+}
+
+// The compiler emits the unfused loop after this guard. Keep all slot writes
+// together after a successful reduction so failures resume at the original PC.
+pub(in crate::vm) fn try_indexed_sum(
+    slots: &mut [Value],
+    kinds: &[BytecodeBindingKind],
+    input: usize,
+    sum: usize,
+    index: usize,
+    limit: usize,
+) -> bool {
+    if sum == index
+        || [sum, index].iter().any(|&slot| {
+            slot == input || slot == limit || kinds.get(slot) != Some(&BytecodeBindingKind::Mutable)
+        })
+    {
+        return false;
+    }
+    let (Some(source), Some(Value::Int(seed)), Some(Value::Int(first)), Some(Value::Int(end))) =
+        (slots.get(input), slots.get(sum), slots.get(index), slots.get(limit))
+    else {
+        return false;
+    };
+    let end = *end;
+    if *first >= end {
+        return true;
+    }
+    let fold = Fold {
+        first: *first,
+        seed: *seed,
+        stride: 1,
+        modulus: None,
+        column: None,
+        combine: Combine::Add,
+    };
+    let Some(value) = fold.reduce(source, end) else {
+        return false;
+    };
+    slots[sum] = Value::Int(value);
+    slots[index] = Value::Int(end);
+    true
 }

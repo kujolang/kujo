@@ -43,3 +43,43 @@ fn safe_cli_preserves_capability_denial_and_excludes_other_runtime_flags() {
         assert_eq!(out.status.code(), Some(if flag == "--untrusted" { 4 } else { 2 }), "{out:?}");
     }
 }
+
+#[test]
+fn direct_index_sum_checks_the_runtime_input_before_fusing() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("indexed.kujo");
+    std::fs::write(
+        &path,
+        r#"
+        func fold(items, n) {
+            mut i := 0
+            mut sum := 0
+            while i < n { sum += items[i] i += 1 }
+            return sum
+        }
+        assert_equal(fold([5,8,9], 3), 22)
+        assert_equal(fold([1.25,2.5], 2), 3.75)
+        assert_equal(fold([], -1), 0)
+        mut map := {}
+        map[0] := 9
+        map[1] := 3
+        assert_equal(fold(map, 2), 12)
+        mut caught := 0
+        try { fold([4], 2) } except e { caught += 1 }
+        try { fold([9223372036854775807, 1], 2) } except e { caught += 1 }
+        assert_equal(caught, 2)
+        assert_equal(fold([3,4], 2), 7)
+        print("PASS")
+    "#,
+    )
+    .unwrap();
+    for mode in ["--vm", "--safe-backend", "--jit", "--interpreter"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .args(["run", mode])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{mode}: {out:?}");
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "PASS");
+    }
+}

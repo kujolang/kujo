@@ -3375,6 +3375,7 @@ impl VM {
                             | OpCode::LoadGlobal(_)
                             | OpCode::DefineGlobal(_, _)
                             | OpCode::EnsureMutableGlobalForMutation(_)
+                            | OpCode::TryIndexedSum(_, _, _, _)
                             | OpCode::SumIntMapUntilLocalInPlace(_, _, _, _)
                             | OpCode::FillIntMapWithDoubleUntilLocalInPlace(_, _, _)
                     ) {
@@ -4599,6 +4600,26 @@ impl VM {
                     }
                 }
 
+                OpCode::TryIndexedSum(input, sum, index, limit) => {
+                    let mut applied = false;
+                    if !debug_vm
+                        && !measurement::is_enabled()
+                        && self.interpreter.task_cancellation.is_none()
+                        && !self.task_async_entry
+                    {
+                        if let Some(frame) = self.call_frames.last_mut() {
+                            applied = safe_backend::try_indexed_sum(
+                                &mut frame.local_slots,
+                                &frame.local_slot_binding_kinds,
+                                input,
+                                sum,
+                                index,
+                                limit,
+                            );
+                        }
+                    }
+                    self.stack.push(Value::Bool(applied));
+                }
                 OpCode::SumIntMapUntilLocalInPlace(map_slot, sum_slot, index_slot, limit_slot) => {
                     let frame = self
                         .call_frames

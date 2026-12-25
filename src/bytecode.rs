@@ -127,6 +127,10 @@ pub enum OpCode {
     /// Stack: [] -> [Bool]
     AppendConstCharUntilLocalInPlace(usize, usize, usize, char),
 
+    /// Guard a counted indexed sum. On false run the original loop.
+    /// Slots: source, accumulator, counter, limit. Stack: [] -> [Bool].
+    TryIndexedSum(usize, usize, usize, usize),
+
     /// Accumulate map[index] into sum while index < limit, then set index = limit
     /// Operand: map slot, sum slot, index slot, limit slot
     /// Stack: [] -> []
@@ -678,7 +682,8 @@ impl BytecodeChunk {
                         metadata.has_loop = true;
                     }
                     OpCode::BeginTry(_) => metadata.has_try = true,
-                    OpCode::SumIntMapUntilLocalInPlace(_, _, _, _)
+                    OpCode::TryIndexedSum(_, _, _, _)
+                    | OpCode::SumIntMapUntilLocalInPlace(_, _, _, _)
                     | OpCode::FillIntMapWithDoubleUntilLocalInPlace(_, _, _) => {
                         metadata.has_map_fusion = true;
                     }
