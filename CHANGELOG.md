@@ -6,14 +6,11 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
-- Add experimental `kujo-run --safe-backend` for guarded Rust execution with bytecode fallback. VM and native JIT selection are unchanged.
-
-- Fix native pop ownership, detached local writes and cancellation of VM-backed native loops. Port selected 1.11 VM and JIT optimizations. `kujo run --vm` selects bytecode explicitly and `--auto-jit` opts into automatic promotion of hot code. The default remains the VM.
+- Release candidate only. Both launchers and new VMs use checked Rust execution plans by default with ordinary bytecode fallback. Legacy JIT flags remain accepted, but no machine code is generated. The Cranelift feature and low-level native compilation API are retired on this branch. Native integration and performance parity are still under evaluation.
 
 - Windows builds now require Rust 1.100.1 for handle-relative file publication with arcforge-platform-fs. Linux and macOS retain the Rust 1.89 minimum.
 
-- Change low-level Rust JIT contexts and helpers to use borrowed values, explicit symbol registration and opaque entries invoked through their compiler. See [Rust integration changes](docs/NATIVE_OWNERSHIP.md#rust-jit-integration).
-- Use owned platform handles and safe allocation observers. Track remaining native code boundaries in the [Rust inventory](docs/audits/ZERO_UNSAFE_MIGRATION.md).
+- Forbid unsafe Rust in Kujo and require zero source sites in the [repository inventory](docs/generated/UNSAFE_INVENTORY.md).
 
 - Upgrade OpenEXR to 1.74.3 and keep its parallel decoding enabled directly. This removes the local SIMD and AV1 encoder patches while retaining Kujo’s image formats.
 

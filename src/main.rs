@@ -4,7 +4,7 @@
 // Handles command-line argument parsing and dispatches to the appropriate
 // subcommand (run, repl, or test).
 #![allow(clippy::all)]
-#![cfg_attr(not(feature = "runtime-jit"), forbid(unsafe_code))]
+#![forbid(unsafe_code)]
 
 mod agent_project;
 mod analyzed_program;
@@ -21,10 +21,6 @@ mod errors;
 mod formatter;
 mod http_request_utils;
 mod interpreter;
-#[cfg(feature = "runtime-jit")]
-mod jit;
-#[cfg(not(feature = "runtime-jit"))]
-#[path = "jit_disabled.rs"]
 mod jit;
 mod lexer;
 mod linter;
@@ -38,8 +34,6 @@ mod lsp_rename;
 mod lsp_server;
 mod mcp_make;
 mod module;
-#[cfg(feature = "runtime-jit")]
-mod native_owned;
 mod native_scalar;
 mod network_policy;
 mod optimizer;
@@ -181,19 +175,19 @@ struct RunCommandArgs {
     #[arg(long)]
     interpreter: bool,
 
-    /// Opt in to experimental JIT compilation for JIT-compatible bytecode surfaces.
+    /// Compatibility flag for the default safe VM. No native compilation.
     #[arg(long, default_value_t = false)]
     jit: bool,
 
-    /// Force bytecode execution without Cranelift.
+    /// Run ordinary bytecode without function plans.
     #[arg(long, conflicts_with_all = ["interpreter", "jit", "auto_jit"])]
     vm: bool,
 
-    /// Start in the VM and promote hot loops and functions to native code.
+    /// Compatibility flag for the default safe VM.
     #[arg(long, conflicts_with_all = ["interpreter", "jit"])]
     auto_jit: bool,
 
-    /// Use checked Rust plans with VM fallback, without native compilation.
+    /// Explicitly select the default checked Rust plans with VM fallback.
     #[arg(long, conflicts_with_all = ["interpreter", "jit", "auto_jit", "vm"])]
     safe_backend: bool,
 
@@ -1459,10 +1453,10 @@ fn run_script(args: RunCommandArgs, inline: bool) {
         isolated_imports,
         kill_children_on_exit,
         interpreter,
-        jit,
-        vm: _,
-        auto_jit,
-        safe_backend,
+        jit: _,
+        vm: bytecode_only,
+        auto_jit: _,
+        safe_backend: _,
         scheduler_timeout_ms,
         measurements,
         scheduler_no_timeout,
@@ -1557,24 +1551,8 @@ fn run_script(args: RunCommandArgs, inline: bool) {
                     for search_path in entry_script_search_paths(&file) {
                         vm.add_module_search_path(search_path);
                     }
-                    let jit_requested = jit && std::env::var("DISABLE_JIT").is_err();
-                    if safe_backend {
-                        vm.enable_safe_backend();
-                    } else if auto_jit
-                        && cfg!(feature = "runtime-jit")
-                        && std::env::var_os("DISABLE_JIT").is_none()
-                    {
-                        vm.enable_auto_jit();
-                    } else {
-                        vm.set_jit_enabled(jit_requested);
-                    }
-                    if jit_requested {
-                        if let Err(reason) = vm.validate_jit_supported_surfaces(&chunk) {
-                            eprintln!(
-                                            "JIT opt-in requested; unsupported bytecode regions will use the VM ({}).",
-                                            reason
-                                        );
-                        }
+                    if bytecode_only {
+                        vm.set_jit_enabled(false);
                     }
                     vm.set_capability_policy(capability_policy.clone());
 

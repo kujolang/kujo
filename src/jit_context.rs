@@ -1,6 +1,4 @@
 use super::LoopDenseView;
-#[cfg(feature = "runtime-jit")]
-use super::NativeStackBases;
 use crate::interpreter::Value;
 use crate::vm::VM;
 use std::collections::HashMap;
@@ -27,16 +25,6 @@ pub struct VMContext<'a> {
     pub(crate) scalar_budget: i64,
     /// Private recursive entry input, independent of return-slot initialization.
     pub(crate) scalar_second: i64,
-    #[cfg(feature = "runtime-jit")]
-    pub(crate) native_stack_bases: NativeStackBases,
-    #[cfg(feature = "runtime-jit")]
-    pub(crate) field_receiver_pending: bool,
-    #[cfg(feature = "runtime-jit")]
-    pub(crate) owned_roots: crate::native_owned::NativeCallRoots,
-    #[cfg(feature = "runtime-jit")]
-    pub(crate) path_depth_valid: crate::interpreter::assignment::DepthCache,
-    #[cfg(feature = "runtime-jit")]
-    pub(crate) owned_return: Option<Value>,
     pub(crate) loop_dense_views: HashMap<usize, Box<LoopDenseView>>,
     pub(crate) loop_environment: Option<&'a mut crate::interpreter::Environment>,
     pub(crate) loop_resume_ip: Option<usize>,
@@ -71,16 +59,6 @@ impl<'a> VMContext<'a> {
             native_call_depth: 0,
             scalar_budget: 0,
             scalar_second: 0,
-            #[cfg(feature = "runtime-jit")]
-            native_stack_bases: Default::default(),
-            #[cfg(feature = "runtime-jit")]
-            field_receiver_pending: false,
-            #[cfg(feature = "runtime-jit")]
-            owned_roots: Default::default(),
-            #[cfg(feature = "runtime-jit")]
-            path_depth_valid: Default::default(),
-            #[cfg(feature = "runtime-jit")]
-            owned_return: None,
             loop_dense_views: HashMap::new(),
             loop_environment: None,
             loop_resume_ip: None,

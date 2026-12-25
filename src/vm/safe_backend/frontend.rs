@@ -1,9 +1,6 @@
 //! Shared bytecode proof for pure integer recursion.
 use super::{BytecodeChunk, Constant, OpCode, Value};
 type Globals = std::sync::Mutex<crate::interpreter::Environment>;
-#[cfg(feature = "runtime-jit")]
-pub(crate) use cranelift::prelude::IntCC;
-#[cfg(not(feature = "runtime-jit"))]
 #[derive(Clone, Copy)]
 pub(crate) enum IntCC {
     SignedLessThan,

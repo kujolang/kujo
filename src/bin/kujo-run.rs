@@ -1,10 +1,10 @@
 #![forbid(unsafe_code)]
 
-//! Lean, trusted launcher for latency-sensitive Kujo VM/JIT programs.
+//! Lean, trusted launcher for latency-sensitive Kujo VM programs.
 //!
 //! This deliberately avoids the general-purpose `kujo` command router and its
 //! broad command surface. The language parser, compiler, VM, builtins, imports,
-//! async scheduler, and optional regional JIT are the same library components
+//! async scheduler, and checked execution plans are the same library components
 //! used by `kujo run`.
 
 use kujo::compiler::Compiler;
@@ -19,8 +19,6 @@ const USAGE: &str = "Usage: kujo-run [--jit | --safe-backend] FILE";
 
 struct RunArgs {
     file: PathBuf,
-    jit: bool,
-    safe: bool,
 }
 
 fn parse_args() -> Result<Option<RunArgs>, String> {
@@ -41,17 +39,17 @@ fn parse_args() -> Result<Option<RunArgs>, String> {
     }
 
     let safe = first == OsStr::new("--safe-backend");
-    let (jit, file) = if safe || first == OsStr::new("--jit") {
+    let file = if safe || first == OsStr::new("--jit") {
         let file = args.next().ok_or_else(|| USAGE.to_string())?;
-        (!safe, PathBuf::from(file))
+        PathBuf::from(file)
     } else {
-        (false, PathBuf::from(first))
+        PathBuf::from(first)
     };
     if args.next().is_some() {
         return Err(USAGE.to_string());
     }
 
-    Ok(Some(RunArgs { file, jit, safe }))
+    Ok(Some(RunArgs { file }))
 }
 
 fn entry_script_search_paths(entry_file: &Path) -> Vec<PathBuf> {
@@ -91,17 +89,11 @@ fn run(args: RunArgs) -> Result<(), String> {
             for search_path in entry_script_search_paths(&args.file) {
                 vm.add_module_search_path(search_path);
             }
-            if args.safe {
-                vm.enable_safe_backend();
-            } else {
-                vm.set_jit_enabled(args.jit && std::env::var("DISABLE_JIT").is_err());
-            }
-
             let result = match vm.execute_until_suspend(chunk)? {
                 VmExecutionResult::Completed => Ok(()),
                 VmExecutionResult::Suspended { .. } => vm.run_scheduler_until_complete_unbounded(),
             };
-            if args.safe && std::env::var_os("KUJO_TRACE_SAFE_BACKEND").is_some() {
+            if std::env::var_os("KUJO_TRACE_SAFE_BACKEND").is_some() {
                 eprintln!("safe_backend_calls={}", vm.safe_backend_calls());
             }
             result

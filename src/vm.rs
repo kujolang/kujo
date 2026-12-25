@@ -138,13 +138,6 @@ pub struct VM {
     recursion_depth: usize,
     // Active native host frames; deliberately separate from restorable VM frames.
     native_call_depth: usize,
-    /// Inactive native root stores. Active recursive calls exclusively own their
-    /// store; this pool retains capacity only after the invocation has unwound.
-    #[cfg(feature = "runtime-jit")]
-    native_root_pool: Vec<crate::native_owned::NativeCallRoots>,
-    /// Empty buffers only; active calls own their argument storage exclusively.
-    #[cfg(feature = "runtime-jit")]
-    native_argument_pool: Vec<Vec<Value>>,
     frame_slot_pool: Vec<FrameSlotStorage>,
 
     /// Maximum recursion depth observed (for profiling)
@@ -476,22 +469,6 @@ thread_local! {
     static REJECT_NEXT_COMPILER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-#[cfg(feature = "runtime-jit")]
-impl Drop for VM {
-    fn drop(&mut self) {
-        if let Some(compiler) = self.jit_compiler.take() {
-            let (module, report_freed) = compiler.into_module();
-            // SAFETY: this VM exclusively owns the compiler and all its native
-            // pointer caches. Execution borrows the VM synchronously, so native
-            // calls have returned before destruction. Snapshots, generators and
-            // returned Values retain bytecode, not these private native pointers.
-            // Dropping the remaining caches never invokes their function pointers.
-            unsafe { module.free_memory() };
-            report_freed();
-        }
-    }
-}
-
 #[allow(dead_code)] // These VM helpers are retained for scheduler/JIT/debug follow-through paths.
 impl VM {
     fn requires_closure_vm(chunk: &BytecodeChunk) -> bool {
@@ -574,23 +551,6 @@ impl VM {
             }
             BytecodeBindingKind::Const => format!("Cannot reassign const binding: {}", name),
         }
-    }
-
-    #[cfg(feature = "runtime-jit")]
-    pub(crate) fn native_local_initialization(
-        &mut self,
-        slot: i64,
-        mark: bool,
-    ) -> Result<bool, String> {
-        let initialized = usize::try_from(slot)
-            .ok()
-            .and_then(|slot| self.call_frames.last_mut()?.local_slot_initialized.get_mut(slot))
-            .ok_or_else(|| format!("Invalid local initialization slot: {slot}"))?;
-        let previous = *initialized;
-        if mark {
-            *initialized = true;
-        }
-        Ok(previous)
     }
 
     pub(crate) fn local_mutation_error(kind: BytecodeBindingKind, name: &str) -> String {
@@ -736,7 +696,7 @@ impl VM {
             exception_handlers: Vec::new(),
             jit_compiler: None,
             jit_enabled: false,
-            safe_backend: None,
+            safe_backend: Some(Box::default()),
             warmup: None,
             grouped_indices: Default::default(),
             text_columns: Default::default(),
@@ -748,10 +708,6 @@ impl VM {
             jit_var_names_cache: HashMap::new(),
             recursion_depth: 0,
             native_call_depth: 0,
-            #[cfg(feature = "runtime-jit")]
-            native_root_pool: Vec::new(),
-            #[cfg(feature = "runtime-jit")]
-            native_argument_pool: Vec::new(),
             frame_slot_pool: Vec::new(),
             max_recursion_depth: 0,
             inline_cache: HashMap::new(),
@@ -985,8 +941,6 @@ impl VM {
         self.interpreter.vm_jit_requested = enabled;
         if let Some(compiler) = self.jit_compiler.as_mut() {
             compiler.set_enabled(enabled);
-            #[cfg(feature = "runtime-jit")]
-            compiler.set_admission_limits(false);
         }
     }
 
@@ -994,10 +948,6 @@ impl VM {
     pub fn enable_auto_jit(&mut self) {
         self.set_jit_enabled(true);
         self.warmup = Some(Box::default());
-        #[cfg(feature = "runtime-jit")]
-        if let Some(compiler) = self.jit_compiler.as_mut() {
-            compiler.set_admission_limits(true);
-        }
     }
 
     fn track_native_site(&self, code: u64) -> bool {
@@ -1038,10 +988,6 @@ impl VM {
         match create() {
             Ok(compiler) => {
                 self.jit_compiler = Some(Box::new(compiler));
-                #[cfg(feature = "runtime-jit")]
-                if self.warmup.is_some() {
-                    self.jit_compiler.as_mut().unwrap().set_admission_limits(true);
-                }
                 true
             }
             Err(error) => {
@@ -3030,18 +2976,6 @@ impl VM {
         }
     }
 
-    #[cfg(feature = "runtime-jit")]
-    pub(crate) fn jit_sequence_len(&mut self, value: &Value) -> Option<i64> {
-        let len = Self::sequence_len(value)?;
-        self.interpreter.env.flush_indexed_publication();
-        Some(len)
-    }
-
-    #[cfg(feature = "runtime-jit")]
-    pub(crate) fn native_task_cancelled(&self) -> bool {
-        self.interpreter.task_is_cancelled()
-    }
-
     /// The compiler emits this sequence for a statement such as a[i] = x.
     /// Take a snapshot of the index before mutating the receiver, including
     /// when the two slots alias. Leave immutable or malformed cases to the
@@ -3504,20 +3438,6 @@ impl VM {
                             }
                             false
                         });
-                        #[cfg(feature = "runtime-jit")]
-                        if hot
-                            && self.jit_compiler.is_none()
-                            && !debug_vm
-                            && !measurement::is_enabled()
-                        {
-                            return heat.supports(code, self.ip, || {
-                                // Filter call-bearing outer loops. Preserve the normal
-                                // hot-entry and failure policy for standalone loops.
-                                !self.chunk.instructions.get(start..self.ip).is_some_and(|body| {
-                                    body.iter().any(|op| matches!(op, OpCode::Call(_)))
-                                }) || JitCompiler::supports_loop(&self.chunk, start, self.ip)
-                            });
-                        }
                         hot
                     })
                 }) {
@@ -4946,62 +4866,6 @@ impl VM {
 
                     // A closed worker borrows the original argument window. A
                     // missed guard leaves it untouched for ordinary dispatch.
-                    #[cfg(feature = "runtime-jit")]
-                    if self.warmup.is_some()
-                        && self.jit_enabled
-                        && !debug_vm
-                        && (1..=4).contains(&arg_count)
-                        && arg_count <= self.stack.len()
-                        && !self.task_async_entry
-                        && self.interpreter.task_cancellation.is_none()
-                        && !measurement::is_enabled()
-                    {
-                        let depth = self.remaining_native_depth();
-                        if let (Some(heat), Value::BytecodeFunction { chunk, captured, .. }) =
-                            (self.warmup.as_mut(), &function)
-                        {
-                            let start = self.stack.len() - arg_count;
-                            if captured.is_empty() {
-                                if let Some(n) = heat.1.execute(
-                                    chunk,
-                                    &self.stack[start..],
-                                    &self.globals,
-                                    depth,
-                                ) {
-                                    self.stack.truncate(start);
-                                    self.stack.push(Value::Int(n));
-                                    continue;
-                                }
-                            }
-                        }
-                        if let (Some(compiler), Value::BytecodeFunction { chunk, captured, .. }) =
-                            (self.jit_compiler.as_mut(), &function)
-                        {
-                            let start = self.stack.len() - arg_count;
-                            if captured.is_empty() {
-                                let value = if chunk.call_metadata().has_loop {
-                                    compiler.run_closed_loop(
-                                        chunk,
-                                        &self.stack[start..],
-                                        &self.globals,
-                                        depth,
-                                    )
-                                } else {
-                                    compiler.run_private_recursion(
-                                        chunk,
-                                        &self.stack[start..],
-                                        &self.globals,
-                                        depth,
-                                    )
-                                };
-                                if let Some(n) = value {
-                                    self.stack.truncate(start);
-                                    self.stack.push(Value::Int(n));
-                                    continue;
-                                }
-                            }
-                        }
-                    }
 
                     // Ordinary exact-arity calls already have their arguments in
                     // parameter order. Move them straight into the callee frame.
@@ -5529,52 +5393,6 @@ impl VM {
 
                                     // Emit just the closed worker when all observable state
                                     // can be reconstructed from the original arguments.
-                                    #[cfg(feature = "runtime-jit")]
-                                    if self.warmup.is_some()
-                                        && !measurement::is_enabled()
-                                        && !debug_vm
-                                        && !self.task_async_entry
-                                        && self.interpreter.task_cancellation.is_none()
-                                        && raw_args.is_none()
-                                        && matches!(&function, Value::BytecodeFunction {captured,..} if captured.is_empty())
-                                        && args.iter().all(|v| matches!(v, Value::Int(_)))
-                                        && self.remaining_native_depth() >= 2
-                                    {
-                                        let depth = self.remaining_native_depth();
-                                        let compiler = self.jit_compiler.as_mut().unwrap();
-                                        let result =
-                                            if compiler.compile_closed_loop(chunk, &self.globals) {
-                                                Some(compiler.run_closed_loop(
-                                                    chunk,
-                                                    &args,
-                                                    &self.globals,
-                                                    depth,
-                                                ))
-                                            } else if compiler
-                                                .compile_private_recursion(chunk, &self.globals)
-                                            {
-                                                Some(compiler.run_private_recursion(
-                                                    chunk,
-                                                    &args,
-                                                    &self.globals,
-                                                    depth,
-                                                ))
-                                            } else {
-                                                None
-                                            };
-                                        if let Some(value) = result {
-                                            if let Some(n) = value {
-                                                self.stack.push(Value::Int(n));
-                                            } else if let Err(error) = self.call_bytecode_function(
-                                                function,
-                                                Vec::new(),
-                                                args,
-                                            ) {
-                                                self.throw_runtime_value(Value::Error(error))?;
-                                            }
-                                            continue;
-                                        }
-                                    }
 
                                     // Attempt to compile the function with enhanced info
 
@@ -5586,18 +5404,6 @@ impl VM {
                                         .compile_function_for_vm(chunk, func_name)
                                     {
                                         Ok(info) => {
-                                            #[cfg(feature = "runtime-jit")]
-                                            self.jit_compiler
-                                                .as_mut()
-                                                .expect(
-                                                    "JIT compiler initialized when JIT is enabled",
-                                                )
-                                                .try_inline_leaf_loop(
-                                                    chunk,
-                                                    func_name,
-                                                    &self.globals,
-                                                );
-
                                             if std::env::var("DEBUG_JIT").is_ok() {
                                                 eprintln!(
                                                     "JIT: Successfully compiled function '{}'",
@@ -8469,8 +8275,6 @@ impl VM {
         mut args: Vec<Value>,
     ) -> Result<Value, String> {
         let result = self.call_native_function_vm_borrowed(function, &mut args);
-        #[cfg(feature = "runtime-jit")]
-        Self::recycle_native_arguments(&mut self.native_argument_pool, args);
         result
     }
 
@@ -9440,25 +9244,8 @@ impl VM {
         arg: i64,
         name: &str,
     ) -> i64 {
-        #[cfg(not(feature = "runtime-jit"))]
         let _ = name;
-        #[cfg(feature = "runtime-jit")]
-        if context.arg_kinds[0] == crate::native_scalar::INTEGER
-            && context.task_cancellation.is_none()
-            && context.vm.as_deref().is_some_and(|vm| vm.interpreter.task_cancellation.is_none())
-            && !measurement::is_enabled()
-        {
-            context.scalar_budget = context.vm.as_deref().unwrap().remaining_native_depth() as i64;
-        }
         let result = invoke_compiled_fn_with_arg(function, context, arg);
-        #[cfg(feature = "runtime-jit")]
-        if context.scalar_budget < 0 {
-            context.runtime_error = Some(format!(
-                "Maximum VM call stack depth of {} exceeded while calling {}",
-                runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH,
-                name
-            ));
-        }
         result
     }
 
@@ -9470,27 +9257,6 @@ impl VM {
         generic: CompiledFn,
         ctx: &mut crate::jit::VMContext,
     ) -> (CompiledFn, Option<CompiledFn>) {
-        #[cfg(feature = "runtime-jit")]
-        if ctx.vm.as_deref().is_some_and(|vm| vm.interpreter.task_cancellation.is_some()) {
-            return (generic, None);
-        }
-        #[cfg(feature = "runtime-jit")]
-        if let Some(vm) = ctx.vm.take() {
-            let target = vm.jit_compiler.as_ref().map(|compiler| {
-                compiler.select_loop(
-                    chunk,
-                    args,
-                    generic,
-                    &vm.globals,
-                    vm.remaining_native_depth(),
-                    ctx,
-                )
-            });
-            ctx.vm = Some(vm);
-            return target.unwrap_or((generic, None));
-        }
-
-        #[cfg(not(feature = "runtime-jit"))]
         let _ = (chunk, args, ctx);
         (generic, None)
     }
@@ -9588,23 +9354,6 @@ impl VM {
 
     pub(crate) fn has_current_exception_handler(&self) -> bool {
         self.exception_handlers.iter().any(|h| h.frame_offset == self.call_frames.len())
-    }
-
-    /// Each call takes exclusive ownership of its argument buffer.
-    #[cfg(feature = "runtime-jit")]
-    pub(crate) fn take_native_arguments(&mut self, count: usize) -> Vec<Value> {
-        let mut arguments = self.native_argument_pool.pop().unwrap_or_default();
-        debug_assert!(arguments.is_empty());
-        arguments.reserve_exact(count);
-        arguments
-    }
-
-    #[cfg(feature = "runtime-jit")]
-    fn recycle_native_arguments(pool: &mut Vec<Vec<Value>>, mut arguments: Vec<Value>) {
-        arguments.clear();
-        if pool.len() < 32 && (1..=256).contains(&arguments.capacity()) {
-            pool.push(arguments);
-        }
     }
 
     #[cfg(test)]
@@ -9915,54 +9664,8 @@ impl VM {
 
                         // Execute the compiled function!
                         // Lock is NOT held during execution to allow recursive calls
-                        #[cfg(feature = "runtime-jit")]
-                        {
-                            vm_context.owned_roots = vm_context
-                                .vm
-                                .as_deref_mut()
-                                .unwrap()
-                                .native_root_pool
-                                .pop()
-                                .unwrap_or_default();
-                        }
-                        #[cfg(feature = "runtime-jit")]
-                        if use_positional_args {
-                            vm_context
-                                .owned_roots
-                                .set_arguments(args)
-                                .map_err(|error| format!("Native ownership error: {error:?}"))?;
-                        } else {
-                            Self::recycle_native_arguments(
-                                &mut vm_context.vm.as_deref_mut().unwrap().native_argument_pool,
-                                args,
-                            );
-                        }
-                        #[cfg(not(feature = "runtime-jit"))]
                         drop(args);
                         let result_code = invoke_compiled_fn(compiled_fn, &mut vm_context);
-
-                        #[cfg(feature = "runtime-jit")]
-                        if let Some(arguments) = vm_context.owned_roots.take_argument_buffer() {
-                            Self::recycle_native_arguments(
-                                &mut vm_context.vm.as_deref_mut().unwrap().native_argument_pool,
-                                arguments,
-                            );
-                        }
-
-                        // The boundary has moved any owned return out of the root
-                        // store and unwound its scopes, including on language errors.
-                        // Malformed/unbalanced stores are dropped, never recycled.
-                        #[cfg(feature = "runtime-jit")]
-                        if vm_context.vm.as_deref_mut().unwrap().native_root_pool.len() < 32
-                            && vm_context.owned_roots.is_reusable()
-                        {
-                            vm_context
-                                .vm
-                                .as_deref_mut()
-                                .unwrap()
-                                .native_root_pool
-                                .push(std::mem::take(&mut vm_context.owned_roots));
-                        }
 
                         if let Some(error) = vm_context.runtime_error.take() {
                             return Err(error);

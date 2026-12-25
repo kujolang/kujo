@@ -1,4 +1,4 @@
-//! Opt-in typed execution. A rejected plan never mutates the VM's argument window.
+//! Default typed execution. A rejected plan never mutates the VM's argument window.
 #![forbid(unsafe_code)]
 use super::{BytecodeChunk, Constant, Environment, Mutex, OpCode, Value};
 use std::collections::HashMap;
@@ -6,8 +6,6 @@ use std::collections::HashMap;
 mod fold;
 pub(super) use fold::try_indexed_sum;
 mod frontend;
-#[cfg(feature = "runtime-jit")]
-pub(crate) use frontend::analyze;
 pub(crate) use frontend::{private_steps, same_binding, IntCC, Step};
 pub(crate) mod recursion;
 

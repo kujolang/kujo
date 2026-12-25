@@ -60,7 +60,6 @@ fn compare_safe(source: &str, expected_calls: u64) {
     let control = run(&[path.to_str().unwrap()]);
     assert!(control.status.success(), "{control:?}");
     let output = Command::new(env!("CARGO_BIN_EXE_kujo-run"))
-        .arg("--safe-backend")
         .arg(path)
         .env("KUJO_TRACE_SAFE_BACKEND", "1")
         .env_remove("DEBUG_VM")

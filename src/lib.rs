@@ -3,7 +3,7 @@
 // Library interface for the Kujo interpreter.
 // Exposes modules for integration testing and external use.
 #![allow(clippy::all)]
-#![cfg_attr(not(feature = "runtime-jit"), forbid(unsafe_code))]
+#![forbid(unsafe_code)]
 
 pub mod agent_project;
 pub mod analyzed_program;
@@ -19,10 +19,6 @@ pub mod errors;
 pub mod formatter;
 pub mod http_request_utils;
 pub mod interpreter;
-#[cfg(feature = "runtime-jit")]
-pub mod jit;
-#[cfg(not(feature = "runtime-jit"))]
-#[path = "jit_disabled.rs"]
 pub mod jit;
 pub mod lexer;
 pub mod linter;
@@ -35,8 +31,6 @@ pub mod lsp_references;
 pub mod lsp_rename;
 pub mod lsp_server;
 pub mod module;
-#[cfg(feature = "runtime-jit")]
-mod native_owned;
 mod native_scalar;
 #[cfg(feature = "runtime-network")]
 pub mod network_policy;

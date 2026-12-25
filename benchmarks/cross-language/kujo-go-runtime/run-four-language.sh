@@ -55,7 +55,7 @@ fi
 (
     cd "$KUJO_REPO"
     /usr/bin/time -p cargo build --release --locked --no-default-features \
-        --features runtime-jit --bin kujo-run
+        --bin kujo-run
 ) 2>"$RESULTS_DIR/kujo-run-release-build.time"
 cp "$KUJO_REPO/target/release/kujo-run" "$BIN_DIR/kujo-run"
 KUJO_BIN="$BIN_DIR/kujo-run"
@@ -66,10 +66,10 @@ for workload in "${workloads[@]}"; do
 done
 
 CORRECTNESS_TSV="$RESULTS_DIR/correctness.tsv"
-printf 'workload\tkujo_jit_output\tgo_output\tpython_output\tphp_output\texpected\tstatus\n' \
+printf 'workload\tkujo_vm_output\tgo_output\tpython_output\tphp_output\texpected\tstatus\n' \
     >"$CORRECTNESS_TSV"
 for workload in "${workloads[@]}"; do
-    kujo_output="$($KUJO_BIN --jit "$SUITE_DIR/$workload.kujo")"
+    kujo_output="$($KUJO_BIN "$SUITE_DIR/$workload.kujo")"
     go_output="$($BIN_DIR/$workload-go)"
     python_output="$(python3 -B "$SUITE_DIR/$workload.py")"
     php_output="$(php "$SUITE_DIR/$workload.php")"
@@ -92,7 +92,7 @@ hyperfine \
     --shell=none \
     --warmup "$STARTUP_WARMUP" \
     --runs "$STARTUP_RUNS" \
-    --command-name "Kujo lean JIT" "$KUJO_BIN --jit $SUITE_DIR/startup.kujo" \
+    --command-name "Kujo lean VM" "$KUJO_BIN $SUITE_DIR/startup.kujo" \
     --command-name "Go" "$BIN_DIR/startup-go" \
     --command-name "Python" "python3 -B $SUITE_DIR/startup.py" \
     --command-name "PHP" "php $SUITE_DIR/startup.php" \
@@ -104,7 +104,7 @@ for workload in prime_count integer_mix; do
         --shell=none \
         --warmup "$BENCH_WARMUP" \
         --runs "$BENCH_RUNS" \
-        --command-name "Kujo lean JIT" "$KUJO_BIN --jit $SUITE_DIR/$workload.kujo" \
+        --command-name "Kujo lean VM" "$KUJO_BIN $SUITE_DIR/$workload.kujo" \
         --command-name "Go" "$BIN_DIR/$workload-go" \
         --command-name "Python" "python3 -B $SUITE_DIR/$workload.py" \
         --command-name "PHP" "php $SUITE_DIR/$workload.php" \
@@ -137,8 +137,8 @@ jq -n \
             dirty: $kujo_dirty,
             version: $kujo_version,
             binary_sha256: $kujo_sha256,
-            build: "cargo build --release --locked --no-default-features --features runtime-jit --bin kujo-run",
-            launcher: "lean trusted VM/JIT launcher"
+            build: "cargo build --release --locked --no-default-features --bin kujo-run",
+            launcher: "lean trusted VM launcher"
         },
         go: {version: $go_version, build: "go build -trimpath"},
         python: {version: $python_version, flags: "-B"},
@@ -162,7 +162,7 @@ SUMMARY="$RESULTS_DIR/summary.md"
     echo
     echo "All exact-output checks passed. Times below are Hyperfine medians."
     echo
-    echo "| Workload | Kujo lean JIT | Go | Python | PHP | Kujo vs Go |"
+    echo "| Workload | Kujo lean VM | Go | Python | PHP | Kujo vs Go |"
     echo "|---|---:|---:|---:|---:|---:|"
     for workload in startup prime_count integer_mix; do
         result_file="$RESULTS_DIR/$workload.json"
@@ -176,7 +176,7 @@ SUMMARY="$RESULTS_DIR/summary.md"
     done
     echo
     echo "Kujo uses the lean trusted launcher with the same parser, bytecode compiler, VM,"
-    echo "regional JIT, builtins, imports, and scheduler as \`kujo run\`. It intentionally omits"
+    echo "execution plans, builtins, imports, and scheduler as \`kujo run\`. It intentionally omits"
     echo "the general-purpose command router and optional DB/image/PDF/archive/network features."
 } >"$SUMMARY"
 

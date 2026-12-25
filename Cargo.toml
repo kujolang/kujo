@@ -33,20 +33,18 @@ required-features = ["search-rg"]
 [features]
 search-rg = []
 search-pcre2 = ["dep:pcre2"]
-default = ["runtime-db", "runtime-image", "runtime-pdf", "runtime-archive", "runtime-network", "runtime-jit"]
+default = ["runtime-db", "runtime-image", "runtime-pdf", "runtime-archive", "runtime-network"]
 runtime-db = ["dep:rusqlite", "dep:postgres", "dep:postgres-openssl", "dep:mysql_async"]
 runtime-image = ["dep:image", "dep:exr"]
 runtime-pdf = ["dep:printpdf", "dep:lopdf", "runtime-image"]
 # Gates language APIs; native CLI upgrade always needs archive readers.
 runtime-archive = []
 runtime-network = ["dep:reqwest", "dep:hickory-resolver", "dep:keyring-core", "dep:apple-native-keyring-store", "dep:windows-native-keyring-store", "dep:dbus-secret-service-keyring-store"]
-runtime-jit = [
-    "dep:cranelift",
-    "dep:cranelift-module",
-    "dep:cranelift-jit",
-    "dep:cranelift-native",
-    "dep:target-lexicon",
-]
+# Retain historical native-only test guards for the comparison branch.
+# This is a lint declaration, not a buildable feature.
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("runtime-jit"))'] }
 
 [dependencies]
 itoa = "1"
@@ -143,11 +141,6 @@ printpdf = { version = "=0.12.8", default-features = false, features = ["html", 
 lopdf = { version = "=0.44.0", default-features = false, features = ["jiff", "rayon", "time"], optional = true }
 
 # JIT Compilation
-cranelift = { version = "0.113.1", optional = true }
-cranelift-module = { version = "0.113.1", optional = true }
-cranelift-jit = { version = "0.113.1", optional = true }
-cranelift-native = { version = "0.113.1", optional = true }
-target-lexicon = { version = "0.12", optional = true }
 stacker = "0.1.25"
 
 [target.'cfg(unix)'.dependencies]

@@ -134,7 +134,8 @@ fn kujo_runtime_matrix_preserves_fairness_and_evidence_contracts() {
 
     for marker in [
         "cargo build --release --locked --no-default-features",
-        "--features runtime-jit --bin kujo-run",
+        "--bin kujo-run",
+        "Kujo lean VM",
         "go build -trimpath",
         "python3 -B",
         "php",
