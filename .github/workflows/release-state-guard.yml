@@ -23,3 +23,19 @@ jobs:
 
       - name: Verify installer release and manifest handling
         run: bash tests/install_release_manifest.sh
+
+  windows-installer-state:
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Verify installer release and manifest handling (Windows PowerShell 5.1)
+        shell: pwsh
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/install_release_manifest.ps1
+
+      - name: Verify installer release and manifest handling (PowerShell 7)
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/install_release_manifest.ps1

@@ -53,6 +53,7 @@ stable_version="${latest_stable_tag#v}"
 expected_roadmap_release="$(printf 'Stable release: [v%s](https://github.com/kujolang/kujo/releases/tag/v%s)' "$stable_version" "$stable_version")"
 expected_install_release="$(printf 'Kujo %s is the current stable native release.' "$stable_version")"
 expected_installer_default="$(printf 'DEFAULT_RELEASE_VERSION="${KUJO_RELEASE_VERSION:-v%s}"' "$stable_version")"
+expected_ps_installer_default="$(printf '$Script:ReleaseVersion = Get-EnvValue "KUJO_RELEASE_VERSION" "v%s"' "$stable_version")"
 expected_binary_example="$(printf 'KUJO_VERSION="v%s"' "$stable_version")"
 expected_npm_install="$(printf 'npm install --global @kujolang/kujo-runtime@%s' "$stable_version")"
 
@@ -62,6 +63,7 @@ for check in \
 	"INSTALLATION.md|$expected_install_release|installation release" \
 	"INSTALLATION.md|$expected_npm_install|npm installation release" \
 	"install.sh|$expected_installer_default|installer default" \
+	"install.ps1|$expected_ps_installer_default|PowerShell installer default" \
 	".github/actions/setup-kujo/action.yml|    default: v$stable_version|setup action default" \
 	"docs/SETUP_KUJO_ACTION.md|    version: v$stable_version|setup action example" \
 	"docs/BUILD_AN_AGENT.md|Install the stable Kujo v$stable_version runtime|agent guide runtime" \
