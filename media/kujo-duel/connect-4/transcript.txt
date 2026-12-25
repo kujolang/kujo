@@ -1,0 +1,11 @@
+Connect 4. Built in Kujo.
+
+Blitz attacks. Ghost plays defense.
+
+One thousand openings. Swap who goes first.
+
+Two thousand games.
+
+Forty-seven thousand, seven hundred and eight moves.
+
+Blitz wins by fifty-five games.

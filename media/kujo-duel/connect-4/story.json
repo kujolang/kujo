@@ -1,0 +1,9 @@
+{
+  "names":["BLITZ","GHOST"],
+  "title":"Connect 4",
+  "weights":[[3,1],[1,3]],
+  "factors":["Attack","Block"],
+  "rule":"Both win or block first, then use weights.",
+  "source":"duel.kujo",
+  "url":"kujolang.ai"
+}

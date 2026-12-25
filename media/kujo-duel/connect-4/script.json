@@ -1,0 +1,44 @@
+{
+  "model_id": "eleven_v4",
+  "voice_id": "nPczCjzI2devNBz1zQrb",
+  "settings": {
+    "stability": 0.5
+  },
+  "bed_db": -1,
+  "duck_db": 11,
+  "attack_ms": 150,
+  "release_ms": 350,
+  "cues": [
+    {
+      "start": 0.05,
+      "end": 2.76,
+      "text": "Connect 4. Built in Kujo.",
+      "spoken": "Connect Four. Built in Koo-joe."
+    },
+    {
+      "start": 2.88,
+      "end": 6.01,
+      "text": "Blitz attacks. Ghost plays defense."
+    },
+    {
+      "start": 6.08,
+      "end": 9.97,
+      "text": "One thousand openings. Swap who goes first."
+    },
+    {
+      "start": 10.32,
+      "end": 12.85,
+      "text": "Two thousand games."
+    },
+    {
+      "start": 13.38,
+      "end": 17.84,
+      "text": "Forty-seven thousand, seven hundred and eight moves."
+    },
+    {
+      "start": 18.03,
+      "end": 21.2,
+      "text": "Blitz wins by fifty-five games."
+    }
+  ]
+}

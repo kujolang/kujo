@@ -1,0 +1,67 @@
+// Seven columns with a sentinel row and side padding. Row zero is the floor.
+func potential(board, cell, player) {
+    mut score := 0
+    for stride in [1, 9, 10, 11] {
+        mut length := 1
+        for sign in [-1, 1] {
+            let step := sign * stride
+            mut j := cell + step
+            while board[j] == player {
+                length += 1
+                j += step
+            }
+        }
+        if length >= 4 { return 10000 }
+        score += length * length
+    }
+    return score
+}
+
+func play(opening, first) {
+    mut board := []
+    while len(board) < 80 { board = push(board, 0) }
+    mut top := [11,12,13,14,15,16,17]
+    mut moves := []
+    mut turn := first
+    mut seed := opening
+    while len(moves) < 42 {
+        mut col := -1
+        mut best := -1
+        if len(moves) < 4 {
+            col = seed % 7
+            seed = (seed - col) / 7
+        } else {
+            for x in [3,2,4,1,5,0,6] {
+                let pos := top[x]
+                if pos < 70 {
+                    let attack := potential(board, pos, turn)
+                    let block := potential(board, pos, 3 - turn)
+                    mut value := attack + block
+                    if turn == 1 { value += 2 * attack } else { value += 2 * block }
+                    if block == 10000 { value = 50000 }
+                    if attack == 10000 { value = 60000 }
+                    if value > best {
+                        best = value
+                        col = x
+                    }
+                }
+            }
+        }
+        let cell := top[col]
+        board[cell] = turn
+        top[col] += 10
+        moves = push(moves, col)
+        if best == 60000 { return {"first":first,"moves":moves,"winner":turn} }
+        turn = 3 - turn
+    }
+    return {"first":first,"moves":moves,"winner":0}
+}
+mut games := []
+mut i := 0
+while i < 1000 {
+    let seed := (97 + 137 * i) % 2401
+    games = push(games, play(seed,1))
+    games = push(games, play(seed,2))
+    i += 1
+}
+print(to_json(games))
