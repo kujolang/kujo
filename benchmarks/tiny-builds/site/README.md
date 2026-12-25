@@ -80,4 +80,14 @@ the GNU comparison. Regeneration is local and does not deploy the site.
 
 Run `node prepare.mjs` and `node batch3.cjs` in this directory with Playwright and Chrome configured. The renderer verifies both measurements and the script ledgers, exercises every host and metric combination at three viewport widths and creates six 1600 × 900 graphics. Keep public/batch3.js alongside public/batch-3.html. The primary charts use the first complete samples and the dashboard reports repeat outcomes separately.
 
-The GNU compatibility tables read the unadjusted per-command ledgers from ../batch3/results/*-gnu.txt. The hosted baseline is the first inventory before the compatibility changes. Keep all DejaGNU record types, including multiple diagnostics for one case, separate from the 106 Automake scripts. Rebuild all six PNGs when the binaries change.
+The GNU compatibility tables read the unadjusted per-command ledgers from ../batch3/results/hardening/*-gnu.txt. The hosted baseline is the first inventory before the compatibility changes. Keep all DejaGNU record types, including multiple diagnostics for one case, separate from the 106 Automake scripts. Rebuild all six PNGs when the binaries change.
+
+## All 17 tools
+
+Run `node prepare.mjs`, then `node batch3.cjs` and `node showcase.cjs` with
+Playwright, Chrome and zip/unzip installed. The showcase uses the committed
+Batch 1 and 2 graphics. Regenerate them first if their inputs change.
+The generator checks 38 workload medians per runner, builds /showcase and two
+1200 × 1500 overview charts, and bundles all 24 utility PNGs into
+public/share/tiny-builds-17.zip. Phase 5 compares native and VM execution
+and has its own archive. Deploy only after all renderers succeed.
