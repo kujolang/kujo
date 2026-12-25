@@ -158,7 +158,10 @@ a single-file VM application or a native executable. Keep untested targets open.
 
 ## Phase C
 
-**Active · 2026-12-25.** [Audit, budgets and evidence](audits/serious-scripting-phase-c.md)
+**Verified · 2026-12-25.** [Audit, budgets and evidence](audits/serious-scripting-phase-c.md)
+covers all 14 rows. Pipeline checks passed on the five supported targets.
+The million-row CSV and JSONL trials passed on Linux x64. The [streaming
+report](../examples/stream_orders.kujo) retains at most 4096 currency groups.
 
 **Process data larger than memory.** Keep the tiny report as an oracle.
 Compare identical outputs across processing modes and measure memory as input
@@ -171,11 +174,11 @@ Owner — process runtime maintainers. Requires 02b for result shapes. Keep
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 05a | Active | Specify a separate argv-based byte pipeline. Define input, output sinks, per-stage stderr limits, exit codes, timeout scope, cancellation and early consumer exit behavior. Preserve the process versus shell permission distinction. |
-| 05b | Active | Start connected stages concurrently, drain diagnostic streams independently and bound queues. Reuse existing environment, working directory and redaction controls. Close descriptors and reap started children on partial startup. |
-| 05c | Active | Use portable fixture programs to pass invalid UTF-8, zero bytes and input larger than capture limits. Require the downstream stage to acknowledge a first chunk before the producer finishes. Compare final bytes and stage statuses. |
-| 05d | Active | Exercise a slow consumer, a missing middle command, simultaneous stderr traffic, early exit, timeout and cancellation. Check bounded completion, no leaked children and documented platform differences. |
-| 05e | Active | Compare peak memory at 1× and 10× input with fixed queues. Add a scheduled large-log trial. Prototype bounded parallel jobs and group shutdown in a Kujo module before considering native supervision. |
+| 05a | Verified | Specify a separate argv-based byte pipeline. Define input, output sinks, per-stage stderr limits, exit codes, timeout scope, cancellation and early consumer exit behavior. Preserve the process versus shell permission distinction. |
+| 05b | Verified | Start connected stages concurrently, drain diagnostic streams independently and bound queues. Reuse existing environment, working directory and redaction controls. Close descriptors and reap started children on partial startup. |
+| 05c | Verified | Use portable fixture programs to pass invalid UTF-8, zero bytes and input larger than capture limits. Require the downstream stage to acknowledge a first chunk before the producer finishes. Compare final bytes and stage statuses. |
+| 05d | Verified | Exercise a slow consumer, a missing middle command, simultaneous stderr traffic, early exit, timeout and cancellation. Check bounded completion, no leaked children and documented platform differences. |
+| 05e | Verified | Compare peak memory at 1× and 10× input with fixed queues. Add a scheduled large-log trial. Prototype bounded parallel jobs and group shutdown in a Kujo module before considering native supervision. |
 
 **Pass** when stages demonstrably overlap, binary output is exact, failures
 identify the responsible stage and measured memory stays within a predeclared
@@ -188,10 +191,10 @@ Use 05 only for external producers.
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 06a | Active | Compare CSV parsing, JSONL chunks, external sort, awk and jq visitors on the report. Record type conversions, maximum record sizes, ordering and error offsets. |
+| 06a | Verified | Compare CSV parsing, JSONL chunks, external sort, awk and jq visitors on the report. Record type conversions, maximum record sizes, ordering and error offsets. |
 | 06b | Verified | Provide a common Kujo iteration pattern for CSV and JSONL. Add incremental CSV support if required. Test split quotes, multiline fields, BOM, CRLF, split UTF-8, empty input, malformed rows and early stop. |
 | 06c | Verified | Compose filter, projection, grouping and integer aggregation in Kujo. Specify overflow, duplicate keys, missing values and stable order. Bound distinct keys or spill to an existing external sort with cleanup. |
-| 06d | Active | Generate one million records and compare against independently calculated totals. Vary chunk size and cardinality independently. Track elapsed time, peak memory and temporary disk use. Simulate write failure and verify no partial final file. |
+| 06d | Verified | Generate one million records and compare against independently calculated totals. Vary chunk size and cardinality independently. Track elapsed time, peak memory and temporary disk use. Simulate write failure and verify no partial final file. |
 | 06e | Verified | Document extension points for database cursors, spreadsheets and columnar formats. Assign a package owner only where a real second workload needs one. |
 
 **Pass** when tiny and large CSV and JSONL equivalents agree, bad records have
