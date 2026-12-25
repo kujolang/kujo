@@ -178,7 +178,7 @@ test("Blood supplies a complete acyclic room graph and all animated handles", ()
         const record = model.subarray(i, i + 16);
         assert.ok(record.every(Number.isFinite));
         assert.ok(record[1] >= 0 && record[1] < i / 16);
-        assert.ok(record[0] >= 0 && record[0] <= 6);
+        assert.ok(record[0] >= 0 && record[0] <= 10);
         assert.ok(record[2] >= 0 && record[2] < 96);
         if (record[14]) {
             assert.ok(!handles.has(record[14]));
@@ -307,7 +307,7 @@ test("Board materials, textures and typesetting use stable native records", () =
     assert.ok(model.length > 1024 * 16);
     for (let i = 16; i < model.length; i += 16) {
         const [kind, , mat] = model.subarray(i);
-        if (kind) assert.ok(room.surfaces[mat * 9] > 0);
+        if (kind && kind <= 6) assert.ok(room.surfaces[mat * 9] > 0);
     }
     assert.deepEqual([...room.inscription(90)].at(-1).at(-1), "S3 / Drip trail");
     assert.equal([...room.inscription(52)].at(-1).at(-1), "08:42  /  06 OCT");
@@ -393,4 +393,22 @@ test("Native spill shading covers the glass, transmits light, and clears its las
         assert.ok(coverage(3.1) < early);
         assert.equal(coverage(3.8), 0);
     }
+});
+test("Blood transforms the slide from rack to carrier and controls wall visibility", () => {
+    const { room: r } = lab();
+    r.model();
+    const s = r.state;
+    const position = (k) => [...s.slice(64 + 8 * k, 67 + 8 * k)];
+    const visible = (k) => s[71 + 8 * k] === 1;
+    r.frame(0, 1, 1, true);
+    assert.ok(position(3).every((v, i) => Math.abs(v - [0, 0.104, 0.23][i]) < 1e-10));
+    assert.ok(visible(24) && !visible(23) && !visible(32));
+    r.frame(10, 1, 2, false);
+    assert.ok(visible(23));
+    r.frame(535, 1, 2, false);
+    assert.ok(position(3)[0] < -1);
+    r.station("wall");
+    r.frame(1100, 1, 2, true);
+    assert.ok(visible(19) && !visible(30) && !visible(3));
+    assert.ok(Math.abs(r.thread([0, 300, 600, 300, false])[2] - 2.29) < 1e-8);
 });

@@ -27,7 +27,7 @@ const bead: u32 = 22
 // Scene graph protocol. Record 0 holds the node count. Parent 0 is the room.
 // Every other parent precedes its children so the renderer can stream once.
 // Node fields: shape, parent, material, position XYZ, dimensions XYZ,
-// rounding, Euler XYZ, pick action, animation handle and texture index.
+// rounding, Euler XYZ, pick action, animation handle and shadow flag.
 const stride: u64 = 16
 const root: u32 = 0
 
@@ -193,6 +193,7 @@ pub fn scene(mut g: [f64], mut layout: [f64]) -> u32 {
     evidence_board(mut g, mut layout, 1)
     live_surfaces(mut g)
     bench_surfaces(mut g)
+    fixtures(mut g)
     g[0].to_u32()
 }
 

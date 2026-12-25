@@ -29,7 +29,7 @@ export function laboratory(bytes) {
         brushPtr = allocate(4000 * 8),
         scope = allocate(32 * 8),
         contact = allocate(24),
-        roomPtr = allocate(64 * 8),
+        roomPtr = allocate(432 * 8),
         p = allocate(size * 8),
         cacheSize = 6400 + 3 * 768 * 336,
         glass = allocate(cacheSize * 8),
@@ -137,8 +137,12 @@ export function laboratory(bytes) {
                 ];
             }
         },
-        navigate: (op, x = 0, y = 0, r = 1) => e.lab_navigation(roomPtr, 64, op, x, y, r),
-        visible: (i) => !!e.lab_visible(roomPtr, 64, i),
+        navigate: (op, x = 0, y = 0, r = 1) => e.lab_navigation(roomPtr, 432, op, x, y, r),
+        thread: (line) => {
+            e.lab_thread(layout, 4, ...line);
+            return new Float64Array(e.memory.buffer, layout, 4);
+        },
+        visible: (i) => !!e.lab_visible(roomPtr, 432, i),
         board(right) {
             e.lab_board(layout, 256, +right);
             return new Float64Array(e.memory.buffer, layout, 256);
@@ -146,14 +150,15 @@ export function laboratory(bytes) {
         model() {
             const n = e.lab_scene(graph, 24576, layout, 256);
             if (!n || n >= 1536) throw Error("Invalid room model");
+            e.lab_rig(roomPtr, 432, graph, 24576);
             return new Float64Array(e.memory.buffer, graph, (n + 1) * 16);
         },
-        state: new Float64Array(e.memory.buffer, roomPtr, 64),
-        station: (name) => e.lab_station(roomPtr, 64, stations.indexOf(name)),
-        orbit: (x, y, z) => e.lab_orbit(roomPtr, 64, x, y, z),
-        light: () => !!e.lab_light(roomPtr, 64),
-        print: (t) => e.lab_print(roomPtr, 64, t),
-        frame: (t, aspect, id, reduced) => e.lab_frame(roomPtr, 64, t, aspect, id, +reduced),
+        state: new Float64Array(e.memory.buffer, roomPtr, 432),
+        station: (name) => e.lab_station(roomPtr, 432, stations.indexOf(name)),
+        orbit: (x, y, z) => e.lab_orbit(roomPtr, 432, x, y, z),
+        light: () => !!e.lab_light(roomPtr, 432),
+        print: (t) => e.lab_print(roomPtr, 432, t),
+        frame: (t, aspect, id, reduced) => e.lab_frame(roomPtr, 432, t, aspect, id, +reduced),
     };
     room.station("bench");
     const a = new Float64Array(e.memory.buffer, p, size);

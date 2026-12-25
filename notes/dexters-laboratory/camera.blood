@@ -164,4 +164,5 @@ pub fn room_frame(mut s: [f64], now: f64, aspect: f64, id: u32, reduced: u32) {
         s[36 + i] = 0.325 + s[31] * (0.042 + 0.022 * (i%2).to_f64())
         s[48 + i] = (5.5 - i.to_f64()) * s[31] * 0.046
     }
+    animate_rig(mut s, id)
 }

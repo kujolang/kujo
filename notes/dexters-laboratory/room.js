@@ -98,16 +98,12 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         else if (id >= 64) m.map = imageMap(gallery[Math.floor((id - 64) / 4)].photos[id % 4].image);
         return (materials[id] = m);
     }
-    scene.add(new T.HemisphereLight(0xffe9ce, 0xcca280, 0.57));
-    const sun = add(scene, new T.DirectionalLight(0xffc786, 3.7), -6, 3, -4);
-    const fill = add(scene, new T.PointLight(0xffae50, 8, 8), -2, 1.7, -2);
-    add(scene, new T.PointLight(0xfff1da, 1.3, 2), 0, 0.45, 0);
     const nodes = [scene],
         handles = [],
         model = engine.model();
 
     for (let i = 16; i < model.length; i += 16) {
-        const [shape, parent, material, x, y, z, w, h, d, r, rx, ry, rz, action, handle, index] =
+        const [shape, parent, material, x, y, z, w, h, d, r, rx, ry, rz, action, handle, shadow] =
             model.subarray(i, i + 16);
         const p = nodes[parent],
             m = resolve(material);
@@ -141,6 +137,25 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
                 obj = mesh(p, new T.TubeGeometry(curve, 8, rz, 5, false), m, x, y, z);
                 break;
             }
+            case 7:
+                obj = add(p, new T.PointLight(w, h, d), x, y, z);
+                break;
+            case 8:
+                obj = add(p, new T.HemisphereLight(w, d, h), x, y, z);
+                break;
+            case 9:
+                obj = add(p, new T.DirectionalLight(w, h), x, y, z);
+                break;
+            case 10: {
+                const glow = new T.SpriteMaterial({
+                    map: m.map,
+                    transparent: true,
+                    blending: T.AdditiveBlending,
+                    depthWrite: false,
+                });
+                obj = add(p, new T.Sprite(glow), x, y, z);
+                break;
+            }
             default:
                 throw Error("Unknown scene primitive");
         }
@@ -148,6 +163,8 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         if (shape !== 6) obj.rotation.set(rx, ry, rz);
         if (handle) handles[handle] = obj;
         obj.userData.action = action;
+        if (shadow && m?.isMeshStandardMaterial && !m.transparent)
+            obj.castShadow = obj.receiveShadow = true;
     }
     // Venetian light in world space, shared across furniture and architecture.
     for (let m of banded) {
@@ -172,54 +189,9 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         };
     }
 
-    const [
-        ,
-        windows,
-        stage,
-        carrier,
-        rack,
-        lid,
-        secret,
-        scope,
-        crt,
-        keyboard,
-        ,
-        ,
-        ,
-        paper,
-        lamp,
-        rotor,
-        cup,
-        breakfast,
-        top,
-        wall,
-        chart,
-        strings,
-        screen,
-        oldCard,
-        card,
-    ] = handles;
+    const [top, wall, chart, strings, screen, oldCard, card, ambient, sun, fill, bulb] =
+        handles.slice(18);
     top.receiveShadow = true;
-    wall.visible = breakfast.visible = false;
-    const slots = handles.slice(32, 44),
-        sky = materials[35],
-        haze = resolve(55).map;
-    const flare = add(
-        windows,
-        new T.Sprite(
-            new T.SpriteMaterial({
-                map: haze,
-                transparent: true,
-                blending: T.AdditiveBlending,
-                depthWrite: false,
-            }),
-        ),
-        0.94,
-        1.52,
-        0.19,
-    );
-    flare.scale.setScalar(4.4);
-    add(scene, new T.PointLight(0xffe5af, 4.4, 5), 0, 1.9, -6.29);
     const mirror = add(
         scene,
         new Reflector(new T.PlaneGeometry(6.32, 2.55), {
@@ -246,8 +218,6 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
     mirror.material.depthWrite = false;
     mirror.renderOrder = -2;
 
-    const bulb = add(lamp, new T.PointLight(0xffba60, 0.75, 2), -0.32, 0.88, 0);
-
     // Small static shadow atlas for the bench. Keep the lamp and neutral light panel separate.
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -259,46 +229,23 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
     sun.shadow.bias = -0.00035;
     sun.shadow.autoUpdate = false;
     sun.shadow.needsUpdate = true;
-    for (const item of [crt, scope, keyboard, lamp, rack, cup, stage]) {
-        item.traverse((o) => {
-            if (o.isMesh && !o.material.transparent && o.material.isMeshStandardMaterial) {
-                o.castShadow = true;
-                o.receiveShadow = true;
-            }
-        });
-    }
+    const solid = mat(0x087774),
+        dash = new T.LineDashedMaterial({ color: 0xbb3910, dashSize: 0.035, gapSize: 0.025 });
+    const strand = new T.CylinderGeometry(0.003, 0.003, 1, 8);
     function threads(lines) {
-        for (const line of strings.children) {
-            line.geometry.dispose();
-            line.material.dispose();
-        }
+        for (const line of strings.children) if (line.geometry !== strand) line.geometry.dispose();
         strings.clear();
-        for (const [x, y, u, v, bad] of lines) {
-            const pt = (i, j) => vector(((i - 300) * 2.29) / 600, ((300 - j) * 2.29) / 600, 0.001);
-            if (!bad) {
-                const start = pt(x, y),
-                    end = pt(u, v);
-                const thread = mesh(
-                    strings,
-                    new T.CylinderGeometry(0.003, 0.003, start.distanceTo(end), 8),
-                    mat(0x087774),
-                    0,
-                    0,
-                    0.007,
-                );
-                thread.position.copy(start).lerp(end, 0.5);
-                thread.quaternion.setFromUnitVectors(vector(0, 1, 0), end.sub(start).normalize());
-                continue;
+        for (const line of lines) {
+            const [x, y, a, b] = engine.thread(line);
+            if (line[4]) {
+                const points = [vector(x, y, 0.001), vector(a, b, 0.001)];
+                const g = new T.BufferGeometry().setFromPoints(points);
+                strings.add(new T.Line(g, dash).computeLineDistances());
+            } else {
+                const cord = mesh(strings, strand, solid, x, y, 0.001);
+                cord.scale.y = a;
+                cord.rotation.z = b;
             }
-            const g = new T.BufferGeometry().setFromPoints([pt(x, y), pt(u, v)]);
-            const line = new T.Line(
-                g,
-                bad
-                    ? new T.LineDashedMaterial({ color: 0xbb3910, dashSize: 0.035, gapSize: 0.025 })
-                    : new T.LineBasicMaterial({ color: 0x026d6b }),
-            );
-            line.computeLineDistances();
-            strings.add(line);
         }
     }
     let tex = new T.CanvasTexture(images);
@@ -313,15 +260,14 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
     const state = engine.state;
     function switchLight() {
         const night = engine.light();
-        flare.visible = !night;
-        sky.color.set(state[16]);
+        materials[35].color.set(state[16]);
         sun.intensity = state[11];
         fill.color.set(state[17]);
         fill.intensity = state[12];
         bulb.color.set(state[18]);
         bulb.intensity = state[13];
         scene.environmentIntensity = state[14];
-        scene.children.find((o) => o.isHemisphereLight).intensity = state[15];
+        ambient.intensity = state[15];
         return night;
     }
     switchLight();
@@ -329,10 +275,7 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
     function view(name) {
         mode = name;
         sun.shadow.needsUpdate = true;
-        mirror.visible = name === "bench" || name === "drawer";
         engine.station(name);
-        wall.visible = name === "wall";
-        for (let i = 1; i <= 17; i++) handles[i].visible = engine.visible(i);
     }
     function pick(x, y) {
         const b = canvas.getBoundingClientRect();
@@ -368,27 +311,18 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         }
         camera.position.fromArray(state, 7);
         camera.lookAt(vector().fromArray(state, 4));
-        rotor.rotation.z = state[32];
-        secret.position.z = state[33];
         camera.clearViewOffset();
-        if (mode === "wall") camera.setViewOffset(w, h, 0, h * 0.055, w, h);
-        lid.rotation.x = state[34];
-        slots.forEach((s, i) => {
-            s.visible = i + 1 !== id;
-            s.position.y = state[36 + i];
-            s.rotation.z = state[48 + i];
+        if (state[420]) camera.setViewOffset(w, h, 0, h * state[420], w, h);
+        mirror.visible = !!state[311];
+        handles.forEach((obj, i) => {
+            const k = 64 + i * 8;
+            obj.position.fromArray(state, k);
+            obj.rotation.set(state[k + 3], state[k + 4], state[k + 5]);
+            obj.scale.setScalar(state[k + 6]);
+            obj.visible = !!state[k + 7];
         });
-        const transfer = state[23];
-        const origin = slots[state[28]].getWorldPosition(vector());
-        carrier.position.lerpVectors(origin, vector(0, 0.104, 0.23), state[24]);
-        carrier.position.y += state[25];
-        carrier.scale.setScalar(state[26]);
-        carrier.rotation.z = state[27];
-        card.visible = transfer <= 0.5;
-        oldCard.visible = !card.visible;
-        paper.position.z = state[35];
         renderer.render(scene, camera);
-        return transfer > 0;
+        return state[23] > 0;
     }
     return {
         switchLight,

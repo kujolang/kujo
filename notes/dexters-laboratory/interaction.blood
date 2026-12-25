@@ -291,6 +291,10 @@ fn enter_station(mut s: [f64], requested: u32, graphics: u32) -> u32 {
 // bench equipment but leaves its transforms and animation state intact.
 @export("lab_visible")
 pub fn visible(s: [f64], handle: u32) -> u32 {
+    is_visible(s, handle)
+}
+
+fn is_visible(s: [f64], handle: u32) -> u32 {
     let mode = s[0].to_u32()
     if handle == handle_breakfast { return if mode == coffee_mode { 1 } else { 0 } }
     if handle == handle_cup { return if mode == clasp_mode { 0 } else { 1 } }

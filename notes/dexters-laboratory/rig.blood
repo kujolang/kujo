@@ -1,0 +1,200 @@
+namespace lab
+
+// Dynamic objects have stable handles even if the static scene changes.
+// The first 64 cells are the camera and station simulation. Every handle
+// has a local translation, XYZ rotation, uniform scale and visibility.
+const rig_start: u64 = 64
+const rig_stride: u64 = 8
+const rig_end: u64 = 416
+const table_top: u32 = 18
+const thread_wall: u32 = 19
+const previous_card: u32 = 23
+const current_card: u32 = 24
+const ambient_light: u32 = 25
+const sun_light: u32 = 26
+const fill_light: u32 = 27
+const task_light: u32 = 28
+const window_light: u32 = 29
+const shadow_plane: u32 = 30
+const first_slot: u32 = 32
+const rack_size: u32 = 12
+
+fn rig_offset(handle: u32) -> u64 {
+    rig_start + handle.to_u64() * rig_stride
+}
+
+fn lamp_node(
+    mut g: [f64], parent: u32, kind: u32, handle: u32,
+    color: u32, strength: f64, range: f64, x: f64, y: f64, z: f64
+) {
+    let id = node(mut g, parent, kind, 0, x, y, z)
+    let p = id.to_u64() * stride
+    g[p + 6] = color.to_f64()
+    g[p + 7] = strength
+    g[p + 8] = range
+    tag(mut g, id, 0, handle)
+}
+
+fn casts_shadow(handle: u32) -> bool {
+    if handle == handle_crt || handle == handle_scope {
+        return true
+    }
+    if handle == handle_keyboard || handle == handle_lamp {
+        return true
+    }
+    handle == handle_rack || handle == handle_cup || handle == handle_stage
+}
+
+// Shadow membership flows down the hierarchy. The host filters out
+// transparent and emissive surfaces so glass never occludes the lightbox.
+fn fixtures(mut g: [f64]) {
+    let count = g[0].to_u64()
+    for i in 0..count {
+        let p = (i + 1) * stride
+        let parent = g[p + 1].to_u64()
+        let handle = g[p + 14].to_u32()
+        if casts_shadow(handle) || g[parent * stride + 15] == 1.0 {
+            g[p + 15] = 1.0
+        }
+        if handle == handle_lamp {
+            lamp_node(mut g, (i + 1).to_u32(), 7, task_light, 0xffba60, 0.75, 2.0, -0.32, 0.88, 0.0)
+        }
+        if handle == handle_windows {
+            let flare = node(mut g, (i + 1).to_u32(), 10, 55, 0.94, 1.52, 0.19)
+            g[flare.to_u64() * stride + 6] = 4.4
+            tag(mut g, flare, 0, window_light)
+        }
+    }
+    lamp_node(mut g, root, 8, ambient_light, 0xffe9ce, 0.57, 13410944.0, 0.0, 1.0, 0.0)
+    lamp_node(mut g, root, 9, sun_light, 0xffc786, 3.7, 0.0, -6.0, 3.0, -4.0)
+    lamp_node(mut g, root, 7, fill_light, 0xffae50, 8.0, 8.0, -2.0, 1.7, -2.0)
+    lamp_node(mut g, root, 7, 0, 0xfff1da, 1.3, 2.0, 0.0, 0.45, 0.0)
+    lamp_node(mut g, root, 7, 0, 0xffe5af, 4.4, 5.0, 0.0, 1.9, -6.29)
+}
+
+fn initial_pose(mut s: [f64], g: [f64], p: u64, handle: u32) {
+    let q = rig_offset(handle)
+    for axis in 0..3 {
+        s[q + axis] = g[p + 3 + axis]
+        s[q + 3 + axis] = g[p + 10 + axis]
+    }
+    s[q + 6] = if handle == window_light { g[p + 6] } else { 1.0 }
+    s[q + 7] = 1.0
+    if handle == handle_carrier {
+        // Save the destination from the model rather than duplicating its
+        // coordinates in the transition code.
+        for axis in 0..3 {
+            s[rig_end + axis] = s[q + axis]
+        }
+    }
+}
+
+@export("lab_rig")
+pub fn rig(mut s: [f64], g: [f64]) {
+    if s.len() < 432 || g.len() < stride {
+        return
+    }
+    let count = g[0].to_u64()
+    if count >= g.len() / stride {
+        return
+    }
+    for i in 0..count {
+        let p = (i + 1) * stride
+        let handle = g[p + 14].to_u32()
+        if handle > 0 && handle < first_slot + rack_size {
+            initial_pose(mut s, g, p, handle)
+        }
+    }
+    s[rig_end + 3] = 1.0
+}
+
+fn show_handle(mut s: [f64], handle: u32, show: bool) {
+    let p = rig_offset(handle)
+    s[p + 7] = if show { 1.0 } else { 0.0 }
+}
+
+fn station_rig(mut s: [f64]) {
+    let station_id = s[0].to_u32()
+    for i in 1..18 {
+        let handle = i.to_u32()
+        let show = is_visible(s, handle) == 1
+        show_handle(mut s, handle, show)
+    }
+    show_handle(mut s, thread_wall, station_id == wall_mode)
+    show_handle(mut s, window_light, s[10] == 0.0)
+    let mirror = station_id == bench_mode || station_id == drawer_mode
+    show_handle(mut s, shadow_plane, mirror)
+    s[rig_end + 4] = if station_id == wall_mode { 0.055 } else { 0.0 }
+}
+
+fn rack_rig(mut s: [f64], id: u32) {
+    for i in 0..12 {
+        let handle = first_slot + i.to_u32()
+        let p = rig_offset(handle)
+        s[p + 1] = s[36 + i]
+        s[p + 5] = s[48 + i]
+        show_handle(mut s, handle, i.to_u32() + 1 != id)
+    }
+    let lid = rig_offset(handle_lid)
+    let drawer = rig_offset(handle_secret)
+    s[lid + 3] = s[34]
+    s[drawer + 2] = s[33]
+}
+
+// Transform a slot from rack coordinates into the bench frame. The rack
+// turns about its vertical axis. The slide travels in world coordinates
+// so a turn of the camera does not change its path or break continuity.
+fn slide_rig(mut s: [f64]) {
+    let rack = rig_offset(handle_rack)
+    let slot = rig_offset(first_slot + s[28].to_u32())
+    let tray = rig_offset(handle_carrier)
+    let yaw = s[rack + 4]
+    let sine = std.f64.sin(yaw)
+    let cosine = std.f64.cos(yaw)
+    let x = s[rack] + s[slot] * cosine + s[slot + 2] * sine
+    let y = s[rack + 1] + s[slot + 1]
+    let z = s[rack + 2] + s[slot + 2] * cosine - s[slot] * sine
+    let fraction = s[24]
+    s[tray] = mix(x, s[rig_end], fraction)
+    s[tray + 1] = mix(y, s[rig_end + 1], fraction) + s[25]
+    s[tray + 2] = mix(z, s[rig_end + 2], fraction)
+    s[tray + 5] = s[27]
+    s[tray + 6] = s[26]
+    show_handle(mut s, previous_card, s[23] > 0.5)
+    show_handle(mut s, current_card, s[23] <= 0.5)
+}
+
+fn animate_rig(mut s: [f64], id: u32) {
+    if s.len() < 432 || s[rig_end + 3] == 0.0 {
+        return
+    }
+    station_rig(mut s)
+    rack_rig(mut s, id)
+    slide_rig(mut s)
+    let rotor = rig_offset(handle_rotor)
+    let paper = rig_offset(handle_paper)
+    s[rotor + 5] = s[32]
+    s[paper + 2] = s[35]
+}
+
+// Project source coordinates onto the thread wall. A solid cord uses a
+// unit-length cylinder along local Y. Dashed paths retain their endpoints.
+@export("lab_thread")
+pub fn thread(mut out: [f64], x: f64, y: f64, u: f64, v: f64, excluded: u32) {
+    let scale = 2.29 / 600.0
+    let x0 = (x - 300.0) * scale
+    let y0 = (300.0 - y) * scale
+    let x1 = (u - 300.0) * scale
+    let y1 = (300.0 - v) * scale
+    if excluded != 0 {
+        out[0] = x0
+        out[1] = y0
+        out[2] = x1
+        out[3] = y1
+    } else {
+        out[0] = (x0 + x1) * 0.5
+        out[1] = (y0 + y1) * 0.5
+        out[2] = distance(x1 - x0, y1 - y0)
+        out[3] = std.f64.atan2(x0 - x1, y1 - y0)
+    }
+}
