@@ -1,0 +1,14 @@
+{
+ "tool":"KUJO","music":"action","kind":"demo",
+ "hook":["SIX SCRIPTS.","ONE LANGUAGE. ","ALL OFFLINE."],
+ "closing":"OPEN SOURCE","action":"Built for serious scripting.","url":"kujolang.ai",
+ "sources":["../../examples/project_log_analyzer.kujo","../../examples/project_data_pipeline.kujo","../../examples/json_schema_validate.kujo","../../examples/stdlib_compression.kujo","../../examples/ai_replay_cassette.kujo","../serious-scripting/catalog.kujo"],
+ "cards":[
+  ["LOG ANALYSIS","Find the","failure.","starts_with(line, \"ERROR\")","1 ERROR IN 4 LINES","SERVICE LOG",["INFO   service started","WARN   cache miss","ERROR  request failed","INFO   retry succeeded"]],
+  ["CSV PIPELINE","Total the","sales.","parse_csv(source)","TOTAL REVENUE   98","QUANTITY × PRICE",["3 × 12        36","2 × 25        50","1 × 12        12"]],
+  ["JSON SCHEMA","Reject bad","input.","json_schema_validate(…)","3 VALIDATION ERRORS","INVALID FIELDS",["/name       too short","/scores/0   101 > 100","/debug      extra key"]],
+  ["ZIP ARCHIVES","Restore a","backup.","unzip(\"backup.zip\", \"restored/\")","3 FILES RESTORED","restored/",["document.txt","notes.txt","data.json"]],
+  ["AI REPLAY","Test AI","offline.","ai_chat(\"Hello model\", options)","0 LIVE MODEL CALLS","SAVED RESPONSE",["mode      replay","status    200","tool      lookup","query     kujo"]],
+  ["BUILD AUTOMATION","Resume a","build.","read_file(path) == html","2,000 PAGES WRITTEN","10,000 PAGES",["8,000 matched","2,000 missing"]]
+ ]
+}

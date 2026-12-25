@@ -1,0 +1,15 @@
+kujo 1.11.0
+log summary: {"errors": 1, "info": 2, "total": 4, "warnings": 1}
+pipeline result: {"row_count": 3, "rows": [{"product": widget, "quantity": 3, "revenue": 36}, {"product": gadget, "quantity": 2, "revenue": 50}, {"product": widget, "quantity": 1, "revenue": 12}], "total_revenue": 98}
+valid: true
+invalid: false
+errors: [{"keyword": minLength, "message": string length is less than 2, "path": /name}, {"keyword": maximum, "message": number is greater than 100, "path": /scores/0}, {"keyword": additionalProperties, "message": additional property 'debug' is not allowed, "path": /debug}]
+Extracted 3 files:
+  - restored/document.txt
+  - restored/notes.txt
+  - restored/data.json
+✓ Verified document.txt was restored
+replay_result: Ok({"finish_reason": tool_calls, "headers": {"content-type": application/json}, "json": {"choices": [{"finish_reason": tool_calls, "message": {"content": hello from cassette, "tool_calls": [{"function": {"arguments": {"query":"kujo"}, "name": lookup}, "id": call_1}]}}], "usage": {"completion_tokens": 5, "prompt_tokens": 7, "total_tokens": 12}}, "message": hello from cassette, "model": gpt-replay, "provider": , "status": 200, "text": {"choices":[{"finish_reason":"tool_calls","message":{"content":"hello from cassette","tool_calls":[{"id":"call_1","function":{"name":"lookup","arguments":"{\"query\":\"kujo\"}"}}]}}],"usage":{"prompt_tokens":7,"completion_tokens":5,"total_tokens":12}}, "tool_calls": [{"arguments_json": {"query":"kujo"}, "id": call_1, "name": lookup}], "usage": {"completion_tokens": 5, "prompt_tokens": 7, "total_tokens": 12}})
+{"matched":0,"written":8000}
+{"matched":8000,"written":2000}
+{"matched":10000,"written":0}
