@@ -1,3 +1,4 @@
+import { fileFor } from "./cases.js";
 import { gestures } from "./gestures.js";
 import { specimens } from "./specimens.js";
 import { laboratory } from "./core.js";
@@ -796,6 +797,7 @@ async function start() {
                       ? "Photographic reference"
                       : "Synthetic training study",
             source: photoFor(id()),
+            trainingCase: fileFor(id()),
             slide: id(),
             name: studies[id() - 1][0],
             dimensions: [600, 600],
@@ -827,28 +829,51 @@ async function start() {
         paint(c, id());
         alternate = prev;
         $("#proof").src = proof.toDataURL();
-        $("#heading").textContent = num(id()) + " / " + r.name + " · " + r.status;
+        const file = r.trainingCase;
+        $("#heading").textContent = "Blood report · Laboratory examination";
+        $("#reportType").textContent = r.label;
+        $("#report").classList.toggle("paper", paper);
+        const fields = {
+            "Case no.": file ? "HC " + file.number : "Reference only",
+            "Exhibit ID": num(id()),
+            "Requesting unit": "Homicide / 04",
+            Victim: file?.name ?? "Unassigned",
+            Scene: file?.scene ?? "Reference library",
+            "Scene log": file ? file.date + " " + file.time : "N/A",
+        };
+        $("#caseFields").replaceChildren(
+            ...Object.entries(fields).map(([name, value]) => {
+                const cell = document.createElement("div");
+                for (const [tag, text] of [
+                    ["dt", name],
+                    ["dd", value],
+                ]) {
+                    const item = document.createElement(tag);
+                    item.textContent = text;
+                    cell.append(item);
+                }
+                return cell;
+            }),
+        );
+        $("#exhibitName").textContent = num(id()) + "  /  " + r.name;
+        $("#method").textContent =
+            (r.source?.description ?? "") +
+            " Visual inspection on a 600 × 600 grid. Measurements are in " +
+            r.units.replace("600 × 600 ", "") +
+            ".";
         $("#observations").textContent = [
-            r.source
-                ? "Photograph · 600 × 600 measurement grid · Uncalibrated"
-                : "600 × 600 source pixels",
-            paper && "Finding · " + r.status,
-            paper && r.source && r.source.prompt,
-            paper && !r.annotations.length && "No marks filed.",
-            ...r.annotations.map((a) => a.observation),
-            r.note,
-            r.reference && "Reference — " + r.reference,
-            r.source
-                ? "Visual observations only. No diagnosis or physical origin inferred."
-                : "Synthetic geometry only. No physical origin inferred.",
+            r.annotations.length
+                ? "Recorded marks (" + r.annotations.length + ")"
+                : "No marks recorded.",
+            ...r.annotations.map((a, i) => i + 1 + ". " + a.observation),
+            r.note && "Examiner note — " + r.note,
+            r.reference && "Training reference — " + r.reference,
         ]
             .filter(Boolean)
             .join("\n");
-        $("#report").classList.toggle("paper", paper);
-        $("#reportType").textContent = (paper ? "Miami · Blood report / " : "") + r.label;
-        if (paper) $("#heading").textContent = "Blood report · " + num(id()) + " / " + r.name;
         credit($("#reportCredit"), r.source);
         $("#report").showModal();
+        $("#report").scrollTop = 0;
     }
     function download() {
         const link = document.createElement("a");

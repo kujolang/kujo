@@ -54,6 +54,18 @@ mkdirSync("verification", { recursive: true });
         await p.waitForTimeout(520);
         await shot("printout");
         assert.match(await p.innerText("#heading"), /Blood report/i);
+        assert.match(await p.innerText("#caseFields"), /06-04205/);
+        assert.match(await p.innerText("#method"), /concrete/);
+        await p.setViewportSize({ width: 390, height: 844 });
+        await shot("form");
+        assert.ok(
+            await p.evaluate(
+                () =>
+                    document.querySelector("#report").scrollWidth <=
+                    document.querySelector("#report").clientWidth,
+            ),
+        );
+        await p.setViewportSize({ width: 844, height: 390 });
         await p.tap("#report [data-close]");
         await p.touchscreen.tap(172, 89);
         await p.waitForSelector("#microscope[open]");

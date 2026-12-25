@@ -58,3 +58,5 @@ The files in `slides/photos/` are unchanged JPEGs with local filenames. Each ret
 - P3 · [Normal Adult Blood Smear.JPG](https://commons.wikimedia.org/wiki/File:Normal_Adult_Blood_Smear.JPG), Keith Chambers · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
 - P4 · [Humanrbc1000x.jpg](https://commons.wikimedia.org/wiki/File:Humanrbc1000x.jpg), John Alan Elson · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
 - P5 · [Sedimented red blood cells.jpg](https://commons.wikimedia.org/wiki/File:Sedimented_red_blood_cells.jpg), MDougM · Public domain
+
+The desk sheet and Report button open the same fictional Homicide Section form. It includes the active exhibit, annotations and notes. Only the S series is assigned to fictional cases. Photographs and diagrams remain reference material. Use Print report for the paper layout, or Export JSON for the study and associated training case.
