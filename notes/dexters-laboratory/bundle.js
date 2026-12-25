@@ -1,12 +1,15 @@
-import { photos } from "./photos.js";
+import { laboratory } from "./core.js";
 import { build } from "esbuild";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const data = (path) => readFileSync(path).toString("base64");
+const { photos } = laboratory(readFileSync("lab.wasm"));
 const assets = {
     cases: "data:image/webp;base64," + data("slides/cases.webp"),
     stains: "data:image/webp;base64," + data("slides/stains.webp"),
     wasm: data("lab.wasm"),
-    photos: photos.map((p) => "data:image/jpeg;base64," + data("slides/photos/" + p.file + ".jpg")),
+    photos: photos
+        .filter((p) => p.file)
+        .map((p) => "data:image/jpeg;base64," + data("slides/photos/" + p.file + ".jpg")),
     bay: "data:image/webp;base64," + data("bay.webp"),
     drop: "data:image/webp;base64," + data("slides/drop.webp"),
     cards: Array.from(

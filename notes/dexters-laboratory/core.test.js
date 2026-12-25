@@ -341,3 +341,15 @@ test("Station controls use the same native commands for ray hits and keyboard co
     assert.deepEqual([...zoom(3, 400, 400, 4, 10, 20, 10, 20, 2)], [-10, -20, 2]);
     assert.equal(t.micro(15, -1), 17);
 });
+test("Blood catalog retains credits and preserves photographic aspect ratios", () => {
+    const l = lab();
+    assert.deepEqual(
+        l.photos.filter((p) => p.file).map((p) => p.file),
+        ["drops", "glass", "smear", "cells", "dye"],
+    );
+    assert.match(l.photos[2].url, /Normal_Adult_Blood_Smear.JPG$/);
+    assert.match(l.photos[4].terms, /#Licensing$/);
+    assert.equal(l.photos[6].author, "Laboratory");
+    assert.deepEqual([...l.crop(0, 0, 400, 300)], [0, 0, 400, 300, 0, 75, 600, 450]);
+    assert.deepEqual([...l.crop(2, 5, 1536, 1024)], [1028, 516, 504, 504, 0, 0, 504, 504]);
+});

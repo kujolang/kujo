@@ -1,0 +1,228 @@
+namespace lab
+
+// File stems are consumed by both the offline bundler and the running app.
+// Attribution, license and the link travel together into exported studies.
+fn photo_asset(id: u32) -> str {
+    if id == 13 {
+        return "drops"
+    }
+    if id == 14 {
+        return "glass"
+    }
+    if id == 15 {
+        return "smear"
+    }
+    if id == 16 {
+        return "cells"
+    }
+    if id == 17 {
+        return "dye"
+    }
+    ""
+}
+
+fn photo_author(id: u32) -> str {
+    if id == 13 {
+        return "Nyki m"
+    }
+    if id == 14 {
+        return "M. J. Hertaeg, R. F. Tabor, A. F. Routh & G. Garnier"
+    }
+    if id == 15 {
+        return "Keith Chambers"
+    }
+    if id == 16 {
+        return "John Alan Elson"
+    }
+    if id == 17 {
+        return "MDougM"
+    }
+    "Laboratory"
+}
+
+fn photo_work(id: u32) -> str {
+    if id == 13 {
+        return "Blood.jpg"
+    }
+    if id == 14 {
+        return "Pattern formation in drying blood drops, Fig. 1"
+    }
+    if id == 15 {
+        return "Normal Adult Blood Smear.JPG"
+    }
+    if id == 16 {
+        return "Humanrbc1000x.jpg"
+    }
+    if id == 17 {
+        return "Sedimented red blood cells.jpg"
+    }
+    "Generated reconstruction"
+}
+
+fn photo_url(mut out: [u8], id: u32) -> u64 {
+    if id == 14 {
+        return append(mut out, 0, "https://pmc.ncbi.nlm.nih.gov/articles/PMC8405133/figure/RSTA20200391F1/")
+    }
+    let at = append(mut out, 0, "https://commons.wikimedia.org/wiki/File:")
+    let end = append(mut out, at, photo_work(id))
+    for i in at..end {
+        if out[i] == 32 {
+            out[i] = 95
+        }
+    }
+    end
+}
+
+fn license_name(id: u32) -> str {
+    if id == 13 {
+        return "CC BY 1.0"
+    }
+    if id == 14 {
+        return "CC BY 4.0"
+    }
+    if id == 17 {
+        return "Public domain"
+    }
+    "CC BY-SA 3.0"
+}
+
+fn license_terms(mut out: [u8], id: u32) -> u64 {
+    if id == 17 {
+        let at = photo_url(mut out, id)
+        return append(mut out, at, "#Licensing")
+    }
+    let at = append(mut out, 0, "https://creativecommons.org/licenses/")
+    if id == 13 {
+        return append(mut out, at, "by/1.0/")
+    }
+    if id == 14 {
+        return append(mut out, at, "by/4.0/")
+    }
+    append(mut out, at, "by-sa/3.0/")
+}
+
+fn photo_field(mut out: [u8], id: u32, field: u32) -> u64 {
+    if id < 13 || id > 21 {
+        return 0
+    }
+    if field == 0 {
+        return append(mut out, 0, photo_asset(id))
+    }
+    if field == 1 {
+        return append(mut out, 0, photo_author(id))
+    }
+    if field == 2 {
+        return append(mut out, 0, photo_work(id))
+    }
+    if case_number(id) > 0 {
+        if field == 6 {
+            return append(mut out, 0, study_text(id, 2))
+        }
+        return 0
+    }
+    if field == 3 {
+        return photo_url(mut out, id)
+    }
+    if field == 4 {
+        return append(mut out, 0, license_name(id))
+    }
+    if field == 5 {
+        return license_terms(mut out, id)
+    }
+    0
+}
+
+// Source rectangle and destination rectangle for drawImage. Only
+// fictional atlas prints lose the gutter. Licensed images stay intact.
+fn photo_bounds(mut rect: [f64], w: f64, h: f64, side: f64) {
+    let scale = side / std.f64.max(w, h)
+    let width = w * scale
+    let height = h * scale
+    rect[0] = 0.0
+    rect[1] = 0.0
+    rect[2] = w
+    rect[3] = h
+    rect[4] = (side - width) / 2.0
+    rect[5] = (side - height) / 2.0
+    rect[6] = width
+    rect[7] = height
+}
+
+fn atlas_cell(mut rect: [f64], column: u32, row: u32, size: f64, gutter: f64) {
+    let span = size - 2.0 * gutter
+    rect[0] = column.to_f64() * size + gutter
+    rect[1] = row.to_f64() * size + gutter
+    rect[2] = span
+    rect[3] = span
+    rect[4] = 0.0
+    rect[5] = 0.0
+    rect[6] = span
+    rect[7] = span
+}
+
+@export("lab_crop")
+pub fn crop(mut rect: [f64], kind: u32, index: u32, w: f64, h: f64) -> u32 {
+    if rect.len() < 8 || w <= 0.0 || h <= 0.0 {
+        return 0
+    }
+    if kind == 0 {
+        photo_bounds(mut rect, w, h, 600.0)
+        return 600
+    }
+    if kind == 1 {
+        if index >= 4 || w != h {
+            return 0
+        }
+        atlas_cell(mut rect, index % 2, index / 2, w / 2.0, 0.0)
+    } else if kind == 2 {
+        if index >= 6 || w != 1536.0 || h != 1024.0 {
+            return 0
+        }
+        atlas_cell(mut rect, index % 3, index / 3, 512.0, 4.0)
+    } else {
+        return 0
+    }
+    rect[2].to_u32()
+}
+
+fn shelf(id: u32) -> str {
+    let group = category(id)
+    if group == 2 {
+        return "#patterns"
+    }
+    if group == 1 {
+        return "#photos"
+    }
+    "#slides"
+}
+
+fn catalog_line(mut out: [u8], id: u32, style: u32) -> u64 {
+    if style == 0 {
+        return append(mut out, 0, shelf(id))
+    }
+    let at = plate_name(mut out, 0, id)
+    if style == 1 {
+        at = append(mut out, at, " · ")
+    } else {
+        at = append(mut out, at, " / ")
+    }
+    append(mut out, at, study_text(id, 0))
+}
+
+fn case_line(mut out: [u8], file: u32, field: u32) -> u64 {
+    if field == 0 {
+        let at = append(mut out, 0, "HC ")
+        return append(mut out, at, file_text(file, 0))
+    }
+    if field == 1 {
+        let at = append(mut out, 0, file_text(file, 2))
+        at = append(mut out, at, " · ")
+        at = append(mut out, at, file_text(file, 3))
+        at = append(mut out, at, " / ")
+        return append(mut out, at, file_text(file, 4))
+    }
+    if field == 2 {
+        return append(mut out, 0, file_text(file, 7))
+    }
+    0
+}

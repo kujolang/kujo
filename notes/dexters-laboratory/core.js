@@ -46,6 +46,11 @@ export function laboratory(bytes) {
         },
     };
     const studies = Array.from({ length: 21 }, (_, i) => [0, 1, 2].map((k) => text(0, i + 1, k)));
+    const photos = studies.slice(12).map(([title, prompt], i) => {
+        const fields = "file author work url license terms description".split(" ");
+        const source = fields.map((k, j) => [k, text(8, i + 13, j)]).filter(([, v]) => v);
+        return { title, prompt, ...Object.fromEntries(source) };
+    });
     const files = Array.from({ length: 3 }, (_, i) =>
         Object.fromEntries(
             ["number", "name", "scene", "date", "time"].map((key, k) => [key, text(1, i + 1, k)]),
@@ -220,6 +225,11 @@ export function laboratory(bytes) {
         edit,
         text,
         studies,
+        photos,
+        crop(kind, index, w, h) {
+            if (!e.lab_crop(layout, 8, kind, index, w, h)) throw Error("Invalid image size");
+            return new Float64Array(e.memory.buffer, layout, 8);
+        },
         files,
         describe: (row, sequence = 0, id = 0) =>
             decode(e.lab_describe(utf8, 2048, sequence, id, ...(row ?? [0, 0, 0, 0, 0, 0]))),

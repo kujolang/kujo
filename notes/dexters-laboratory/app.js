@@ -4,7 +4,7 @@ import { gestures } from "./gestures.js";
 import { specimens } from "./specimens.js";
 import { laboratory } from "./core.js";
 import { makeRoom } from "./room.js";
-import { archive, credit } from "./photos.js";
+import { crop, credit } from "./photos.js";
 import { microscope } from "./microscope.js";
 import { spill } from "./film.js";
 const $ = (s) => document.querySelector(s);
@@ -57,34 +57,19 @@ async function start() {
     const { wasm, bay, cards } = window.media;
     const lab = laboratory(Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0)));
     const { files, studies, text } = lab;
-    const photos = archive(studies),
+    const photos = lab.photos,
         photoFor = (id) => photos[id - 13];
     const [sky, drop] = await Promise.all([bay, window.media.drop].map(load));
     const { previews: images, image } = specimens(lab.brush, cards, drop);
     const photoImages = await Promise.all(window.media.photos.map(load));
     const [atlas, cases] = await Promise.all([window.media.stains, window.media.cases].map(load));
-    const size = Math.floor(atlas.width / 2);
-    for (let i = 0; i < photos.length - 5; i++) {
-        const tile = document.createElement("canvas");
-        tile.width = tile.height = size;
-        tile.getContext("2d").drawImage(atlas, -(i % 2) * size, -Math.floor(i / 2) * size);
-        photoImages.push(tile);
-    }
-    // Preserve the entire frame and aspect ratio on the square measurement grid.
-    function paintPhoto(c, photo) {
-        const scale = 600 / Math.max(photo.width, photo.height),
-            w = photo.width * scale,
-            h = photo.height * scale;
-        c.fillStyle = "#eeeae3";
-        c.fillRect(0, 0, 600, 600);
-        c.drawImage(photo, (600 - w) / 2, (600 - h) / 2, w, h);
-    }
+    for (let i = 0; i < 4; i++) photoImages.push(crop(lab, atlas, 1, i));
     for (const photo of photoImages) {
         const thumbnail = document.createElement("canvas");
         thumbnail.width = thumbnail.height = 240;
         const c = thumbnail.getContext("2d");
         c.scale(0.4, 0.4);
-        paintPhoto(c, photo);
+        crop(lab, photo, 0, 0, c);
         images.push(thumbnail);
     }
     const openLens = microscope(lab.touch, photos, photoImages, (n) => {
@@ -195,7 +180,7 @@ async function start() {
         if (!frame) frame = requestAnimationFrame(render);
     }
     function paint(c, slide, preview = null, wire = false, alternate = ui.alternate) {
-        if (photoFor(slide)) paintPhoto(c, photoImages[slide - 13]);
+        if (photoFor(slide)) crop(lab, photoImages[slide - 13], 0, 0, c);
         else c.drawImage(image(slide - 1), 0, 0, 600, 600);
         return raster(c, lab.drawing(slide, alternate, preview), wire);
     }
@@ -237,7 +222,7 @@ async function start() {
             v.fillRect(shift + 8, 8, 115, 24);
             v.fillStyle = "white";
             v.font = "12px monospace";
-            v.fillText(num(slide) + " / " + studies[slide - 1][0], shift + 15, 24);
+            v.fillText(text(9, slide, 2), shift + 15, 24);
         }
         show(id(), 0, 1);
         if (other()) show(other(), pair ? w / 2 : 0, pair ? 1 : 0.4);
@@ -339,9 +324,8 @@ async function start() {
         b.title = name;
         b.innerHTML = '<img alt="" src="' + images[i].toDataURL() + '">' + num(n);
         b.onclick = () => run(n + 31);
-        $(n >= 18 ? "#patterns" : photoFor(n) ? "#photos" : "#slides").append(b);
-        $("#choose").add(new Option(num(n) + " · " + name, n));
-        $("#compare").add(new Option(num(n) + " · " + name, n));
+        $(text(9, n)).append(b);
+        for (const field of ["#choose", "#compare"]) $(field).add(new Option(text(9, n, 1), n));
     });
     for (let action = 1; action <= 31; action++) {
         const selector = text(5, action);
