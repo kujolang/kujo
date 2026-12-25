@@ -309,8 +309,8 @@ adoption. Use process isolation for workloads that require it.
 | ID | State | Required evidence for each applicable delivery |
 |---|---|---|
 | V1 | Active | Run the owning repository's targeted tests. In Kujo run `cargo fmt --check`, `cargo check` and targeted Rust tests. For runtime changes run the full suite and VM and dual language gates from [AGENTS.md](../AGENTS.md). |
-| V2 | Active | For CLI payload changes update [machine contracts](CLI_MACHINE_READABLE_CONTRACTS.md), CLI JSON tests, diagnostics goldens where affected and [changelog](../CHANGELOG.md) together. Exercise an existing consumer. |
-| V3 | Active | For new effects verify restricted denial, least-permission success, limits, cancellation and redaction. Record which limits the runtime enforces, which require the host and which are estimates. |
+| V2 | Verified | [Consumer checks](audits/serious-scripting-qualification.md#v2--consumer-contracts). For CLI payload changes update [machine contracts](CLI_MACHINE_READABLE_CONTRACTS.md), CLI JSON tests, diagnostics goldens where affected and [changelog](../CHANGELOG.md) together. Exercise an existing consumer. |
+| V3 | Verified | [Effect limits and platform checks](audits/serious-scripting-qualification.md#v3--who-enforces-each-limit). For new effects verify restricted denial, least-permission success, limits, cancellation and redaction. Record which limits the runtime enforces, which require the host and which are estimates. |
 | V4 | Verified | [Release samples and budgets](audits/serious-scripting-qualification.md#v4--verified-for-the-specified-workloads). For performance claims record comparable release builds, input size, target, repetitions and raw outcomes against S3. Set budgets before qualification. Report regressions and unsupported measurements. |
 | V5 | Open | [Trial and return sheet prepared](SERIOUS_SCRIPTING_TRIAL.md). Have an independent user follow the documented path on a clean installation. Record time to first success, errors, intervention and rollback. Link evidence by initiative and target before changing release claims. |
 

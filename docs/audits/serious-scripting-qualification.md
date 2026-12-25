@@ -39,9 +39,17 @@ Clippy in CI. A metadata scan does not establish test or release status.
 
 ## V2 · consumer contracts
 
+The all-feature discovery catalog at 12d4c58e reports 481 names (106
+precise, 276 partial, 99 dynamic, zero missing). The two extra partial
+entries since A describe the format-dependent record cursor and the
+pipeline result. The [JSON suite](../../tests/cli_json_contracts.rs)
+passed all 23 cases on macOS x64, including the new cross-command checks.
+The Linux release job and local development build each passed the 84
+consumer checks from E.
+
 | Surface | Compatibility boundary | Verification |
 |---|---|---|
-| Strict checking | Plain check stays opt-in for type failures. Strict error JSON goes to stderr with exit 4. Editor diagnostics keep warning severity. | [CLI JSON regression](../../tests/cli_json_contracts.rs) checks both LSP flag orders, code, message and coordinates. [Phase A](../../tests/serious_scripting.rs) checks ordinary calls, imports and absence of execution. |
+| Strict checking | Plain check keeps its existing behavior. Strict error JSON goes to stderr with exit 4. Editor diagnostics keep warning severity. | [CLI JSON regression](../../tests/cli_json_contracts.rs) checks both LSP flag orders, code, message and coordinates. [Phase A](../../tests/serious_scripting.rs) checks ordinary calls, imports and absence of execution. |
 | Discovery | [kujo.api/v1](../CLI_MACHINE_READABLE_CONTRACTS.md#offline-builtin-discovery) is additive. Capability arrays describe static grants. | Full inventory and reviewed uncertainty reasons, pagination, aliases, examples, effect flags and exact selectors. |
 | Script argv | No leakage of runner flags into an empty argv. Preserve literal separators. | [Phase B](../../tests/serious_scripting_phase_b.rs) runs the existing measurement CLI and report in both modes. |
 | Recovery and host output | Script-owned JSON and exit statuses are separate from native CLI diagnostics. | [Phase D](../../tests/serious_scripting_phase_d.rs) compares receipts. [Phase E](../../tests/serious_scripting_phase_e.rs) compares fixed responses and status against the S2 oracle. |
@@ -59,7 +67,32 @@ describe these changes. No diagnostic golden was replaced.
 | D | Offline replay needs read only. Live synthetic capture needs network client and write. The local fake requires explicit approval and fresh clock checks. Deletion and receipt execution have separate grants. | Keep state private, preserve the same operation key and destination, and resolve ambiguous outcomes without resubmission. No general exactly-once claim. |
 | E | The fixed wrapper grants no host effects, accepts at most 65,536 bytes, returns at most 8,192 bytes and rejects unknown selectors. | The caller controls the child, time limit, cancellation and protocol verification. In-process cancellation is cooperative. A restricted script alone is not a sandbox. |
 
+The [restricted mode tests](../../tests/serious_scripting_phase_c.rs)
+passed all six cases on Intel macOS, including a denied read, permission
+for just the cursor, sink denial without a write grant, and redaction in
+both parent drains and the saved file. All six recovery tests and both
+AI replay controls passed, including local Eval 80d22be and RunLedger
+ab0ec5d. The [hosted pipeline matrix](https://github.com/kujolang/kujo/actions/runs/51794166299)
+at 12d4c58e checked backpressure, byte equality, early exit, startup failure,
+timeout, cancellation and redaction with all features. Measurements are
+one development run per input, in bytes. Unix measures the parent process.
+Windows samples the retained process handle. Each passed the memory gate.
+
+| System | 4 MiB | 40 MiB |
+|---|---:|---:|
+| Linux x64 | 49,377,280 | 49,201,152 |
+| Linux arm64 | 38,244,352 | 38,178,816 |
+| macOS x64 | 11,083,776 | 11,001,856 |
+| macOS arm64 | 22,528,000 | 22,593,536 |
+| Windows x64 | 13,496,320 | 13,131,776 |
+
 ## V5 · prepared, independent observation outstanding
+
+The developer rehearsal on 12d4c58e returned true for the restricted
+pipeline, the S2 totals at two rows per batch, no output file on key
+budget rejection, and the expected denied and granted process outcomes.
+The local dropped-reply exercise reached awaiting evaluation through
+resume. The host accepted version 1 and rejected version 2 with exit 4.
 
 [Participant instructions and return sheet](../SERIOUS_SCRIPTING_TRIAL.md)
 separate the no-install recipient from the developer workstation. On Intel
