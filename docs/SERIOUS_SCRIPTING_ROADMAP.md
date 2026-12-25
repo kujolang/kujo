@@ -217,7 +217,9 @@ the boundary and unsupported shapes produce an explicit diagnostic.
 
 ## Phase D
 
-**Active · 2026-12-25.** [Audit and evidence](audits/serious-scripting-phase-d.md)
+**Verified · 2026-12-25.** [Audit and evidence](audits/serious-scripting-phase-d.md)
+covers S4 and all nine initiative rows. [Run the example](RECOVERABLE_ORDERS.md)
+on a retained POSIX host with a cooperating local destination.
 
 **Recover without duplicating a write.** Use the local publish fixture in S4.
 Keep three operations distinct. Planning describes expected changes, replay
@@ -246,11 +248,11 @@ Owner — Dispatch with Ability, Workcell and example maintainers. Requires S4,
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 07a | Active | Build a small Kujo example for validate, render, publish and verify. Map each step to existing Dispatch operations. Document required state, input and tool identity, evidence and invalidation rules. |
-| 07b | Active | Expose a plan through the example. Label reads, proposed writes, required permissions and opaque commands. Verify planning performs no mutation at the destination and never executes an opaque command to discover its effects. |
-| 07c | Active | Persist the operation key before submission. Kill the controller before submission, after destination commit and after local acknowledgement. Restart with retained state and verify the destination before accepting or retrying work. |
-| 07d | Active | Exercise changed input, concurrent resume, missing authority, stale evidence and unavailable lookup. Block uncertain cases for review. Keep repair, approval and execution separate. Verify parent outputs before declaring success. |
-| 07e | Active | Register explicit cleanup for temporary files, record cleanup failure and preserve evidence for review. Attach a sanitized RunLedger receipt and use Eval to check final contents and the destination counter. |
+| 07a | Verified | Build a small Kujo example for validate, render, publish and verify. Map each step to existing Dispatch operations. Document required state, input and tool identity, evidence and invalidation rules. |
+| 07b | Verified | Expose a plan through the example. Label reads, proposed writes, required permissions and opaque commands. Verify planning performs no mutation at the destination and never executes an opaque command to discover its effects. |
+| 07c | Verified | Persist the operation key before submission. Kill the controller before submission, after destination commit and after local acknowledgement. Restart with retained state and verify the destination before accepting or retrying work. |
+| 07d | Verified | Exercise changed input, concurrent resume, missing authority, stale evidence and unavailable lookup. Block uncertain cases for review. Keep repair, approval and execution separate. Verify parent outputs before declaring success. |
+| 07e | Verified | Register explicit cleanup for temporary files, record cleanup failure and preserve evidence for review. Attach a sanitized RunLedger receipt and use Eval to check final contents and the destination counter. |
 
 **Pass** when the lost-reply case produces one confirmed publication on the
 cooperating fixture, unknown outcomes remain blocked and a new operator can

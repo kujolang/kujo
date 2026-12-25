@@ -150,3 +150,9 @@ with a fresh destination. Substitute `jsonl tests/fixtures/phase_c/orders.jsonl`
 for the format and input to read the equivalent typed records. The last two
 arguments bound rows per batch and paid currencies. See the
 [record and validation contracts](../docs/audits/serious-scripting-phase-c.md).
+
+### Recoverable orders
+
+Run `kujo run --untrusted --allow-fs-read examples/recovery/replay.kujo -- examples/recovery/orders.json us 0`
+for the approved offline report. The [operator guide](../docs/RECOVERABLE_ORDERS.md)
+covers the recorded failure and the separate local lost-reply demonstration.

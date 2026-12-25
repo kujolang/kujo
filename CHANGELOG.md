@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add a synthetic HTTP replay bundle and a local recoverable publication example
+  with explicit approval, cleanup repair, Eval checks and RunLedger receipts.
+
 - Add concurrent argv pipelines with bounded byte captures (`pipe_bytes`) and
   a common bounded CSV and JSONL file cursor (`read_records`).
 
