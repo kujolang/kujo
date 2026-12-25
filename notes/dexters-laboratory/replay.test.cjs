@@ -45,8 +45,27 @@ const { mkdirSync } = require("node:fs");
         await p.waitForSelector("#loading", { state: "hidden", timeout: 60000 });
         await open();
         assert.match(await p.innerText("#round"), /exercise 2/i);
+        await p.tap("#trial [data-close]");
+        const client = await p.context().newCDPSession(p);
+        for (const [type, x] of [
+            ["touchStart", 680],
+            ["touchMove", 175],
+            ["touchEnd", null],
+        ])
+            await client.send("Input.dispatchTouchEvent", {
+                type,
+                touchPoints: x ? [{ x, y: 180 }] : [],
+            });
+        await p.waitForTimeout(900);
+        await p.touchscreen.tap(580, 151);
+        await p.waitForSelector("#dossier[open]");
+        assert.match(await p.innerText("#caseLinks"), /S3 .*S4/);
+        await p.tap("#paired");
+        assert.equal(await p.inputValue("#choose"), "20");
+        assert.equal(await p.inputValue("#compare"), "21");
+        await p.screenshot({ path: "verification/paired.jpg", scale: "css" });
         assert.deepEqual(errors, []);
-        console.log("Reconstruction, playback, score and reload passed");
+        console.log("Reconstruction, playback, score, reload and linked case comparison passed");
     } finally {
         await browser.close();
     }

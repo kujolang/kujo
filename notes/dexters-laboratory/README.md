@@ -9,13 +9,14 @@ npm test
 npm run test:browser
 npm run test:mobile
 npm run test:archive
+npm run test:replay
 ```
 
-The browser tests use locally installed Google Chrome. The mobile test sends two-finger input at a 390 × 844 viewport, checks zoom and annotation isolation, and rotates to 844 × 390 for the hidden interactions. It writes bench, drawer, comparison, measurement, wall, report and narrow-screen screenshots plus an exported JSON study under `verification/`. The build embeds the twelve SVG geometry fixtures, synthetic droplet and Miami exterior textures, the renderer and Blood module. Oswald, Caveat and Barlow Condensed fonts are bundled locally with their license notices alongside the Three.js license. The source template is `index.html`. The original `room.png` is the art reference. The furnishings and instruments are modeled in `room.js`.
+The browser tests use locally installed Google Chrome. The mobile test sends two-finger input at a 390 × 844 viewport, checks zoom and annotation isolation, and rotates to 844 × 390 for the hidden interactions. It writes bench, drawer, comparison, measurement, wall, report and narrow-screen screenshots plus an exported JSON study under `verification/`. The build embeds the twelve SVG geometry fixtures, synthetic droplet and Miami exterior textures, the renderer and Blood module. Oswald, Caveat and Barlow Condensed fonts are bundled locally with their license notices alongside the Three.js license. The source template is `index.html`. The original `room.png` is the art reference. The furnishings and instruments are modeled in `scene.blood`. Three.js creates their meshes in `room.js`.
 
 ## Photo archive
 
-The bench starts with S1. **Stain patterns** includes droplets, pooling, a trail and a partial footwear transfer (S1–S4). The four views in slides/stains.webp and six prints in slides/cases.webp are AI-generated training artwork. All case identities and scenes are fictional. Swipe horizontally across the bench to turn toward either board, then tap any pinned photo to open its case. Pinch and drag the enlargement or use the zoom slider. Switch between the portrait, scene and exhibits using thumbnails. Inspect loads the selected stain and Report opens its form. S3 and S4 share the rear lot file. Existing sessions resume on the saved slide. Select **Photo archive** or **Slides** to use P1–P5. These are full-frame photographs, letterboxed to preserve aspect ratio. Annotations use a 600 × 600 display grid. Values are not physical measurements. Each photograph includes attribution in Inspect and in its report. No answer key applies.
+The bench starts with S1. **Stain patterns** includes droplets, pooling, a trail and a partial footwear transfer (S1–S4). The four views in slides/stains.webp and six prints in slides/cases.webp are AI-generated training artwork. All case identities and scenes are fictional. Swipe horizontally across the bench to turn toward either board, then tap any pinned photo to open its case. Pinch and drag the enlargement or use the zoom slider. Switch between the portrait, scene and exhibits using thumbnails. Inspect loads the selected stain and Report opens its form. S3 and S4 share the rear lot file. Tap Ruth Bell on the victims board, then **Compare S3 + S4** to inspect both exhibits. The case and report show live mark and exclusion counts. Case activity includes earlier entries even after a clear, and follows undo and redo. The link comes from the fictional case log and implies no scientific match. Existing sessions resume on the saved slide. Select **Photo archive** or **Slides** to use P1–P5. These are full-frame photographs, letterboxed to preserve aspect ratio. Annotations use a 600 × 600 display grid. Values are not physical measurements. Each photograph includes attribution in Inspect and in its report. No answer key applies.
 
 On a phone, turn to landscape and reset the view. Tap the sheet beside the keyboard for a paper report, the red-capped vial for a 3.8-second simulated spill, or a black microscope eyepiece to explore the three photomicrographs. Blood owns spill timing and simulation. The fixed-step solver moves liquid between cells, and the WebGL shader uses local thickness and slope to render highlights. Tap the spill to clear it early. Reduced motion uses a brief stationary tint. The lab opens at night. Tap the desk lamp to switch to daylight and again for night. Try the box latch and coffee cup too.
 
@@ -31,6 +32,12 @@ Autosave uses browser-local storage when available. Download JSON before moving 
 
 Slides 01–12 remain synthetic exercises. The droplet texture is mapped onto the source ellipses. The first three caliper standards retain precise outlines. The other samples vary the edge texture while preserving center positions and axis angles. Measurements use a 600 × 600 source grid with the origin at top left. Angle is modulo 180 degrees, with no orientation for circles. Authored threads use a 3 px center tolerance. Free observations are recorded without claiming a match. No real evidence intake or physical reconstruction is supported.
 
+## 3D reconstruction
+
+Choose **3D reconstruction** from the Study mode menu above the bench. Drag to orbit, pinch to zoom or use the preset views. Play or scrub the six simulated paths. Select a numbered path and check your answer. Exercises alternate between finding a different launch point and identifying the first landing. Paths toggles the lines, including after playback ends. The simulation uses model units and known starting conditions. It cannot determine an origin from a photograph.
+
+Study format v1 retains the case journal and optionally saves the exercise and score in `reconstruction`. Older studies still open. The 3D exercise runs separately from plate annotation.
+
 ## Blood build
 
 The tested compiler was Blood 0.0.22 (#22a8a91f) on Linux x86_64 with Clang and wasm-ld 21. Rebuild in this directory with the compiler and linker on PATH, then repeat the web build and tests.
@@ -39,7 +46,22 @@ The tested compiler was Blood 0.0.22 (#22a8a91f) on Linux x86_64 with Clang and 
 blood build lab.main --target wasm32-unknown-unknown --emit cdylib -o lab.wasm
 ```
 
-Blood owns the journal, state transitions, caliper and thread calculations, reference scoring, guided sequence and carrier motion. The host supplies memory, note strings, input, browser storage, drawing and report serialization. Three.js renders the room and maps ray hits to source coordinates. The overhead editing station uses a flat canvas so perspective cannot distort measurements. If WebGL fails, the overhead station remains available. There is no external service.
+Keep all Blood sources together when compiling. The lab runs locally in the browser.
+
+- `main.blood`, `journal.blood` and `reports.blood` own the study journal, validation, grading, case links, report observations and labels.
+- `scene.blood`, `camera.blood` and `drawing.blood` describe the 3D lab, animations, board layout and annotation geometry.
+- `interaction.blood` and `optics.blood` handle station transitions, inspector tools, gestures and coordinate transforms.
+- `liquid.blood` simulates the spill. `reconstruction.blood` and `projection.blood` generate, score and project the trajectory exercises.
+- JavaScript handles browser events, memory, note strings, storage, file serialization and rendering through Three.js, WebGL and Canvas. The flat inspection canvas remains available without WebGL.
+
+The migration moved the Blood share from 204 of 2,902 lines at c1386293 to 3,597 of 5,865 (61.3%). This counts physical lines of application source, including comments and blank lines. Formatting affects this measure. It says nothing about execution time or download size. To reproduce the two counts, run
+
+```sh
+wc -l $(git ls-files '*.blood' | grep -v '^package.blood$')
+wc -l $(git ls-files '*.js' | grep -Ev '^(core.test|bundle)\.js$')
+```
+
+The count excludes the package declaration, HTML and CSS, tests, build scripts, dependencies and generated artifacts.
 
 The desktop Chrome smoke test on an Intel i7-9750H with Radeon Pro 5300M via ANGLE Metal at 1340 × 800 measured six synchronized zoom frames at 31, 33, 30, 28, 29 and 28 ms. This small sample includes readback and excludes startup. Mobile checks use Chrome touch emulation.
 
