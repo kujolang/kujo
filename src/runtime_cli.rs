@@ -213,6 +213,9 @@ enum Commands {
         /// Permit the executable to open files for reading
         #[arg(long)]
         allow_fs_read: bool,
+        /// Permit the executable to redirect stdout to a named file, creating or truncating it
+        #[arg(long)]
+        allow_fs_write: bool,
         /// Create a new ELF executable at this path
         #[arg(short, long)]
         output: PathBuf,
@@ -1819,9 +1822,11 @@ async fn async_main(cli: Cli) {
             }
         }
         Commands::Run(_) => unreachable!("run is dispatched before entering an executor"),
-        Commands::Native { file, output, allow_fs_read } => {
+        Commands::Native { file, output, allow_fs_read, allow_fs_write } => {
             let (_, _, program) = parse_kujo_program(&file);
-            if let Err((message, code)) = native::compile(&program, &output, allow_fs_read) {
+            if let Err((message, code)) =
+                native::compile(&program, &output, allow_fs_read, allow_fs_write)
+            {
                 report_cli_error_and_exit(message, code);
             }
         }

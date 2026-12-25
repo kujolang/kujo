@@ -33,6 +33,7 @@ fn rejects_unsupported_programs_before_codegen() {
         "syscall(60, 0)".into(),
         "native_input(1, 1)".into(),
         "native_open(1)".into(),
+        "native_redirect(\"out\")".into(),
         "native_open_path(\"input\")".into(),
         "native_kind(\"input\")".into(),
         "native_set(1, 0, 0)".into(),
