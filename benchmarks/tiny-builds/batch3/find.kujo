@@ -193,6 +193,26 @@ func testNode(op,arg,path,name,kind,stats,follow,tmp) {
     native_warn("find: unknown predicate '") native_warn(op) native_warn("'\n") native_exit(1)
     return false
 }
+// Validate even when short-circuiting would skip the predicate at runtime.
+func predicate(op) {
+    if op == "-name" { return true }
+    if op == "-iname" { return true }
+    if op == "-path" { return true }
+    if op == "-ipath" { return true }
+    if op == "-wholename" { return true }
+    if op == "-iwholename" { return true }
+    if op == "-lname" { return true }
+    if op == "-ilname" { return true }
+    if op == "-type" { return true }
+    if op == "-xtype" { return true }
+    if op == "-inum" { return true }
+    if op == "-links" { return true }
+    if op == "-perm" { return true }
+    if op == "-samefile" { return true }
+    if op == "-used" { return true }
+    if op == "-size" { return true }
+    return op == "-printf"
+}
 func takesArg(op) {
     if op == "-print" { return false }
     if op == "-print0" { return false }
@@ -241,6 +261,7 @@ func evaluate(path,name,root,depth,kind,stats,opts,stack,follow,tmp,argv) {
             done = native_and(mask,4) != 0 negate = native_and(mask,8) != 0
         } else {
             if op == "-depth" { continue } if op == "-d" { continue } if op == "-follow" { continue }
+            if op == "-files0-from" { p = p + 1 continue }
             if op == "-mindepth" { p = p + 1 continue } if op == "-maxdepth" { p = p + 1 continue }
             if op == "-exec" {
                 mut used := 0
@@ -284,22 +305,13 @@ func evaluate(path,name,root,depth,kind,stats,opts,stack,follow,tmp,argv) {
 }
 // Explicit depth-first stack. getdents64 returns a reusable batch, so
 // retain only the batches on the current path, reclaiming them on ascent.
-func walk(root,opts,pattern,seen) {
+func walk(root,opts,out,names,frames,batches,stats,tmp,stack,argv,ancestors) {
     if native_size(root) > 4095 { native_warn("path too long\n") return 1 }
     mut used := 0
-    let out := native_alloc(65536)
-    let names := native_alloc(4096)
     native_copy_into(names,0,root)
-    let frames := native_alloc(2049 * 48)
-    let batches := native_alloc(2049 * 8192)
-    let stats := native_alloc(144)
     let complex := native_get_word(opts,5) != 0
     let post := native_get_word(opts,7) != 0
     let policy := native_get_word(opts,8)
-    let tmp := native_alloc(144)
-    let stack := native_alloc((native_argc() + 1) * 8)
-    let argv := native_alloc(131072)
-    let ancestors := native_alloc(32784)
     mut depth := 0 mut len := native_size(root) mut base := 0
     mut j := 0
     while j + 1 < len { if native_byte(root,j) == 47 { base = j + 1 } j = j + 1 }
@@ -359,13 +371,10 @@ func walk(root,opts,pattern,seen) {
                 }
             } }
             if show {
-                let name := native_span(path,base,len)
-                if matches(name,pattern,native_get_word(opts,3) != 0) {
-                    if used + len >= 65536 { native_write(native_view(out,used),1) used = 0 }
-                    native_copy_into(out,used,path) used = used + len
-                    if native_get_word(opts,4) == 1 { native_set(out,used,0) } else { native_set(out,used,10) }
-                    used = used + 1
-                }
+                // Only default printing reaches the simple type/depth path.
+                if used + len >= 65536 { native_write(native_view(out,used),1) used = 0 }
+                native_copy_into(out,used,path) used = used + len
+                native_set(out,used,10) used = used + 1
             }
             if descend {
                 mut dir := native_dir(path)
@@ -440,7 +449,7 @@ func checkType(s,a) {
 let opts := native_alloc(88)
 mut files := "" mut groups := 0
 native_put_word(opts,0,2147483647)
-mut pattern := "*" mut i := 1 mut complex := false
+mut i := 1 mut complex := false
 while i <= native_argc() {
     let s := native_arg(i)
     if s == "-H" { native_put_word(opts,8,1) complex = true }
@@ -464,7 +473,7 @@ while i <= native_argc() {
     if s == "-files0-from" {
         if roots != first { native_warn("find: extra operand '") native_warn(native_arg(roots)) native_warn("'\nfile operands cannot be combined with -files0-from\n") native_exit(1) }
         if i > native_argc() { native_warn("find: missing argument to -files0-from\n") native_exit(1) }
-        files = native_arg(i) i = i + 1 native_put_word(opts,5,i) continue
+        files = native_arg(i) if files == "" { fail() } i = i + 1 continue
     }
     if s == "-D" { if i > native_argc() { native_warn("find: Missing argument after the -D option.\n") native_exit(1) } }
     if s == "-maxdepth" { native_put_word(opts,0,number(native_arg(i))) i = i + 1 continue }
@@ -526,12 +535,13 @@ while i <= native_argc() {
         groups = groups - 1 continue
     } if s == "," { continue }
     if takesArg(s) {
-        if i > native_argc() { native_warn("find: unknown predicate '") native_warn(s) native_warn("'\n") native_exit(1) }
+        if predicate(s) { if i > native_argc() { fail() } }
+        else { native_warn("find: unknown predicate '") native_warn(s) native_warn("'\n") native_exit(1) }
         i = i + 1
     }
 }
 if groups != 0 { fail() }
-if files == "" { if complex { native_put_word(opts,5,first) } }
+if complex { native_put_word(opts,5,first) }
 mut data := ""
 if files != "" {
     let fd := native_open_path(files)
@@ -544,6 +554,16 @@ if files != "" {
     }
     data = native_collect(fd) native_close(fd)
 }
+// One traversal workspace per invocation. Entering a directory resets its frame.
+let out := native_alloc(65536)
+let names := native_alloc(4096)
+let frames := native_alloc(2049 * 48)
+let batches := native_alloc(2049 * 8192)
+let stats := native_alloc(144)
+let tmp := native_alloc(144)
+let stack := native_alloc((native_argc() + 1) * 8)
+let argv := native_alloc(131072)
+let ancestors := native_alloc(32784)
 i = roots mut status := 0 mut p := 0 mut idx := 0
 while true {
     mut root := "."
@@ -556,14 +576,10 @@ while true {
             native_warn("':") native_warn(native_number(idx,0)) native_warn(": invalid zero-length file name\n")
             status = 1 continue
         }
-        if native_get_word(opts,5) > native_argc() {
-            let check := native_bytes(144)
-            if native_lstat(root,check) == 0 { if kindOf(check) != 4 { native_write(root,1) native_write("\n",1) continue } }
-        }
     } else {
         if i < first { root = native_arg(i) } else { if i != roots { break } }
         i = i + 1
     }
-    if walk(root,opts,pattern,opts) != 0 { status = 1 }
+    if walk(root,opts,out,names,frames,batches,stats,tmp,stack,argv,ancestors) != 0 { status = 1 }
 }
 native_exit(status)

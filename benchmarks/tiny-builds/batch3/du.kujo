@@ -129,17 +129,12 @@ func excluded(path,name,list) {
 }
 // Explicit depth-first stack. getdents64 returns a reusable batch, so
 // retain only the batches on the current path, reclaiming them on ascent.
-func walk(root,opts,pattern,seen) {
+func walk(root,opts,pattern,seen,names,frames,batches,stats,ancestors) {
     if native_size(root) > 4095 { native_warn("path too long\n") return 1 }
-    let names := native_alloc(4096)
     native_copy_into(names,0,root)
-    let frames := native_alloc(2049 * 48)
-    let batches := native_alloc(2049 * 8192)
-    let stats := native_alloc(144)
     mut depth := 0 mut len := native_size(root) mut base := 0
     mut j := 0
     while j + 1 < len { if native_byte(root,j) == 47 { base = j + 1 } j = j + 1 }
-    let ancestors := native_alloc(32784)
     mut entering := true mut status := 0 mut hint := 0
     while true {
         let path := native_view(names,len)
@@ -348,6 +343,7 @@ if inodes {
 if native_get_word(opts,1) <= 0 { fail() }
 let exclusions := native_view(list,used)
 if i < native_argc() { native_put_word(opts,13,1) }
+mut paths := ""
 if files != "" {
     if i <= native_argc() {
         native_warn("du: extra operand '") native_warn(native_arg(i))
@@ -357,12 +353,23 @@ if files != "" {
     let fd := native_open_path(files)
     if native_error(fd) == 21 { native_warn("du: ") native_warn(files) native_warn(": Is a directory\n") native_exit(1) }
     if native_error(fd) != 0 { native_warn("du: cannot open '") native_warn(files) native_warn("' for reading: No such file or directory\n") native_exit(1) }
-    let data := native_collect(fd) native_close(fd)
-    mut p := 0 mut idx := 0
-    while p < native_size(data) {
-        mut end := native_find_byte(data,p,0)
-        if end < 0 { end = native_size(data) }
-        let name := native_span(data,p,end)
+    paths = native_collect(fd) native_close(fd)
+}
+// One traversal workspace per invocation. Entering a directory resets its frame.
+let names := native_alloc(4096)
+let frames := native_alloc(2049 * 48)
+let batches := native_alloc(2049 * 8192)
+let stats := native_alloc(144)
+let ancestors := native_alloc(32784)
+mut p := 0 mut idx := 0
+let first := i
+while true {
+    mut root := "."
+    if files != "" {
+        if p >= native_size(paths) { break }
+        mut end := native_find_byte(paths,p,0)
+        if end < 0 { end = native_size(paths) }
+        let name := native_span(paths,p,end)
         p = end + 1 idx = idx + 1
         if name == "" {
             native_warn("du: ") native_warn(files) native_warn(":") native_warn(native_number(idx,0))
@@ -371,12 +378,12 @@ if files != "" {
         if name == "-" { if files == "-" {
             native_warn("du: when reading file names from stdin, no file name of '-' allowed\n") status = 1 continue
         } }
-        if walk(name,opts,exclusions,seen) != 0 { status = 1 }
+        root = name
+    } else {
+        if i <= native_argc() { root = native_arg(i) } else { if i != first { break } }
+        i = i + 1
     }
-} else { if i > native_argc() { status = walk(".",opts,exclusions,seen) } }
-while i <= native_argc() {
-    if walk(native_arg(i),opts,exclusions,seen) != 0 { status = 1 }
-    i = i + 1
+    if walk(root,opts,exclusions,seen,names,frames,batches,stats,ancestors) != 0 { status = 1 }
 }
 if native_get_word(opts,6) == 1 { native_put_word(opts,8,0) report("total",native_get_word(opts,7),opts) }
 native_exit(status)

@@ -44,6 +44,19 @@ func trace(argv) {
     }
     native_warn("\n")
 }
+func checkProgram(i) {
+    if i <= native_argc() {
+        let prog := native_arg(i)
+        if native_find_byte(prog,0,47) >= 0 {
+            let stat := native_alloc(144)
+            let err := native_stat(prog,stat)
+            if err == -2 { native_warn("xargs: ") native_warn(prog) native_warn(": No such file or directory\n") native_exit(127) }
+            mut deny := !native_access(prog,1)
+            if native_and(native_get_word(stat,3),61440) == 16384 { deny = true }
+            if deny { native_warn("xargs: ") native_warn(prog) native_warn(": Permission denied\n") native_exit(126) }
+        }
+    }
+}
 func waitFor(pid) {
     let status := native_wait(pid)
     if status < 0 { return 1 }
@@ -155,17 +168,6 @@ while i <= native_argc() {
 if pattern != "" { skip = true }
 if lines > 0 { skip = true }
 if sep >= 0 { eof = "" }
-if i <= native_argc() {
-    let prog := native_arg(i)
-    if native_find_byte(prog,0,47) >= 0 {
-        let stat := native_alloc(144)
-        let err := native_stat(prog,stat)
-        if err == -2 { native_warn("xargs: ") native_warn(prog) native_warn(": No such file or directory\n") native_exit(127) }
-        mut deny := !native_access(prog,1)
-        if native_and(native_get_word(stat,3),61440) == 16384 { deny = true }
-        if deny { native_warn("xargs: ") native_warn(prog) native_warn(": Permission denied\n") native_exit(126) }
-    }
-}
 mut rows := 0
 let stdin := native_open(native_argc() + 1)
 mut offset := -1
@@ -227,6 +229,7 @@ while true {
                 if active == jobs { let rc := waitFor(native_get_word(pids,slot)) if rc != 0 { code = rc } active = active - 1 }
                 if code >= 124 { break }
                 if verbose { trace(native_view(buf,used)) }
+                if !ran { checkProgram(i) }
                 let child := native_spawn(native_view(buf,used))
                 if child < 0 { code = 1 break }
                 native_put_word(pids,slot,child) slot = slot + 1 if slot == jobs { slot = 0 }
@@ -250,6 +253,7 @@ while true {
         }
         let argv := native_view(buf,used)
         if verbose { trace(argv) }
+        if !ran { checkProgram(i) }
         let pid := native_spawn(argv)
         if pid < 0 { code = 1 break }
         native_put_word(pids,slot,pid)
