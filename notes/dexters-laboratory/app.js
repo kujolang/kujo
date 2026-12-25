@@ -98,11 +98,6 @@ async function start() {
     reduced.checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
     await lettering(lab.title, reduced);
     const ui = lab.controls;
-    function describe(row, sequence, slide) {
-        let line = lab.describe(row, sequence, slide);
-        if (row?.[0] === 4 || row?.[0] === 7) line += notes[row[5]] || "removed";
-        return line;
-    }
     const historyFor = (slide) => lab.document(2, notes, slide);
     let timeout;
     function alertUser(message) {
@@ -251,7 +246,7 @@ async function start() {
         display();
         credit($("#photoCredit"), photoFor(i));
         $("#amount").textContent = $("#width").value;
-        $("#readout").textContent = describe(lab.summary(i).mark);
+        $("#readout").textContent = lab.readout(notes);
         if (room) {
             room.threads(paint(ctx, i, null, station === "wall"));
             room.refresh();
@@ -375,7 +370,7 @@ async function start() {
     function input(op, x = 0, y = 0) {
         const effect = ui.input(op, x, y, Number($("#width").value));
         if (effect === 1) {
-            $("#readout").textContent = describe(ui.drag ?? lab.summary(id()).mark);
+            $("#readout").textContent = lab.readout(notes, true);
             optics();
         }
         if (effect === 2 || effect === 3) {

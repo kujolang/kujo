@@ -2,7 +2,104 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { laboratory } from "./core.js";
-const lab = () => laboratory(readFileSync("lab.wasm"));
+// Direct probes for isolated native exports. No diagnostic wrappers or
+// reference tables are instantiated by the shipping browser.
+function probes(
+    api,
+    { e, p, size, scope, stations, roomPtr, layout, synopsis, offsets, simulation, utf8, decode },
+) {
+    const { a, text } = api;
+    const contact = layout;
+    const last = (id, kind) => e.lab_last(p, size, id, kind);
+    function edit(op, x = 0, y = 0, u = 0, v = 0, w = 0) {
+        const code = e.lab_edit(p, size, op, x, y, u, v, w);
+        if (code) throw Error(text(7, code));
+    }
+    function rows(id, mode = 0) {
+        const n = e.lab_records(p, size, offsets, 4096, id, mode);
+        return Array.from(new Uint32Array(e.memory.buffer, offsets, n), (index) =>
+            mode === 2
+                ? { sequence: 1 + (index - 4) / 7, slide: a[index], row: a.slice(index + 1, index + 7) }
+                : Array.from(a.slice(index + 1, index + 7)),
+        );
+    }
+    function summary(id, mode = 0) {
+        e.lab_summary(p, size, synopsis, 14, id, mode);
+        const keys =
+            "group number count selected revealed score status note mark max width undo redo file".split(
+                " ",
+            );
+        const values = new Float64Array(e.memory.buffer, synopsis, 14);
+        const result = Object.fromEntries(keys.map((key, i) => [key, values[i]]));
+        const k = result.mark;
+        result.mark = k ? a.slice(k + 1, k + 7) : null;
+        return result;
+    }
+    const metrics = ([op, ...points]) => [0, 1, 2, 3].map((k) => e.lab_metric(k, ...points));
+    const references = Array.from({ length: 12 }, (_, i) => [
+        2,
+        ...[0, 1, 2, 3].map((k) => e.lab_ref(i, k)),
+        0,
+    ]);
+
+    Object.assign(api, {
+        edit,
+        metrics,
+        references,
+        rows,
+        summary,
+        describe: (row, sequence = 0, id = 0) =>
+            decode(e.lab_describe(utf8, 2048, sequence, id, ...(row ?? [0, 0, 0, 0, 0, 0]))),
+        prev: e.lab_prev,
+        caseId: e.lab_case,
+        review: (id) => decode(e.lab_review(p, size, id, utf8, 2048)),
+        revealAction: (challenge) => e.lab_reveal(p, size, +challenge),
+        mode: (m) => e.lab_mode(p, size, m),
+        pose: e.lab_pose,
+        flow: e.lab_flow,
+        next: e.lab_next,
+        tool: e.lab_tool,
+        extend: ([, x, y, u, v]) => [0, 1, 2, 3].map((k) => e.lab_clip(k, x, y, u, v)),
+        revealed: (id) => a[last(id, 6) + 1] === 6 && last(id, 6) > 0,
+        outcome: (id) => e.lab_outcome(p, size, id),
+    });
+    Object.assign(api.touch, {
+        pair(x, y, u, v) {
+            e.lab_pair(contact, 3, x, y, u, v);
+            const [cx, cy, d] = new Float64Array(e.memory.buffer, contact, 3);
+            return { x: cx, y: cy, d };
+        },
+        pan: e.lab_pan,
+        preview: e.lab_preview,
+        optics: (w, h, pair, zoom, pan) => {
+            e.lab_optics(scope, 8, w, h, +pair, zoom, ...pan);
+            return new Float64Array(e.memory.buffer, scope, 8);
+        },
+        point: (x, y, limit) => {
+            e.lab_point(scope, 8, x, y, +limit);
+            return Array.from(new Float64Array(e.memory.buffer, scope + 48, 2));
+        },
+        pinch: (h, x, y, dx, dy, ratio) => {
+            e.lab_pinch(scope, 8, h, x, y, dx, dy, ratio);
+            return Array.from(new Float64Array(e.memory.buffer, scope + 24, 2));
+        },
+    });
+    Object.assign(api.controls, {
+        visit: (name, graphics) => stations[e.lab_visit(scope, 32, stations.indexOf(name), +graphics)],
+    });
+    Object.assign(api.room, {
+        visible: (i) => !!e.lab_visible(roomPtr, 432, i),
+        board(right) {
+            e.lab_board(layout, 256, +right);
+            return new Float64Array(e.memory.buffer, layout, 256);
+        },
+        orbit: (x, y, z) => e.lab_orbit(roomPtr, 432, x, y, z),
+    });
+    Object.assign(api.trial, {
+        text: (field) => decode(e.lab_trial_text(simulation, 192, utf8, 2048, field)),
+    });
+}
+const lab = () => laboratory(readFileSync("lab.wasm"), probes);
 test("calipers, edges, circle and center distances", () => {
     const l = lab();
     assert.throws(() => l.edit(1, 0, 0, 0, 0, 1));

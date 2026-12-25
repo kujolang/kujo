@@ -126,3 +126,21 @@ pub fn document_row(
     }
     list[0].to_u32()
 }
+
+// Resolve previews and recorded marks using the same labels as the report.
+// Output -1 for the note index when there is no text to resolve.
+@export("lab_readout")
+pub fn readout(a: [f64], s: [f64], mut out: [u8], mut meta: [f64], preview: u32) -> u32 {
+    meta[0] = -1.0
+    if preview != 0 && (s[9] == 1.0 || s[9] == 4.0) {
+        if s[10] == 4.0 { meta[0] = s[15] }
+        return observation(mut out, 0, 0, s[10].to_u32(), s[11], s[12], s[13], s[14], s[15])
+    }
+    let p = last(a, a[2].to_u32(), 0).to_u64()
+    if p == 0 {
+        return observation(mut out, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+    let op = a[p + 1].to_u32()
+    if op == 4 || op == 7 { meta[0] = a[p + 6] }
+    observation(mut out, 0, 0, op, a[p + 2], a[p + 3], a[p + 4], a[p + 5], a[p + 6])
+}

@@ -323,7 +323,6 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
     return {
         switchLight,
         view,
-        orbit: engine.orbit,
         pick,
         render,
         threads,
