@@ -9,7 +9,10 @@ export function laboratory(bytes) {
         if (!pointer) throw Error("Cannot allocate the Blood engine");
         return pointer;
     };
-    const utf8 = allocate(2048),
+    const capacity = 1 + 8 * (4096 * 3 + 32),
+        plot = allocate(capacity * 8),
+        layout = allocate(256 * 8),
+        utf8 = allocate(2048),
         graph = allocate(16384 * 8),
         scratch = allocate(size * 8),
         offsets = allocate(4096 * 4),
@@ -32,6 +35,10 @@ export function laboratory(bytes) {
         ),
     );
     const room = {
+        board(right) {
+            e.lab_board(layout, 256, +right);
+            return new Float64Array(e.memory.buffer, layout, 256);
+        },
         model() {
             const n = e.lab_scene(graph, 16384);
             if (!n || n >= 1024) throw Error("Invalid room model");
@@ -172,6 +179,10 @@ export function laboratory(bytes) {
         files,
         describe: (row, sequence = 0, id = 0) =>
             decode(e.lab_describe(utf8, 2048, sequence, id, ...(row ?? [0, 0, 0, 0, 0, 0]))),
+        drawing(id, alternate, preview) {
+            e.lab_draw(p, size, plot, capacity, id, +alternate, ...(preview ?? [0, 0, 0, 0, 0, 0]));
+            return new Float64Array(e.memory.buffer, plot, capacity);
+        },
         rows,
         summary,
         prev: e.lab_prev,

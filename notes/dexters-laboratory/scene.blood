@@ -1,0 +1,469 @@
+namespace lab
+
+const steel: u32 = 1
+
+const black: u32 = 2
+const rubber: u32 = 3
+const cream: u32 = 4
+const teal: u32 = 5
+const dark: u32 = 6
+const gold: u32 = 7
+const wood: u32 = 8
+const glass: u32 = 9
+const white: u32 = 10
+const walnut: u32 = 11
+const edge: u32 = 12
+const slide_glass: u32 = 13
+const invisible: u32 = 14
+const deep_red: u32 = 15
+const cap_red: u32 = 16
+const monitor_led: u32 = 17
+const coffee: u32 = 18
+const pastry: u32 = 19
+const icing: u32 = 20
+const specimen: u32 = 21
+const bead: u32 = 22
+
+// Scene graph protocol. Record 0 holds the node count. Parent 0 is the room.
+// Every other parent precedes its children so the renderer can stream once.
+// Node fields: shape, parent, material, position XYZ, dimensions XYZ,
+// rounding, Euler XYZ, pick action, animation handle and texture index.
+const stride: u64 = 16
+const root: u32 = 0
+
+fn node(mut g: [f64], parent: u32, kind: u32, material: u32, x: f64, y: f64, z: f64) -> u32 {
+    let id = g[0].to_u32()+1
+    let p = id.to_u64()*stride
+    g[0] = id.to_f64()
+    g[p] = kind.to_f64()
+    g[p+1] = parent.to_f64()
+    g[p+2] = material.to_f64()
+    g[p+3] = x
+    g[p+4] = y
+    g[p+5] = z
+    id
+}
+
+fn rotate(mut g: [f64], id: u32, axis: u64, radians: f64) {
+    g[id.to_u64()*stride+10+axis] = radians
+}
+
+fn tag(mut g: [f64], id: u32, pick: u32, handle: u32) {
+    let p = id.to_u64()*stride
+    g[p+13] = pick.to_f64()
+    g[p+14] = handle.to_f64()
+}
+
+fn group(mut g: [f64], parent: u32, x: f64, y: f64, z: f64) -> u32 {
+    node(mut g,parent,0,0,x,y,z)
+}
+
+fn block(mut g: [f64], parent: u32, material: u32, x: f64, y: f64, z: f64, w: f64, h: f64, d: f64, rounding: f64) -> u32 {
+    let id = node(mut g,parent,1,material,x,y,z)
+    let p = id.to_u64()*stride
+    g[p+6] = w
+    g[p+7] = h
+    g[p+8] = d
+    g[p+9] = rounding
+    id
+}
+
+fn tube(mut g: [f64], parent: u32, material: u32, x: f64, y: f64, z: f64, top: f64, h: f64, base: f64) -> u32 {
+    let id = node(mut g,parent,2,material,x,y,z)
+    let p = id.to_u64()*stride
+    g[p+6] = top
+    g[p+7] = h
+    g[p+8] = base
+    id
+}
+
+fn ring(mut g: [f64], parent: u32, material: u32, x: f64, y: f64, z: f64, radius: f64, diameter: f64, segments: f64, sides: f64) -> u32 {
+    let id = node(mut g,parent,3,material,x,y,z)
+    let p = id.to_u64()*stride
+    g[p+6] = radius
+    g[p+7] = diameter
+    g[p+8] = segments
+    g[p+9] = sides
+    id
+}
+
+fn cabinet(mut g: [f64], x: f64, z: f64, count: u64) {
+    for j in 0..count {
+        let p = group(mut g,root,x+j.to_f64()*0.87,0.0,z)
+        block(mut g,p,dark,0.0,-0.53,0.0,0.86,1.0,0.78,0.0)
+        block(mut g,p,steel,0.0,0.0,0.0,0.87,0.09,0.85,0.0)
+        for k in 0..4 {
+            let drop = 0.225*k.to_f64()
+            block(mut g,p,teal,0.0,-0.2-drop,0.397,0.82,0.207,0.032,0.012)
+            block(mut g,p,steel,0.0,-0.16-drop,0.43,0.27,0.023,0.045,0.0)
+        }
+        for k in 0..3 {
+            let b = group(mut g,p,-0.31+0.135*k.to_f64(),0.044,0.1*(j%2).to_f64())
+            let h = 0.15+0.07*((k+j)%3).to_f64()
+            let color = if k == 1 { wood } else { teal }
+            tube(mut g,b,color,0.0,h/2.0,0.0,0.055,h,0.055)
+            tube(mut g,b,cream,0.0,h+0.025,0.0,0.034,0.06,0.034)
+            tube(mut g,b,black,0.0,h+0.062,0.0,0.041,0.025,0.041)
+            tube(mut g,b,cream,0.0,h*0.45,0.0,0.056,0.07,0.056)
+        }
+    }
+}
+
+const handle_windows: u32 = 1
+const handle_stage: u32 = 2
+const handle_carrier: u32 = 3
+const handle_rack: u32 = 4
+const handle_lid: u32 = 5
+const handle_secret: u32 = 6
+const handle_scope: u32 = 7
+const handle_crt: u32 = 8
+const handle_keyboard: u32 = 9
+const handle_sheet: u32 = 10
+const handle_vial: u32 = 11
+const handle_printer: u32 = 12
+const handle_paper: u32 = 13
+const handle_lamp: u32 = 14
+const handle_rotor: u32 = 15
+const handle_cup: u32 = 16
+const handle_breakfast: u32 = 17
+
+const pick_inspect: u32 = 1
+const pick_drawer: u32 = 2
+const pick_clasp: u32 = 3
+const pick_lens: u32 = 4
+const pick_wall: u32 = 5
+const pick_report: u32 = 6
+const pick_sheet: u32 = 7
+const pick_spill: u32 = 8
+const pick_lamp: u32 = 9
+const pick_coffee: u32 = 10
+
+@export("lab_scene")
+pub fn scene(mut g: [f64]) -> u32 {
+    if g.len() < 1024*stride { return 0 }
+    for i in 0..g.len() { g[i] = 0.0 }
+    architecture(mut g)
+    workbench(mut g)
+    archive(mut g)
+    microscope(mut g)
+    terminal(mut g)
+    instruments(mut g)
+    refreshments(mut g)
+    cabinet(mut g,-3.55,-3.1,3)
+    cabinet(mut g,1.38,-3.66,5)
+    cabinet(mut g,1.0,-7.2,4)
+    g[0].to_u32()
+}
+
+fn architecture(mut g: [f64]) {
+    let windows = group(mut g,root,-3.97,0.0,-4.32)
+    tag(mut g,windows,0,handle_windows)
+    rotate(mut g,windows,1,0.57)
+    block(mut g,windows,teal,3.39,1.1,0.0,0.2,4.0,0.21,0.0)
+    for i in 0..3 {
+        let x = if i == 0 { -2.55 } else if i == 1 { 0.41 } else { 2.92 }
+        tube(mut g,windows,black,x,1.57,0.126,0.006,2.71,0.006)
+        tube(mut g,windows,gold,x,0.238,0.126,0.013,0.063,0.013)
+    }
+    block(mut g,windows,dark,-0.34,-0.4,0.0,7.32,1.15,0.2,0.0)
+    block(mut g,windows,cream,-0.34,0.18,0.0,7.32,0.07,0.36,0.0)
+    for i in 0..8 {
+        block(mut g,windows,steel,i.to_f64()-4.0,0.98,0.0,0.045,4.0,0.09,0.0)
+    }
+    for i in 0..24 {
+        let j = i.to_f64()
+        let blind = block(mut g,windows,steel,-0.34,0.29 + j * 0.115,0.09,7.32,0.025,0.115,0.0)
+        rotate(mut g,blind,0,0.23)
+    }
+    block(mut g,root,teal,3.0,1.0,-9.7,16.0,5.0,0.2,0.0)
+    block(mut g,root,dark,-1.12,0.96,-5.0,0.66,4.0,0.1,0.0)
+    for i in 0..2 {
+        let x = if i == 0 { -0.78 } else { 0.43 }
+        block(mut g,root,dark,x,0.55,-4.91,0.105,3.3,0.16,0.0)
+        block(mut g,root,steel,x,0.55,-4.81,0.027,3.3,0.015,0.0)
+        block(mut g,root,teal,x,0.55,-7.6,0.13,3.3,4.55,0.0)
+    }
+    block(mut g,root,dark,-0.17,2.13,-4.9,1.32,0.15,0.18,0.0)
+    block(mut g,root,teal,-0.17,2.65,-4.91,3.0,0.89,0.14,0.0)
+    block(mut g,root,cream,-0.18,0.7,-9.12,0.94,2.95,0.08,0.0)
+    block(mut g,root,glass,-0.18,0.94,-9.0,0.74,1.65,0.05,0.0)
+    block(mut g,root,dark,-0.18,0.97,-9.02,0.73,1.65,0.08,0.0)
+    block(mut g,root,dark,5.0,1.0,-2.0,0.15,5.0,14.0,0.0)
+    block(mut g,root,dark,0.0,3.0,-3.0,14.0,0.2,14.0,0.0)
+    block(mut g,root,steel,0.0,-1.12,-2.0,14.0,0.1,14.0,0.0)
+    for i in 0..13 {
+        block(mut g,root,dark,i.to_f64()-6.0,-1.06,-3.0,0.012,0.005,12.0,0.0)
+    }
+    for row in 0..4 {
+        for col in 0..3 {
+            let x = col.to_f64()*3.0-3.0
+            let z = row.to_f64()*2.0-7.0
+            block(mut g,root,white,x,2.86,z,1.6,0.04,0.38,0.0)
+        }
+    }
+    for i in 0..5 {
+        let x = if i == 0 { -0.75 } else { 0.42+1.26*(i-1).to_f64() }
+        block(mut g,root,steel,x,0.94,-4.95,0.055,4.0,0.11,0.0)
+        if i != 4 {
+            block(mut g,root,glass,x+0.57,0.94,-4.95,1.12,4.0,0.025,0.0)
+        }
+    }
+    for i in 0..3 {
+        let y = if i == 0 { -0.84 } else if i == 1 { 0.33 } else { 2.15 }
+        block(mut g,root,steel,1.73,y,-4.95,5.0,0.055,0.1,0.0)
+    }
+    block(mut g,root,steel,0.28,0.33,-4.86,0.03,0.45,0.07,0.0)
+    for bay in 0..3 {
+        let x = 1.6+1.1*bay.to_f64()
+        block(mut g,root,dark,x,1.5,-4.03,1.06,1.24,0.51,0.0)
+        for shelf in 0..3 {
+            let y = 1.0+shelf.to_f64()*0.38
+            block(mut g,root,steel,x,y,-3.73,1.0,0.025,0.45,0.0)
+            for bottle in 0..6 {
+                let color = if bottle%3 == 0 { wood } else { cream }
+                tube(mut g,root,color,x-0.39+bottle.to_f64()*0.15,y+0.13,-3.66,0.053,0.22,0.053)
+            }
+        }
+        block(mut g,root,glass,x,1.5,-3.45,1.05,1.2,0.03,0.0)
+        block(mut g,root,steel,x,1.5,-3.43,0.025,1.24,0.04,0.0)
+    }
+    for side in 0..2 {
+        let x = if side == 0 { -1.94 } else { 1.72 }
+        tube(mut g,root,black,x,-0.29,-2.18,0.265,0.1,0.265)
+        tube(mut g,root,steel,x,-0.66,-2.18,0.04,0.69,0.04)
+        let rest = ring(mut g,root,steel,x,-0.77,-2.18,0.226,0.015,8.0,40.0)
+        rotate(mut g,rest,0,std.f64.PI/2.0)
+        for arm in 0..5 {
+            let foot = block(mut g,root,black,x,-1.0,-2.18,0.61,0.045,0.04,0.0)
+            rotate(mut g,foot,1,arm.to_f64()*0.63)
+        }
+    }
+}
+
+fn workbench(mut g: [f64]) {
+    block(mut g,root,steel,0.0,-0.095,0.0,6.4,0.18,2.6,0.035)
+    let stage = group(mut g,root,0.0,0.0,0.23)
+    tag(mut g,stage,pick_inspect,handle_stage)
+    block(mut g,stage,black,0.0,0.027,0.0,1.87,0.055,1.61,0.025)
+    block(mut g,stage,steel,0.0,0.063,0.0,1.84,0.05,1.58,0.02)
+    block(mut g,stage,white,0.0,0.09,0.0,1.65,0.018,1.39,0.01)
+    for i in 0..2 {
+        block(mut g,root,dark,5.6*i.to_f64()-2.8,-0.6,0.0,0.7,0.91,2.42,0.0)
+        let x = if i == 0 { -0.875 } else { 0.875 }
+        for j in 0..2 {
+            let z = if j == 0 { -0.735 } else { 0.735 }
+            tube(mut g,stage,black,x,0.09,z,0.019,0.006,0.019)
+            block(mut g,stage,steel,x,0.094,z,0.027,0.002,0.004,0.0)
+        }
+    }
+    let carrier = group(mut g,root,0.0,0.104,0.23)
+    tag(mut g,carrier,pick_inspect,handle_carrier)
+    let _ = block(mut g,carrier,glass,0.0,0.0,0.0,1.2,0.011,1.15,0.0)
+}
+
+fn archive(mut g: [f64]) {
+    let rack = group(mut g,root,-1.21,0.0,-0.8)
+    tag(mut g,rack,pick_drawer,handle_rack)
+    rotate(mut g,rack,1,0.19)
+    block(mut g,rack,walnut,0.0,0.125,0.0,1.02,0.25,0.66,0.02)
+    block(mut g,rack,black,0.0,0.252,0.0,0.96,0.01,0.58,0.0)
+    let lid = group(mut g,rack,0.0,0.26,-0.33)
+    tag(mut g,lid,0,handle_lid)
+    block(mut g,lid,walnut,0.0,0.035,0.33,1.025,0.07,0.67,0.013)
+    block(mut g,lid,walnut,0.0,-0.004,0.33,0.934,0.014,0.57,0.0)
+    for i in 0..2 {
+        let sign = 2.0*i.to_f64()-1.0
+        let x = sign*0.34
+        block(mut g,lid,wood,sign*0.478,-0.014,0.33,0.028,0.023,0.595,0.006)
+        block(mut g,lid,wood,0.0,-0.014,0.328+sign*0.286,0.945,0.023,0.026,0.006)
+        let hinge = tube(mut g,rack,gold,x,0.265,-0.317,0.018,0.142,0.018)
+        rotate(mut g,hinge,2,std.f64.PI/2.0)
+        block(mut g,rack,gold,x,0.283,-0.306,0.135,0.04,0.012,0.0)
+    }
+    let clasp = group(mut g,rack,0.0,0.19,0.34)
+    tag(mut g,clasp,pick_clasp,0)
+    block(mut g,clasp,gold,0.0,0.0,0.0,0.156,0.134,0.025,0.01)
+    block(mut g,clasp,steel,0.0,0.045,0.016,0.097,0.01,0.012,0.0)
+    for i in 0..2 {
+        let x = if i == 0 { -0.061 } else { 0.061 }
+        let screw = tube(mut g,clasp,black,x,-0.026,0.016,0.006,0.008,0.006)
+        rotate(mut g,screw,0,std.f64.PI/2.0)
+    }
+    block(mut g,clasp,invisible,0.0,0.0,0.021,0.224,0.175,0.03,0.0)
+    let secret = group(mut g,rack,0.0,0.065,0.323)
+    tag(mut g,secret,pick_clasp,handle_secret)
+    block(mut g,secret,walnut,0.0,0.0,-0.265,0.934,0.081,0.568,0.008)
+    block(mut g,secret,black,0.0,0.043,-0.26,0.902,0.009,0.52,0.0)
+    for j in 0..6 {
+        let x = (j.to_f64()-2.5)*0.143
+        block(mut g,secret,edge,x,0.05,-0.26,0.13,0.011,0.432,0.005)
+        block(mut g,secret,slide_glass,x,0.059,-0.26,0.128,0.008,0.43,0.0)
+        block(mut g,secret,cream,x,0.065,-0.083,0.121,0.002,0.063,0.0)
+        let dot = node(mut g,secret,4,specimen,x,0.064,-0.286)
+        g[dot.to_u64()*stride+15] = j.to_f64()
+    }
+    block(mut g,secret,walnut,0.0,0.012,0.026,0.96,0.106,0.032,0.01)
+    block(mut g,secret,gold,0.0,0.012,0.051,0.166,0.035,0.023,0.008)
+    block(mut g,rack,black,0.0,0.19,0.356,0.032,0.038,0.008,0.0)
+    for index in 0..12 {
+        let i = index.to_f64()
+        let piece = group(mut g,rack,(i - 5.5) * 0.077,0.325,0.0)
+        block(mut g,piece,slide_glass,0.0,0.0,0.0,0.015,0.277,0.48,0.005)
+        block(mut g,piece,edge,0.0,0.14,0.0,0.017,0.006,0.47,0.0)
+        block(mut g,piece,edge,0.0,0.045,0.237,0.017,0.19,0.007,0.0)
+        node(mut g,piece,4,bead,0.0,0.037,0.0)
+        block(mut g,piece,wood,0.0,-0.036,0.252,0.044,0.066,0.018,0.0)
+        tag(mut g,piece,32+index.to_u32(),32+index.to_u32())
+    }
+}
+
+fn microscope(mut g: [f64]) {
+    let scope = group(mut g,root,-1.86,0.0,0.02)
+    tag(mut g,scope,pick_inspect,handle_scope)
+    rotate(mut g,scope,1,0.77)
+    block(mut g,scope,rubber,0.0,0.04,0.0,0.67,0.08,1.0,0.04)
+    block(mut g,scope,cream,0.0,0.129,0.0,0.7,0.165,1.04,0.075)
+    let upright = block(mut g,scope,cream,0.0,0.56,-0.35,0.32,0.9,0.28,0.075)
+    rotate(mut g,upright,0,-0.12)
+    let head = block(mut g,scope,cream,0.0,1.0,-0.11,0.32,0.24,0.66,0.085)
+    rotate(mut g,head,0,-0.12)
+    tube(mut g,scope,black,0.0,0.24,0.15,0.175,0.07,0.175)
+    tube(mut g,scope,white,0.0,0.283,0.15,0.116,0.02,0.116)
+    block(mut g,scope,rubber,0.0,0.465,0.14,0.65,0.075,0.52,0.012)
+    block(mut g,scope,steel,0.0,0.51,0.14,0.44,0.017,0.22,0.0)
+    tube(mut g,scope,black,0.0,0.526,0.14,0.09,0.02,0.09)
+    for side in 0..2 {
+        let i = if side == 0 { -1.0 } else { 1.0 }
+        for j in 0..3 {
+            let color = if j == 1 { steel } else { black }
+            let r = 0.12-0.018*j.to_f64()
+            let dial = tube(mut g,scope,color,i*(0.19+j.to_f64()*0.053),0.38,-0.277,r,0.067,r)
+            rotate(mut g,dial,2,std.f64.PI/2.0)
+        }
+        let eye = group(mut g,scope,0.098 * i,1.15,0.04)
+        tag(mut g,eye,pick_lens,0)
+        rotate(mut g,eye,0,0.76)
+        tube(mut g,eye,cream,0.0,0.04,0.0,0.095,0.26,0.095)
+        tube(mut g,eye,rubber,0.0,0.25,0.0,0.066,0.24,0.066)
+        tube(mut g,eye,steel,0.0,0.31,0.0,0.068,0.015,0.068)
+        tube(mut g,eye,black,0.0,0.371,0.0,0.078,0.063,0.078)
+    }
+    tube(mut g,scope,black,0.0,0.895,0.145,0.15,0.16,0.15)
+    tube(mut g,scope,steel,0.0,0.815,0.145,0.197,0.055,0.197)
+    for i in 0..3 {
+        let j = i.to_f64()-1.0
+        let lens = group(mut g,scope,0.107 * j,0.796,0.16)
+        rotate(mut g,lens,2,0.56 * j)
+        tube(mut g,lens,steel,0.0,-0.08,0.0,0.054,0.17,0.043)
+        tube(mut g,lens,black,0.0,-0.17,0.0,0.044,0.02,0.044)
+        tube(mut g,lens,if j != 0.0 { gold } else { teal },0.0,-0.134,0.0,0.05,0.02,0.05)
+    }
+}
+
+fn terminal(mut g: [f64]) {
+    let crt = group(mut g,root,1.81,0.0,-0.24)
+    tag(mut g,crt,pick_wall,handle_crt)
+    rotate(mut g,crt,1,-0.43)
+    block(mut g,crt,cream,0.0,0.07,0.0,1.17,0.12,0.84,0.045)
+    tube(mut g,crt,black,0.0,0.161,0.0,0.31,0.09,0.31)
+    block(mut g,crt,cream,0.0,0.81,-0.16,1.28,1.08,0.95,0.105)
+    block(mut g,crt,cream,0.0,0.815,0.29,1.49,1.245,0.28,0.055)
+    block(mut g,crt,rubber,0.0,0.855,0.43,1.296,0.941,0.046,0.022)
+    for i in 0..5 {
+        let j = i.to_f64()
+        let knob = tube(mut g,crt,steel,0.14 + j * 0.088,0.285,0.447,0.023,0.028,0.023)
+        rotate(mut g,knob,0,std.f64.PI/2.0)
+    }
+    block(mut g,crt,monitor_led,0.6,0.28,0.44,0.059,0.017,0.02,0.0)
+    let keyboard = group(mut g,root,2.32,0.0,0.91)
+    tag(mut g,keyboard,pick_report,handle_keyboard)
+    rotate(mut g,keyboard,1,-0.34)
+    block(mut g,keyboard,cream,0.0,0.044,0.0,1.47,0.085,0.46,0.023)
+    for i in 0..5 {
+        for j in 0..17 {
+            if i == 4 && j >= 4 && j <= 10 { continue }
+            let color = if j >= 14 { steel } else { cream }
+            let x = (j.to_f64()-8.0)*0.082
+            let z = (i.to_f64()-2.0)*0.08
+            block(mut g,keyboard,color,x,0.101,z,0.073,0.046,0.068,0.01)
+        }
+    }
+    block(mut g,keyboard,cream,-0.09,0.101,0.16,0.55,0.046,0.07,0.0)
+    let sheet = group(mut g,root,1.215,0.012,0.71)
+    tag(mut g,sheet,pick_sheet,handle_sheet)
+    rotate(mut g,sheet,1,-0.19)
+    block(mut g,sheet,cream,0.0,0.0,0.0,0.46,0.009,0.63,0.0)
+    block(mut g,sheet,steel,-0.155,0.012,-0.258,0.018,0.006,0.127,0.003)
+    let printer = group(mut g,root,1.45,0.0,-3.21)
+    tag(mut g,printer,pick_report,handle_printer)
+    block(mut g,printer,cream,0.0,0.23,0.0,0.88,0.39,0.66,0.054)
+    block(mut g,printer,rubber,0.0,0.225,0.33,0.71,0.073,0.04,0.0)
+    let paper = block(mut g,printer,white,0.0,0.224,0.36,0.6,0.006,0.5,0.0)
+    tag(mut g,paper,0,handle_paper)
+}
+
+fn instruments(mut g: [f64]) {
+    let vial = group(mut g,root,-0.21,0.0,-0.77)
+    tag(mut g,vial,pick_spill,handle_vial)
+    tube(mut g,vial,steel,0.0,0.025,0.0,0.112,0.046,0.112)
+    tube(mut g,vial,slide_glass,0.0,0.21,0.0,0.082,0.36,0.082)
+    tube(mut g,vial,deep_red,0.0,0.161,0.0,0.075,0.24,0.075)
+    tube(mut g,vial,cream,0.0,0.142,0.0,0.083,0.067,0.083)
+    tube(mut g,vial,cap_red,0.0,0.396,0.0,0.098,0.092,0.098)
+    tube(mut g,vial,invisible,0.0,0.24,0.0,0.148,0.49,0.148)
+    let lamp = group(mut g,root,0.766,0.0,-0.97)
+    tag(mut g,lamp,pick_lamp,handle_lamp)
+    tube(mut g,lamp,black,0.0,0.035,0.0,0.168,0.07,0.168)
+    let lower_arm = tube(mut g,lamp,black,0.128,0.448,0.0,0.016,0.86,0.016)
+    rotate(mut g,lower_arm,2,-0.32)
+    let upper_arm = tube(mut g,lamp,steel,0.036,0.992,0.0,0.018,0.594,0.018)
+    rotate(mut g,upper_arm,2,1.05)
+    let pivot = tube(mut g,lamp,black,0.26,0.866,0.0,0.048,0.078,0.048)
+    rotate(mut g,pivot,0,std.f64.PI/2.0)
+    let hood = group(mut g,lamp,-0.25,1.07,0.0)
+    rotate(mut g,hood,2,-0.42)
+    tube(mut g,hood,dark,0.0,0.0,0.0,0.056,0.234,0.174)
+    tube(mut g,hood,white,0.0,-0.12,0.0,0.164,0.007,0.164)
+    let fan = group(mut g,root,-1.49,0.06,-3.09)
+    tube(mut g,fan,dark,0.0,0.03,0.0,0.19,0.06,0.19)
+    tube(mut g,fan,steel,0.0,0.22,0.0,0.024,0.41,0.024)
+    let rotor = group(mut g,fan,0.0,0.45,0.04)
+    tag(mut g,rotor,0,handle_rotor)
+    for j in 0..4 {
+        let spoke = group(mut g,rotor,0.0,0.0,0.0)
+        rotate(mut g,spoke,2,j.to_f64()*std.f64.PI/2.0)
+        block(mut g,spoke,teal,0.0,0.12,0.0,0.104,0.18,0.021,0.04)
+    }
+    for k in 1..6 {
+        ring(mut g,fan,steel,0.0,0.45,0.075,k.to_f64()*0.048,0.006,6.0,32.0)
+    }
+    for j in 0..6 {
+        let guard = block(mut g,fan,steel,0.0,0.45,0.083,0.48,0.008,0.006,0.0)
+        rotate(mut g,guard,2,std.f64.PI*j.to_f64()/6.0)
+    }
+    let hub = tube(mut g,fan,rubber,0.0,0.45,0.1,0.042,0.037,0.042)
+    rotate(mut g,hub,0,std.f64.PI/2.0)
+}
+
+fn refreshments(mut g: [f64]) {
+    let cup = group(mut g,root,-1.19,0.0,0.72)
+    tag(mut g,cup,pick_coffee,handle_cup)
+    let breakfast = group(mut g,root,1.26,0.07,-0.72)
+    tag(mut g,breakfast,pick_coffee,handle_breakfast)
+    tube(mut g,breakfast,cream,0.0,-0.031,0.0,0.24,0.035,0.19)
+    let dough = ring(mut g,breakfast,pastry,0.0,0.043,0.0,0.122,0.064,24.0,48.0)
+    let glaze = ring(mut g,breakfast,icing,0.0,0.055,0.0,0.122,0.063,24.0,48.0)
+    rotate(mut g,dough,0,std.f64.PI/2.0)
+    rotate(mut g,glaze,0,std.f64.PI/2.0)
+    for i in 0..39 {
+        let t = i.to_f64()*2.41
+        let wave = std.f64.sin(i.to_f64()*12.0)
+        let r = 0.12+wave*0.037
+        let color = if i%2 == 1 { cream } else { gold }
+        let crumb = block(mut g,breakfast,color,r*std.f64.cos(t),0.116-0.01*std.f64.abs(wave),r*std.f64.sin(t),0.022,0.008,0.007,0.0)
+        rotate(mut g,crumb,1,i.to_f64())
+    }
+    tube(mut g,cup,cream,0.0,0.155,0.0,0.119,0.306,0.096)
+    tube(mut g,cup,coffee,0.0,0.31,0.0,0.104,0.006,0.104)
+    let _ = ring(mut g,cup,cream,-0.113,0.16,0.0,0.074,0.02,8.0,24.0)
+}

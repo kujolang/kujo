@@ -200,3 +200,21 @@ test("The Blood catalog and report writer preserve UTF-8, units, bearings and ca
     assert.equal(l.describe([3, 1.5, 20.158, 0, 0, 0], 9, 18), "#9 · S1 · Flag at 1.5, 20.16");
     assert.equal(l.describe([1, 10, 10, 50, 10, 20]), "40 × 20 px  /  0.5\nOrientation 0°");
 });
+test("Blood projects wall links and shares annotation geometry between report and viewer", () => {
+    const l = lab();
+    for (const right of [true, false]) {
+        const board = l.room.board(right);
+        assert.equal(board[0], 13);
+        assert.equal(board[1], 15);
+        assert.ok(board.slice(180, 210).every((pin) => pin >= 1 && pin <= 13));
+    }
+    l.select(12);
+    l.edit(6);
+    assert.equal(l.drawing(12, false)[0], 26);
+    assert.equal(l.drawing(12, true)[0], 14);
+    l.select(1);
+    l.edit(1, 20, 30, 50, 30, 20);
+    assert.deepEqual([...l.drawing(1, false).slice(1, 8)], [2, 0, 35, 30, 15, 10, 0]);
+    assert.equal(l.drawing(1, false, [3, 80, 80, 0, 0, 0])[0], 6);
+    assert.equal(l.rows(1).length, 1);
+});

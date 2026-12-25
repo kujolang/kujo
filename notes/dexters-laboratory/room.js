@@ -189,15 +189,16 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
             0.177,
             "#321817",
         );
-        let previous;
-        for (const [i, file] of gallery.entries()) {
-            const x = (i - 1) * 1.465,
-                flip = (i === 1 ? -1 : 1) * -side;
-            const mount = (n, dx, y, size, angle, main = false) => {
-                const cx = x + dx * flip;
-                const card = group(board, cx, y, 0.086);
-                card.rotation.z = angle * flip;
-                card.name = "case:" + i + ":" + n;
+        const mounts = engine.board(side > 0),
+            pins = [];
+        for (let id = 1; id <= mounts[0]; id++) {
+            const [kind, i, n, x, y, size, angle, px, py] = mounts.subarray(id * 10, id * 10 + 9);
+            const card = group(board, x, y, 0.086),
+                file = gallery[i];
+            card.rotation.z = angle;
+            card.name = "case:" + i + ":" + n;
+            pins[id] = thumbtack(px, py);
+            if (kind !== 3) {
                 face(card, printShadow, 0.023, -0.025, -0.012, size + 0.066, size + 0.15);
                 face(card, white, 0, 0, 0, size + 0.066, size + 0.15);
                 face(card, printMaps[i][n], 0, 0.04, 0.004, size, size);
@@ -208,21 +209,13 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
                     -size / 2 - 0.015,
                     0.005,
                     size,
-                    main ? 0.114 : 0.089,
+                    kind === 1 ? 0.114 : 0.089,
                     "#fff6dd",
                     "#271914",
                 );
-                return thumbtack(
-                    cx + (main ? 0.24 : 0) * flip,
-                    y + (main ? -1 : 1) * (size / 2 + 0.034),
-                );
-            };
-            const main = mount(side < 0 ? 0 : 1, -0.235, 0.34, 0.8, [0.047, -0.055, 0.08][i], true);
-            const scenePin = mount(side < 0 ? 1 : 0, 0.335, -0.644, 0.558, -0.073);
-            const sample = mount(2, -0.366, -0.626, 0.535, 0.057);
-            const note = group(board, x + 0.46 * flip, 0.43, 0.086);
-            note.name = "case:" + i + ":" + (side < 0 ? 0 : 1);
-            note.rotation.z = -0.12 * flip;
+                continue;
+            }
+            const note = card;
             const paper = texture(360, 390, (c) => {
                 c.fillStyle = ["#ffe390", "#eee8ca", "#ffd19f"][i];
                 c.fillRect(0, 0, 360, 390);
@@ -240,12 +233,10 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
             });
             face(note, printShadow, 0.02, -0.023, -0.01, 0.49, 0.55);
             face(note, new T.MeshBasicMaterial({ map: paper }), 0, 0, 0, 0.49, 0.55);
-            const notePin = thumbtack(note.position.x, 0.18);
-            for (const end of [notePin, scenePin, sample]) tie(main, end);
-            tie(sample, scenePin);
-            if (previous) tie(previous, flip === 1 ? sample : notePin);
-            previous = flip === 1 ? notePin : sample;
-            if (file.photos.length === 4) tie(notePin, mount(3, 0.49, -0.053, 0.291, -0.1));
+        }
+        for (let j = 0; j < mounts[1]; j++) {
+            const edge = 180 + j * 2;
+            tie(pins[mounts[edge]], pins[mounts[edge + 1]]);
         }
     }
     const walnut = mat(0xffffff, 0.19, 0.39);

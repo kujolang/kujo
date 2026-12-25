@@ -1,0 +1,108 @@
+namespace lab
+
+// Shared touch geometry for the room, microscope, dossier and study panes.
+@export("lab_pair")
+pub fn pair(mut out: [f64], x: f64, y: f64, u: f64, v: f64) {
+    out[0] = (x+u)*0.5
+    out[1] = (y+v)*0.5
+    out[2] = std.f64.max(1.0,distance(u-x,v-y))
+}
+
+@export("lab_pan")
+pub fn pan(offset: f64, content: f64, pane: f64) -> f64 {
+    constrain_axis(offset,content,pane)
+}
+
+fn constrain_axis(offset: f64, content: f64, pane: f64) -> f64 {
+    let limit = std.f64.max(0.0,(content-pane)*0.5)
+    std.f64.clamp(offset,-limit,limit)
+}
+
+// [origin x, origin y, scale, pan x, pan y, pane width]. Pan is in CSS pixels.
+// The screen-to-study transform always uses the left pane for annotations.
+@export("lab_optics")
+pub fn optics(mut out: [f64], width: f64, height: f64, paired: u32, zoom: f64, dx: f64, dy: f64) {
+    let pane = if paired == 1 { width*0.5 } else { width }
+    let span = std.f64.min(pane,height)*0.91*zoom
+    let x = constrain_axis(dx,span,pane)
+    let y = constrain_axis(dy,span,height)
+    out[0] = (pane-span)*0.5+x
+    out[1] = (height-span)*0.5+y
+    out[2] = span/600.0
+    out[3] = x
+    out[4] = y
+    out[5] = pane
+}
+
+@export("lab_point")
+pub fn point(mut state: [f64], px: f64, py: f64, clamp: u32) -> u32 {
+    if state[2] <= 0.0 { return 0 }
+    let x = (px-state[0])/state[2]
+    let y = (py-state[1])/state[2]
+    if clamp == 1 {
+        state[6] = std.f64.clamp(x,0.0,600.0)
+        state[7] = std.f64.clamp(y,0.0,600.0)
+    } else {
+        state[6] = x
+        state[7] = y
+    }
+    if inside(x) && inside(y) { 1 } else { 0 }
+}
+
+// Anchor a pinch on the pixel under its initial midpoint. Use the actual
+// zoom selected by the range control after step rounding.
+@export("lab_pinch")
+pub fn pinch(mut state: [f64], height: f64, x: f64, y: f64, dx: f64, dy: f64, ratio: f64) {
+    let width = state[5]
+    let center = if x > width { width*1.5 } else { width*0.5 }
+    state[3] = state[3]*ratio+(x-center)*(1.0-ratio)+dx
+    state[4] = state[4]*ratio+(y-height*0.5)*(1.0-ratio)+dy
+}
+
+@export("lab_preview")
+pub fn preview(tool: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 {
+    if tool != 1 { return 0.0 }
+    std.f64.min(distance(u-x,v-y),width)
+}
+
+// Emit the synthetic perimeter in unit-circle coordinates. A reproducible
+// seed keeps full-size cards and thumbnails registered under magnification.
+@export("lab_grain")
+pub fn grain(mut out: [f64], index: u32) -> u32 {
+    let seed = 1457+index.to_u64()
+    for i in 0..1000 {
+        seed = random_step(seed)
+        out[i*4] = seed.to_f64()/2147483647.0*0.12
+        seed = random_step(seed)
+        out[i*4+1] = seed.to_f64()/2147483647.0*600.0
+        seed = random_step(seed)
+        out[i*4+2] = seed.to_f64()/2147483647.0*600.0
+        seed = random_step(seed)
+        out[i*4+3] = seed.to_f64()/2147483647.0*1.2
+    }
+    seed.to_u32()
+}
+
+@export("lab_perimeter")
+pub fn perimeter(mut out: [f64], index: u32, start: u32, rotation: f64) -> u32 {
+    let seed = start.to_u64()
+    let variation = if index < 3 { 0.0 } else if index == 9 { 0.18 } else { 0.045 }
+    for k in 0..100 {
+        let t = k.to_f64()*std.f64.PI/50.0
+        seed = random_step(seed)
+        let radius = 1.0+variation*(seed.to_f64()/2147483647.0-0.5)
+        out[k*2] = std.f64.cos(t)*radius
+        out[k*2+1] = std.f64.sin(t)*radius
+    }
+    seed = random_step(seed)
+    out[200] = (seed.to_f64()/2147483647.0-0.5)*0.5-rotation*std.f64.PI/180.0
+    seed = random_step(seed)
+    out[201] = 1.052+seed.to_f64()/2147483647.0*0.026
+    if index == 9 {
+        out[202] = 0.64
+    } else {
+        seed = random_step(seed)
+        out[202] = 0.9+seed.to_f64()/2147483647.0*0.1
+    }
+    seed.to_u32()
+}

@@ -162,80 +162,28 @@ async function start() {
         if (photoFor(slide)) paintPhoto(c, photoImages[slide - 13]);
         else c.drawImage(image(slide - 1), 0, 0, 600, 600);
         const lines = [];
-        function line(x, y, u, w) {
+        const data = lab.drawing(slide, alternate, preview);
+        const colors = ["#008278", "#197fb1", "#dc730a", "#ce6205", "#50615f"];
+        c.save();
+        for (let j = 0; j < data[0]; j++) {
+            const i = 1 + j * 8;
+            const [kind, ink, x, y, u, v, angle, width] = data.subarray(i, i + 8);
+            if (kind === 3) {
+                lines.push([x, y, u, v, ink === 2]);
+                if (wire) continue;
+            }
+            c.lineWidth = width;
+            c.strokeStyle = colors[ink];
+            c.setLineDash(ink === 2 ? [9, 6] : ink === 1 ? [7, 5] : []);
             c.beginPath();
-            c.moveTo(x, y);
-            c.lineTo(u, w);
+            if (kind === 2) c.ellipse(x, y, u, v, angle, 0, Math.PI * 2);
+            else {
+                c.moveTo(x, y);
+                c.lineTo(u, v);
+            }
             c.stroke();
         }
-        function mark(row, reference = false) {
-            const [op, x, y, u, w, width] = row;
-            if (op > 4) return;
-            c.save();
-            c.lineWidth = 2.5;
-            c.strokeStyle = reference ? "#197fb1" : "#008278";
-            if (reference) c.setLineDash([7, 5]);
-            if (op === 1) {
-                const len = Math.hypot(u - x, w - y);
-                c.translate((x + u) / 2, (y + w) / 2);
-                c.rotate(Math.atan2(w - y, u - x));
-                c.beginPath();
-                c.ellipse(0, 0, len / 2, width / 2, 0, 0, Math.PI * 2);
-                c.stroke();
-                line(-len / 2, 0, len / 2, 0);
-                line(0, -width / 2, 0, width / 2);
-            } else if (op === 2 && Math.hypot(u - x, w - y) > 0) {
-                const endpoints = lab.extend(row),
-                    bad = slide === 12 && lab.metrics(row)[3] > 3;
-                if (bad) {
-                    c.strokeStyle = "#dc730a";
-                    c.setLineDash([9, 6]);
-                }
-                lines.push([...endpoints, bad]);
-                if (!wire) line(...endpoints);
-                line(x, y, u, w);
-            } else if (op >= 3) {
-                c.strokeStyle = op === 4 ? "#ce6205" : "#008278";
-                c.beginPath();
-                c.arc(x, y, op === 4 ? 36 : 17, 0, Math.PI * 2);
-                c.stroke();
-                line(x - 6, y, x + 6, y);
-                line(x, y - 6, x, y + 6);
-            }
-            c.restore();
-        }
-        if (slide === 12) {
-            c.save();
-            c.strokeStyle = "#50615f";
-            c.lineWidth = 2;
-            line(290, 300, 310, 300);
-            line(300, 290, 300, 310);
-            c.restore();
-        }
-        const rows = lab.rows(slide);
-        let n = 0;
-        for (const row of rows) {
-            if (row[0] === 1 && row !== rows.findLast((r) => r[0] === 1)) continue;
-            if (row[0] === 2 && alternate && n++ % 2) continue;
-            mark(row);
-        }
-        if (preview) mark(preview);
-        if (lab.revealed(slide)) {
-            if (slide <= 3) {
-                const [r, d, angle] = [
-                    [108, 108, -25],
-                    [100, 200, 0],
-                    [160, 48, 45],
-                ][slide - 1];
-                const x = r * Math.cos((angle * Math.PI) / 180),
-                    y = r * Math.sin((angle * Math.PI) / 180);
-                mark([1, 300 - x, 300 - y, 300 + x, 300 + y, d], true);
-            }
-            if (slide === 12)
-                lab.references.forEach((row, i) => {
-                    if (!alternate || i % 2 === 0) mark(row, true);
-                });
-        }
+        c.restore();
         return lines;
     }
 

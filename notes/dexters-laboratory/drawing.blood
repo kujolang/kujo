@@ -1,0 +1,178 @@
+namespace lab
+
+// Shared vector display list. Blood emits geometry in logical coordinates,
+// the browser supplies the device scale, artwork and canvas rasterizer.
+// Records are eight scalars: primitive, ink, endpoints or center and radii,
+// rotation and line width. Slot zero counts all emitted records.
+const segment: u32 = 1
+const ellipse: u32 = 2
+const wire_axis: u32 = 3
+const solid_ellipse: u32 = 4
+const analyst: u32 = 0
+const answer: u32 = 1
+const rejected: u32 = 2
+const excluded: u32 = 3
+const center_ink: u32 = 4
+
+fn stroke(mut list: [f64], primitive: u32, color: u32, x: f64, y: f64, u: f64, v: f64, radians: f64, width: f64) {
+    let p = 1+list[0].to_u64()*8
+    if p+7 >= list.len() { return }
+    list[p] = primitive.to_f64()
+    list[p+1] = color.to_f64()
+    list[p+2] = x
+    list[p+3] = y
+    list[p+4] = u
+    list[p+5] = v
+    list[p+6] = radians
+    list[p+7] = width
+    list[0] = list[0]+1.0
+}
+
+fn crosshair(mut list: [f64], color: u32, x: f64, y: f64, radius: f64) {
+    stroke(mut list,segment,color,x-radius,y,x+radius,y,0.0,2.0)
+    stroke(mut list,segment,color,x,y-radius,x,y+radius,0.0,2.0)
+}
+
+fn draw_calipers(mut list: [f64], color: u32, x: f64, y: f64, u: f64, v: f64, width: f64) {
+    let length = distance(u-x,v-y)
+    if length <= 0.0 { return }
+    let cx = (x+u)*0.5
+    let cy = (y+v)*0.5
+    let dx = (v-y)*width/(2.0*length)
+    let dy = (u-x)*width/(2.0*length)
+    let angle = std.f64.atan2(v-y,u-x)
+    stroke(mut list,ellipse,color,cx,cy,length*0.5,width*0.5,angle,2.5)
+    stroke(mut list,segment,color,x,y,u,v,0.0,2.5)
+    stroke(mut list,segment,color,cx-dx,cy+dy,cx+dx,cy-dy,0.0,2.5)
+}
+
+fn draw_axis(mut list: [f64], id: u32, ink: u32, x: f64, y: f64, u: f64, v: f64) {
+    if x == u && y == v { return }
+    let color = ink
+    if id == 12 && metric(3,x,y,u,v,0.0) > 3.0 {
+        color = rejected
+    }
+    let x0 = clip(0,x,y,u,v)
+    let y0 = clip(1,x,y,u,v)
+    let x1 = clip(2,x,y,u,v)
+    let y1 = clip(3,x,y,u,v)
+    stroke(mut list,wire_axis,color,x0,y0,x1,y1,0.0,2.5)
+    stroke(mut list,segment,color,x,y,u,v,0.0,2.5)
+}
+
+fn draw_annotation(mut list: [f64], id: u32, op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) {
+    if op == 1 {
+        draw_calipers(mut list,analyst,x,y,u,v,width)
+    } else if op == 2 {
+        draw_axis(mut list,id,analyst,x,y,u,v)
+    } else if op == 3 || op == 4 {
+        let ink = if op == 4 { excluded } else { analyst }
+        let radius = if op == 4 { 36.0 } else { 17.0 }
+        stroke(mut list,ellipse,ink,x,y,radius,radius,0.0,2.5)
+        crosshair(mut list,ink,x,y,6.0)
+    }
+}
+
+fn draw_answer(mut list: [f64], id: u32, alternate: bool) {
+    if id <= 3 {
+        let radius = if id == 1 { 108.0 } else if id == 2 { 100.0 } else { 160.0 }
+        let width = if id == 1 { 108.0 } else if id == 2 { 200.0 } else { 48.0 }
+        let degrees = if id == 1 { -25.0 } else if id == 2 { 0.0 } else { 45.0 }
+        let angle = degrees*std.f64.PI/180.0
+        let x = radius*std.f64.cos(angle)
+        let y = radius*std.f64.sin(angle)
+        draw_calipers(mut list,answer,300.0-x,300.0-y,300.0+x,300.0+y,width)
+    }
+    if id == 12 {
+        for k in 0..12 {
+            if alternate && k%2 == 1 { continue }
+            let i = k.to_u32()
+            let x = reference(i,0)
+            let y = reference(i,1)
+            let u = reference(i,2)
+            let v = reference(i,3)
+            draw_axis(mut list,id,answer,x,y,u,v)
+        }
+    }
+}
+
+// Use the same list for the perspective monitor, overhead inspector,
+// physical thread wall and print export. A preview never enters the journal.
+@export("lab_draw")
+pub fn draw_marks(a: [f64], mut list: [f64], id: u32, alternate: u32, tool: u32, x: f64, y: f64, u: f64, v: f64, width: f64) {
+    list[0] = 0.0
+    if id == 12 { crosshair(mut list,center_ink,300.0,300.0,10.0) }
+    let barrier = last(a,id,5)
+    let caliper = last(a,id,1)
+    let thread_number: u32 = 0
+    for i in 0..a[0].to_u64() {
+        let p = 4+7*i
+        if a[p] != id.to_f64() || p.to_u32() <= barrier { continue }
+        let op = a[p+1].to_u32()
+        if op == 1 && p.to_u32() != caliper { continue }
+        if op == 2 {
+            thread_number = thread_number+1
+            if alternate == 1 && thread_number%2 == 0 { continue }
+        }
+        draw_annotation(mut list,id,op,a[p+2],a[p+3],a[p+4],a[p+5],a[p+6])
+    }
+    if tool != 0 { draw_annotation(mut list,id,tool,x,y,u,v,width) }
+    if shown(a,id) { draw_answer(mut list,id,alternate == 1) }
+}
+
+// Mounting coordinates and thread endpoints are the same on both walls.
+// A reflected column layout emphasizes the scene on the right and the
+// portrait on the left. The optional final print is the second lot exhibit.
+fn mount(mut layout: [f64], file: u32, slot: u32, kind: u32, x: f64, y: f64, angle: f64, size: f64, pin_x: f64, pin_y: f64) -> u32 {
+    let id = layout[0].to_u32()+1
+    let p = id.to_u64()*10
+    layout[p] = kind.to_f64()
+    layout[p+1] = file.to_f64()
+    layout[p+2] = slot.to_f64()
+    layout[p+3] = x
+    layout[p+4] = y
+    layout[p+5] = size
+    layout[p+6] = angle
+    layout[p+7] = pin_x
+    layout[p+8] = pin_y
+    layout[0] = id.to_f64()
+    id
+}
+
+fn connect(mut layout: [f64], from: u32, to: u32) {
+    let p = 180+layout[1].to_u64()*2
+    layout[p] = from.to_f64()
+    layout[p+1] = to.to_f64()
+    layout[1] = layout[1]+1.0
+}
+
+@export("lab_board")
+pub fn board(mut layout: [f64], right: u32) {
+    layout[0] = 0.0
+    layout[1] = 0.0
+    let previous: u32 = 0
+    for column in 0..3 {
+        let i = column.to_u32()
+        let x = (column.to_f64()-1.0)*1.465
+        let flip: f64 = if i == 1 { -1.0 } else { 1.0 }
+        if right == 1 { flip = -flip }
+        let angle = if i == 0 { 0.047 } else if i == 1 { -0.055 } else { 0.08 }
+        let primary = mount(mut layout,i,right,1,x-0.235*flip,0.34,angle*flip,0.8,x+0.005*flip,-0.094)
+        let other = mount(mut layout,i,1-right,2,x+0.335*flip,-0.644,-0.073*flip,0.558,x+0.335*flip,-0.331)
+        let sample = mount(mut layout,i,2,2,x-0.366*flip,-0.626,0.057*flip,0.535,x-0.366*flip,-0.3245)
+        let note = mount(mut layout,i,right,3,x+0.46*flip,0.43,-0.12*flip,0.49,x+0.46*flip,0.18)
+        connect(mut layout,primary,note)
+        connect(mut layout,primary,other)
+        connect(mut layout,primary,sample)
+        connect(mut layout,sample,other)
+        if previous != 0 {
+            let left = if flip == 1.0 { sample } else { note }
+            connect(mut layout,previous,left)
+        }
+        previous = if flip == 1.0 { note } else { sample }
+        if case_number(21) == i+1 {
+            let extra = mount(mut layout,i,3,2,x+0.49*flip,-0.053,-0.1*flip,0.291,x+0.49*flip,0.1265)
+            connect(mut layout,note,extra)
+        }
+    }
+}
