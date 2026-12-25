@@ -465,3 +465,38 @@ test("All twelve authored SVG fixtures retain source geometry and centered stand
         /Invalid slide/,
     );
 });
+test("Title response follows the contact and respects reduced motion", () => {
+    const { title } = lab();
+    for (let i = 0; i < 760; i++) title.pixels[4 * (60 * 760 + i) + 3] = 255;
+    assert.equal(title.init(), 15);
+    title.start(0, false);
+    const now = performance.now();
+    assert.equal(title.frame(now + 250), 1);
+    const wet = (x) => {
+        for (let y = 61; y < 256; y++)
+            for (let i = x; i < x + 38; i++) if (title.pixels[4 * (y * 760 + i) + 3]) return true;
+        return false;
+    };
+    assert.ok(wet(0));
+    assert.ok(!wet(720));
+    title.start(1, true);
+    assert.equal(title.frame(performance.now()), 1400);
+    assert.ok(wet(720));
+    assert.equal(title.frame(performance.now() + 1500), 0);
+    assert.ok(!wet(720));
+});
+test("Trial drag moves the camera without saving it or selecting a mark", () => {
+    const { trial: t } = lab();
+    t.command(0, 43, 0, 1);
+    t.draw(600, 600, 5);
+    const before = t.state[6];
+    t.command(15, 90, 50, 12);
+    t.command(16, 140, 50, 15);
+    assert.notEqual(t.state[6], before);
+    assert.equal(t.command(17, 140, 50, 20), 0);
+    assert.equal(t.state[2], 0);
+    assert.equal(t.command(4, 2, 0, 21), 1);
+    assert.equal(t.state[128], 1);
+    assert.equal(t.command(5, 0, 0, 22), 1);
+    assert.equal(t.state[129], 1);
+});

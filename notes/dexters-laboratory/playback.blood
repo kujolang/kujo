@@ -1,0 +1,108 @@
+namespace lab
+
+// The host owns frame callbacks. The native clock determines when moving
+// equipment, printed output or a change in station still needs a frame.
+const draw_until: u64 = 421
+const time_budget: f64 = 35.0
+
+@export("lab_redraw")
+pub fn redraw_until(mut s: [f64], now: f64, duration: f64) {
+    let ms = std.f64.clamp(duration, 0.0, 1600.0)
+    s[draw_until] = std.f64.max(s[draw_until], now + ms)
+}
+
+fn needs_interpolation(s: [f64]) -> bool {
+    if s[23] > 0.0 {
+        return true
+    }
+    let mode = s[0].to_u32()
+    let secret = if mode == clasp_mode { 1.0 } else { 0.0 }
+    let rack = if mode == drawer_mode { 1.0 } else { 0.0 }
+    if std.f64.abs(s[30] - secret) > 0.001 {
+        return true
+    }
+    std.f64.abs(s[31] - rack) > 0.001
+}
+
+@export("lab_running")
+pub fn running(s: [f64], now: f64, focused: u32, reduced: u32) -> u32 {
+    if reduced != 0 || s[0] == inspect_mode.to_f64() {
+        return 0
+    }
+    if needs_interpolation(s) {
+        return 1
+    }
+    let frame_start = s[29]
+    if frame_start < s[draw_until] {
+        return 1
+    }
+    // Stop the idle rotor loop on slower devices. An explicit input can
+    // still request a new frame even if the preceding one missed budget.
+    if focused == 0 || s[0] != bench_mode.to_f64() {
+        return 0
+    }
+    if now - frame_start > time_budget {
+        return 0
+    }
+    1
+}
+
+// Reconstruction toolbar state is calculated after advancing the clock.
+// The first six slots remain the only persisted values. The remaining
+// decisions are derived each frame so reopening a study cannot retain a
+// stale checked button, hint or selection from the previous exercise.
+const check_ready: u64 = 128
+const locked_answer: u64 = 129
+const flight_playing: u64 = 130
+const paths_visible: u64 = 131
+const selected_path: u64 = 132
+const trial_dirty: u64 = 179
+
+fn update_toolbar(mut s: [f64]) {
+    let checked = s[trial_result] != 0.0
+    let picked = s[trial_choice] > 0.0
+    let ready = !checked && picked
+    s[check_ready] = if ready { 1.0 } else { 0.0 }
+    s[locked_answer] = if checked { 1.0 } else { 0.0 }
+    s[flight_playing] = s[trial_running]
+    s[paths_visible] = s[trial_ghost]
+    for i in 0..trial_count {
+        let active = s[trial_choice] == (i + 1).to_f64()
+        s[selected_path + i] = if active { 1.0 } else { 0.0 }
+    }
+}
+
+// Compare only the fields that travel with an exported exercise. Camera
+// gestures, scrubbing and an unsuccessful tap do not trigger storage.
+fn capture_trial(mut s: [f64]) {
+    for i in 0..6 {
+        s[trial_dirty + 1 + i] = s[i]
+    }
+}
+
+fn changed_trial(s: [f64]) -> bool {
+    for i in 0..6 {
+        if s[trial_dirty + 1 + i] != s[i] {
+            return true
+        }
+    }
+    false
+}
+
+@export("lab_trial")
+pub fn trial(mut s: [f64], action: u32, a: f64, b: f64, now: f64) -> u32 {
+    if action == 0 {
+        trial_new(mut s, a.to_u32())
+        update_toolbar(mut s)
+        return 1
+    }
+    capture_trial(mut s)
+    if action == 19 {
+        let delta = std.f64.clamp(-a * 0.001, -4.0, 4.0)
+        apply_trial(mut s, 2, std.f64.exp(delta), 0.0, now)
+    } else {
+        apply_trial(mut s, action, a, b, now)
+    }
+    update_toolbar(mut s)
+    if changed_trial(s) { 1 } else { 0 }
+}

@@ -19,14 +19,17 @@ const { pathToFileURL } = require("node:url");
             await page.waitForTimeout(740);
             const bounds = await h.boundingBox();
             assert.ok(bounds.x + bounds.width <= width);
-            const alpha = () =>
-                page.locator("#drips").evaluate((c) =>
-                    c
-                        .getContext("2d")
-                        .getImageData(0, 82, 760, 160)
-                        .data.some((v, i) => i % 4 === 3 && v > 100),
+            const alpha = (x = 0, w = 760) =>
+                page.locator("#drips").evaluate(
+                    (c, [x, w]) =>
+                        c
+                            .getContext("2d")
+                            .getImageData(x, 64, w, 192)
+                            .data.some((v, i) => i % 4 === 3 && v > 100),
+                    [x, w],
                 );
-            assert.ok(await alpha());
+            assert.ok(await alpha(0, 220));
+            assert.ok(await alpha(540, 220));
             await page.screenshot({
                 path: "verification/title" + width + ".jpg",
                 clip: { x: 0, y: 0, width, height: 240 },

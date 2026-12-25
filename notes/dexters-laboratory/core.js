@@ -11,7 +11,7 @@ export function laboratory(bytes) {
     };
     const panes = allocate(32 * 8);
     const dye = allocate(760 * 256 * 4),
-        ink = allocate(129 * 8);
+        ink = allocate(164 * 8);
     const contacts = allocate(56 * 8 * 5);
     let surfaceId = 0;
     const views = allocate(80),
@@ -103,6 +103,9 @@ export function laboratory(bytes) {
     };
     e.lab_materials(materials, 864);
     const room = {
+        request: (ms) => e.lab_redraw(roomPtr, 432, performance.now(), ms),
+        running: (focused, reduced) =>
+            e.lab_running(roomPtr, 432, performance.now(), +focused, +reduced),
         density: e.lab_resolution_scale,
         ray(x, y, b) {
             if (e.lab_ray(layout, 2, x - b.left, y - b.top, b.width, b.height))
@@ -342,8 +345,9 @@ export function laboratory(bytes) {
         },
         title: {
             pixels: new Uint8ClampedArray(e.memory.buffer, dye, 760 * 256 * 4),
-            init: () => e.lab_lettering(ink, 129, dye, 760 * 256 * 4),
-            frame: (t) => e.lab_drips(ink, 129, dye, 760 * 256 * 4, t),
+            init: () => e.lab_lettering(ink, 164, dye, 760 * 256 * 4),
+            start: (x, reduced) => e.lab_bleed(ink, 164, performance.now(), x, +reduced),
+            frame: (t) => e.lab_drips(ink, 164, dye, 760 * 256 * 4, t),
         },
         controls,
         room,

@@ -290,7 +290,7 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
             if (o && o.visible && mode !== "wall") return o.userData.action;
         }
     }
-    function render(now, id, open, reduced) {
+    function render(now, id, reduced) {
         const w = canvas.clientWidth,
             h = canvas.clientHeight;
         if (!w || !h) return;
@@ -319,7 +319,6 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
             obj.visible = !!state[k + 7];
         });
         renderer.render(scene, camera);
-        return state[23] > 0;
     }
     return {
         switchLight,

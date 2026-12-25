@@ -246,14 +246,13 @@ fn trial_update(mut s: [f64], now: f64) {
 }
 
 // All commands, including pointer and keyboard selection, share one state.
-@export("lab_trial")
-pub fn trial(mut s: [f64], action: u32, a: f64, b: f64, now: f64) {
-    if action == 0 {
-        trial_new(mut s, a.to_u32())
-        return
-    }
+fn apply_trial(mut s: [f64], action: u32, a: f64, b: f64, now: f64) {
     trial_update(mut s, now)
     if action == 1 {
+        trial_orbit(mut s, a, b)
+    }
+    if action >= 15 && action <= 18 {
+        trial_contact(mut s, action, a, b)
     }
     if action == 2 {
         s[trial_zoom] = std.f64.clamp(s[trial_zoom] * a, 0.6, 2.4)

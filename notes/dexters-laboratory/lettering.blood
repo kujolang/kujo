@@ -142,7 +142,7 @@ fn falling_bead(mut rgba: [u8], x: f64, y: f64, r: f64, stretch: f64, opacity: f
     }
 }
 
-fn draw_rivulet(mut rgba: [u8], s: [f64], p: u64, elapsed: f64) {
+fn draw_rivulet(mut rgba: [u8], s: [f64], p: u64, elapsed: f64, gain: f64) {
     let t = elapsed - s[p + 4]
     if t <= 0.0 {
         return
@@ -152,8 +152,8 @@ fn draw_rivulet(mut rgba: [u8], s: [f64], p: u64, elapsed: f64) {
     let neck = ease((release + 0.16) / 0.16)
     let retract = ease(release / 0.34)
     let fade = ease(t / 0.1) * (1.0 - ease((release - 0.6) / 0.55))
-    let radius = s[p + 3]
-    let length = s[p + 2] * growth
+    let radius = s[p + 3] * gain
+    let length = s[p + 2] * growth * gain
     let lean = growth * s[p + 5]
     let start = s[p + 1]
     let residual = length * (1.0 - 0.26 * retract)
@@ -183,19 +183,90 @@ fn draw_rivulet(mut rgba: [u8], s: [f64], p: u64, elapsed: f64) {
     }
 }
 
-@export("lab_drips")
-pub fn drips(s: [f64], mut rgba: [u8], elapsed: f64) -> u32 {
-    if s.len() < 129 || rgba.len() < logo_size {
-        return 0
+// Store per-activation timing separately from the font-derived outlets.
+// Pointer and touch share an origin in glyph space. Keyboard activation
+// starts from the center without requiring a synthetic pointer event.
+const burst_clock: u64 = 129
+const burst_reduced: u64 = 130
+const burst_span: u64 = 131
+const burst_delays: u64 = 132
+const burst_gains: u64 = 148
+const burst_count: u64 = 164
+
+fn relative_distance(s: [f64], p: u64, origin: f64) -> f64 {
+    std.f64.abs(s[p] - origin) / logo_width.to_f64()
+}
+
+// Compress time at nearby outlets. A second hover starts from the
+// original glyph data rather than compounding earlier timing changes.
+fn prime_outlet(mut s: [f64], i: u64, origin: f64, closest: f64) -> f64 {
+    let p = 1 + i * logo_stride
+    let gap = relative_distance(s, p, origin) - closest
+    let reach = ease(gap / 0.38)
+    let wave = 0.31 * gap + 0.1 * reach
+    let jitter = s[p + 4] * (0.45 + 0.31 * reach)
+    let delay = wave + jitter
+    s[burst_delays + i] = delay - s[p + 4]
+    s[burst_gains + i] = 1.0 + 0.25 * (1.0 - reach)
+    delay + s[p + 6] + s[p + 7] + 1.15
+}
+
+@export("lab_bleed")
+pub fn bleed(mut s: [f64], now: f64, location: f64, reduced: u32) {
+    if s.len() < burst_count {
+        return
     }
+    let count = s[0].to_u64()
+    if count > 16 {
+        return
+    }
+    let origin = 760.0 * std.f64.clamp(location, 0.0, 1.0)
+    s[burst_clock] = now
+    s[burst_reduced] = reduced.to_f64()
+    let nearest: f64 = 1.0
+    for i in 0..count {
+        let p = 1 + i * logo_stride
+        nearest = std.f64.min(nearest, relative_distance(s, p, origin))
+    }
+    let span: f64 = 0.0
+    for i in 0..count {
+        let until = prime_outlet(mut s, i, origin, nearest)
+        span = std.f64.max(span, until)
+    }
+    s[burst_span] = if reduced == 1 { 1.4 } else { span }
+}
+
+fn clear_letters(mut rgba: [u8]) {
     for i in 0..logo_width * logo_height {
         rgba[i * 4 + 3] = 0
     }
-    if elapsed >= 3.2 {
+}
+
+fn burst_time(s: [f64], elapsed: f64, i: u64) -> f64 {
+    if s[burst_reduced] != 0.0 {
+        // A still hanging bead, with neither falling nor sliding motion.
+        return 0.88
+    }
+    elapsed - s[burst_delays + i]
+}
+
+@export("lab_drips")
+pub fn drips(s: [f64], mut rgba: [u8], now: f64) -> u32 {
+    if s.len() < burst_count || rgba.len() < logo_size {
+        return 0
+    }
+    clear_letters(mut rgba)
+    let elapsed = std.f64.max(0.0, now - s[burst_clock]) / 1000.0
+    if elapsed >= s[burst_span] {
         return 0
     }
     for i in 0..s[0].to_u64() {
-        draw_rivulet(mut rgba, s, 1 + i * logo_stride, elapsed)
+        let t = burst_time(s, elapsed, i)
+        let gain = s[burst_gains + i]
+        draw_rivulet(mut rgba, s, 1 + i * logo_stride, t, gain)
+    }
+    if s[burst_reduced] != 0.0 {
+        return 1400
     }
     1
 }

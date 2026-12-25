@@ -254,6 +254,7 @@ pub fn projection(mut s: [f64], mut list: [f64], width: f64, height: f64, now: f
         return
     }
     trial_update(mut s, now)
+    update_toolbar(mut s)
     prepare_view(mut s, width, height)
     grid_floor(mut s, mut list)
     let elapsed = s[trial_time] * s[trial_duration]

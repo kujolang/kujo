@@ -54,19 +54,19 @@ export function reconstruction({ trial, touch, styles, room }, save) {
             if ($(key).textContent !== value) $(key).textContent = value;
         });
         $("timeSlider").value = s[9];
-        $("check").disabled = !s[2] || !!s[3];
-        $("hint").disabled = !!s[3];
+        $("check").disabled = !s[128];
+        $("hint").disabled = !!s[129];
         for (const button of $("choices").children) {
-            button.setAttribute("aria-pressed", String(+button.value === s[2]));
-            button.disabled = !!s[3];
+            button.setAttribute("aria-pressed", String(!!s[131 + Number(button.value)]));
+            button.disabled = !!s[129];
         }
-        dialog.querySelector('[data-trial="10"]').setAttribute("aria-pressed", String(!!s[15]));
-        if (s[10]) frame = requestAnimationFrame(paint);
+        dialog.querySelector('[data-trial="10"]').setAttribute("aria-pressed", String(!!s[131]));
+        if (s[130]) frame = requestAnimationFrame(paint);
     }
     function act(code, x = 0, y = 0) {
-        trial.command(code, x, y, performance.now());
+        const changed = trial.command(code, x, y, performance.now());
         paint();
-        if ([0, 3, 4, 5, 6, 17].includes(code)) save();
+        if (changed) save();
     }
     for (let i = 1; i <= 6; i++) {
         const b = document.createElement("button");
@@ -86,7 +86,7 @@ export function reconstruction({ trial, touch, styles, room }, save) {
     });
     canvas.onwheel = (e) => {
         e.preventDefault();
-        act(2, Math.exp(-e.deltaY * 0.001));
+        act(19, e.deltaY);
     };
     new ResizeObserver(paint).observe(canvas);
     dialog.onclose = () => act(12);

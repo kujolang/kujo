@@ -20,7 +20,7 @@ async function lettering(title, reduced) {
         c = canvas.getContext("2d");
     await document.fonts.load('66px "Departure Mono"');
     c.font = '66px "Departure Mono"';
-    const label = name.textContent.toUpperCase();
+    const label = name.textContent.trim().toUpperCase();
     c.scale(760 / c.measureText(label).width, 1);
     c.fillText(label, 0, 60);
     title.pixels.set(c.getImageData(0, 0, 760, 256).data);
@@ -28,22 +28,24 @@ async function lettering(title, reduced) {
     c.resetTransform();
     c.clearRect(0, 0, 760, 256);
     const frame = new ImageData(title.pixels, 760, 256);
-    let request;
-    function bleed() {
+    let request, timer;
+    function paint(now) {
+        const next = title.frame(now);
+        c.putImageData(frame, 0, 0);
+        if (next === 1) request = requestAnimationFrame(paint);
+        else if (next > 1) timer = setTimeout(() => paint(performance.now()), next + 1);
+        else name.classList.remove("bleeding");
+    }
+    function bleed(e) {
         cancelAnimationFrame(request);
-        const start = performance.now();
+        clearTimeout(timer);
+        const bounds = name.getBoundingClientRect();
+        title.start(e ? (e.clientX - bounds.left) / bounds.width : 0.5, reduced.checked);
         name.classList.add("bleeding");
-        function paint(now) {
-            const elapsed = (now - start) / 1000;
-            const alive = title.frame(reduced.checked ? (elapsed < 1.4 ? 0.88 : 4) : elapsed);
-            c.putImageData(frame, 0, 0);
-            if (alive) request = requestAnimationFrame(paint);
-            else name.classList.remove("bleeding");
-        }
-        paint(start);
+        paint(performance.now());
     }
     name.onpointerenter = (e) => {
-        if (e.pointerType === "mouse") bleed();
+        if (e.pointerType === "mouse") bleed(e);
     };
     name.onpointerdown = bleed;
     name.onkeydown = (e) => {
@@ -160,22 +162,16 @@ async function start() {
         console.warn(error);
         $("#status").textContent = "WebGL unavailable. Use Inspect for the flat workbench.";
     }
-    let frame,
-        until = 0;
+    let frame;
     function render(t) {
         frame = 0;
         if (!room || station === "inspect" || !$("#film").hidden) return;
-        const moving = room.render(t, id(), station === "drawer", reduced.checked);
-        if (
-            (moving ||
-                t < until ||
-                (station === "bench" && document.hasFocus() && performance.now() - t < 35)) &&
-            !reduced.checked
-        )
+        room.render(t, id(), reduced.checked);
+        if (lab.room.running(document.hasFocus(), reduced.checked))
             frame = requestAnimationFrame(render);
     }
     function draw(ms = 0) {
-        until = Math.max(until, performance.now() + ms);
+        lab.room.request(ms);
         if (!frame) frame = requestAnimationFrame(render);
     }
     function paint(c, slide, preview = null, wire = false, alternate = ui.alternate) {
