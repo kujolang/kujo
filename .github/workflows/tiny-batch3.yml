@@ -38,10 +38,15 @@ jobs:
         if: always() && hashFiles('target/batch3/xargs') != ''
         run: |
           sudo apt-get update
-          sudo apt-get install -y dejagnu
+          sudo apt-get install -y dejagnu patch
           cd target/batch3
           set -o pipefail
           bash ../../benchmarks/tiny-builds/batch3/full.sh | tee full.log
+      - name: Verify bounded walks, argument handling and large diff reconstruction
+        run: |
+          cd target/batch3
+          set -o pipefail
+          python3 ../../benchmarks/tiny-builds/batch3/tests/hardening.py | tee hardening.log
       - name: Run selected upstream scripts
         if: always() && hashFiles('target/batch3/xargs') != ''
         run: |

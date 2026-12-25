@@ -6,6 +6,9 @@ import random
 import subprocess
 import tempfile
 
+if not __debug__:
+    raise RuntimeError("verification requires enabled assertions")
+
 root = Path.cwd()
 refs = Path(os.environ.get('GNU_BIN','/usr/bin')).absolute()
 rng = random.Random(309)

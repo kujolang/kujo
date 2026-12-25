@@ -10,6 +10,9 @@ import subprocess as sp
 import tempfile
 import time
 
+if not __debug__:
+    raise RuntimeError("verification requires enabled assertions")
+
 root = Path.cwd()
 refs = Path(os.environ.get("GNU_BIN", "/usr/bin")).absolute()
 env = {"LC_ALL":"C", "PATH":"/usr/bin:/bin"}
@@ -26,8 +29,15 @@ def invoke(program,args,data):
     run = sp.run([program,*args],input=data,capture_output=True,env=env,timeout=15)
     return run.returncode,run.stdout,run.stderr
 
-def check(t,args,data=b''):
-    pair = [invoke(p,args,data) for p in paths(t)]
+def check(t,args,data=b'',*,source=None):
+    if source is None:
+        pair = [invoke(p,args,data) for p in paths(t)]
+    else:
+        pair = []
+        for program in paths(t):
+            with open(source, 'rb') as f:
+                result = sp.run([program,*args],env=env,stdin=f,capture_output=True,timeout=15)
+            pair.append((result.returncode,result.stdout,result.stderr))
     if pair[0] != pair[1]:
         print('mismatch',t,args,[(rc,out[:90],err[:90]) for rc,out,err in pair],flush=True)
         report['tools'][t]['failed'] += 1
@@ -83,17 +93,19 @@ def follow(program):
             proc.wait(timeout=5)
 
 def bench(t,args,source,label):
-    data = Path(source).read_bytes() if source else b''
-    rc,out,err = check(t,args,data)
-    assert rc == 0 and not err
+    # Preflight with the very same stdin type as the timed run (file or /dev/null).
+    failures = report['tools'][t]['failed']
+    rc,out,err = check(t,args,source=source or '/dev/null')
+    assert rc == 0 and not err and report['tools'][t]['failed'] == failures
     samples = [[],[]]
     for i in range(18):
         for j in (i%2,1-i%2):
             with open(source or '/dev/null','rb') as f:
                 start = time.perf_counter_ns()
-                sp.run([paths(t)[j],*args],env=env,stdin=f,stdout=sp.DEVNULL,
+                result = sp.run([paths(t)[j],*args],env=env,stdin=f,stdout=sp.DEVNULL,
                        stderr=sp.PIPE,check=True)
                 elapsed = time.perf_counter_ns()-start
+            assert not result.stderr, (t,args,result.stderr[:160])
             if i>=3:
                 samples[j].append(elapsed)
     report['tools'][t]['runs'].append(dict(label=label,argv=args,stdin=source,
