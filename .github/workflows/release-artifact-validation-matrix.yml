@@ -34,6 +34,50 @@ jobs:
           npm ci
           npm run check
 
+  validate-windows-build-and-installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build kujo.exe
+        shell: powershell
+        run: cargo build --release --locked
+
+      - name: Validate Windows upgrade and contract suites
+        shell: powershell
+        run: |
+          cargo test --locked --lib upgrade::tests
+          cargo test --locked --test readme_contracts --test repo_hygiene_contract
+
+      - name: Verify installer release manifests (Windows PowerShell 5.1 and PowerShell 7)
+        shell: powershell
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/install_release_manifest.ps1
+          pwsh -NoProfile -File tests/install_release_manifest.ps1
+
+      - name: Smoke-test built runtime and installer CLI
+        shell: powershell
+        run: |
+          $bin = Join-Path (Get-Location) 'target\release\kujo.exe'
+          & $bin --version
+          if ($LASTEXITCODE -ne 0) { throw 'kujo.exe --version failed' }
+          & $bin run examples/hello.kujo
+          if ($LASTEXITCODE -ne 0) { throw 'kujo.exe run examples/hello.kujo failed' }
+          & $bin doctor --json
+          if ($LASTEXITCODE -ne 0) { throw 'kujo.exe doctor --json failed' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Help
+          if ($LASTEXITCODE -ne 0) { throw 'install.ps1 -Help failed' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 -List
+          if ($LASTEXITCODE -ne 0) { throw 'install.ps1 -List failed' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 -DryRun -NoModifyPath
+          if ($LASTEXITCODE -ne 0) { throw 'install.ps1 -DryRun failed' }
+
   validate-npm-runtime:
     runs-on: ${{ matrix.os }}
     strategy:

@@ -183,6 +183,30 @@ jobs:
           PYTHON
           fi
 
+      - name: Verify Windows installer against published release archive
+        if: matrix.platform == 'windows-x64'
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag_name }}
+          KUJO_GITHUB_OWNER: ${{ github.repository_owner }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:RELEASE_TAG
+          if (-not $tag) { throw 'release tag is required' }
+          $prefix = Join-Path $env:RUNNER_TEMP 'kujo-installer-smoke-root'
+          $binDir = Join-Path $env:RUNNER_TEMP 'kujo-installer-smoke-bin'
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 `
+            -RuntimeOnly -NoModifyPath -Version $tag -Prefix $prefix -BinDir $binDir
+          if ($LASTEXITCODE -ne 0) { throw 'install.ps1 -RuntimeOnly failed' }
+          $installed = Join-Path $binDir 'kujo.exe'
+          if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) {
+            throw 'install.ps1 did not publish kujo.exe'
+          }
+          $version = (& $installed --version) -join ' '
+          if ($LASTEXITCODE -ne 0 -or $version -ne "kujo $($tag.TrimStart('v'))") {
+            throw "installed kujo.exe version mismatch: $version"
+          }
+
       - name: Verify upgrade from a previous published runtime
         if: inputs.upgrade_from != ''
         shell: bash
