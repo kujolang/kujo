@@ -32,6 +32,9 @@ jobs:
         run: |
           cd target/batch2
           python3 ../../benchmarks/tiny-builds/batch2/verify.py
+          python3 ../../benchmarks/tiny-builds/batch2/tests/bounds.py
+          python3 ../../benchmarks/tiny-builds/batch2/tests/resources.py > resources.json
+          sed "s/^/RESOURCES /" resources.json
       - name: Compare upstream GNU scripts
         if: always() && hashFiles('target/batch2/sort') != ''
         run: |
@@ -43,6 +46,7 @@ jobs:
           name: batch2-ledger
           path: |
             target/batch2/run.json
+            target/batch2/resources.json
             target/batch2/upstream/*.results
             target/batch2/upstream/*.sha
             target/batch2/upstream/coreutils-9.4/tests/**/*.log

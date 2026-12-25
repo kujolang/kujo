@@ -33,6 +33,11 @@ for t in tools:
         sizes=[p.stat().st_size for p in (root/t,ref)],
         sha256=[hashlib.sha256(p.read_bytes()).hexdigest() for p in (root/t,ref)])
 
+def timeout(signum, frame):
+    raise TimeoutError("comparison timed out")
+
+signal.signal(signal.SIGALRM, timeout)
+
 def run(t, path, args, data=b'', bounded=0, devnull=False):
     if bounded:
         with sp.Popen([t,*args],executable=path,env=env,stdin=sp.DEVNULL,stdout=sp.PIPE,stderr=sp.PIPE) as proc:
@@ -44,8 +49,14 @@ def run(t, path, args, data=b'', bounded=0, devnull=False):
                 return code, buf, proc.stderr.read()
             finally:
                 signal.alarm(0)
-    r = sp.run([t,*args],executable=path,env=env,input=data,timeout=10,
-               stdout=sp.DEVNULL if devnull else sp.PIPE,stderr=sp.PIPE)
+    # Popen.wait(timeout) can poll in millisecond steps. Block normally
+    # during timing and let an independent alarm bound a stuck child.
+    signal.alarm(10)
+    try:
+        r = sp.run([t,*args],executable=path,env=env,input=data,
+                   stdout=sp.DEVNULL if devnull else sp.PIPE,stderr=sp.PIPE)
+    finally:
+        signal.alarm(0)
     return r.returncode,r.stdout,r.stderr
 
 def case(t,args,data=b'',bounded=0):
