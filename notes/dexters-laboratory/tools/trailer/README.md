@@ -28,3 +28,9 @@ sh tools/trailer/export.sh
 Inspect the proof JPEGs first, especially the slide measurement and report. The private capture build injects camera controls into generated modules in memory and depends on their names and the current interface layout. Check these hooks if the lab changes. The full capture streams 1,440 frames into FFmpeg. Export writes the 1080p master, a lighter 720p phone copy, a poster, and a separate SRT. Both MP4s include selectable English captions.
 
 For a two-track preview, copy index.html into a HyperFrames 0.10.70 project with assets/picture.mp4, assets/mix.wav and assets/gsap.min.js. Run npm run dev there. Edit individual shots in sequence.mjs and rerun capture. Export adds captions after the preview stage.
+
+## Public trailer
+
+[Watch Night Shift](https://dexters-laboratory-night-shift.devio-digital.workers.dev/) on a separate static Worker. From the lab root with FILM set as above, run `sh tools/trailer/share/prepare.sh` then `cd tools/trailer/share && npx wrangler@4.176.0 deploy`. Verify that public/ contains just the player, poster, mobile MP4, WebVTT captions, font and font license before deploying. Keep the full production folder private.
+
+The trailer Worker serves the video through range.mjs for mobile byte-range playback. Test with a request for bytes 0-5 and expect HTTP 206 with six bytes. This transport is independent of the lab application.
