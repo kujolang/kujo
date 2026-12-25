@@ -934,3 +934,16 @@ or incremental discovery. Close a cursor when you stop consuming it.
 | `find_close` | preview | `find_close(cursor)` |
 | `find_visit` | preview | `let stats := find_visit(["src"], {}, visit)` |
 | `find_collect` | preview | `let result := find_collect(["src"], {}, 100)` |
+
+## Bounded pipelines and record cursors (unreleased)
+
+* `pipe_bytes` connects 1–32 argv stages under process execution permission.
+  It returns the final stdout and each stage's stderr as bounded bytes with
+  truncation flags. Check success and each stage status. Stop files require
+  filesystem read and atomic output requires filesystem write.
+* `read_records` reads CSV or JSONL batches from a stable regular file under
+  filesystem read permission. Start at byte zero and pass back the returned
+  offset until eof. Both the row and byte budgets apply to each call.
+
+See the [pipeline and record contracts](audits/serious-scripting-phase-c.md#pipeline-contract)
+for timeout, cancellation, redaction, lookahead and oversized record behavior.

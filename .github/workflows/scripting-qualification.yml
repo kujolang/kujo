@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feat/serious-scripting-qualification]
-    paths: ['src/**', 'tests/**', 'modules/**', 'examples/**', 'Cargo.*', '.github/workflows/scripting-qualification.yml']
+    paths: ['src/**', 'tests/**', 'modules/**', 'examples/**', 'Cargo.*', 'docs/STANDARD_LIBRARY*.md', 'docs/generated/V1_CODE_TODO_TRIAGE.*', '.github/workflows/scripting-qualification.yml']
 permissions:
   contents: read
 jobs:
