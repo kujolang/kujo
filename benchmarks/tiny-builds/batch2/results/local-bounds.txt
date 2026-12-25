@@ -2,3 +2,5 @@ head closed reader SIGPIPE matches GNU
 yes closed reader SIGPIPE matches GNU
 base64 6 round trips passed
 sort rejected record and byte overflow before output
+sort -R permutation, seed reproducibility and equal-key grouping passed
+sort gzip staging, binary round trips and output preservation on filter failure passed
