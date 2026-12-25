@@ -8,3 +8,9 @@ docs/audits/native-runtime-phase-8-11/production/** -text whitespace=cr-at-eol
 vendor/cranelift-jit-0.113.1/LICENSE whitespace=-blank-at-eof
 docs/audits/native-runtime-13-17/production/** -text whitespace=cr-at-eol
 docs/audits/native-runtime-phase-18/production/** -text whitespace=cr-at-eol
+
+# Exact bytes are reviewed by the orders report application lock.
+examples/orders-report/** text eol=lf
+modules/cli.kujo text eol=lf
+scripts/orders-bundle/** text eol=lf
+release/kujo-1.11.0-publication.json text eol=lf

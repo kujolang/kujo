@@ -1,0 +1,37 @@
+#!/bin/sh
+# Keep the caller's working directory for user-supplied CSV and config paths.
+set -eu
+root=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+fail() { echo "orders-report: $*" >&2; exit 5; }
+case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64) target=linux-x64 ;;
+    Linux-aarch64) target=linux-arm64 ;;
+    Darwin-x86_64) target=macos-x64 ;;
+    Darwin-arm64) target=macos-arm64 ;;
+    *) fail "unsupported platform" ;;
+esac
+[ "$target" = "@TARGET@" ] || fail "incompatible runner"
+(
+    cd "$root"
+    for file in orders.csv report.kujo cli.kujo kujo manifest.json SHA256SUMS; do
+        [ -f "$file" ] && [ ! -L "$file" ] || fail "missing or linked file: $file"
+    done
+    digest() {
+        case "$target" in
+            macos-*) shasum -a 256 "$@" ;;
+            *) sha256sum "$@" ;;
+        esac
+    }
+    [ "$(digest SHA256SUMS)" = "@CHECKSUM@  SHA256SUMS" ] || fail "invalid checksum list"
+    digest -c SHA256SUMS >/dev/null || fail "bundle integrity check failed"
+)
+[ -x "$root/kujo" ] || fail "runner is not executable"
+if [ "${1-}" = "--sample" ]; then
+    shift
+    set -- "$root/orders.csv" "$@"
+fi
+# Explicit opt-in passes just the report setting. No inherited import/cache paths.
+if [ "${1-}" = "--use-env" ]; then
+    exec env -i ORDERS_MINIMUM="${ORDERS_MINIMUM-}" "$root/kujo" run --vm --isolated-imports --untrusted --allow-fs-read --allow-env-read "$root/report.kujo" -- "$@"
+fi
+exec env -i "$root/kujo" run --vm --isolated-imports --untrusted --allow-fs-read "$root/report.kujo" -- "$@"

@@ -1,0 +1,66 @@
+# Fixed, reviewed import closure. Do not infer dependencies from a working tree.
+func reject(message) {
+    eprint("orders bundle: " + message)
+    exit(2)
+}
+
+func regular(path) {
+    if !path_is_file(path) || path_is_symlink(path) { reject("missing or linked input: " + path) }
+}
+
+func build(argv) {
+    if len(argv) != 3 { reject("expected TARGET RUNNER NEW_DIRECTORY") }
+    let target := argv[0]
+    let runner := argv[1]
+    let dest := argv[2]
+    if path_exists(dest) { reject("destination exists") }
+    let publication := "release/kujo-1.11.0-publication.json"
+    let release := json_file_read(publication, 65536)
+    if has_key(release["native_artifacts"], target) == 0 { reject("unknown target") }
+    let expected := release["native_artifacts"][target]["executable_sha256"]
+    regular(runner)
+    if sha256_file(runner) != expected { reject("runner checksum or target mismatch") }
+    let base := "scripts/orders-bundle/"
+    let lock := base + "orders.lock.json"
+    let pins := json_file_read(lock, 4096)
+    mut binary := "kujo"
+    mut launcher := "orders-report"
+    if target == "windows-x64" {
+        binary = "kujo.exe"
+        launcher = "orders-report.ps1"
+    }
+    let sources := ["examples/orders-report/report.kujo", "modules/cli.kujo", "examples/orders-report/orders.csv"]
+    mut files := {}
+    for path in [...sources, "LICENSE", "THIRD_PARTY_NOTICES.md", lock, publication, runner] {
+        regular(path)
+        mut name := basename(path)
+        if path == runner { name = binary }
+        if has_key(files, name) { reject("colliding payload: " + name) }
+        files[name] = path
+    }
+    regular(base + launcher)
+    for path in sources {
+        if sha256_file(path) != pins[path] { reject("unreviewed source, imports or asset: " + path) }
+    }
+    let manifest := {"schema":"orders-report/v1", "target":target, "entry":"report.kujo",
+        "runner":binary, "version":release["version"], "commit":release["commit"],
+        "runner_sha256":expected, "imports":["cli.kujo"], "assets":["orders.csv"],
+        "source_lock":sha256_file(lock), "publication":sha256_file(publication)}
+    create_dir(dest)
+    let root := dest + "/"
+    write_file(root + "manifest.json", to_json(manifest) + "\n")
+    mut checks := [sha256_file(root + "manifest.json") + "  manifest.json"]
+    for name in sort(keys(files)) {
+        copy_file(files[name], root + name)
+        let digest := sha256_file(root + name)
+        if name == binary && digest != expected { reject("runner changed during assembly") }
+        if has_key(pins, files[name]) && digest != pins[files[name]] { reject("input changed during assembly") }
+        checks = push(checks, digest + "  " + name)
+    }
+    write_file(root + "SHA256SUMS", join(checks,"\n") + "\n")
+    let template := replace(read_file(base + launcher), "@TARGET@", target)
+    copy_file(base + launcher, root + launcher)
+    write_file(root + launcher, replace(template, "@CHECKSUM@", sha256_file(root + "SHA256SUMS")), true)
+}
+
+build(args())
