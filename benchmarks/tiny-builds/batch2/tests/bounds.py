@@ -56,3 +56,12 @@ with tempfile.TemporaryDirectory() as work:
                                  input=data,env=env,timeout=15)
         assert actual == sp.check_output([gnu/'sort',*args],input=data,env=env,timeout=15)
     print('sort gzip staging, binary round trips and output preservation on filter failure passed')
+
+numbers = b'1 234,2k\n25,4k\n1 234,15k\n0 004,1M\n-1 200,8\n-990,4\n'
+for opt in ('-n','-h'):
+    for setting in (dict(LC_ALL='sv_SE'),dict(LC_NUMERIC='sv_SE',LANG='C'),
+                    dict(LC_ALL='C',LC_NUMERIC='sv_SE'),dict(LANG='sv_SE')):
+        outputs = [sp.check_output([d/'sort',opt],input=numbers,env=setting,timeout=5)
+                   for d in (root,gnu)]
+        assert outputs[0] == outputs[1], (opt,setting,outputs)
+print('sort Swedish grouping, decimal comma and locale precedence matched GNU')

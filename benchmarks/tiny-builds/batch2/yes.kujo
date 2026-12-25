@@ -36,10 +36,11 @@ while used * 2 <= capacity {
     used = used * 2
 }
 let block := native_view(b,used)
+mut e := native_repeat_pipe(block)
 while true {
-    let e := native_try_write(block)
     if e != 0 {
         if e == 28 { native_warn("yes: standard output: No space left on device\n") } else { native_warn("yes: standard output: Broken pipe\n") }
         native_exit(1)
     }
+    e = native_try_write(block)
 }

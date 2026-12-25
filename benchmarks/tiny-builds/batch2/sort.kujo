@@ -34,23 +34,46 @@ func at(s,p) {
     if p >= native_size(s) { return 0 }
     return native_byte(s,p)
 }
-func numeric(a,b) {
+// Swedish LC_NUMERIC with a single-byte space separator. Stop at
+// repeated blanks so a unit in a later column cannot change the scale.
+func integerEnd(s,start,grouped) {
+    mut p := digits(s,start)
+    if grouped { if p > start {
+        while at(s,p) == 32 {
+            let end := digits(s,p + 1)
+            if end == p + 1 { break }
+            p = end
+        }
+    } }
+    return p
+}
+func numeric(a,b,grouped) {
     mut x := skip(a) mut y := skip(b)
     mut sa := 1 mut sb := 1
     if at(a,x) == 45 { sa = -1 x = x + 1 }
     if at(b,y) == 45 { sb = -1 y = y + 1 }
-    while at(a,x) == 48 { x = x + 1 }
-    while at(b,y) == 48 { y = y + 1 }
-    let ax := digits(a,x) let by := digits(b,y)
-    let na := ax - x let nb := by - y
+    let ax := integerEnd(a,x,grouped) let by := integerEnd(b,y,grouped)
+    while x < ax { if at(a,x) > 48 { break } x = x + 1 }
+    while y < by { if at(b,y) > 48 { break } y = y + 1 }
+    mut na := ax - x mut nb := by - y
+    mut decimal := 46
+    if grouped {
+        decimal = 44
+        na = na - native_tally(native_span(a,x,ax),32)
+        nb = nb - native_tally(native_span(b,y,by),32)
+    }
     if na != nb { if na > nb { return sa } return 0 - sb }
     while x < ax {
+        if grouped {
+            if at(a,x) == 32 { x = x + 1 }
+            if at(b,y) == 32 { y = y + 1 }
+        }
         let d := at(a,x) * sa - at(b,y) * sb
         if d != 0 { return d }
         x = x + 1 y = y + 1
     }
-    if at(a,x) == 46 { x = x + 1 }
-    if at(b,y) == 46 { y = y + 1 }
+    if at(a,x) == decimal { x = x + 1 }
+    if at(b,y) == decimal { y = y + 1 }
     let fx := digits(a,x) let fy := digits(b,y)
     while true {
         mut d := 0
@@ -295,13 +318,15 @@ func general(a,b) {
     }
     return 0
 }
-func units(s) {
+func units(s,grouped) {
     mut p := skip(s)
     mut sign := 1
     if at(s,p) == 45 { sign = -1 p = p + 1 }
     let begin := p
-    p = digits(s,p)
-    if at(s,p) == 46 { p = digits(s,p + 1) }
+    p = integerEnd(s,p,grouped)
+    mut decimal := 46
+    if grouped { decimal = 44 }
+    if at(s,p) == decimal { p = digits(s,p + 1) }
     mut i := begin
     while i < p {
         if at(s,i) > 48 {
@@ -364,19 +389,19 @@ func badHint(s,option) {
     native_warn("sort: invalid ") native_warn(option) native_warn(" argument '")
     native_warn(s) native_warn("'\n") native_exit(2)
 }
-func keyOrder(x,y,mode,ignore,blank,filter) {
+func keyOrder(x,y,mode,ignore,blank,filter,grouped) {
     mut d := 0
     if mode == 0 {
         if filter == 0 { d = lexical(x,y,ignore,blank) }
         else { d = filtered(x,y,ignore,filter) }
     }
-    if mode == 1 { d = numeric(x,y) }
+    if mode == 1 { d = numeric(x,y,grouped) }
     if mode == 2 { d = general(x,y) }
     if mode == 3 { d = version(x,y) }
     if mode == 4 { d = month(x) - month(y) }
     if mode == 5 {
-        d = units(x) - units(y)
-        if d == 0 { d = numeric(x,y) }
+        d = units(x,grouped) - units(y,grouped)
+        if d == 0 { d = numeric(x,y,grouped) }
     }
     if mode >= 6 {
         d = shuffleKey(x,mode,ignore,filter) - shuffleKey(y,mode,ignore,filter)
@@ -407,7 +432,7 @@ func compare(a,b,mode,ignore,blank,stable,keys,sep) {
             y = field(b,keys,k,sep,trim)
             trim = false
         }
-        let d := keyOrder(x,y,how,foldCase,trim,filter)
+        let d := keyOrder(x,y,how,foldCase,trim,filter,native_get_word(keys,4) != 0)
         if d != 0 { if flip { return 0 - d } return d }
         i = i + 1
         if i >= count { break }
@@ -864,6 +889,7 @@ if blank {
     }
 }
 native_put_word(keys,0,which)
+if native_numeric_locale() == "sv_SE" { native_put_word(keys,4,1) }
 if rev { native_put_word(keys,1,1) }
 if debug { warnings(keys,mode,separator,stable,selected,blank) }
 if mode == 6 { randomKey = true }
@@ -886,6 +912,8 @@ if randomKey {
 mut packed := native_alloc(1) mut scratch := native_alloc(1)
 mut savedBytes := 0 mut stored := 0
 if compressor != "" {
+    // Amortize subprocess overhead over at least two pages.
+    if capacity < 8192 { capacity = 8192 }
     if capacity > 1048576 { capacity = 1048576 }
     scratch = native_alloc(2359296)
     packed = native_alloc(100663296)

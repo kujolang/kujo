@@ -636,6 +636,8 @@ impl Backend<'_> {
             | ("native_entries", [Input])
             | ("native_same_output", [Input])
             | ("native_try_write", [Text])
+            | ("native_repeat_pipe", [Text])
+            | ("native_numeric_locale", [])
             | ("native_get_word", [Bytes, Int])
             | ("native_put_word", [Bytes, Int, Int])
             | ("native_error", [Input])

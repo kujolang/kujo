@@ -815,3 +815,59 @@ func native_filter(program,arg,data,bytes) {
     syscall(3,input)
     return result
 }
+
+// Duplicate an immutable block from a private pipe into stdout. tee(2)
+// shares page references without consuming the source. With a short tee,
+// write the remaining suffix before starting another repetition.
+// Return zero for a clean handoff to ordinary writes on unsupported sinks.
+func native_repeat_pipe(text) {
+    let n := byte_count(text)
+    if n <= 0 { return 0 }
+    if syscall(72,1,1032) < n { return 0 }
+    let pair := buffer(8)
+    if syscall(293,pair,524288) < 0 { return 0 }
+    let source := load32(pair)
+    let sink := load32(pair + 4)
+    mut ready := 0
+    if syscall(72,sink,1032) >= n {
+        while ready < n {
+            let put := syscall(1,sink,pointer(text) + ready,n - ready)
+            if put == -4 { continue }
+            if put <= 0 { break }
+            ready = ready + put
+        }
+    }
+    syscall(3,sink)
+    mut err := 0
+    if ready == n {
+        while true {
+            let sent := syscall(276,source,1,n,0)
+            if sent == -4 { continue }
+            if sent <= 0 { break }
+            if sent != n {
+                err = native_try_write(slice(pointer(text) + sent,n - sent))
+                if err != 0 { break }
+            }
+        }
+    }
+    syscall(3,source)
+    return err
+}
+
+// Locale precedence for numeric grouping is independent of LC_CTYPE.
+func native_numeric_locale() {
+    mut slot := initial_stack() + 24 + shift_left(native_argc(),3)
+    mut lang := ""
+    mut number := ""
+    while load64(slot) != 0 {
+        let p := load64(slot)
+        slot = slot + 8
+        mut n := 0
+        while load8(p + n) != 0 { n = n + 1 }
+        if n > 5 { if slice(p,5) == "LANG=" { lang = slice(p + 5,n - 5) } }
+        if n > 11 { if slice(p,11) == "LC_NUMERIC=" { number = slice(p + 11,n - 11) } }
+        if n > 7 { if slice(p,7) == "LC_ALL=" { return slice(p + 7,n - 7) } }
+    }
+    if number != "" { return number }
+    return lang
+}
