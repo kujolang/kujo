@@ -11,6 +11,7 @@ npm ci
 node captions.mjs
 node film.mjs preview
 bash render.sh
+bash verify.sh
 ```
 
 Inspect frame0.png through frame26.png for the chapter layouts. The renderer refuses to overwrite film.mp4. The expected output is 5,400 monochrome frames at 1920 × 1080 and 30 fps. The MP4 and preview images are local exports.
