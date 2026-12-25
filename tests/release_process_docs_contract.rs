@@ -1,6 +1,8 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -40,7 +42,7 @@ fn release_process_doc_covers_required_policy_sections() {
 
 #[test]
 fn release_gate_script_help_documents_modes_and_env_controls() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/release_gate.sh", "--help"])
         .output()

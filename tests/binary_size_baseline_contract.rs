@@ -1,5 +1,7 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::path::PathBuf;
-use std::process::Command;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -7,7 +9,7 @@ fn repo_root() -> PathBuf {
 
 #[test]
 fn measure_binary_size_help_lists_flags() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/measure_binary_size.sh", "--help"])
         .output()
@@ -22,7 +24,7 @@ fn measure_binary_size_help_lists_flags() {
 
 #[test]
 fn measure_binary_size_dry_run_emits_build_and_size_commands() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/measure_binary_size.sh", "--dry-run"])
         .output()
@@ -47,7 +49,7 @@ fn measure_binary_size_dry_run_emits_build_and_size_commands() {
 
 #[test]
 fn measure_binary_size_rejects_unknown_argument() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/measure_binary_size.sh", "--nope"])
         .output()
