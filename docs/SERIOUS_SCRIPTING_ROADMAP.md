@@ -261,6 +261,8 @@ exactly-once or rollback guarantee.
 
 ## Phase E
 
+**Active · 2026-12-25.** [Audit and decision rule](audits/serious-scripting-phase-e.md)
+
 **Use Kujo from an existing application.** Establish a portable process
 boundary before accepting the lifetime and compatibility costs of embedding.
 
@@ -271,10 +273,10 @@ clean-host distribution. Compare Ability and Dispatch protocols in the audit.
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 10a | Open | Choose one exported report function. Compare a Kujo wrapper around current run behavior with a dedicated invocation entry. Document module resolution, export visibility, input limits and permitted effects. |
-| 10b | Open | Specify versioned JSON input and output, numeric bounds, nulls, diagnostics, exit codes and protocol negotiation. Keep application printing separate from the result. Reject unsupported values and non-exported names. |
-| 10c | Open | Implement one Kujo reference caller and minimal PHP, JavaScript and Python consumer tests using argument arrays and the same fixtures. Keep the integration logic in Kujo. Test Unicode, malformed input, oversized replies, timeout and cancellation. |
-| 10d | Open | Compare outputs, error identities and exit codes on a clean host. Measure startup, repeated calls and batch throughput. Document upgrade compatibility and retain the one-shot path as fallback. |
+| 10a | Active | Choose one exported report function. Compare a Kujo wrapper around current run behavior with a dedicated invocation entry. Document module resolution, export visibility, input limits and permitted effects. |
+| 10b | Active | Specify versioned JSON input and output, numeric bounds, nulls, diagnostics, exit codes and protocol negotiation. Keep application printing separate from the result. Reject unsupported values and non-exported names. |
+| 10c | Active | Implement one Kujo reference caller and minimal PHP, JavaScript and Python consumer tests using argument arrays and the same fixtures. Keep the integration logic in Kujo. Test Unicode, malformed input, oversized replies, timeout and cancellation. |
+| 10d | Active | Compare outputs, error identities and exit codes on a clean host. Measure startup, repeated calls and batch throughput. Document upgrade compatibility and retain the one-shot path as fallback. |
 
 **Pass** when all three external callers receive the same totals and typed
 failure without parsing human text or installing an agent SDK.
@@ -286,10 +288,10 @@ with measured latency or lifecycle requirements.
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 12a | Open | Compare subprocess, batched calls and current Rust library use on the same workload. Review the experimental export builder in the audit. Record a threshold and a go or defer decision before adding a public interface. |
-| 12b | Open | If justified, prototype a narrow Rust session with explicit configuration, imports, capabilities, input, output, cancellation and teardown. Define thread ownership and reentrancy. Keep per-session state independent of process globals. |
-| 12c | Open | Run repeated creation and destruction, two hosts with different permissions, failed imports, cancellation and host callback errors. Check memory growth, retained tasks, output isolation and parity with 10. |
-| 12d | Open | Require a second consumer before proposing a C ABI. Compare existing export tests for handle lifetime, ownership, output buffers and errors. Document version negotiation, supported targets, panic containment and fallback. |
+| 12a | Active | Compare subprocess, batched calls and current Rust library use on the same workload. Review the experimental export builder in the audit. Record a threshold and a go or defer decision before adding a public interface. |
+| 12b | Active | If justified, prototype a narrow Rust session with explicit configuration, imports, capabilities, input, output, cancellation and teardown. Define thread ownership and reentrancy. Keep per-session state independent of process globals. |
+| 12c | Active | Run repeated creation and destruction, two hosts with different permissions, failed imports, cancellation and host callback errors. Check memory growth, retained tasks, output isolation and parity with 10. |
+| 12d | Active | Require a second consumer before proposing a C ABI. Compare existing export tests for handle lifetime, ownership, output buffers and errors. Document version negotiation, supported targets, panic containment and fallback. |
 
 **Pass** the decision gate with a measured deferral or a qualified prototype.
 Publish an embedding contract only after lifecycle tests and independent host
