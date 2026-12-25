@@ -36,12 +36,48 @@ print(p.success)"#
     })
 }
 
+// Reviewed alongside the per-name checker baseline. Never infer coverage from
+// this table: the drift test compares it against the live registration.
+fn coverage_reason(name: &str) -> Option<&'static str> {
+    static REASONS: std::sync::OnceLock<BTreeMap<&'static str, &'static str>> =
+        std::sync::OnceLock::new();
+    REASONS
+        .get_or_init(|| {
+            let mut entries = BTreeMap::new();
+            for line in include_str!("native_gradual.tsv").lines() {
+                let mut columns = line.split('\t');
+                if let (Some(_), Some(reason), Some(names)) =
+                    (columns.next(), columns.next(), columns.next())
+                {
+                    for name in names.split_whitespace() {
+                        entries.insert(name, reason);
+                    }
+                }
+            }
+            entries
+        })
+        .get(name)
+        .copied()
+}
+
 fn feature(name: &str) -> Option<(&'static str, bool)> {
     if name.starts_with("db_") {
         return Some(("runtime-db", cfg!(feature = "runtime-db")));
     }
     match name {
-        "http_request" | "http_stream_collect" | "ai_chat" => {
+        n if n.starts_with("http_")
+            || matches!(
+                n,
+                "ai_text"
+                    | "ai_message"
+                    | "ai_image_url"
+                    | "ai_chat"
+                    | "ai_request_hash"
+                    | "ai_stream_chat"
+                    | "ai_embedding"
+                    | "ai_tool_loop"
+            ) =>
+        {
             Some(("runtime-network", cfg!(feature = "runtime-network")))
         }
         "pdf_render_html_to_file" => Some(("runtime-pdf", cfg!(feature = "runtime-pdf"))),
@@ -155,6 +191,7 @@ fn describe(
     json!({
         "name":name,"canonical":canonical,"aliases":aliases,"coverage":coverage,
         "signature":process.or_else(||sig.filter(|_|coverage=="precise").map(|s|s.display_signature(name))),
+        "coverage_reason":coverage_reason(name),
         "result_type":result_type,"fields":fields,"arity":arity,
         "capabilities":caps.iter().map(|c|c.as_str()).collect::<Vec<_>>(),
         "allow_flags":caps.iter().map(|c|c.allow_flag()).collect::<Vec<_>>(),

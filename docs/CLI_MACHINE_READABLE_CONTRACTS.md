@@ -567,6 +567,12 @@ Coverage measures checker information. A precise entry has concrete argument
 and return types. Partial includes optional or unknown types and known returns
 with no recorded parameters. Dynamic has no parameter detail and an unknown
 return. Missing means no checker entry, including after gradual fallback.
+Each item includes `coverage_reason`. A precise entry has null here. A
+partial or dynamic entry explains the remaining uncertainty, including
+option-dependent results such as PostgreSQL diagnostics, streamed HTTP
+responses and structured AI errors. The explanation is descriptive text.
+Branch on the coverage class rather than matching the text. For example,
+`kujo api db_query --exact --json` reports why the result remains Any.
 Counts do not measure runtime correctness. Null signature, result_type, fields,
 arity, errors or example means unspecified. An arity object has min and max,
 with null max for unbounded calls. Consumers must ignore new fields.

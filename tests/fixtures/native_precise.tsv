@@ -1,0 +1,31 @@
+Float	Float	abs ceil cos exp floor log round sin sqrt tan
+Float, Float	Float	elapsed max min pow
+Float, Float	Int	random_int
+Float	String	format_duration
+Float, String	String	format_date
+Float, String, String	String	format_date_tz
+String	String	basename capitalize decode_base64_utf8 decode_uri_component dirname encode_uri_component env env_required hash_password kv_get lower md5 md5_file path_absolute path_extension read_file read_file_lossy sha256 sha256_file slugify str_reverse to_camel_case to_kebab_case to_lower to_snake_case to_upper trim trim_end trim_start upper
+String	Int	count_chars file_size parse_int
+String	Float	parse_datetime parse_float
+String	Bool	create_dir delete_file file_exists is_empty os_chdir os_rmdir path_exists path_is_absolute path_is_dir path_is_file path_is_symlink
+String	Dict<String, String>	ai_text
+String	Array<String>	read_lines
+String	Array<Array<String>>	parse_csv_rows
+String, String	String	env_or hmac_sha256
+String, String	Int	regex_count
+String, String	Float	parse_date
+String, String	Bool	append_file copy_file ends_with jwt_verify kv_set regex_match rename_file starts_with sync_directory_beneath unzip verify_password
+String, String, String	Bool	hmac_sha256_verify
+String, String, String	String	regex_replace replace replace_str
+String, String, Int	String	read_file_beneath
+String, String, Array<String>, Int	Bool	jsonl_sort
+String, String, String, String	String	oauth2_auth_url
+String, Int	String	char_at
+String, Int	Bool	io_truncate
+String, Float	String	repeat
+String, Int, Int	String	sha256_file_range substr substring
+String, Int, Int, String	String	sha256_canonical_text_file_range
+String, Int, String	String	pad_end pad_left pad_right pad_start truncate
+Int	String	random_id read_stdin
+Int	Int	set_task_pool_size
+Bool	Bool	assert_false assert_true

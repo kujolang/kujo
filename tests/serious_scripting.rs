@@ -159,12 +159,17 @@ fn catalog_pagination_tracks_runtime_names_and_capabilities() {
     expected.sort_unstable();
     expected.dedup();
     let mut gradual = std::collections::BTreeMap::new();
-    for line in include_str!("fixtures/native_gradual.txt").lines().filter(|l| !l.starts_with('#'))
-    {
-        let mut tokens = line.split_whitespace();
-        let class = tokens.next().unwrap();
-        for name in tokens {
-            assert!(gradual.insert(name, class).is_none());
+    for line in include_str!("../src/native_gradual.tsv").lines() {
+        let mut columns = line.split('\t');
+        let (Some(class), Some(reason), Some(names), None) =
+            (columns.next(), columns.next(), columns.next(), columns.next())
+        else {
+            panic!("Malformed native baseline {line}")
+        };
+        assert!(matches!(class, "partial" | "dynamic"));
+        assert!(!reason.trim().is_empty() && !names.trim().is_empty());
+        for name in names.split_whitespace() {
+            assert!(gradual.insert(name, (class, Some(reason))).is_none(), "Duplicate {name}");
         }
     }
     let mut seen = Vec::new();
@@ -176,7 +181,8 @@ fn catalog_pagination_tracks_runtime_names_and_capabilities() {
         for item in p["items"].as_array().unwrap() {
             let name = item["name"].as_str().unwrap();
             seen.push(name.to_owned());
-            let baseline = gradual.remove(name).unwrap_or("precise");
+            let (baseline, reason) = gradual.remove(name).unwrap_or(("precise", None));
+            assert_eq!(item["coverage_reason"], serde_json::json!(reason), "{name}");
             assert_eq!(
                 item["coverage"], baseline,
                 "Inspect registration and update the gradual baseline for {name}"
@@ -266,11 +272,21 @@ fn gradual_families_and_additive_catalog_fields() {
     for (name, result) in [
         ("read_file", "String"),
         ("json_schema_validate", "Dict<String, Any>"),
+        ("jsonl_read_chunk", "Dict<String, Any>"),
+        ("http_get", "Dict<String, Any>"),
+        ("http_stream_collect", "Result<Dict<String, Any>, String>"),
         ("http_request", "Result<Any, String>"),
+        ("db_execute", "Any"),
+        ("db_pool_stats", "Dict<String, Int>"),
+        ("ai_chat", "Result<Dict<String, Any>, String | Dict<String, Any>>"),
         ("db_query", "Any"),
         ("ai_count_tokens", "Int"),
     ] {
         let mut p = page(tmp.path(), name, &["--exact"]);
+        if name.starts_with("http_") || name == "ai_chat" {
+            assert_eq!(p["items"][0]["feature"], "runtime-network");
+            assert_eq!(p["items"][0]["feature_enabled"], cfg!(feature = "runtime-network"));
+        }
         p["items"][0]["future"] = serde_json::json!(true);
         let result_for_v1 =
             |page: &serde_json::Value| page["items"][0]["result_type"].as_str().unwrap().to_owned();
@@ -286,4 +302,211 @@ fn gradual_families_and_additive_catalog_fields() {
     ] {
         assert!(!kujo::lsp_diagnostics::diagnose(src).is_empty(), "{src}");
     }
+}
+
+// Each runtime gets a new directory so a passing second run cannot depend on
+// files or database state left by the first one.
+fn check_and_run_both(source: &str, flags: &[&str], expected: &str) {
+    for interpreter in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("case.kujo"), source).unwrap();
+        let check = cli(tmp.path(), &["check", "case.kujo", "--strict"]);
+        assert!(check.status.success(), "{source}\n{check:?}");
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kujo"));
+        cmd.current_dir(tmp.path())
+            .args(["run", "case.kujo", "--untrusted"])
+            .args(flags)
+            .env_remove("KUJO_AI_RECORD")
+            .env_remove("KUJO_AI_ALLOWED_ENDPOINTS")
+            .env("KUJO_AI_REPLAY", tmp.path())
+            .env("KUJO_AI_REPLAY_MODE", "strict");
+        if flags.contains(&"--allow-net-client") {
+            // Only the loopback fixture needs a private destination.
+            cmd.env("KUJO_ALLOW_PRIVATE_NETWORK_DESTINATIONS", "1")
+                .env("NO_PROXY", "127.0.0.1")
+                .env("no_proxy", "127.0.0.1");
+        }
+        if interpreter {
+            cmd.arg("--interpreter");
+        }
+        let out = cmd.output().unwrap();
+        assert!(out.status.success(), "{source}\n{out:?}");
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap().replace("\r\n", "\n").trim(),
+            expected,
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn files_and_json_round_trip_in_both_runtimes() {
+    check_and_run_both(
+        r#"
+let written: bool := write_file("data.txt", "one\ntwo")
+let line: string := read_lines("data.txt")[1]
+print(line)
+print(read_file_lossy("data.txt") == read_file("data.txt"))
+let stored: bool := json_file_write("data.json", {"name":line}, 1024)
+print(json_file_read("data.json",1024)["name"])
+let saved: bool := jsonl_write("data.jsonl", [{"id":2},{"id":1}], false, 1024)
+let chunk := jsonl_read_chunk("data.jsonl",0,1,1024)
+print(chunk["rows"][0]["id"])
+print(json_schema_validate(chunk["rows"],{"type":"array"})["valid"])
+"#,
+        &["--allow-fs-read", "--allow-fs-write"],
+        "two\ntrue\ntwo\n2\ntrue",
+    );
+}
+
+#[cfg(feature = "runtime-db")]
+#[test]
+fn sqlite_rows_and_transactions_in_both_runtimes() {
+    check_and_run_both(
+        r#"
+let db := db_connect("sqlite",":memory:")
+let started: bool := db_begin(db)
+db_execute(db,"CREATE TABLE orders (amount INTEGER)")
+let affected: int := db_execute(db,"INSERT INTO orders VALUES (?)",[125])
+let committed: bool := db_commit(db)
+print(affected)
+print(db_query(db,"SELECT amount FROM orders")[0]["amount"])
+print(db_close(db))
+"#,
+        &["--allow-database"],
+        "1\n125\ntrue",
+    );
+}
+
+#[test]
+fn ai_message_and_strict_replay_in_both_runtimes() {
+    check_and_run_both(
+        r#"
+let block := ai_text("hello")
+print(block["text"])
+let message := ai_message("user",[block])
+print(message["role"])
+let reply := ai_chat("phase-a", {"endpoint":"http://127.0.0.1:1/v1/chat/completions","model":"fixture","structured_errors":true})
+match reply {
+    case Ok(_) : { print("unexpected success") }
+    case Err(problem) : { print(contains(problem["message"],"replay_miss")) }
+}
+"#,
+        &["--allow-ai"],
+        "hello\nuser\n1",
+    );
+}
+
+#[test]
+fn buffered_http_in_both_runtimes() {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        time::Duration,
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        for _ in 0..4 {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            for line in BufReader::new(&stream).lines() {
+                if line.unwrap().is_empty() {
+                    break;
+                }
+            }
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello",
+                )
+                .unwrap();
+        }
+    });
+    let source = format!(
+        r#"
+let simple := http_get("http://{address}/")
+print(simple["status"])
+let response := http_request("http://{address}/",{{"pin_dns":true,"redirects":"none","timeout":3}})
+match response {{
+    case Ok(data): {{ print(data["body"]) }}
+    case Err(message): {{ print(message) }}
+}}
+"#
+    );
+    check_and_run_both(&source, &["--allow-net-client"], "200\nhello");
+    server.join().unwrap();
+}
+
+#[test]
+fn checker_rejects_known_family_mismatches_but_preserves_dynamic_inputs() {
+    for source in [
+        "let x: int := read_file_lossy(\"data\")",
+        "let x: int := read_lines(\"data\")[0]",
+        "json_file_write(\"file\", {}, \"1024\")",
+        "jsonl_write(\"file\", [], 0, 1024)",
+        "jsonl_read_chunk(\"file\",0,1)",
+        "http_get(1)",
+        "http_post(\"url\", 1)",
+        "http_upload_file(\"url\", \"file\")",
+        "db_pool_release(1)",
+        "db_commit()",
+        "let x: string := db_begin(db)",
+        "ai_text(42)",
+        "ai_chat(\"hi\", 1)",
+        "ai_fit_context([], \"budget\")",
+    ] {
+        let errors = kujo::lsp_diagnostics::diagnose(source);
+        assert!(
+            errors
+                .iter()
+                .any(|d| d.message.contains("expects") || d.message.contains("Type mismatch")),
+            "{source}: {errors:?}"
+        );
+    }
+    for source in [
+        "input()",
+        "env_int(\"COUNT\", 1)",
+        "env_float(\"RATE\", 1.0)",
+        "env_bool(\"VERBOSE\", false)",
+        "let n: int := random_int(1, 3)",
+        "func read(x) { return json_file_read(x,1024) }",
+        "func send(x) { return ai_chat(x,{}) }",
+        "func close(x) { return db_close(x) }",
+        "func get_data(x) { return http_request(x) }",
+    ] {
+        assert!(kujo::lsp_diagnostics::diagnose(source).is_empty(), "{source}");
+    }
+}
+
+#[test]
+fn precise_signatures_match_the_reviewed_contract() {
+    let mut expected = std::collections::BTreeMap::new();
+    for row in include_str!("fixtures/native_precise.tsv").lines() {
+        let columns: Vec<_> = row.split('\t').collect();
+        let [args, result, names] = columns.as_slice() else { panic!("Bad contract: {row}") };
+        for name in names.split_whitespace() {
+            let signature = format!("func {name}({args}) -> {result}");
+            assert!(expected.insert(name, signature).is_none(), "{name}");
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut offset = 0;
+    loop {
+        let p = page(dir.path(), "", &["--limit", "100", "--offset", &offset.to_string()]);
+        let entries = p["items"].as_array().unwrap();
+        for item in entries {
+            if item["coverage"] != "precise" {
+                continue;
+            }
+            let name = item["name"].as_str().unwrap();
+            let signature =
+                expected.remove(name).unwrap_or_else(|| panic!("Unreviewed signature for {name}"));
+            assert_eq!(item["signature"], signature, "{name}");
+        }
+        offset += entries.len();
+        if entries.len() < 100 {
+            break;
+        }
+    }
+    assert!(expected.is_empty(), "{expected:?}");
 }

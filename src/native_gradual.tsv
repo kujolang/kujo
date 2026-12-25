@@ -1,0 +1,63 @@
+dynamic	Address classification and URL policy use handler-defined parsing and option shapes.	ip_cidr_contains ip_classify
+dynamic	Byte buffers use a native representation outside the annotation vocabulary.	utf8_decode utf8_encode
+dynamic	Conversion and type inspection intentionally accept values of different kinds.	is_truthy
+dynamic	DNS records and resolver options have record-specific fields.	dns_lookup_a dns_lookup_aaaa dns_lookup_mx dns_lookup_ptr dns_lookup_tlsa dns_lookup_txt
+dynamic	Formatting, assertions and diagnostics accept heterogeneous values or optional messages.	print println eprint debug error
+dynamic	Markup, template or site records have content-dependent structure and rendering options.	render_layout_native render_listing_card render_markdown ssg_build_output_paths ssg_read_render_and_write_pages ssg_render_and_write_pages ssg_render_pages
+dynamic	Shared storage accepts keys and values whose types depend on earlier writes.	shared_add_int shared_delete shared_get shared_has shared_set
+dynamic	Socket, listener and TLS objects or binary payloads require a native handle or byte type.	tcp_accept tcp_bind_probe tcp_close tcp_connect tcp_connect_bound tcp_info tcp_listen tcp_receive tcp_send tcp_send_file_range tcp_set_nonblocking tcp_set_timeouts tls_acceptor tls_close tls_connect tls_info tls_receive tls_send tls_send_file_range tls_upgrade_client tls_upgrade_server udp_bind udp_close udp_receive_from udp_send_to
+dynamic	The async value, callback or task handle depends on the scheduled operation.	Promise.all async_http_get async_http_post async_read_file async_read_files async_timeout async_write_file async_write_files cancel_task channel spawn_task
+dynamic	The handler owns the current text, pattern or replacement contract. Static registration is incomplete.	regex_replace_with escape_xml
+dynamic	The host supplies argument, process or environment data. Static registration lacks a complete host contract.	args arg_parser env_list os_environ process_usage
+dynamic	The iterable or collection retains the caller’s element type. There is no generic type variable in these signatures.	__vm_for_iterable array dict queue_size remove sort_by stack_size
+dynamic	The native arithmetic handler validates numeric ranges. Its scalar types are only partly registered.	wrapping_add wrapping_mul wrapping_sub format_fixed
+dynamic	The runtime validates range, duration or seed values beyond the current parameter metadata.	range
+dynamic	The zero-parameter or optional scalar registration cannot distinguish fixed zero arity from variadic calls.	clear_random_seed
+dynamic	These helpers accept native cryptographic material, byte buffers or option records without a complete source type.	aes_decrypt aes_decrypt_bytes aes_encrypt aes_encrypt_bytes rsa_decrypt rsa_encrypt rsa_generate_keypair rsa_public_key_info rsa_sign rsa_verify
+dynamic	Vector dimensions, numeric elements and ranked results require shape checks at runtime.	vec_cosine vec_dot vec_norm vec_normalize vec_top_k
+partial	A filesystem receipt combines sizes, paths, metadata or digests with different types.	copy_file_beneath digest_file_beneath io_entry io_file_metadata io_copy_range io_write_private_file regular_file_digest decode_file_range_info decode_text_file_range_info
+partial	Address classification and URL policy use handler-defined parsing and option shapes.	url_components url_normalize
+partial	An optional prompt or fallback argument uses a gradual trailing slot.	env_bool env_float env_int input
+partial	Archive entries and handles use native binary representations.	zip_add_dir zip_add_file zip_close zip_create zip_single_file_read
+partial	Byte buffers use a native representation outside the annotation vocabulary.	bytes http_get_binary http_get_stream byte_length bytes_is_ascii read_binary_file read_binary_file_beneath read_binary_prefix_beneath write_binary_file decode_base64 encode_base64 gzip_compress gzip_decompress decode_charset decode_text_lossy io_read_bytes io_write_bytes io_append_bytes io_read_at io_write_at io_seek_read
+partial	Context fitting returns both message arrays and scalar accounting fields.	ai_fit_context
+partial	Conversion and type inspection intentionally accept values of different kinds.	is_array is_bool is_dict is_float is_function is_int is_null is_string str to_bool to_float to_int to_string type type_of
+partial	Decoded keys, nesting and element types depend on the input document.	parse_json json_file_read parse_csv parse_yaml parse_toml parse_xml_bounded jsonl_query
+partial	Destination policy combines text and status information in a dictionary.	http_destination_check
+partial	Directory entries and pagination metadata are represented by runtime collections.	list_dir list_dir_beneath list_dir_page
+partial	Each row may contain a different JSON value. The append flag and byte limit are fixed.	jsonl_write
+partial	Formatting, assertions and diagnostics accept heterogeneous values or optional messages.	format assert assert_contains assert_equal exit io_emit
+partial	Markup, template or site records have content-dependent structure and rendering options.	html_tokens xml_file_select
+partial	Message content can be text or an array of blocks. Metadata and nested blocks have different shapes.	ai_message ai_image_url
+partial	Native server and response objects have no source-level handle type.	http_server http_listen http_response json_response html_response redirect_response set_header set_headers
+partial	Ordinary calls return the affected row count. PostgreSQL diagnostics mode returns a dictionary.	db_execute
+partial	Paths are assembled from a variable list of components or platform-specific inputs.	path_join join_path path_owned
+partial	Payloads can be text or bytes and overwrite is optional.	write_file_atomic write_file_atomic_beneath
+partial	Private spool operations exchange opaque handles or publication metadata.	io_private_spool_abort io_private_spool_open io_private_spool_finish io_private_spool_write io_private_spool_write_file_range
+partial	Process arguments and the returned status depend on host execution.	exec_process
+partial	Provider response fields vary by model and tool. Structured errors select a dictionary instead of an error string.	ai_chat ai_embedding ai_stream_chat ai_tool_loop
+partial	SQL determines the row shape. PostgreSQL diagnostics mode returns a dictionary instead of rows.	db_query
+partial	Search and traversal pass native plans, callbacks or option-dependent records.	find find_close find_collect find_next find_open find_visit search_compile search_scan search_scan_file search_scan_files search_scan_stdin search_walk
+partial	Status, headers and body or file metadata occupy differently typed fields of the response dictionary.	http_get http_post http_put http_delete http_upload_file http_download_file http_get_file_response
+partial	Stream mode returns a response handle instead of the buffered dictionary inside Result.	http_request
+partial	The accumulator and callback return shape come from the caller.	io_record_fold reduce
+partial	The async value, callback or task handle depends on the scheduled operation.	promise_all promise_wait async_sleep await_all await_task parallel_http parallel_map par_each par_map
+partial	The callback consumes a live response handle. The success dictionary contains heterogeneous fields.	http_stream_collect
+partial	The chunk combines a row collection, an offset and an end marker.	jsonl_read_chunk
+partial	The database or pool handle has no source annotation. The checker validates known scalar arguments and results.	db_begin db_begin_immediate db_close db_commit db_connect db_connect_postgres_tls db_connect_readonly db_last_insert_id db_pool db_pool_acquire db_pool_close db_pool_postgres_tls db_pool_release db_pool_stats db_rollback
+partial	The filesystem handler enforces platform and path constraints beyond its current scalar checker registration.	sha256_file_beneath create_temp_dir file_lock file_unlock symlink_atomic publish_directory_noreplace publish_file_noreplace io_set_permissions text_file_read
+partial	The handler owns the current text, pattern or replacement contract. Static registration is incomplete.	regex_find_all regex_split lines words split
+partial	The host supplies argument, process or environment data. Static registration lacks a complete host contract.	env_set os_getcwd get_task_pool_size
+partial	The image codec or PDF renderer consumes opaque media, byte buffers or rendering options.	load_image gif_to_webp pdf_render_html pdf_render_html_to_file
+partial	The input accepts text or a message sequence and options control normalization.	ai_count_tokens ai_request_hash
+partial	The input may contain arbitrary serializable values or metadata.	to_json to_json_pretty to_toml to_yaml to_csv json_file_write jsonl_wrap_array
+partial	The instance is unconstrained and the result combines a validity flag with an error list.	json_schema_validate
+partial	The iterable or collection retains the caller’s element type. There is no generic type variable in these signatures.	Queue Set Stack all any append chunk clear concat contains enumerate filter flatten get get_default has_key index_of insert invert items join keys len map merge pop push queue_dequeue queue_enqueue queue_is_empty queue_peek queue_to_array random_choice remove_at reverse set_add set_difference set_has set_intersect set_remove set_to_array set_union skip slice sort stack_is_empty stack_peek stack_pop stack_push stack_to_array sum take unique update values windows zip
+partial	The native arithmetic handler validates numeric ranges. Its scalar types are only partly registered.	bit_and bit_not bit_or bit_shl bit_shr bit_xor
+partial	The optional dictionary configures timeout, output and cancellation. Its keys have different value types.	spawn_process execute_status pipe_commands execute
+partial	The optional overwrite policy requires a trailing argument slot.	write_file
+partial	The runtime validates range, duration or seed values beyond the current parameter metadata.	set_random_seed sleep rate_limit_wait
+partial	The secret wrapper hides a caller-selected payload type.	secret reveal is_secret
+partial	The zero-parameter or optional scalar registration cannot distinguish fixed zero arity from variadic calls.	now now_unix now_utc now_utc_seconds current_timestamp performance_now time time_ns time_us random uuid_v4
+partial	These helpers accept native cryptographic material, byte buffers or option records without a complete source type.	aes_decrypt_file_stream aes_encrypt_file_stream secure_random_token
+partial	Token claims, authentication configuration and responses have application-defined fields.	jwt_decode jwt_encode oauth2_get_token

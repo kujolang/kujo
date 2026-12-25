@@ -6,6 +6,11 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Expand native checking for files, JSON, HTTP, databases and AI. Include
+  `coverage_reason` in offline API results and report network feature
+  availability for HTTP and model helpers. Accept optional environment
+  defaults and input prompts and infer an integer from `random_int`.
+
 - Add `kujo api` for offline builtin lookup, including JSON inventory and capability filters. Share process signatures with docgen and the editor.
 
 - Add opt-in `kujo check --strict` with editor type diagnostics on stderr and exit 4. Resolve sibling imports in `lsp-diagnostics`.

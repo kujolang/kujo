@@ -249,6 +249,8 @@ impl TypeChecker {
 
         // Register built-in functions
         checker.register_builtins();
+        // Refine handler-only slots before copying canonical signatures to aliases.
+        checker.register_scripting_signatures();
         // Runtime registration is authoritative for builtin availability. Unknown
         // signatures remain gradual rather than being reported as undefined.
         for name in crate::interpreter::Interpreter::get_builtin_names() {
@@ -463,12 +465,87 @@ impl TypeChecker {
             ("spawn_process", vec![Some(argv.clone()), None], result),
             ("pipe_commands", vec![Some(Array(Box::new(argv))), None], Text),
             ("parse_csv_rows", vec![Some(Text)], Array(Box::new(Array(Box::new(Text))))),
-            ("json_schema_validate", vec![Some(Any), Some(dict.clone())], dict),
+            ("read_file_lossy", vec![Some(Text)], Text),
+            ("read_lines", vec![Some(Text)], Array(Box::new(Text))),
+            ("json_schema_validate", vec![Some(Any), Some(dict.clone())], dict.clone()),
+            ("json_file_read", vec![Some(Text), Some(Int)], Any),
+            ("json_file_write", vec![Some(Text), Some(Any), Some(Int)], Bool),
+            ("jsonl_query", vec![Some(Text), Some(dict.clone())], Array(Box::new(Any))),
+            ("jsonl_read_chunk", vec![Some(Text), Some(Int), Some(Int), Some(Int)], dict.clone()),
+            (
+                "jsonl_write",
+                vec![Some(Text), Some(Array(Box::new(Any))), Some(Bool), Some(Int)],
+                Bool,
+            ),
+            (
+                "jsonl_sort",
+                vec![Some(Text), Some(Text), Some(Array(Box::new(Text))), Some(Int)],
+                Bool,
+            ),
+            (
+                "jsonl_wrap_array",
+                vec![Some(Text), Some(Text), Some(Text), Some(Any), Some(Int)],
+                Bool,
+            ),
+            ("http_get", vec![Some(Text)], dict.clone()),
+            ("http_delete", vec![Some(Text)], dict.clone()),
+            ("http_post", vec![Some(Text), Some(Text)], dict.clone()),
+            ("http_put", vec![Some(Text), Some(Text)], dict.clone()),
+            ("http_destination_check", vec![Some(Text)], dict.clone()),
+            (
+                "http_stream_collect",
+                vec![Some(Any), Some(Any)],
+                TypeAnnotation::Result {
+                    ok_type: Box::new(dict.clone()),
+                    err_type: Box::new(Text),
+                },
+            ),
+            ("db_pool_acquire", vec![Some(Any), None], Any),
+            ("db_pool_release", vec![Some(Any), Some(Any)], Bool),
+            ("db_pool_stats", vec![Some(Any)], Dict { key: Box::new(Text), value: Box::new(Int) }),
+            ("db_last_insert_id", vec![Some(Any)], Int),
+            ("ai_text", vec![Some(Text)], Dict { key: Box::new(Text), value: Box::new(Text) }),
+            ("ai_message", vec![Some(Text), Some(Any)], dict.clone()),
+            ("ai_image_url", vec![Some(Text), None], dict.clone()),
+            ("ai_fit_context", vec![Some(Array(Box::new(Any))), Some(Int), None], dict.clone()),
             ("ai_count_tokens", vec![Some(Any), None], Int),
-            ("ai_request_hash", vec![Some(Any), Some(Any)], Text),
+            ("ai_request_hash", vec![Some(Any), Some(dict.clone())], Text),
         ] {
             self.functions
                 .insert(name.into(), FunctionSignature { param_types, return_type: Some(ret) });
+        }
+        for name in ["http_download_file", "http_upload_file", "http_get_file_response"] {
+            self.functions.insert(
+                name.into(),
+                FunctionSignature {
+                    param_types: vec![Some(Text), Some(Text), Some(dict.clone())],
+                    return_type: Some(dict.clone()),
+                },
+            );
+        }
+        // None marks an optional parameter. Opaque handles are required Any values.
+        for name in ["db_begin", "db_begin_immediate", "db_commit", "db_rollback", "db_pool_close"]
+        {
+            self.functions.insert(
+                name.into(),
+                FunctionSignature { param_types: vec![Some(Any)], return_type: Some(Bool) },
+            );
+        }
+        for name in ["ai_chat", "ai_embedding", "ai_stream_chat", "ai_tool_loop"] {
+            let mut param_types = vec![Some(Any), Some(dict.clone())];
+            if name == "ai_stream_chat" {
+                param_types.push(None);
+            }
+            self.functions.insert(
+                name.into(),
+                FunctionSignature {
+                    param_types,
+                    return_type: Some(TypeAnnotation::Result {
+                        ok_type: Box::new(dict.clone()),
+                        err_type: Box::new(TypeAnnotation::Union(vec![Text, dict.clone()])),
+                    }),
+                },
+            );
         }
     }
 
@@ -1130,10 +1207,6 @@ impl TypeChecker {
                 }),
             },
         );
-        self.functions.insert(
-            "http_stream_collect".to_string(),
-            FunctionSignature { param_types: vec![None, None], return_type: None },
-        );
         // JSON functions
         self.functions.insert(
             "parse_json".to_string(),
@@ -1154,7 +1227,7 @@ impl TypeChecker {
         self.functions.insert(
             "to_json".to_string(),
             FunctionSignature {
-                param_types: vec![None], // Accepts any value
+                param_types: vec![Some(TypeAnnotation::Any)], // Accepts any value
                 return_type: Some(TypeAnnotation::String),
             },
         );
@@ -1162,7 +1235,7 @@ impl TypeChecker {
         self.functions.insert(
             "to_json_pretty".to_string(),
             FunctionSignature {
-                param_types: vec![None], // Accepts any value
+                param_types: vec![Some(TypeAnnotation::Any)], // Accepts any value
                 return_type: Some(TypeAnnotation::String),
             },
         );
@@ -1355,7 +1428,7 @@ impl TypeChecker {
             "random_int".to_string(),
             FunctionSignature {
                 param_types: vec![Some(TypeAnnotation::Float), Some(TypeAnnotation::Float)],
-                return_type: Some(TypeAnnotation::Float),
+                return_type: Some(TypeAnnotation::Int),
             },
         );
 
@@ -1832,22 +1905,6 @@ impl TypeChecker {
         );
 
         self.functions.insert(
-            "read_lines".to_string(),
-            FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String)],
-                return_type: None, // Returns array of strings
-            },
-        );
-
-        self.functions.insert(
-            "jsonl_query".to_string(),
-            FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String), None],
-                return_type: None,
-            },
-        );
-
-        self.functions.insert(
             "list_dir_page".to_string(),
             FunctionSignature {
                 param_types: vec![
@@ -1962,38 +2019,6 @@ impl TypeChecker {
         );
 
         // HTTP client functions
-        self.functions.insert(
-            "http_get".to_string(),
-            FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String)],
-                return_type: None, // Returns Result<dict, string>
-            },
-        );
-
-        self.functions.insert(
-            "http_post".to_string(),
-            FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String), Some(TypeAnnotation::String)],
-                return_type: None, // Returns Result<dict, string>
-            },
-        );
-
-        self.functions.insert(
-            "http_put".to_string(),
-            FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String), Some(TypeAnnotation::String)],
-                return_type: None, // Returns Result<dict, string>
-            },
-        );
-
-        self.functions.insert(
-            "http_delete".to_string(),
-            FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String)],
-                return_type: None, // Returns Result<dict, string>
-            },
-        );
-
         // HTTP server functions
         self.functions.insert(
             "http_server".to_string(),
@@ -2105,7 +2130,7 @@ impl TypeChecker {
         self.functions.insert(
             "db_close".to_string(),
             FunctionSignature {
-                param_types: vec![None], // Database connection
+                param_types: vec![Some(TypeAnnotation::Any)], // Database connection
                 return_type: Some(TypeAnnotation::Bool),
             },
         );
@@ -2121,62 +2146,14 @@ impl TypeChecker {
         self.functions.insert(
             "db_pool_postgres_tls".to_string(),
             FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String), Some(TypeAnnotation::String), None],
-                return_type: None,
-            },
-        );
-
-        self.functions.insert(
-            "db_pool_acquire".to_string(),
-            FunctionSignature { param_types: vec![None, None], return_type: None },
-        );
-        for name in ["db_pool_stats", "db_pool_close"] {
-            self.functions.insert(
-                name.to_string(),
-                FunctionSignature { param_types: vec![None], return_type: None },
-            );
-        }
-        self.functions.insert(
-            "db_pool_release".to_string(),
-            FunctionSignature {
-                param_types: vec![None, None],
-                return_type: Some(TypeAnnotation::Bool),
-            },
-        );
-
-        self.functions.insert(
-            "db_begin".to_string(),
-            FunctionSignature {
-                param_types: vec![None], // Database connection
-                return_type: None,
-            },
-        );
-
-        self.functions.insert(
-            "db_begin_immediate".to_string(),
-            FunctionSignature {
-                param_types: vec![None], // SQLite database connection
-                return_type: None,
-            },
-        );
-
-        self.functions.insert(
-            "db_commit".to_string(),
-            FunctionSignature {
-                param_types: vec![None], // Database connection
-                return_type: None,
-            },
-        );
-
-        self.functions.insert(
-            "db_last_insert_id".to_string(),
-            FunctionSignature { param_types: vec![None], return_type: Some(TypeAnnotation::Int) },
-        );
-
-        self.functions.insert(
-            "db_rollback".to_string(),
-            FunctionSignature {
-                param_types: vec![None], // Database connection
+                param_types: vec![
+                    Some(TypeAnnotation::String),
+                    Some(TypeAnnotation::String),
+                    Some(TypeAnnotation::Dict {
+                        key: Box::new(TypeAnnotation::String),
+                        value: Box::new(TypeAnnotation::Any),
+                    }),
+                ],
                 return_type: None,
             },
         );
@@ -2204,22 +2181,6 @@ impl TypeChecker {
             FunctionSignature {
                 param_types: vec![Some(TypeAnnotation::String)], // URL
                 return_type: None,                               // Returns bytes array
-            },
-        );
-
-        self.functions.insert(
-            "http_download_file".to_string(),
-            FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String), Some(TypeAnnotation::String), None],
-                return_type: None,
-            },
-        );
-
-        self.functions.insert(
-            "http_upload_file".to_string(),
-            FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String), Some(TypeAnnotation::String), None],
-                return_type: None,
             },
         );
 
@@ -2464,8 +2425,8 @@ impl TypeChecker {
         self.functions.insert(
             "input".to_string(),
             FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String)], // Optional prompt
-                return_type: Some(TypeAnnotation::String),       // Returns user input
+                param_types: vec![None],                   // Optional prompt
+                return_type: Some(TypeAnnotation::String), // Returns user input
             },
         );
 
@@ -2514,7 +2475,7 @@ impl TypeChecker {
         self.functions.insert(
             "env_int".to_string(),
             FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String)], // key
+                param_types: vec![Some(TypeAnnotation::String), None], // key, optional fallback
                 return_type: Some(TypeAnnotation::Int),
             },
         );
@@ -2522,7 +2483,7 @@ impl TypeChecker {
         self.functions.insert(
             "env_float".to_string(),
             FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String)], // key
+                param_types: vec![Some(TypeAnnotation::String), None], // key, optional fallback
                 return_type: Some(TypeAnnotation::Float),
             },
         );
@@ -2530,7 +2491,7 @@ impl TypeChecker {
         self.functions.insert(
             "env_bool".to_string(),
             FunctionSignature {
-                param_types: vec![Some(TypeAnnotation::String)], // key
+                param_types: vec![Some(TypeAnnotation::String), None], // key, optional fallback
                 return_type: Some(TypeAnnotation::Bool),
             },
         );
@@ -2753,8 +2714,6 @@ impl TypeChecker {
                 return_type: Some(TypeAnnotation::Bool),
             },
         );
-
-        self.register_scripting_signatures();
 
         // OS & Path module functions
         self.functions.insert(
