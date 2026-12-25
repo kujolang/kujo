@@ -1,0 +1,1 @@
+{"request_sha256":"314d1febef061791da1f9ab9c003b074dac3fcd61577633b3396e1f8f61c0705","responses":[{"body":{"currency":"USD","minor":125,"paid":true},"status":200},{"body":{"error":"unavailable"},"status":503}],"version":1}

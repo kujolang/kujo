@@ -1,0 +1,32 @@
+from order_replay import order_request, approved_exchange
+
+func capture(port,region) {
+    if !regex_match(port,"^[1-9][0-9]{0,4}$") || parse_int(port) > 65535 { throw("invalid port") }
+    let request := order_request(region)
+    let fixture := approved_exchange(region)
+    for expected in fixture["responses"] {
+        let response := http_request("http://127.0.0.1:" + port + request["path"],
+            {"method":"GET","headers":request["headers"],"timeout":3,"max_response_bytes":512,
+            "redirects":"none","pin_dns":true})
+        match response {
+            case Ok(data): {
+                if data["status"] != expected["status"] || data["body"] != to_json(expected["body"]) {
+                    throw("unapproved response")
+                }
+            }
+            case Err(problem): { throw("transport rejected") }
+        }
+    }
+    return to_json(fixture)
+}
+
+let argv := args()
+if len(argv) != 4 || argv[0] != "--record-synthetic" { print("record --record-synthetic PORT REGION NEW_FILE"); exit(2) }
+try {
+    let raw := capture(argv[1],argv[2])
+    write_file_atomic(argv[3],raw)
+    print(sha256(raw))
+} except err {
+    eprint("record rejected")
+    exit(1)
+}

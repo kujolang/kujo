@@ -1,0 +1,54 @@
+name: recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/serious-scripting-phase-d]
+    paths: ['.github/workflows/recovery.yml', 'examples/recovery/**', 'modules/order_replay.kujo', 'modules/publication_fixture.kujo', 'scripts/recovery/**', 'tests/serious_scripting_phase_d.rs']
+permissions:
+  contents: read
+jobs:
+  sender:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --locked --all-features --bin kujo
+      - run: |
+          mkdir -p bundle/modules
+          target/debug/kujo run --allow-fs-read --allow-fs-write scripts/recovery/bundle.kujo -- bundle
+          scripts/recovery/recipient.sh "$PWD/target/debug/kujo" bundle
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: offline-orders
+          path: bundle/
+  recipient:
+    needs: sender
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            release
+            scripts/recovery
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: offline-orders
+          path: bundle
+      - name: Verify runtime and reproduce from the transferred bundle
+        run: |
+          curl -fsSL --retry 3 'https://registry.npmjs.org/@kujolang/kujo-darwin-arm64/-/kujo-darwin-arm64-1.11.0.tgz' -o runtime.tgz
+          node <<'NODE'
+          const release = require('./release/kujo-1.11.0-publication.json')
+          const digest = require('crypto').createHash('sha512').update(require('fs').readFileSync('runtime.tgz')).digest('base64')
+          require('assert').strictEqual('sha512-' + digest, release.npm_packages['@kujolang/kujo-darwin-arm64'].integrity)
+          NODE
+          tar xzf runtime.tgz
+          scripts/recovery/recipient.sh "$PWD/package/bin/kujo" bundle

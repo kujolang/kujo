@@ -1,0 +1,38 @@
+# Closed synthetic corpus. Transport exists only in the separate recorder.
+from validation import validated_order
+
+export func order_request(region) {
+    if region != "us" && region != "eu" { throw("request rejected") }
+    return {"origin":"synthetic-orders-v1","method":"GET","path":"/orders",
+        "headers":{"accept":"application/json","x-region":region}}
+}
+
+export func approved_exchange(region) {
+    let request := order_request(region)
+    mut row := {"currency":"USD","minor":125,"paid":true}
+    if region == "eu" { row = {"currency":"EUR","minor":200,"paid":true} }
+    return {"version":1,"request_sha256":sha256(to_json(request)),
+        "responses":[{"status":200,"body":row},{"status":503,"body":{"error":"unavailable"}}]}
+}
+
+export func replay_orders(path,region,ordinal) {
+    if ordinal < 0 || ordinal > 1 { throw("replay exhausted") }
+    let approved := approved_exchange(region)
+    if !file_exists(path) { throw("replay miss") }
+    let raw := text_file_read(path,2048)
+    # Exact canonical bytes also reject duplicate keys and unapproved metadata.
+    if raw != to_json(approved) {
+        if raw == to_json(approved_exchange("us")) || raw == to_json(approved_exchange("eu")) {
+            throw("replay miss")
+        }
+        throw("replay corrupt")
+    }
+    let response := parse_json(raw)["responses"][ordinal]
+    if response["status"] != 200 { throw("recorded HTTP 503") }
+    let checked := validated_order(response["body"],"json",1)
+    if !checked["ok"] { throw("invalid order") }
+    let order := checked["value"]
+    mut report := {}
+    if order.paid { report[order.currency] = order.minor }
+    return {"input":sha256(raw),"report":report}
+}

@@ -1,0 +1,21 @@
+from order_replay import replay_orders
+# Run from the Kujo checkout. Supply a fresh directory containing an empty modules/.
+let root := args()[0]
+let source := "examples/recovery/orders.json"
+let approved := replay_orders(source,"us",0)
+let files := {"replay.kujo":"examples/recovery/replay.kujo","modules/validation.kujo":"modules/validation.kujo",
+    "modules/order_replay.kujo":"modules/order_replay.kujo","orders.json":source}
+mut hashes := []
+for name in sort(keys(files)) {
+    let data := read_file_beneath(".",files[name],65536)
+    if name == "orders.json" && sha256(data) != approved["input"] { throw("fixture changed") }
+    write_file_atomic_beneath(root,name,data)
+    hashes = push(hashes,sha256(data) + "  " + name)
+}
+let metadata := {"bundle":1,"fixture":1,"kujo":"1.11.0","permissions":["filesystem-read"],
+    "request":"synthetic-orders-v1","region":"us","input":approved["input"],
+    "expected":[{"USD":125},"recorded HTTP 503"]}
+let data := to_json(metadata)
+write_file_atomic_beneath(root,"manifest.json",data)
+hashes = push(hashes,sha256(data) + "  manifest.json")
+write_file_atomic_beneath(root,"SHA256SUMS",join(hashes,"\n") + "\n")

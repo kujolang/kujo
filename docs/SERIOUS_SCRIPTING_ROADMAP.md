@@ -231,9 +231,9 @@ Use [strict AI replay](AI_RUNTIME.md) as a compatibility control.
 | ID | State | Implementation and verification |
 |---|---|---|
 | 11a | Active | Pick one read-only HTTP request. Define canonical request identity, selected headers, response size, fixture version, repeated-call order and deterministic miss behavior. Keep live recording explicit. |
-| 11b | Open | Use synthetic inputs and allowlisted fields. Strip credentials, cookies and private payloads before persistence. Reject unapproved content and test sentinel absence in fixtures, diagnostics and logs. |
-| 11c | Open | Implement strict lookup before transport creation. Test hits, missing and corrupt fixtures, changed inputs and sequence exhaustion with networking denied. Verify zero live attempts and unchanged AI cassettes. |
-| 11d | Open | Package a minimal reproduction with versions, input hashes, required permissions and approved fixtures. Reproduce on a second machine. Evaluate file snapshots, process output, database reads and injected time separately. |
+| 11b | Active | Use synthetic inputs and allowlisted fields. Strip credentials, cookies and private payloads before persistence. Reject unapproved content and test sentinel absence in fixtures, diagnostics and logs. |
+| 11c | Active | Implement strict lookup before transport creation. Test hits, missing and corrupt fixtures, changed inputs and sequence exhaustion with networking denied. Verify zero live attempts and unchanged AI cassettes. |
+| 11d | Active | Package a minimal reproduction with versions, input hashes, required permissions and approved fixtures. Reproduce on a second machine. Evaluate file snapshots, process output, database reads and injected time separately. |
 
 **Pass** when a second user can reproduce the same report and failure offline.
 Keep write simulation confined to fakes. A recorded success cannot prove a
@@ -247,10 +247,10 @@ Owner — Dispatch with Ability, Workcell and example maintainers. Requires S4,
 | ID | State | Implementation and verification |
 |---|---|---|
 | 07a | Active | Build a small Kujo example for validate, render, publish and verify. Map each step to existing Dispatch operations. Document required state, input and tool identity, evidence and invalidation rules. |
-| 07b | Open | Expose a plan through the example. Label reads, proposed writes, required permissions and opaque commands. Verify planning performs no mutation at the destination and never executes an opaque command to discover its effects. |
-| 07c | Open | Persist the operation key before submission. Kill the controller before submission, after destination commit and after local acknowledgement. Restart with retained state and verify the destination before accepting or retrying work. |
-| 07d | Open | Exercise changed input, concurrent resume, missing authority, stale evidence and unavailable lookup. Block uncertain cases for review. Keep repair, approval and execution separate. Verify parent outputs before declaring success. |
-| 07e | Open | Register explicit cleanup for temporary files, record cleanup failure and preserve evidence for review. Attach a sanitized RunLedger receipt and use Eval to check final contents and the destination counter. |
+| 07b | Active | Expose a plan through the example. Label reads, proposed writes, required permissions and opaque commands. Verify planning performs no mutation at the destination and never executes an opaque command to discover its effects. |
+| 07c | Active | Persist the operation key before submission. Kill the controller before submission, after destination commit and after local acknowledgement. Restart with retained state and verify the destination before accepting or retrying work. |
+| 07d | Active | Exercise changed input, concurrent resume, missing authority, stale evidence and unavailable lookup. Block uncertain cases for review. Keep repair, approval and execution separate. Verify parent outputs before declaring success. |
+| 07e | Active | Register explicit cleanup for temporary files, record cleanup failure and preserve evidence for review. Attach a sanitized RunLedger receipt and use Eval to check final contents and the destination counter. |
 
 **Pass** when the lost-reply case produces one confirmed publication on the
 cooperating fixture, unknown outcomes remain blocked and a new operator can
