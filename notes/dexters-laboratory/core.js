@@ -9,6 +9,8 @@ export function laboratory(bytes) {
         if (!pointer) throw Error("Cannot allocate the Blood engine");
         return pointer;
     };
+    const dye = allocate(760 * 256 * 4),
+        ink = allocate(129 * 8);
     const simulation = allocate(192 * 8),
         candidate = allocate(192 * 8),
         capacity = 1 + 8 * (4096 * 3 + 32),
@@ -270,6 +272,11 @@ export function laboratory(bytes) {
                 e.lab_pinch(scope, 8, h, x, y, dx, dy, ratio);
                 return Array.from(new Float64Array(e.memory.buffer, scope + 24, 2));
             },
+        },
+        title: {
+            pixels: new Uint8ClampedArray(e.memory.buffer, dye, 760 * 256 * 4),
+            init: () => e.lab_lettering(ink, 129, dye, 760 * 256 * 4),
+            frame: (t) => e.lab_drips(ink, 129, dye, 760 * 256 * 4, t),
         },
         controls,
         room,

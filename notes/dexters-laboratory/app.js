@@ -14,6 +14,45 @@ async function load(src) {
     await i.decode();
     return i;
 }
+async function lettering(title, reduced) {
+    const canvas = $("#drips"),
+        name = canvas.parentElement,
+        c = canvas.getContext("2d");
+    await document.fonts.load('66px "Departure Mono"');
+    c.font = '66px "Departure Mono"';
+    const label = name.textContent.toUpperCase();
+    c.scale(760 / c.measureText(label).width, 1);
+    c.fillText(label, 0, 60);
+    title.pixels.set(c.getImageData(0, 0, 760, 256).data);
+    title.init();
+    c.resetTransform();
+    c.clearRect(0, 0, 760, 256);
+    const frame = new ImageData(title.pixels, 760, 256);
+    let request;
+    function bleed() {
+        cancelAnimationFrame(request);
+        const start = performance.now();
+        name.classList.add("bleeding");
+        function paint(now) {
+            const elapsed = (now - start) / 1000;
+            const alive = title.frame(reduced.checked ? (elapsed < 1.4 ? 0.88 : 4) : elapsed);
+            c.putImageData(frame, 0, 0);
+            if (alive) request = requestAnimationFrame(paint);
+            else name.classList.remove("bleeding");
+        }
+        paint(start);
+    }
+    name.onpointerenter = (e) => {
+        if (e.pointerType === "mouse") bleed();
+    };
+    name.onpointerdown = bleed;
+    name.onkeydown = (e) => {
+        if (["Enter", " "].includes(e.key)) {
+            e.preventDefault();
+            bleed();
+        }
+    };
+}
 async function start() {
     const { wasm, bay, cards } = window.media;
     const lab = laboratory(Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0)));
@@ -70,6 +109,7 @@ async function start() {
         locked = false;
     const reduced = $("#reduce");
     reduced.checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    await lettering(lab.title, reduced);
     const ui = lab.controls;
     function describe(row, sequence, slide) {
         let line = lab.describe(row, sequence, slide);

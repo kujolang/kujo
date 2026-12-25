@@ -34,6 +34,7 @@ const source = fonts.reduce(
 writeFileSync(
     "Laboratory.html",
     source
+        .replace("FONT_departure", data("fonts/DepartureMono-Regular.woff2"))
         .replace("Open Laboratory.html after running npm run build.", "Preparing the optical bench…")
         .replace(
             "<!-- BUNDLE -->",
@@ -45,6 +46,8 @@ writeFileSync(
                 "</script>",
         ) +
         "<!-- " +
+        readFileSync("fonts/LICENSE", "utf8") +
+        "\n" +
         readFileSync("node_modules/three/LICENSE", "utf8") +
         fonts.map((f) => readFileSync("node_modules/@fontsource/" + f + "/LICENSE", "utf8")).join("\n") +
         " -->",

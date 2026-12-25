@@ -1,0 +1,201 @@
+namespace lab
+
+// The host rasterizes the actual loaded title once. Locate the low points
+// of the glyphs before the mask buffer is reused as a transparent overlay.
+const logo_width: u64 = 760
+const logo_height: u64 = 256
+const logo_stride: u64 = 8
+const logo_size: u64 = 760 * 256 * 4
+
+fn glyph_floor(mask: [u8], x: u64) -> u64 {
+    for j in 0..80 {
+        let y = 79 - j
+        let p = (y * logo_width + x) * 4 + 3
+        if mask[p] > 128 {
+            return y
+        }
+    }
+    0
+}
+
+// Bias the outlet toward the requested part of a character, but only
+// attach it to a solid horizontal run. Spaces and punctuation stay dry.
+fn outlet(mask: [u8], center: u64) -> u64 {
+    let best: u64 = 0
+    let score: f64 = 0.0
+    for j in 0..33 {
+        let x = center + j - 16
+        let y = glyph_floor(mask, x)
+        if y < 44 {
+            continue
+        }
+        let left = glyph_floor(mask, x - 2)
+        let right = glyph_floor(mask, x + 2)
+        if left + 4 < y || right + 4 < y {
+            continue
+        }
+        let distance = std.f64.abs(x.to_f64() - center.to_f64())
+        let weight = y.to_f64() - 0.48 * distance
+        if weight > score {
+            best = x
+            score = weight
+        }
+    }
+    best
+}
+
+fn tap_letter(
+    mut state: [f64],
+    mask: [u8],
+    cell: u64,
+    offset: u64,
+    span: f64,
+    radius: f64,
+    lag: f64,
+    lean: f64
+) {
+    let x = outlet(mask, cell * 40 + offset)
+    if x == 0 {
+        return
+    }
+    let p = 1 + state[0].to_u64() * logo_stride
+    state[p] = x.to_f64()
+    state[p + 1] = glyph_floor(mask, x).to_f64() - 3.0
+    state[p + 2] = span
+    state[p + 3] = radius
+    state[p + 4] = lag
+    state[p + 5] = lean
+    // Thicker channels collect enough liquid to release earlier.
+    state[p + 6] = 0.68 + span * 0.004
+    state[p + 7] = 0.64 - 0.034 * radius
+    state[0] = state[0] + 1.0
+}
+
+@export("lab_lettering")
+pub fn lettering(mut state: [f64], mask: [u8]) -> u32 {
+    if state.len() < 129 || mask.len() < logo_size {
+        return 0
+    }
+    state[0] = 0.0
+    // DEXTER’S LABORATORY, with a short secondary run on the D.
+    tap_letter(mut state, mask, 0, 20, 92.0, 8.0, 0.02, -2.4)
+    tap_letter(mut state, mask, 0, 35, 23.0, 3.8, 0.24, 1.4)
+    tap_letter(mut state, mask, 1, 22, 38.0, 5.0, 0.35, 0.6)
+    tap_letter(mut state, mask, 2, 27, 65.0, 6.8, 0.14, 3.0)
+    tap_letter(mut state, mask, 3, 20, 130.0, 8.4, 0.29, -1.8)
+    tap_letter(mut state, mask, 4, 22, 19.0, 4.0, 0.11, 0.8)
+    tap_letter(mut state, mask, 5, 28, 54.0, 5.4, 0.06, 1.7)
+    tap_letter(mut state, mask, 7, 17, 81.0, 6.5, 0.47, -1.7)
+    tap_letter(mut state, mask, 9, 24, 33.0, 4.2, 0.08, 1.0)
+    tap_letter(mut state, mask, 10, 28, 63.0, 5.2, 0.44, 2.4)
+    tap_letter(mut state, mask, 11, 19, 102.0, 7.3, 0.18, -3.0)
+    tap_letter(mut state, mask, 13, 19, 29.0, 4.0, 0.39, -1.0)
+    tap_letter(mut state, mask, 14, 28, 78.0, 6.0, 0.17, 1.8)
+    tap_letter(mut state, mask, 16, 22, 41.0, 4.7, 0.32, -1.2)
+    tap_letter(mut state, mask, 18, 20, 115.0, 7.6, 0.02, 1.8)
+    state[0].to_u32()
+}
+
+// A single horizontal chord through the film. Approximate a curved
+// cross-section, dark rim, off-axis reflection and subpixel coverage.
+fn wet_row(mut rgba: [u8], y: u64, center: f64, radius: f64, shine: f64, opacity: f64) {
+    if radius <= 0.0 || y >= logo_height {
+        return
+    }
+    let first = std.f64.max(0.0, center - radius - 1.0).to_u64()
+    let end = std.f64.min(760.0, center + radius + 1.5).to_u64()
+    for x in first..end {
+        let dx = x.to_f64() - center
+        let edge = radius - std.f64.abs(dx)
+        if edge < -0.5 {
+            continue
+        }
+        let coverage = std.f64.min(1.0, edge + 0.5)
+        let offset = dx / radius
+        let body = std.f64.max(0.0, 1.0 - offset * offset)
+        let highlight = 1.0 - ease(std.f64.abs(offset + 0.46) * 4.0)
+        let spec = highlight * shine
+        let i = (y * logo_width + x) * 4
+        let alpha = (coverage * opacity * 255.0).to_u8()
+        if rgba[i + 3] <= alpha {
+            rgba[i] = std.f64.min(255.0, 78.0 + 137.0 * body + spec * 99.0).to_u8()
+            rgba[i + 1] = (3.0 + 6.0 * body + spec * 132.0).to_u8()
+            rgba[i + 2] = (12.0 + 14.0 * body + spec * 112.0).to_u8()
+            rgba[i + 3] = alpha
+        }
+    }
+}
+
+fn falling_bead(mut rgba: [u8], x: f64, y: f64, r: f64, stretch: f64, opacity: f64) {
+    let height = r * stretch
+    let top = std.f64.max(0.0, y - height).to_u64()
+    let bottom = std.f64.min(256.0, y + height + 1.0).to_u64()
+    if top >= bottom || height <= 0.0 {
+        return
+    }
+    for row in top..bottom {
+        let v = (row.to_f64() - y) / height
+        let circle = std.f64.max(0.0, 1.0 - v * v)
+        let width = r * std.f64.sqrt(circle) * (1.0 + 0.16 * v)
+        let reflection = 1.0 - ease(std.f64.abs(v + 0.36) * 1.9)
+        wet_row(mut rgba, row, x, width, reflection, opacity)
+    }
+}
+
+fn draw_rivulet(mut rgba: [u8], s: [f64], p: u64, elapsed: f64) {
+    let t = elapsed - s[p + 4]
+    if t <= 0.0 {
+        return
+    }
+    let growth = ease(t / s[p + 6])
+    let release = t - s[p + 6] - s[p + 7]
+    let neck = ease((release + 0.16) / 0.16)
+    let retract = ease(release / 0.34)
+    let fade = ease(t / 0.1) * (1.0 - ease((release - 0.6) / 0.55))
+    let radius = s[p + 3]
+    let length = s[p + 2] * growth
+    let lean = growth * s[p + 5]
+    let start = s[p + 1]
+    let residual = length * (1.0 - 0.26 * retract)
+    let thickness = radius * (0.36 - 0.19 * retract)
+    let finish = (start + residual + 1.0).to_u64()
+    for y in start.to_u64()..finish {
+        let distance = y.to_f64() - start
+        let f = distance / (residual + 1.0)
+        let x = s[p] + lean * f + 0.55 * std.f64.sin(f * 7.5)
+        let base = 1.0 - ease(distance / 12.0)
+        let tip = ease((distance - residual + 15.0) / 15.0)
+        let waist = 1.0 - neck * (1.0 - retract) * tip
+        let width = thickness * waist + base * 4.3 + tip * radius * 0.48 * (1.0 - neck)
+        wet_row(mut rgba, y, x, width, 0.32, fade)
+    }
+    let head = radius * (0.37 + 0.63 * growth)
+    let center = s[p] + lean
+    let fall = std.f64.max(0.0, release)
+    let y = start + length + 1050.0 * fall * fall
+    falling_bead(mut rgba, center, y, head, 1.22 + neck * 0.46, fade)
+    if release > 0.0 {
+        let tail = start + residual
+        falling_bead(mut rgba, center, tail, thickness * 1.3, 1.35, fade)
+        let satellite = std.f64.max(0.0, release - 0.075)
+        let trail = start + length + 880.0 * satellite * satellite
+        falling_bead(mut rgba, center + 1.0, trail, radius * 0.34, 1.5, fade)
+    }
+}
+
+@export("lab_drips")
+pub fn drips(s: [f64], mut rgba: [u8], elapsed: f64) -> u32 {
+    if s.len() < 129 || rgba.len() < logo_size {
+        return 0
+    }
+    for i in 0..logo_width * logo_height {
+        rgba[i * 4 + 3] = 0
+    }
+    if elapsed >= 3.2 {
+        return 0
+    }
+    for i in 0..s[0].to_u64() {
+        draw_rivulet(mut rgba, s, 1 + i * logo_stride, elapsed)
+    }
+    1
+}

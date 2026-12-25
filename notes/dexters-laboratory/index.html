@@ -7,6 +7,45 @@
         <meta name="theme-color" content="#090608" />
         <style>
             @font-face {
+                font-family: "Departure Mono";
+                font-display: swap;
+                src: url(data:font/woff2;base64,FONT_departure) format("woff2");
+            }
+            header h1 {
+                position: relative;
+                width: max-content;
+                font:
+                    normal clamp(18px, min(4.3vw, 2.55vw + 3px), 44px)/1.15 "Departure Mono",
+                    monospace;
+                letter-spacing: 0;
+                white-space: nowrap;
+                cursor: crosshair;
+                isolation: isolate;
+            }
+            header h1:hover,
+            header h1:focus-visible,
+            header h1.bleeding {
+                color: #ff3444;
+                text-shadow:
+                    0 1px 0 #82070c,
+                    0 0 12px #940317;
+            }
+            #drips {
+                pointer-events: none;
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                height: auto;
+                z-index: 1;
+            }
+            @media (max-width: 760px) {
+                header h1 {
+                    font-size: clamp(16px, 6vw, 26px);
+                }
+            }
+
+            @font-face {
                 font-family: Oswald;
                 font-weight: 600;
                 src: url(data:font/woff2;base64,FONT_oswald);
@@ -150,7 +189,7 @@
             label,
             .mono {
                 font:
-                    12px/1.45 ui-monospace,
+                    12px/1.45 "Departure Mono",
                     monospace;
                 letter-spacing: 0.095em;
                 text-transform: uppercase;
@@ -519,7 +558,7 @@
                     display: none;
                 }
                 header h1 {
-                    font-size: 21px;
+                    font-size: clamp(14px, 2.65vw, 22px);
                 }
                 header > div:first-child {
                     padding: 4px 15px 6px 8px;
@@ -1041,6 +1080,30 @@
                     padding: 4px 10px;
                 }
             }
+            #reading,
+            #history,
+            #elapsed,
+            #readout,
+            #feedback,
+            textarea,
+            .mono,
+            #status,
+            #tip {
+                font-family: "Departure Mono", monospace;
+            }
+            header select,
+            header button {
+                font:
+                    12px/1.25 "Departure Mono",
+                    monospace;
+                min-height: 36px;
+            }
+            @media (max-width: 700px) {
+                header select,
+                header button {
+                    font-size: 11px;
+                }
+            }
         </style>
     </head>
     <body>
@@ -1049,7 +1112,14 @@
         <header>
             <div>
                 <small id="benchLabel">Miami · Photo archive</small>
-                <h1><span>Dexter’s</span> Laboratory</h1>
+                <h1 tabindex="0">
+                    <span>Dexter’s</span> Laboratory<canvas
+                        id="drips"
+                        width="760"
+                        height="256"
+                        aria-hidden="true"
+                    ></canvas>
+                </h1>
             </div>
             <div class="strip">
                 <select aria-label="Study mode" id="mode">
