@@ -19,21 +19,46 @@ pub(super) fn read(args: &[Value]) -> Result<Value, String> {
         return Err("offset beyond EOF".into());
     }
     file.seek(SeekFrom::Start(offset)).map_err(io)?;
+    read_batch(file, offset, total, limit, budget, csv)
+}
+
+fn read_batch(
+    mut file: impl Read,
+    offset: u64,
+    total: u64,
+    limit: usize,
+    budget: usize,
+    csv: bool,
+) -> Result<Value, String> {
     let n = (total - offset).min(budget as u64 + 1) as usize;
-    let mut buf = vec![0; n];
-    file.read_exact(&mut buf).map_err(io)?;
+    // The byte limit is a ceiling. Small row requests rarely need all of it.
+    let mut buf = Vec::new();
+    let mut refill = |buf: &mut Vec<u8>| -> Result<(), String> {
+        let old = buf.len();
+        let next = n.min((old * 2).max(4096));
+        // A final one-byte lookahead must not double the allocation.
+        buf.reserve_exact(next - old);
+        buf.resize(next, 0);
+        file.read_exact(&mut buf[old..]).map_err(io)
+    };
     let mut rows = Vec::new();
     let mut quoted = false;
     let mut end = 0;
     let mut count = 0;
     let mut i = 0;
     while i < n.min(budget) {
+        if i == buf.len() {
+            refill(&mut buf)?;
+        }
         let byte = buf[i];
         i += 1;
         if csv && byte == b'"' {
             quoted = !quoted;
         }
         if !quoted && (byte == b'\n' || csv && byte == b'\r') {
+            if byte == b'\r' && i == buf.len() && i < n {
+                refill(&mut buf)?;
+            }
             if byte == b'\r' && buf.get(i) == Some(&b'\n') {
                 if i == budget {
                     break;
@@ -102,4 +127,12 @@ pub(super) fn read(args: &[Value]) -> Result<Value, String> {
         .into_iter()
         .collect(),
     )))
+}
+
+#[test]
+fn small_batches_do_not_read_the_full_budget() {
+    let data = b"x,y\n".repeat(300_000);
+    let mut cursor = std::io::Cursor::new(&data);
+    read_batch(&mut cursor, 0, data.len() as u64, 1, 1_048_576, true).unwrap();
+    assert_eq!(cursor.position(), 4096);
 }

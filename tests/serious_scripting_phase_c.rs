@@ -92,6 +92,13 @@ fn complete_records() {
             run(mode, file(&script), &[file(&input)])
         };
         let parse = |out| serde_json::from_str::<Value>(&pass(out)).unwrap();
+        let split = format!("{}\r\nnext\n", "x".repeat(4095));
+        fail(read(&split, "csv", 0, 1, 4096), "byte 0");
+        assert_eq!(parse(read(&split, "csv", 0, 1, 4097))["offset"], 4097);
+        assert_eq!(parse(read(&split, "csv", 4097, 1, 128))["rows"], json!([["next"]]));
+        let field = format!("{}é\nend", "x".repeat(4094));
+        let quoted = format!("\"{field}\"\n");
+        assert_eq!(parse(read(&quoted, "csv", 0, 1, 8192))["rows"], json!([[field]]));
         let resumed = "a,b\n\u{feff}c,d\n";
         let whole = parse(read(resumed, "csv", 0, 2, 100));
         let last = parse(read(resumed, "csv", 4, 1, 100));
