@@ -1390,18 +1390,23 @@ fn plain_script(args: &[std::ffi::OsString]) -> Option<RunCommandArgs> {
     Some(RunCommandArgs { file: file.into(), script_args, ..Default::default() })
 }
 
-fn parse_fast_run_cli() -> Option<RunCommandArgs> {
-    let mut raw_args = std::env::args_os();
-    let executable = raw_args.next()?;
-    if raw_args.next().as_deref() != Some(std::ffi::OsStr::new("run")) {
+fn parse_fast_run_cli(executable: std::ffi::OsString, args: std::env::ArgsOs) -> RunCommandArgs {
+    let args: Vec<_> = args.collect();
+    plain_script(&args)
+        .unwrap_or_else(|| FastRunCli::parse_from(std::iter::once(executable).chain(args)).args)
+}
+
+fn plain_diagnostics(args: &[std::ffi::OsString]) -> Option<Cli> {
+    let (file, json) = match args {
+        [file] => (file, false),
+        [file, flag] if flag == "--json" => (file, true),
+        [flag, file] if flag == "--json" => (file, true),
+        _ => return None,
+    };
+    if file.is_empty() || file.as_encoded_bytes().first() == Some(&b'-') {
         return None;
     }
-    let args: Vec<_> = raw_args.collect();
-    Some(
-        plain_script(&args).unwrap_or_else(|| {
-            FastRunCli::parse_from(std::iter::once(executable).chain(args)).args
-        }),
-    )
+    Some(Cli { command: Some(Commands::LspDiagnostics { file: file.into(), json }) })
 }
 
 // Only complete check invocations can skip clap and the asynchronous worker pool.
@@ -1420,14 +1425,19 @@ fn plain_check(args: &[std::ffi::OsString]) -> Option<Cli> {
 }
 
 fn main() -> std::process::ExitCode {
-    let mut args = std::env::args_os().skip(1);
-    match args.next().as_deref() {
+    let mut args = std::env::args_os();
+    let executable = args.next();
+    let command = args.next();
+    match command.as_deref() {
         #[cfg(all(
             any(target_os = "linux", target_os = "macos"),
             any(target_arch = "x86_64", target_arch = "aarch64")
         ))]
-        Some(command) if command == "check" => {
-            if let Some(cli) = plain_check(&args.take(3).collect::<Vec<_>>()) {
+        Some(command) if command == "check" || command == "lsp-diagnostics" => {
+            let values = args.by_ref().take(3).collect::<Vec<_>>();
+            let cli =
+                if command == "check" { plain_check(&values) } else { plain_diagnostics(&values) };
+            if let Some(cli) = cli {
                 stacker::grow(VM_EXECUTION_STACK_SIZE, || {
                     futures::executor::block_on(async_main(Some(cli)))
                 });
@@ -1444,7 +1454,10 @@ fn main() -> std::process::ExitCode {
         _ => {}
     }
 
-    let fast_run_cli = parse_fast_run_cli();
+    let fast_run_cli = match (executable, command.as_deref()) {
+        (Some(executable), Some(cmd)) if cmd == "run" => Some(parse_fast_run_cli(executable, args)),
+        _ => None,
+    };
     #[cfg(all(
         any(target_os = "linux", target_os = "macos"),
         any(target_arch = "x86_64", target_arch = "aarch64")
@@ -3248,6 +3261,26 @@ mod tests {
         DEFAULT_COOPERATIVE_SCHEDULER_TIMEOUT_MS,
     };
     use std::time::Duration;
+
+    #[test]
+    fn plain_diagnostics_accepts_only_complete_invocations() {
+        use super::{plain_diagnostics, Cli, Commands};
+        for args in [vec!["file"], vec!["--json", "file"], vec!["file", "--json"]] {
+            let values = args.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
+            let Some(Cli { command: Some(Commands::LspDiagnostics { file, json }) }) =
+                plain_diagnostics(&values)
+            else {
+                panic!("missing diagnostics")
+            };
+            assert_eq!(file, std::path::Path::new("file"));
+            assert_eq!(json, args.len() == 2);
+        }
+        for args in [vec![], vec![""], vec!["--help"], vec!["file", "--bad"], vec!["a", "b"]] {
+            assert!(
+                plain_diagnostics(&args.into_iter().map(Into::into).collect::<Vec<_>>()).is_none()
+            );
+        }
+    }
 
     #[test]
     fn plain_check_defers_options_and_unexpected_arguments() {

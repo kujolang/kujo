@@ -9,6 +9,7 @@ license = "MIT"
 readme = "README.md"
 repository = "https://github.com/kujolang/kujo"
 default-run = "kujo"
+build = "scripts/cli_layout.rs"
 
 # Keep the public Rust library and installed CLI names stable while using the
 # unambiguous `kujolang` package identity on crates.io.
