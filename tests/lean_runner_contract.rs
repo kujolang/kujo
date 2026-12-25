@@ -99,3 +99,55 @@ fn safe_recursion_uses_live_bindings_and_falls_back_on_effects() {
         2,
     );
 }
+
+#[test]
+fn safe_reductions_borrow_live_arguments_and_decline_misses_and_overflow() {
+    compare_safe(
+        r#"
+        func sum(items, limit) {
+            mut i := 0
+            mut out := 0
+            while i < limit {
+                out += items[i % 7]
+                i += 1
+            }
+            return out
+        }
+        mut data := [2, 3, 4]
+        assert_equal(sum(data, 3), 9)
+        data[0] = 9
+        assert_equal(sum(data, 2), 12)
+        assert_equal(sum(data, 0), 0)
+        mut caught := 0
+        try { sum(data, 4) } except e { caught += 1 }
+        try { sum([9223372036854775807, 1], 2) } except e { caught += 1 }
+        assert_equal(caught, 2)
+        assert_equal(sum(data, 3), 16)
+        print(caught)
+    "#,
+        4,
+    );
+}
+
+#[test]
+fn safe_reductions_preserve_stride_row_guards_and_noninteger_fallback() {
+    compare_safe(
+        r#"
+        func product(rows, stop) {
+            mut i := 1
+            mut output := 2
+            while i < stop {
+                let row := rows[i % 3]
+                if row { output *= row[0] }
+                i += 2
+            }
+            return output
+        }
+        assert_equal(product([[], [3], [5]], 6), 30)
+        assert_equal(product([[2], [4], [6]], 4), 16)
+        assert_equal(product([[2], [1.5], [3]], 2), 3.0)
+        print("passed")
+    "#,
+        2,
+    );
+}

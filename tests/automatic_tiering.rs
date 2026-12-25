@@ -83,7 +83,7 @@ fn seeded_integer_expressions_agree_across_tiers_and_repeated_calls() {
         }
     }
     std::fs::write(&file, source).unwrap();
-    for mode in ["vm", "interpreter", "jit", "auto-jit"] {
+    for mode in ["vm", "interpreter", "jit", "auto-jit", "safe-backend"] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_kujo"));
         command.args(["run", "--scheduler-no-timeout"]);
         if mode != "vm" {
@@ -124,6 +124,7 @@ fn native_rollout_and_vm_override_have_distinct_entry_policies() {
     for (flags, disabled, expected) in [
         (&[][..], false, cfg!(feature = "native-default")),
         (&["--vm"], false, false),
+        (&["--safe-backend"], false, false),
         (&["--untrusted"], false, false),
         (&["--auto-jit"], false, true),
         (&[], true, false),
@@ -133,6 +134,9 @@ fn native_rollout_and_vm_override_have_distinct_entry_policies() {
         assert!(output.status.success(), "{log}");
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "20001");
         assert_eq!(log.contains("Successfully compiled function 'tick'"), expected, "{log}");
+    }
+    for other in ["--vm", "--jit", "--auto-jit", "--interpreter"] {
+        assert_eq!(run(&["--safe-backend", other], false).status.code(), Some(2));
     }
     for other in ["--jit", "--auto-jit", "--interpreter"] {
         assert_eq!(run(&["--vm", other], false).status.code(), Some(2));

@@ -3,15 +3,31 @@
 use super::{BytecodeChunk, Constant, Environment, Mutex, OpCode, Value};
 use std::collections::HashMap;
 
+mod fold;
 mod frontend;
 #[cfg(feature = "runtime-jit")]
 pub(crate) use frontend::analyze;
 pub(crate) use frontend::{private_steps, same_binding, IntCC, Step};
 pub(crate) mod recursion;
 
+enum Plan {
+    Recursion(recursion::Plan),
+    Reduction(fold::Fold),
+}
+
+impl Plan {
+    fn lower(chunk: &BytecodeChunk) -> Option<Self> {
+        if chunk.call_metadata().has_loop {
+            fold::Fold::lower(chunk).map(Self::Reduction)
+        } else {
+            recursion::plan(chunk).map(Self::Recursion)
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Backend {
-    plans: HashMap<u64, Option<recursion::Plan>>,
+    plans: HashMap<u64, Option<Plan>>,
     pub(super) calls: u64,
 }
 
@@ -28,11 +44,14 @@ impl Backend {
         if self.plans.len() >= 64 && !self.plans.contains_key(&id) {
             return None;
         }
-        let plan = self.plans.entry(id).or_insert_with(|| recursion::plan(chunk)).as_ref()?;
-        if !same_binding(chunk, globals) {
-            return None;
-        }
-        let result = recursion::run(plan, args, depth, None)?;
+        let plan = self.plans.entry(id).or_insert_with(|| Plan::lower(chunk)).as_ref()?;
+        let result = match plan {
+            Plan::Recursion(p) if same_binding(chunk, globals) => {
+                recursion::run(p, args, depth, None)?
+            }
+            Plan::Reduction(p) if depth > 1 => p.run(args)?,
+            _ => return None,
+        };
         self.calls = self.calls.saturating_add(1);
         Some(result)
     }

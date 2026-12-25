@@ -193,6 +193,10 @@ struct RunCommandArgs {
     #[arg(long, conflicts_with_all = ["interpreter", "jit"])]
     auto_jit: bool,
 
+    /// Use checked Rust plans with VM fallback, without native compilation.
+    #[arg(long, conflicts_with_all = ["interpreter", "jit", "auto_jit", "vm"])]
+    safe_backend: bool,
+
     /// Write bounded VM measurements to a new JSON file (never overwrites)
     #[arg(long, conflicts_with = "interpreter")]
     measurements: Option<PathBuf>,
@@ -1458,6 +1462,7 @@ fn run_script(args: RunCommandArgs, inline: bool) {
         jit,
         vm: _,
         auto_jit,
+        safe_backend,
         scheduler_timeout_ms,
         measurements,
         scheduler_no_timeout,
@@ -1553,7 +1558,9 @@ fn run_script(args: RunCommandArgs, inline: bool) {
                         vm.add_module_search_path(search_path);
                     }
                     let jit_requested = jit && std::env::var("DISABLE_JIT").is_err();
-                    if auto_jit
+                    if safe_backend {
+                        vm.enable_safe_backend();
+                    } else if auto_jit
                         && cfg!(feature = "runtime-jit")
                         && std::env::var_os("DISABLE_JIT").is_none()
                     {
