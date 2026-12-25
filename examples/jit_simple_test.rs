@@ -7,7 +7,7 @@ use kujo::vm::VM;
 use std::time::Instant;
 
 fn main() {
-    println!("=== Simple Arithmetic JIT Test ===\n");
+    println!("=== Simple Arithmetic Checked VM Test ===\n");
 
     // Test: 5 + 3 * 2 = 11
     let mut chunk = BytecodeChunk::new();
@@ -42,39 +42,39 @@ fn main() {
     let bytecode_time = start.elapsed();
     println!("  10000 runs: {bytecode_time:?}");
 
-    // Test JIT compilation
-    println!("\nTest 2: JIT Compilation");
-    let mut compiler = JitCompiler::new().expect("Failed to create JIT compiler");
+    // Test Checked plan preparation
+    println!("\nTest 2: Checked plan preparation");
+    let mut compiler = JitCompiler::new().expect("Failed to create bytecode compiler");
 
     match compiler.compile(&chunk, 0) {
         Ok(compiled_fn) => {
-            println!("  ✓ Compilation successful");
+            println!("  ✓ Preparation successful");
 
             // Try to execute it
-            println!("\nTest 3: Execute Compiled Code");
+            println!("\nTest 3: Execute Checked Plan");
             let mut ctx = VMContext::new(None, None, None);
-            let result = compiler.invoke_compiled_fn(compiled_fn, &mut ctx);
+            let result = compiler.invoke_compiled_fn(&compiled_fn, &mut ctx);
             assert_eq!(result, 0, "{:?}", ctx.runtime_error);
             assert_eq!(ctx.return_value, 11);
             println!("  Return code: {result}");
 
-            // Benchmark compiled code
+            // Benchmark checked bytecode
             let start = Instant::now();
             for _ in 0..10000 {
-                std::hint::black_box(compiler.invoke_compiled_fn(compiled_fn, &mut ctx));
+                std::hint::black_box(compiler.invoke_compiled_fn(&compiled_fn, &mut ctx));
             }
-            let jit_time = start.elapsed();
-            println!("  10000 runs: {jit_time:?}");
+            let checked_time = start.elapsed();
+            println!("  10000 runs: {checked_time:?}");
 
             // Calculate speedup
             println!("\n=== Results ===");
             println!("  Bytecode VM: {bytecode_time:?}");
-            println!("  JIT:         {jit_time:?}");
-            let speedup = bytecode_time.as_nanos() as f64 / jit_time.as_nanos() as f64;
+            println!("  Checked VM:         {checked_time:?}");
+            let speedup = bytecode_time.as_nanos() as f64 / checked_time.as_nanos() as f64;
             println!("  Speedup:     {speedup:.2}x");
         }
         Err(e) => {
-            println!("  ✗ Compilation failed: {e}");
+            panic!("Preparation failed: {e}");
         }
     }
 }

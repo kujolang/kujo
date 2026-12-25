@@ -1,4 +1,4 @@
-// Micro-benchmark: Direct comparison of bytecode vs JIT
+// Micro-benchmark: Direct comparison of bytecode vs Checked VM
 // This measures the raw execution speed difference
 
 use kujo::bytecode::{BytecodeChunk, Constant, OpCode};
@@ -8,7 +8,7 @@ use kujo::vm::VM;
 use std::time::Instant;
 
 fn main() {
-    println!("=== JIT Micro-Benchmark ===\n");
+    println!("=== Checked VM Micro-Benchmark ===\n");
 
     // Create a simple hot loop bytecode
     // Pseudo-code: for i in 0..1000 { i = i + 1 }
@@ -53,40 +53,33 @@ fn main() {
     println!("  Average time: {avg_bytecode:?}");
 
     // Benchmark 2: Compile to native code
-    println!("\nBenchmark 2: JIT Compilation");
-    let mut compiler = JitCompiler::new().expect("Failed to create JIT compiler");
+    println!("\nBenchmark 2: Checked plan preparation");
+    let mut compiler = JitCompiler::new().expect("Failed to create bytecode compiler");
 
     let compile_start = Instant::now();
-    let compiled_fn = compiler.compile(&chunk, 0).expect("JIT compilation failed");
+    let compiled_fn = compiler.compile(&chunk, 0).expect("Checked plan preparation failed");
     let compile_time = compile_start.elapsed();
-    println!("  Compilation time: {compile_time:?}");
+    println!("  Preparation time: {compile_time:?}");
 
-    // Benchmark 3: Execute compiled code
-    println!("\nBenchmark 3: Execute Compiled Native Code (100 runs)");
+    // Benchmark 3: Execute checked bytecode
+    println!("\nBenchmark 3: Execute Checked Plan (100 runs)");
     let mut ctx = VMContext::new(None, None, None);
-    assert_eq!(compiler.invoke_compiled_fn(compiled_fn, &mut ctx), 0, "{:?}", ctx.runtime_error);
+    assert_eq!(compiler.invoke_compiled_fn(&compiled_fn, &mut ctx), 0, "{:?}", ctx.runtime_error);
     assert_eq!(ctx.return_value, 1000);
-    let mut total_jit = std::time::Duration::ZERO;
+    let mut total_checked = std::time::Duration::ZERO;
     for _ in 0..100 {
         let start = Instant::now();
-        std::hint::black_box(compiler.invoke_compiled_fn(compiled_fn, &mut ctx));
-        total_jit += start.elapsed();
+        std::hint::black_box(compiler.invoke_compiled_fn(&compiled_fn, &mut ctx));
+        total_checked += start.elapsed();
     }
-    let avg_jit = total_jit / 100;
-    println!("  Average time: {avg_jit:?}");
+    let avg_checked = total_checked / 100;
+    println!("  Average time: {avg_checked:?}");
 
     // Results
     println!("\n=== Results ===");
     println!("  Bytecode VM:     {avg_bytecode:?}");
-    println!("  Compiled code:   {avg_jit:?}");
+    println!("  Checked plan:   {avg_checked:?}");
 
-    let speedup = avg_bytecode.as_nanos() as f64 / avg_jit.as_nanos() as f64;
+    let speedup = avg_bytecode.as_nanos() as f64 / avg_checked.as_nanos() as f64;
     println!("  Speedup:         {speedup:.2}x");
-
-    if speedup > 1.0 {
-        println!("\n  ✓ JIT is {speedup:.2}x faster than bytecode!");
-    } else {
-        println!("\n  Note: Compilation overhead: {compile_time:?}");
-        println!("  JIT worth it after {} runs", compile_time.as_nanos() / avg_jit.as_nanos());
-    }
 }
