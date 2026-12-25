@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- On the checked execution candidate, the Rust compiler facade now returns an owned scalar bytecode plan for detached slot calls. Pass the plan by reference to `invoke_compiled_fn`. Use `VM::prepare_bytecode_function` to validate common operands and cache dispatch metadata without requesting machine code.
+
 - Release candidate only. Both launchers and new VMs use checked Rust execution plans by default with ordinary bytecode fallback. Legacy JIT flags remain accepted, but no machine code is generated. The Cranelift feature and low-level native compilation API are retired on this branch. Native integration and performance parity are still under evaluation.
 
 - Windows builds now require Rust 1.100.1 for handle-relative file publication with arcforge-platform-fs. Linux and macOS retain the Rust 1.89 minimum.

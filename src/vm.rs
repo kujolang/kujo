@@ -5,6 +5,16 @@ use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 // Stack-based VM with support for function calls, closures, and all Kujo features.
 
 mod borrowed_fold;
+mod checked;
+pub use checked::SlotPlan;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DispatchEntry {
+    Script,
+    Callback,
+    DetachedSlots,
+}
+
 mod integer_leaf;
 mod integer_sort;
 pub(crate) mod local_ops;
@@ -108,6 +118,7 @@ pub struct VM {
     /// JIT enabled flag (can be disabled for debugging)
     jit_enabled: bool,
     safe_backend: Option<Box<safe_backend::Backend>>,
+    pub(crate) checked_dispatches: Option<Box<std::collections::BTreeMap<String, u64>>>,
     warmup: Option<Box<tiering::Warmup>>,
     grouped_indices: Mutex<borrowed_fold::IndexView>,
     text_columns: Mutex<borrowed_fold::Columns>,
@@ -697,6 +708,7 @@ impl VM {
             jit_compiler: None,
             jit_enabled: false,
             safe_backend: Some(Box::default()),
+            checked_dispatches: None,
             warmup: None,
             grouped_indices: Default::default(),
             text_columns: Default::default(),
@@ -2667,7 +2679,9 @@ impl VM {
     pub fn execute(&mut self, chunk: BytecodeChunk) -> Result<Value, String> {
         // Nested generator/callback entry can arrive on a small embedding stack.
         // Keep the large dispatch frame behind the growth check.
-        stacker::maybe_grow(512 * 1024, 2 * 1024 * 1024, || self.execute_dispatch(chunk, true))
+        stacker::maybe_grow(512 * 1024, 2 * 1024 * 1024, || {
+            self.execute_dispatch(chunk, DispatchEntry::Script)
+        })
     }
 
     /// Internal wrappers start with arguments and a callable already on the VM
@@ -2675,7 +2689,7 @@ impl VM {
     /// an empty virtual stack. Callees still use the ordinary JIT hot-call policy.
     fn execute_preloaded_callback(&mut self) -> Result<Value, String> {
         stacker::maybe_grow(512 * 1024, 2 * 1024 * 1024, || {
-            self.execute_dispatch(self.chunk.clone(), false)
+            self.execute_dispatch(self.chunk.clone(), DispatchEntry::Callback)
         })
     }
 
@@ -3253,7 +3267,7 @@ impl VM {
     fn execute_dispatch(
         &mut self,
         chunk: BytecodeChunk,
-        standalone_script: bool,
+        entry: DispatchEntry,
     ) -> Result<Value, String> {
         measurement::add(Metric::VmEntries, 1);
         let _measurement = measurement::Span::new(Metric::VmWallNs);
@@ -3264,132 +3278,6 @@ impl VM {
             self.set_chunk(chunk);
             self.ip = 0;
             self.stack.clear();
-        }
-
-        // Try to JIT-compile the entire script for maximum performance
-        let allow_script_jit = standalone_script
-            && self.jit_enabled
-            && self.warmup.is_none()
-            && std::env::var("DISABLE_SCRIPT_JIT").is_err();
-        if allow_script_jit {
-            let mut script_jit_safe = true;
-
-            for constant in &self.chunk.constants {
-                if matches!(constant, Constant::String(_)) {
-                    script_jit_safe = false;
-                    break;
-                }
-            }
-
-            if script_jit_safe {
-                for instruction in &self.chunk.instructions {
-                    if matches!(
-                        instruction,
-                        OpCode::MakeDict(_)
-                            | OpCode::MakeDictWithKeys(_)
-                            | OpCode::Add
-                            | OpCode::Sub
-                            | OpCode::Mul
-                            | OpCode::Div
-                            | OpCode::Mod
-                            | OpCode::Negate
-                            | OpCode::Not
-                            | OpCode::IndexGet
-                            | OpCode::IndexSet
-                            | OpCode::UpdatePath(_)
-                            | OpCode::UpdateBindingPath(_, _)
-                            | OpCode::TryAppendAssign(_, _)
-                            | OpCode::TryStringAppendAssign(_, _)
-                            | OpCode::GuardAppendPath(_)
-                            | OpCode::AppendBindingPath(_, _)
-                            | OpCode::TryPopRebind(_, _, _, _, _)
-                            | OpCode::IndexGetInPlace(_)
-                            | OpCode::IndexSetInPlace(_)
-                            | OpCode::LoadVar(_)
-                            | OpCode::LoadGlobal(_)
-                            | OpCode::DefineGlobal(_, _)
-                            | OpCode::EnsureMutableGlobalForMutation(_)
-                            | OpCode::TryIndexedSum(_, _, _, _)
-                            | OpCode::SumIntMapUntilLocalInPlace(_, _, _, _)
-                            | OpCode::FillIntMapWithDoubleUntilLocalInPlace(_, _, _)
-                    ) {
-                        script_jit_safe = false;
-                        break;
-                    }
-                }
-            }
-
-            // Attempt to compile the entire script
-            if script_jit_safe && self.ensure_jit_compiler() {
-                match self
-                    .jit_compiler
-                    .as_mut()
-                    .expect("JIT compiler initialized when JIT is enabled")
-                    .compile_script(&self.chunk, "__main__")
-                {
-                    Ok(compiled_fn) => {
-                        if std::env::var("DEBUG_JIT").is_ok() {
-                            eprintln!("JIT: Successfully compiled top-level script - EXECUTING!");
-                        }
-
-                        let cache_key = self.chunk.code_identity();
-                        if !self.jit_var_names_cache.contains_key(&cache_key) {
-                            let mut cached_var_names = HashMap::new();
-                            Self::register_jit_local_names(&self.chunk, &mut cached_var_names);
-
-                            for instr in &self.chunk.instructions {
-                                match instr {
-                                    OpCode::LoadVar(name)
-                                    | OpCode::StoreVar(name)
-                                    | OpCode::LoadGlobal(name)
-                                    | OpCode::StoreGlobal(name) => {
-                                        use std::collections::hash_map::DefaultHasher;
-                                        use std::hash::{Hash, Hasher};
-                                        let mut hasher = DefaultHasher::new();
-                                        name.hash(&mut hasher);
-                                        let hash = hasher.finish();
-                                        cached_var_names.insert(hash, name.clone());
-                                    }
-                                    _ => {}
-                                }
-                            }
-
-                            self.jit_var_names_cache
-                                .insert(cache_key.clone(), Arc::new(cached_var_names));
-                        }
-
-                        let names = self.jit_var_names_cache.get(&cache_key).cloned();
-                        let mut vm_context =
-                            crate::jit::VMContext::new_with_vm(self, None, names.as_deref(), None);
-
-                        let status_code = invoke_compiled_fn(compiled_fn, &mut vm_context);
-                        if let Some(error) = vm_context.runtime_error.take() {
-                            return Err(error);
-                        }
-
-                        if status_code < 0 {
-                            if std::env::var("DEBUG_JIT").is_ok() {
-                                eprintln!(
-                                    "JIT: Script execution returned error code: {}",
-                                    status_code
-                                );
-                            }
-                            // Fall back to interpreter on JIT error
-                        } else {
-                            // Script executed successfully
-                            // Top of stack is the result (if any)
-                            return Ok(self.stack.last().cloned().unwrap_or(Value::Null));
-                        }
-                    }
-                    Err(e) => {
-                        if std::env::var("DEBUG_JIT").is_ok() {
-                            eprintln!("JIT: Could not compile script: {}", e);
-                            eprintln!("JIT: Falling back to interpreter");
-                        }
-                        // Fall through to interpreter
-                    }
-                }
-            }
         }
 
         let debug_vm = std::env::var("DEBUG_VM").is_ok();
@@ -4830,6 +4718,9 @@ impl VM {
                     // Function is on top of stack, then arguments below it
                     // Stack layout: [... arg1, arg2, ..., argN, function]
                     let function = self.stack.pop().ok_or("Stack underflow in Call")?;
+                    if self.checked_dispatches.is_some() {
+                        self.trace_checked_dispatch(&function);
+                    }
 
                     // Test the resolved callee, so aliases work and a shadowed len
                     // still runs user code. Read the current argument on every call.
@@ -5454,7 +5345,7 @@ impl VM {
                             }
                         }
                         Value::NativeFunction(name) => {
-                            if standalone_script && name == "parse_json" {
+                            if entry == DispatchEntry::Script && name == "parse_json" {
                                 if let Some((value, consumed)) =
                                     self.try_terminal_projection(&mut args)
                                 {
@@ -5495,6 +5386,16 @@ impl VM {
                     }
                 }
 
+                // The detached scalar plan owns its root frame until the caller
+                // has recovered the local slots, including on a runtime error.
+                OpCode::Return if entry == DispatchEntry::DetachedSlots => {
+                    measurement::add(Metric::Returns, 1);
+                    return self.stack.pop().ok_or_else(|| "Stack underflow in return".into());
+                }
+                OpCode::ReturnNone if entry == DispatchEntry::DetachedSlots => {
+                    measurement::add(Metric::Returns, 1);
+                    return Ok(Value::Null);
+                }
                 OpCode::Return if self.generator_mode && self.call_frames.len() == 1 => {
                     measurement::add(Metric::Returns, 1);
                     self.stack.pop().ok_or("Stack underflow in generator return")?;
@@ -9429,12 +9330,29 @@ impl VM {
         }
     }
 
+    #[cold]
+    fn trace_checked_dispatch(&mut self, function: &Value) {
+        if let (Some(counts), Value::BytecodeFunction { chunk, .. }) =
+            (&mut self.checked_dispatches, function)
+        {
+            let name = chunk.name.as_deref().unwrap_or("<anonymous>");
+            if let Some(n) = counts.get_mut(name) {
+                *n = n.saturating_add(1);
+            } else if counts.len() < 512 {
+                counts.insert(name.to_owned(), 1);
+            }
+        }
+    }
+
     fn dispatch_callback(
         &mut self,
         function: Value,
         args: Vec<Value>,
         bridge: Option<&mut crate::interpreter::native_functions::Callback<'_>>,
     ) -> Result<Value, String> {
+        if self.checked_dispatches.is_some() {
+            self.trace_checked_dispatch(&function);
+        }
         match &function {
             Value::BytecodeFunction { chunk, captured: _, captured_binding_kinds: _ } => {
                 self.record_jit_dispatch(&args);

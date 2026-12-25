@@ -8,7 +8,31 @@ pub use context::VMContext;
 
 pub(crate) struct LoopDenseView;
 
+pub use crate::vm::SlotPlan;
+
 impl VMContext<'_> {
+    fn finish_scalar(&mut self, result: Result<Value, String>) -> i64 {
+        self.runtime_error = None;
+        self.has_return_value = false;
+        self.return_value = 0;
+        self.return_value_kind = crate::native_scalar::NULL;
+        match result.and_then(|value| {
+            crate::native_scalar::encode(&value).ok_or_else(|| "Expected scalar result".to_owned())
+        }) {
+            Ok((payload, kind)) => {
+                self.has_return_value = true;
+                self.return_value_kind = kind;
+                self.return_value = payload;
+            }
+            Err(error) => self.runtime_error = Some(error),
+        }
+        if self.runtime_error.is_some() {
+            -1
+        } else {
+            0
+        }
+    }
+
     pub(crate) fn take_return_value(&mut self, value: i64) -> Value {
         self.scalar_value(value)
     }
@@ -124,8 +148,10 @@ pub struct JitCompiler {
 }
 
 impl JitCompiler {
-    pub fn invoke_compiled_fn(&self, entry: CompiledFn, ctx: &mut VMContext) -> i64 {
-        invoke_compiled_fn(entry, ctx)
+    pub fn invoke_compiled_fn(&self, entry: &SlotPlan, ctx: &mut VMContext) -> i64 {
+        let mut empty = Vec::new();
+        let result = entry.run(ctx.local_slots.as_deref_mut().unwrap_or(&mut empty));
+        ctx.finish_scalar(result)
     }
 
     pub fn compile_function_with_direct_arg<'a>(
@@ -145,20 +171,8 @@ impl JitCompiler {
         ctx: &mut VMContext,
         arg: i64,
     ) -> i64 {
-        ctx.runtime_error = None;
-        ctx.has_return_value = false;
-        ctx.return_value = 0;
-        ctx.return_value_kind = crate::native_scalar::NULL;
-        match entry.run(ctx, arg).and_then(|value| {
-            crate::native_scalar::encode(&value).ok_or_else(|| "Expected scalar result".to_owned())
-        }) {
-            Ok((payload, kind)) => {
-                ctx.has_return_value = true;
-                ctx.return_value_kind = kind;
-                ctx.return_value = payload;
-            }
-            Err(error) => ctx.runtime_error = Some(error),
-        }
+        let result = entry.run(ctx, arg);
+        ctx.finish_scalar(result);
         ctx.return_value
     }
 
@@ -230,12 +244,9 @@ impl JitCompiler {
         false
     }
 
-    pub fn compile(
-        &mut self,
-        _chunk: &BytecodeChunk,
-        _offset: usize,
-    ) -> Result<CompiledFn, String> {
-        Err(Self::disabled_error())
+    /// Prepare a checked, detached scalar entry over caller-owned slots.
+    pub fn compile(&mut self, chunk: &BytecodeChunk, offset: usize) -> Result<SlotPlan, String> {
+        SlotPlan::new(chunk, offset)
     }
 
     pub fn compile_loop_with_int_dicts(
@@ -266,10 +277,13 @@ impl JitCompiler {
 
     pub fn compile_script(
         &mut self,
-        _chunk: &BytecodeChunk,
+        chunk: &BytecodeChunk,
         _script_name: &str,
-    ) -> Result<CompiledFn, String> {
-        Err(Self::disabled_error())
+    ) -> Result<SlotPlan, String> {
+        if !chunk.params.is_empty() {
+            return Err("Script entry cannot accept arguments".into());
+        }
+        self.compile(chunk, 0)
     }
 
     pub fn first_unsupported_surface(

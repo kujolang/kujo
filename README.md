@@ -180,6 +180,7 @@ See [AI runtime](docs/AI_RUNTIME.md) and the
 - Use `--interpreter` to isolate a compatibility or runtime-path problem.
 - This release candidate uses guarded Rust plans by default. Unsupported calls run as ordinary bytecode. Use `--vm` to bypass function plans.
 - The legacy `--jit` and `--auto-jit` flags select the same safe runtime. Native code generation and the Cargo feature `runtime-jit` are unavailable on this candidate.
+- To inspect the legacy flag, use `DEBUG_JIT=1 kujo run --jit file.kujo`. The diagnostic reports checked execution and counts dispatches for up to 512 distinct bytecode function names in the main VM. These counts include ordinary bytecode calls and do not measure optimized plan hits.
 - The [source inventory](docs/generated/UNSAFE_INVENTORY.md) covers repository Rust, including vendored source. Third-party dependencies downloaded by Cargo are outside this count.
 - Use `kujo package-install --frozen` to check `kujo.toml` and `kujo.lock`
   without changing either file.

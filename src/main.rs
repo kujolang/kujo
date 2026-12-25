@@ -1480,7 +1480,7 @@ fn run_script(args: RunCommandArgs, inline: bool) {
         isolated_imports,
         kill_children_on_exit,
         interpreter,
-        jit: _,
+        jit,
         vm: bytecode_only,
         auto_jit: _,
         safe_backend: _,
@@ -1578,6 +1578,14 @@ fn run_script(args: RunCommandArgs, inline: bool) {
                     for search_path in entry_script_search_paths(&file) {
                         vm.add_module_search_path(search_path);
                     }
+                    if jit
+                        && ["DEBUG_JIT", "DEBUG_JIT_LOOP", "DEBUG_JIT_CALL"]
+                            .iter()
+                            .any(|name| std::env::var(name).as_deref() == Ok("1"))
+                    {
+                        eprintln!("Kujo: --jit uses checked execution with bytecode fallback");
+                        vm.checked_dispatches = Some(Box::default());
+                    }
                     if bytecode_only {
                         vm.set_jit_enabled(false);
                     }
@@ -1606,6 +1614,14 @@ fn run_script(args: RunCommandArgs, inline: bool) {
                         Err(e) => Err(e),
                     };
 
+                    if let Some(counts) = vm.checked_dispatches.take() {
+                        for (name, count) in *counts {
+                            eprintln!(
+                                "Kujo: checked dispatch {} ({count} calls)",
+                                name.escape_default()
+                            );
+                        }
+                    }
                     (exec_result, vm.get_call_stack())
                 };
                 // Plain VM runs already have a guarded execution stack.
