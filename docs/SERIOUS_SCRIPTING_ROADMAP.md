@@ -1,6 +1,6 @@
 # Serious scripting roadmap and implementation checklist
 
-[Main roadmap](../ROADMAP.md) · [Source and ecosystem audit](audits/serious-scripting.md) · Proposed 2026-12-24
+[Main roadmap](../ROADMAP.md) · [Source and ecosystem audit](audits/serious-scripting.md) · Started 2026-12-25
 
 A developer should be able to write a small script, check it in CI, hand it to
 someone without Kujo installed and recover when a real job fails. Use one
@@ -9,7 +9,7 @@ a model, hosted service or agent framework.
 
 This is a sequence of engineering decisions. No release dates, new command
 names or syntax are reserved. The audit is complete at its recorded revisions.
-All implementation rows start **Open**. Existing capabilities count toward a
+Current implementation states appear below. Existing capabilities count toward a
 row once the owning team links evidence that they pass its acceptance test.
 
 ## Delivery order
@@ -51,12 +51,16 @@ currencies. Keep human output, JSON and the expected file independently checked.
 
 | ID | State | Deliverable |
 |---|---|---|
-| S1 | Open | Capture the [typing probe](audits/serious-scripting.md#reproducible-typing-baseline), a valid call and a dynamic call as CLI and editor regression tests. Assert existing behavior before adding options. |
+| S1 | Verified | Capture the [typing probe](audits/serious-scripting.md#reproducible-typing-baseline), a valid call and a dynamic call as CLI and editor regression tests. Assert existing behavior before adding options. |
 | S2 | Open | Implement the tiny report in ordinary Kujo with current APIs. Commit inputs, expected outputs and a failing row. Register example behavior in `tests/docs_examples.rs` and the examples index. |
 | S3 | Open | Record baseline runtime revision, fixture hashes, OS, architecture, command, elapsed time and peak memory when measurable. Keep large inputs generated locally from a fixed seed. |
 | S4 | Open | Add a separate local publish fixture with a durable operation counter, lookup by key and a mode that commits then drops the reply. Use it for D only. Keep the basic report free of workflow dependencies. |
 
 ## Phase A
+
+**Active · 2026-12-25.** [Verification by row](audits/serious-scripting-phase-a.md)
+records the process API results, catalog counts and build limitations. The
+first slice passed. Broader native coverage remains active in 02d.
 
 **Check a script before it runs.** The developer should be able to correct a
 bad call in the editor or CI without changing what an untyped script means.
@@ -68,10 +72,10 @@ Owner — compiler, CLI and LSP maintainers. Starts with S1. Follow
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 01a | Open | Define which definite argument, assignment and return mismatches fail the opt-in check. Separate unknown types and unresolved imports from proven mismatches. Document diagnostic severity and exit mapping. |
-| 01b | Open | Feed the parsed program and module context through shared analysis. Cover the fast and full CLI paths. Preserve ordinary check JSON and both execution modes. |
-| 01c | Open | Test imported functions, mixed typed and dynamic modules, shadowing and a valid correction. Assert stable file, location and diagnostic identity across CLI and editor. Verify checks never execute top-level writes. |
-| 01d | Open | Publish a CI example with a single-file opt-in first. Trial project-wide adoption on an existing Kujo tool and classify false positives before proposing configuration defaults. |
+| 01a | Verified | Define which definite argument, assignment and return mismatches fail the opt-in check. Separate unknown types and unresolved imports from proven mismatches. Document diagnostic severity and exit mapping. |
+| 01b | Verified | Feed the parsed program and module context through shared analysis. Cover the fast and full CLI paths. Preserve ordinary check JSON and both execution modes. |
+| 01c | Verified | Test imported functions, mixed typed and dynamic modules, shadowing and a valid correction. Assert stable file, location and diagnostic identity across CLI and editor. Verify checks never execute top-level writes. |
+| 01d | Verified | Publish a CI example with a single-file opt-in first. Trial project-wide adoption on an existing Kujo tool and classify false positives before proposing configuration defaults. |
 
 **Pass** when the mismatch fails only under the selected policy, the correction
 passes and existing dynamic programs keep their behavior.
@@ -83,10 +87,10 @@ Owner — builtin and analysis maintainers. Can start with S1. Reuse the
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 02a | Open | Compare builtin names, aliases, arity, checker registrations, capability gates and actual results. Publish counts for precise, partial, dynamic and missing signatures for the build under test. |
-| 02b | Open | Start with `spawn_process`, `execute_status` and `pipe_commands`. Describe every ProcessResult field, optional arguments and failure path. Keep the text pipeline distinct. |
-| 02c | Open | Reuse descriptors in checker, hover and completion. Verify `success` resolves and a misspelled field yields a useful location. Test valid alternate arities and capability denial. |
-| 02d | Open | Expand by family through file, JSON, HTTP, database and AI APIs. Compare VM and interpreter fixtures, mark conditional results explicitly and fail CI on new unexplained gaps. |
+| 02a | Verified | Compare builtin names, aliases, arity, checker registrations, capability gates and actual results. Publish counts for precise, partial, dynamic and missing signatures for the build under test. |
+| 02b | Verified | Start with `spawn_process`, `execute_status` and `pipe_commands`. Describe every ProcessResult field, optional arguments and failure path. Keep the text pipeline distinct. |
+| 02c | Verified | Reuse descriptors in checker, hover and completion. Verify `success` resolves and a misspelled field yields a useful location. Test valid alternate arities and capability denial. |
+| 02d | Active | Expand by family through file, JSON, HTTP, database and AI APIs. Compare VM and interpreter fixtures, mark conditional results explicitly and fail CI on new unexplained gaps. |
 
 **Pass** the first slice when every process field is covered by positive and
 negative checks. Track family coverage separately until each public name has a
@@ -98,10 +102,10 @@ Owner — docgen, CLI and editor maintainers. Requires 02b for the first slice.
 
 | ID | State | Implementation and verification |
 |---|---|---|
-| 09a | Open | Extend docgen's builtin records using 02. Include runtime version, feature availability, aliases, signature, capabilities, error cases, examples and canonical references. Represent unknowns explicitly. |
-| 09b | Open | Offer offline exact lookup and bounded text search. Specify deterministic ranking, tie order, pagination, no-match behavior and a versioned JSON shape. |
-| 09c | Open | Compare generated entries with enabled builtins and editor results. Run examples with minimal permissions. Snapshot alias, unavailable-feature, ambiguous and unknown queries. |
-| 09d | Open | Have one editor or MCP consumer read the same data. Test an older consumer against additive fields and measure response size on a clean offline install. |
+| 09a | Verified | Extend docgen's builtin records using 02. Include runtime version, feature availability, aliases, signature, capabilities, error cases, examples and canonical references. Represent unknowns explicitly. |
+| 09b | Verified | Offer offline exact lookup and bounded text search. Specify deterministic ranking, tie order, pagination, no-match behavior and a versioned JSON shape. |
+| 09c | Verified | Compare generated entries with enabled builtins and editor results. Run examples with minimal permissions. Snapshot alias, unavailable-feature, ambiguous and unknown queries. |
+| 09d | Verified | Have one editor or MCP consumer read the same data. Test an older consumer against additive fields and measure response size on a clean offline install. |
 
 **Pass** when a user can discover the process API, required permission and
 correct result field offline, then verify the example under 01.
