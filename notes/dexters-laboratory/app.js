@@ -66,19 +66,11 @@ async function start() {
     const storage = "miami.lab.v1";
     let priorMode = 0;
     let station = "bench",
-        tool = 1,
-        overlay = false,
-        alternate = false,
-        flag = false,
-        drag = null,
-        cursor = null,
-        pan = [0, 0],
         notes = [""],
         locked = false;
     const reduced = $("#reduce");
     reduced.checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const read = () => lab.rows(id());
-    const last = (code) => read().findLast((row) => row[0] === code);
+    const ui = lab.controls;
     function describe(row, sequence, slide) {
         let line = lab.describe(row, sequence, slide);
         if (row?.[0] === 4 || row?.[0] === 7) line += notes[row[5]] || "removed";
@@ -160,13 +152,14 @@ async function start() {
         until = Math.max(until, performance.now() + ms);
         if (!frame) frame = requestAnimationFrame(render);
     }
-    function paint(c, slide, preview = null, wire = false) {
+    function paint(c, slide, preview = null, wire = false, alternate = ui.alternate) {
         if (photoFor(slide)) paintPhoto(c, photoImages[slide - 13]);
         else c.drawImage(image(slide - 1), 0, 0, 600, 600);
         return raster(c, lab.drawing(slide, alternate, preview), wire);
     }
 
     function optics() {
+        const { drag, cursor, overlay } = ui;
         if (station !== "inspect") return;
         const w = view.clientWidth,
             h = view.clientHeight,
@@ -175,8 +168,13 @@ async function start() {
         view.height = h * d;
         v.scale(d, d);
         const pair = !!other() && !overlay;
-        const [x, y, scale, px, py] = lab.touch.optics(w, h, pair, Number($("#zoom").value), pan);
-        pan = [px, py];
+        const [x, y, scale] = lab.touch.optics(
+            w,
+            h,
+            pair,
+            Number($("#zoom").value),
+            ui.state.subarray(3, 5),
+        );
         $("#fit").textContent = Number($("#zoom").value).toFixed(1) + "×  ·  Reset";
 
         function show(slide, shift, alpha) {
@@ -203,9 +201,10 @@ async function start() {
         if (other()) show(other(), pair ? w / 2 : 0, pair ? 1 : 0.4);
     }
     function update() {
+        const { tool, overlay, alternate, flag } = ui;
         document.body.dataset.station = station;
         const i = id(),
-            [name, q, key] = studies[i - 1],
+            [name, q] = studies[i - 1],
             info = lab.summary(i, $("#mode").selectedIndex),
             revealed = !!info.revealed;
         $("#tray").hidden = station !== "drawer";
@@ -215,20 +214,12 @@ async function start() {
         for (const el of document.querySelectorAll("header,footer,#room,#shade"))
             el.hidden = station === "inspect";
         $("#inspect").textContent = "Inspect " + num(i);
-        $("#task").textContent = num(i) + " · " + name + " — " + q;
+        $("#task").textContent = ui.label(3);
         $("#choose").value = i;
         $("#compare").value = other();
         const photo = photoFor(i);
-        $("#benchLabel").textContent = photo
-            ? (i >= 18 ? "Miami · Pattern " : "Miami · Photo ") + num(i) + " / " + photo.title
-            : "Miami · Synthetic training study";
-        $("#counter").textContent = photo
-            ? (info.group === 2 ? "Pattern " : "Photograph ") +
-              info.number +
-              " of " +
-              info.count +
-              " · 600 × 600 grid"
-            : "Synthetic study  /  " + num(i) + " of " + info.count;
+        $("#benchLabel").textContent = ui.label(1);
+        $("#counter").textContent = ui.label(2);
         credit($("#photoCredit"), photo);
         $("#reveal").hidden = $("#wallReveal").hidden = !!photo;
         $("#mode").selectedIndex = priorMode = info.selected;
@@ -246,11 +237,10 @@ async function start() {
         $("#overlay").disabled = $("#swap").disabled = !other();
         $("#overlay").classList.toggle("on", overlay);
         $("#advance").hidden = !!photo || $("#mode").selectedIndex !== 0;
-        $("#advance").textContent =
-            i === 12 ? "File report" : i === 1 ? "Next · 08" : i === 8 ? "Next · 12" : "Continue";
-        $("#reveal").textContent = $("#wallReveal").textContent = revealed ? "Hide reference" : "Reveal";
+        $("#advance").textContent = ui.label(4);
+        $("#reveal").textContent = $("#wallReveal").textContent = ui.label(5);
         $("#key").hidden = !revealed;
-        $("#key").textContent = text(3, info.score) + " · " + key;
+        $("#key").textContent = ui.label(6);
         $("#wallFlag").classList.toggle("on", flag);
         $("#alternate").classList.toggle("on", alternate);
         for (const b of document.querySelectorAll("[data-tool]"))
@@ -259,20 +249,7 @@ async function start() {
             b.classList.toggle("on", Number(b.value) === i);
         for (const option of $("#compare").options) option.disabled = Number(option.value) === i;
         if (room) {
-            $("#status").textContent =
-                station === "clasp"
-                    ? "Private collection · Six unlisted slides"
-                    : station === "coffee"
-                      ? "Saturday shift · One last doughnut"
-                      : station === "wall"
-                        ? flag
-                            ? "Pick a mark on the wall"
-                            : revealed
-                              ? key
-                              : "Orbit the card · Trace axes in Inspect · Select Flag mark to pin a point"
-                        : station === "drawer"
-                          ? "Choose a glass carrier or select a numbered slide"
-                          : "Drag to orbit · Pinch or scroll to zoom";
+            $("#status").textContent = ui.label(0);
             room.threads(paint(ctx, i, null, station === "wall"));
             room.refresh();
         }
@@ -282,8 +259,10 @@ async function start() {
     }
     function edit(...args) {
         try {
+            const prev = id();
             lab.edit(...args);
             if (other() === id()) lab.select(id());
+            if (prev !== id()) ui.input(0, 1);
             update();
             return true;
         } catch (error) {
@@ -293,15 +272,10 @@ async function start() {
         }
     }
     function select(i, compare = other()) {
-        if (i !== id()) {
-            tool = lab.tool(i);
-            draw(1250);
-        }
+        const changed = i !== id();
+        if (changed) draw(1250);
         lab.select(i, compare);
-        drag = cursor = null;
-        pan = [0, 0];
-        alternate = flag = false;
-        if (!other()) overlay = false;
+        ui.input(0, +changed);
         update();
     }
     function go(name) {
@@ -327,7 +301,7 @@ async function start() {
             draw();
             return;
         }
-        if ((name === "clasp" || name === "coffee") && station === name) name = "bench";
+
         if (name === "report") {
             report();
             return;
@@ -336,14 +310,8 @@ async function start() {
             select(Number(name.slice(5)));
             name = "bench";
         }
-        if (name === "wall" && !room) {
-            name = "inspect";
-            tool = 2;
-        }
-        station = name;
-        flag = false;
-        drag = cursor = null;
-        room?.view(name);
+        station = ui.visit(name, !!room);
+        room?.view(station);
         update();
         draw(850);
     }
@@ -374,8 +342,7 @@ async function start() {
     document.querySelectorAll("[data-tool]").forEach(
         (b) =>
             (b.onclick = () => {
-                tool = Number(b.dataset.tool);
-                drag = null;
+                ui.input(1, Number(b.dataset.tool));
                 update();
             }),
     );
@@ -386,7 +353,7 @@ async function start() {
     $("#compare").onchange = (e) => select(id(), Number(e.target.value));
     $("#swap").onclick = () => select(other(), id());
     $("#overlay").onclick = () => {
-        overlay = !overlay;
+        ui.input(11);
         update();
     };
     $("#undo").onclick = () => edit(9);
@@ -394,34 +361,24 @@ async function start() {
     $("#clear").onclick = () => edit(5);
     $("#reveal").onclick = $("#wallReveal").onclick = reveal;
     $("#alternate").onclick = () => {
-        alternate = !alternate;
+        ui.input(12);
         update();
     };
     $("#wallFlag").onclick = () => {
-        flag = !flag;
+        ui.input(13);
         update();
     };
     $("#width").oninput = (e) => {
-        const prev = last(1);
         $("#amount").textContent = e.target.value;
-        if (prev) {
-            drag = [...prev.slice(0, 5), Number(e.target.value)];
-            optics();
-        }
+        input(8);
     };
-    $("#width").onchange = () => {
-        if (drag) {
-            const row = drag;
-            drag = null;
-            if (!edit(...row)) update();
-        }
-    };
+    $("#width").onchange = () => input(9);
     $("#fit").onclick = () => {
         $("#zoom").value = 1;
         $("#zoom").oninput();
     };
     $("#zoom").oninput = () => {
-        pan = [0, 0];
+        ui.input(10);
         optics();
     };
     $("#notes").onchange = (e) => {
@@ -523,10 +480,7 @@ async function start() {
             if (moved || !room) return;
             const hit = room.pick(e.clientX, e.clientY);
             if (typeof hit === "string") go(hit);
-            else if (flag && hit) {
-                flag = false;
-                edit(3, ...hit);
-            }
+            else if (hit) input(14, ...hit);
         },
     });
     stage.onwheel = (e) => {
@@ -534,111 +488,48 @@ async function start() {
         room?.orbit(0, 0, Math.exp(e.deltaY * 0.001));
         draw();
     };
-    const limit = (x) => Math.max(0, Math.min(600, x));
-    function point(e, clamp = false) {
-        const b = view.getBoundingClientRect();
-        return lab.touch.point(e.clientX - b.left, e.clientY - b.top, clamp);
-    }
-    function begin([x, y]) {
-        if (tool === 4) {
-            const reason = prompt(
-                "Why exclude this area?",
-                { 8: "Overlapping boundaries", 9: "Clipped by frame", 10: "Irregular streaks" }[id()] ||
-                    "",
-            );
-            if (reason?.trim()) {
+    function input(op, x = 0, y = 0) {
+        const effect = ui.input(op, x, y, Number($("#width").value));
+        if (effect === 1) {
+            $("#readout").textContent = describe(ui.drag ?? lab.summary(id()).mark);
+            optics();
+        }
+        if (effect === 2 || effect === 3) {
+            const row = ui.state.slice(10, 16);
+            if (effect === 3) {
+                const reason = prompt("Why exclude this area?", ui.label(7));
+                if (!reason?.trim()) return optics();
                 notes.push(reason.trim().slice(0, 1600));
-                edit(4, x, y, 0, 0, notes.length - 1);
+                row[5] = notes.length - 1;
             }
-            return;
-        }
-        if (tool === 3) {
-            edit(3, x, y);
-            return;
-        }
-        drag = [tool, x, y, x, y, 0];
-    }
-    function move([x, y]) {
-        if (!drag) return;
-        drag[3] = x;
-        drag[4] = y;
-        drag[5] = lab.touch.preview(tool, drag[1], drag[2], x, y, Number($("#width").value));
-        $("#readout").textContent = describe(drag);
-        optics();
-    }
-    function finish(pt) {
-        if (drag) {
-            move(pt);
-            const row = drag;
-            drag = null;
             if (!edit(...row)) update();
         }
+        if (effect === 4) update();
     }
-    let panning, pending;
+    function pointer(op, e) {
+        const b = view.getBoundingClientRect();
+        input(op, e.clientX - b.left, e.clientY - b.top);
+    }
     gestures(lab.touch, view, {
-        start(e) {
-            cursor = null;
-            if (e.shiftKey || e.button === 1) {
-                panning = [e.clientX - pan[0], e.clientY - pan[1]];
-                return;
-            }
-            const pt = point(e);
-            if (pt.some((n) => n < 0 || n > 600)) {
-                pending = null;
-                return;
-            }
-            if (tool >= 3) pending = pt;
-            else begin(pt);
-        },
-        move(e) {
-            if (panning) {
-                pan = [e.clientX - panning[0], e.clientY - panning[1]];
-                optics();
-            } else if (drag) move(point(e, true));
-        },
-        end(e) {
-            panning = null;
-            if (pending) {
-                const pt = pending;
-                pending = null;
-                begin(pt);
-            } else if (drag) finish(point(e));
-        },
-        cancel() {
-            drag = pending = panning = null;
-            $("#readout").textContent = describe(read().findLast((r) => r[0] <= 4));
-            optics();
-        },
+        start: (e) => pointer(e.shiftKey || e.button === 1 ? 3 : 2, e),
+        move: (e) => pointer(4, e),
+        end: (e) => pointer(5, e),
+        cancel: () => input(6),
         pinch(a, b) {
             const box = view.getBoundingClientRect(),
                 zoom = $("#zoom");
             const prior = Number(zoom.value);
             zoom.value = (prior * b.d) / a.d;
             const ratio = Number(zoom.value) / prior;
-            pan = lab.touch.pinch(
-                box.height,
-                a.x - box.left,
-                a.y - box.top,
-                b.x - a.x,
-                b.y - a.y,
-                ratio,
-            );
+            lab.touch.pinch(box.height, a.x - box.left, a.y - box.top, b.x - a.x, b.y - a.y, ratio);
             optics();
         },
     });
     view.onkeydown = (e) => {
-        const arrows = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
-        if (!arrows[e.key] && e.key !== "Enter") return;
+        const key = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter"].indexOf(e.key);
+        if (key < 0) return;
         e.preventDefault();
-        cursor ??= [300, 300];
-        if (e.key === "Enter") {
-            if (drag) finish(cursor);
-            else begin(cursor);
-        } else {
-            cursor = cursor.map((x, i) => limit(x + arrows[e.key][i] * (e.shiftKey ? 10 : 1)));
-            move(cursor);
-        }
-        optics();
+        input(7, key, e.shiftKey ? 10 : 1);
     };
     document.onkeydown = (e) => {
         if (e.key === "Escape" && !$("#film").hidden) {
@@ -663,10 +554,8 @@ async function start() {
             }
         }
         if (e.key !== "Escape") return;
-        if (drag) {
-            drag = null;
-            update();
-        } else go("bench");
+        if (ui.drag) input(6);
+        else go("bench");
     };
     function result() {
         const rows = lab.rows(id(), 1),
@@ -697,10 +586,7 @@ async function start() {
         proof.width = proof.height = 1200;
         const c = proof.getContext("2d");
         c.scale(2, 2);
-        const prev = alternate;
-        alternate = false;
-        paint(c, id());
-        alternate = prev;
+        paint(c, id(), null, false, false);
         $("#proof").src = proof.toDataURL();
 
         $("#heading").textContent = "Blood report · Laboratory examination";
@@ -770,7 +656,7 @@ async function start() {
             const data = JSON.parse(await file.text());
             if (!confirm("Replace the current session with this saved study?")) return;
             restore(data.study);
-            tool = lab.tool(id());
+            ui.input(0, 1);
             locked = false;
             $("#options").close();
             go("bench");
@@ -793,7 +679,7 @@ async function start() {
         optics();
         draw();
     };
-    tool = lab.tool(id());
+    ui.input(0, 1);
     $("#loading").hidden = true;
     update();
 }

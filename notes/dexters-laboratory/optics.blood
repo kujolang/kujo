@@ -35,7 +35,9 @@ pub fn optics(mut out: [f64], width: f64, height: f64, paired: u32, zoom: f64, d
 }
 
 @export("lab_point")
-pub fn point(mut state: [f64], px: f64, py: f64, clamp: u32) -> u32 {
+pub fn api_point(mut state: [f64], px: f64, py: f64, clamp: u32) -> u32 { point(mut state,px,py,clamp) }
+
+fn point(mut state: [f64], px: f64, py: f64, clamp: u32) -> u32 {
     if state[2] <= 0.0 { return 0 }
     let x = (px-state[0])/state[2]
     let y = (py-state[1])/state[2]
@@ -60,7 +62,9 @@ pub fn pinch(mut state: [f64], height: f64, x: f64, y: f64, dx: f64, dy: f64, ra
 }
 
 @export("lab_preview")
-pub fn preview(tool: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 {
+pub fn api_preview(tool: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 { preview(tool,x,y,u,v,width) }
+
+fn preview(tool: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 {
     if tool != 1 { return 0.0 }
     std.f64.min(distance(u-x,v-y),width)
 }

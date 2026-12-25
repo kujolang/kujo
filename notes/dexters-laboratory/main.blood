@@ -192,7 +192,9 @@ fn clip(field: u32, x: f64, y: f64, u: f64, v: f64) -> f64 {
 }
 
 @export("lab_next")
-pub fn next(id: u32, guided: u32) -> u32 {
+pub fn api_next(id: u32, guided: u32) -> u32 { next(id,guided) }
+
+fn next(id: u32, guided: u32) -> u32 {
     if id >= 18 { return if id == 21 { 18 } else { id+1 } }
     if id >= 13 { return if id == 17 { 13 } else { id+1 } }
     if guided == 1 {
@@ -204,7 +206,9 @@ pub fn next(id: u32, guided: u32) -> u32 {
 }
 
 @export("lab_tool")
-pub fn tool(id: u32) -> u32 {
+pub fn api_tool(id: u32) -> u32 { tool(id) }
+
+fn tool(id: u32) -> u32 {
     if id == 12 { return 2 }
     if id >= 8 && id <= 10 { return 4 }
     if id >= 4 { return 3 }

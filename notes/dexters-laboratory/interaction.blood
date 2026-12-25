@@ -1,0 +1,338 @@
+namespace lab
+
+// Inspector controller. The first eight fields are the optical transform.
+// A pending flag waits for pointer-up, allowing pinch to cancel without a mark.
+// A pending measurement uses the same six scalars as a committed operation.
+const current_tool: u64 = 8
+const phase: u64 = 9
+const row_start: u64 = 10
+const row_end: u64 = 16
+const keyboard_active: u64 = 16
+const cursor_x: u64 = 17
+const cursor_y: u64 = 18
+const anchor_x: u64 = 19
+const anchor_y: u64 = 20
+const overlay_on: u64 = 21
+const alternate_on: u64 = 22
+const flag_on: u64 = 23
+const current_station: u64 = 24
+
+const inactive: f64 = 0.0
+const measuring: f64 = 1.0
+const awaiting_tap: f64 = 2.0
+const translating: f64 = 3.0
+const resizing: f64 = 4.0
+
+// Effects returned to the host. Saving and prompting remain browser effects.
+const redraw: u32 = 1
+const commit_row: u32 = 2
+const request_reason: u32 = 3
+const refresh_ui: u32 = 4
+
+fn cancel_input(mut s: [f64]) {
+    s[phase] = inactive
+    for i in row_start..row_end { s[i] = 0.0 }
+}
+
+fn reset_pan(mut s: [f64]) {
+    s[3] = 0.0
+    s[4] = 0.0
+}
+
+fn change_tool(mut s: [f64], tool_id: u32) {
+    if tool_id < 1 || tool_id > 4 { return }
+    s[current_tool] = tool_id.to_f64()
+    cancel_input(mut s)
+}
+
+fn focus_slide(mut s: [f64], a: [f64], changed: bool) {
+    cancel_input(mut s)
+    reset_pan(mut s)
+    s[keyboard_active] = 0.0
+    s[alternate_on] = 0.0
+    s[flag_on] = 0.0
+    if a[3] == 0.0 { s[overlay_on] = 0.0 }
+    if changed {
+        s[current_tool] = tool(a[2].to_u32()).to_f64()
+    }
+}
+
+fn start_measurement(mut s: [f64], x: f64, y: f64) {
+    cancel_input(mut s)
+    s[10] = s[current_tool]
+    s[11] = x
+    s[12] = y
+    if s[current_tool] >= 3.0 {
+        s[phase] = awaiting_tap
+    } else {
+        s[phase] = measuring
+        s[13] = x
+        s[14] = y
+    }
+}
+
+fn move_measurement(mut s: [f64], x: f64, y: f64, width: f64) {
+    if s[phase] != measuring { return }
+    s[13] = x
+    s[14] = y
+    s[15] = preview(s[10].to_u32(),s[11],s[12],x,y,width)
+}
+
+fn finish_measurement(mut s: [f64]) -> u32 {
+    let previous = s[phase]
+    s[phase] = inactive
+    if previous == measuring || previous == resizing { return commit_row }
+    if previous == awaiting_tap {
+        if s[10] == 4.0 { return request_reason }
+        return commit_row
+    }
+    redraw
+}
+
+fn resize_caliper(mut s: [f64], a: [f64], width: f64) -> u32 {
+    let pos = last(a,a[2].to_u32(),1).to_u64()
+    if pos == 0 { return 0 }
+    cancel_input(mut s)
+    s[phase] = resizing
+    for j in 0..5 { s[row_start+j] = a[pos+1+j] }
+    s[15] = width
+    redraw
+}
+
+fn pointer_begin(mut s: [f64], x: f64, y: f64, pan_only: bool) {
+    s[keyboard_active] = 0.0
+    cancel_input(mut s)
+    if pan_only {
+        s[anchor_x] = x-s[3]
+        s[anchor_y] = y-s[4]
+        s[phase] = translating
+        return
+    }
+    if point(mut s,x,y,0) == 0 { return }
+    let u = s[6]
+    let v = s[7]
+    start_measurement(mut s,u,v)
+}
+
+fn pointer_move(mut s: [f64], x: f64, y: f64, width: f64, releasing: bool) {
+    if s[phase] == translating {
+        s[3] = x-s[anchor_x]
+        s[4] = y-s[anchor_y]
+        return
+    }
+    if s[phase] != measuring { return }
+    // Clamp the preview. A release outside the frame still goes through
+    // the regular journal checks so an invalid measurement cannot be saved.
+    let clamp: u32 = if releasing { 0 } else { 1 }
+    let _ = point(mut s,x,y,clamp)
+    let u = s[6]
+    let v = s[7]
+    move_measurement(mut s,u,v,width)
+}
+
+fn key_action(mut s: [f64], key: u32, step: f64, width: f64) -> u32 {
+    if s[keyboard_active] == 0.0 {
+        s[keyboard_active] = 1.0
+        s[cursor_x] = 300.0
+        s[cursor_y] = 300.0
+    }
+    let x = s[cursor_x]
+    let y = s[cursor_y]
+    if key == 4 {
+        if s[phase] != inactive {
+            move_measurement(mut s,x,y,width)
+            return finish_measurement(mut s)
+        }
+        start_measurement(mut s,x,y)
+        if s[phase] == awaiting_tap { return finish_measurement(mut s) }
+        return redraw
+    }
+    if key == 0 { x = x-step }
+    if key == 1 { x = x+step }
+    if key == 2 { y = y-step }
+    if key == 3 { y = y+step }
+    x = std.f64.clamp(x,0.0,600.0)
+    y = std.f64.clamp(y,0.0,600.0)
+    s[cursor_x] = x
+    s[cursor_y] = y
+    move_measurement(mut s,x,y,width)
+    redraw
+}
+
+@export("lab_input")
+pub fn input(mut s: [f64], a: [f64], op: u32, x: f64, y: f64, width: f64) -> u32 {
+    if op == 0 {
+        focus_slide(mut s,a,x != 0.0)
+        return refresh_ui
+    }
+    if op == 1 {
+        change_tool(mut s,x.to_u32())
+        return refresh_ui
+    }
+    if op == 2 || op == 3 {
+        pointer_begin(mut s,x,y,op == 3)
+        return redraw
+    }
+    if op == 4 || op == 5 {
+        pointer_move(mut s,x,y,width,op == 5)
+        if op == 5 { return finish_measurement(mut s) }
+        return redraw
+    }
+    if op == 6 {
+        cancel_input(mut s)
+        return redraw
+    }
+    if op == 7 { return key_action(mut s,x.to_u32(),y,width) }
+    if op == 8 { return resize_caliper(mut s,a,width) }
+    if op == 9 && s[phase] == resizing { return finish_measurement(mut s) }
+    if op == 10 {
+        reset_pan(mut s)
+        return redraw
+    }
+    if op == 11 && a[3] != 0.0 {
+        s[overlay_on] = 1.0-s[overlay_on]
+        return refresh_ui
+    }
+    if op == 12 {
+        s[alternate_on] = 1.0-s[alternate_on]
+        return refresh_ui
+    }
+    if op == 13 {
+        s[flag_on] = 1.0-s[flag_on]
+        return refresh_ui
+    }
+    if op == 14 && s[flag_on] == 1.0 {
+        cancel_input(mut s)
+        s[10] = 3.0
+        s[11] = x
+        s[12] = y
+        s[flag_on] = 0.0
+        return commit_row
+    }
+    0
+}
+
+const bench_mode: u32 = 0
+const clasp_mode: u32 = 1
+const coffee_mode: u32 = 2
+const wall_mode: u32 = 3
+const drawer_mode: u32 = 4
+const inspect_mode: u32 = 5
+
+@export("lab_visit")
+pub fn visit(mut s: [f64], requested: u32, graphics: u32) -> u32 {
+    let mode = requested
+    if mode > inspect_mode { mode = bench_mode }
+    if mode == clasp_mode || mode == coffee_mode {
+        if s[current_station] == mode.to_f64() { mode = bench_mode }
+    }
+    if mode == wall_mode && graphics == 0 {
+        mode = inspect_mode
+        s[current_tool] = 2.0
+    }
+    s[current_station] = mode.to_f64()
+    s[flag_on] = 0.0
+    s[keyboard_active] = 0.0
+    cancel_input(mut s)
+    mode
+}
+
+// Match handles from scene.blood. Rendering the wall temporarily hides
+// bench equipment but leaves its transforms and animation state intact.
+@export("lab_visible")
+pub fn visible(s: [f64], handle: u32) -> u32 {
+    let mode = s[0].to_u32()
+    if handle == handle_breakfast { return if mode == coffee_mode { 1 } else { 0 } }
+    if handle == handle_cup { return if mode == clasp_mode { 0 } else { 1 } }
+    if handle == handle_windows { return 1 }
+    if mode == wall_mode { return 0 }
+    if mode == clasp_mode {
+        if handle == handle_scope || handle == handle_stage || handle == handle_carrier { return 0 }
+    }
+    if mode == coffee_mode {
+        if handle == handle_crt || handle == handle_keyboard { return 0 }
+    }
+    1
+}
+
+fn shift_message(s: [f64], a: [f64]) -> str {
+    let mode = s[current_station].to_u32()
+    if mode == clasp_mode { return "Private collection · Six unlisted slides" }
+    if mode == coffee_mode { return "Saturday shift · One last doughnut" }
+    if mode == drawer_mode { return "Choose a glass carrier or select a numbered slide" }
+    if mode == wall_mode {
+        if s[flag_on] != 0.0 { return "Pick a mark on the wall" }
+        let id = a[2].to_u32()
+        if shown(a,id) { return study_text(id,2) }
+        return "Orbit the card · Trace axes in Inspect · Select Flag mark to pin a point"
+    }
+    "Drag to orbit · Pinch or scroll to zoom"
+}
+
+fn exclusion_reason(id: u32) -> str {
+    if id == 8 { return "Overlapping boundaries" }
+    if id == 9 { return "Clipped by frame" }
+    if id == 10 { return "Irregular streaks" }
+    ""
+}
+
+fn bench_label(mut out: [u8], id: u32) -> u64 {
+    if category(id) == 0 { return append(mut out,0,"Miami · Synthetic training study") }
+    let prefix = if category(id) == 1 { "Miami · Photo " } else { "Miami · Pattern " }
+    let at = append(mut out,0,prefix)
+    at = plate_name(mut out,at,id)
+    at = append(mut out,at," / ")
+    append(mut out,at,study_text(id,0))
+}
+
+fn slide_counter(mut out: [u8], id: u32) -> u64 {
+    if category(id) == 0 {
+        let at = append(mut out,0,"Synthetic study  /  ")
+        at = plate_name(mut out,at,id)
+        return append(mut out,at," of 12")
+    }
+    let at: u64 = 0
+    if category(id) == 1 {
+        at = append(mut out,0,"Photograph ")
+        at = integer(mut out,at,id.to_u64()-12)
+        at = append(mut out,at," of 5")
+    } else {
+        at = append(mut out,0,"Pattern ")
+        at = integer(mut out,at,id.to_u64()-17)
+        at = append(mut out,at," of 4")
+    }
+    append(mut out,at," · 600 × 600 grid")
+}
+
+@export("lab_ui_text")
+pub fn ui_text(s: [f64], a: [f64], mut out: [u8], field: u32) -> u32 {
+    let id = a[2].to_u32()
+    let at: u64 = 0
+    if field == 0 { at = append(mut out,0,shift_message(s,a)) }
+    if field == 1 { at = bench_label(mut out,id) }
+    if field == 2 { at = slide_counter(mut out,id) }
+    if field == 3 {
+        at = plate_name(mut out,0,id)
+        at = append(mut out,at," · ")
+        at = append(mut out,at,study_text(id,0))
+        at = append(mut out,at," — ")
+        at = append(mut out,at,study_text(id,1))
+    }
+    if field == 4 {
+        if id == 12 { return append(mut out,0,"File report").to_u32() }
+        if id != 1 && id != 8 { return append(mut out,0,"Continue").to_u32() }
+        at = append(mut out,0,"Next · ")
+        at = plate_name(mut out,at,next(id,1))
+    }
+    if field == 5 {
+        let caption = if shown(a,id) { "Hide reference" } else { "Reveal" }
+        at = append(mut out,0,caption)
+    }
+    if field == 6 {
+        at = append(mut out,0,status_text(outcome(a,id),0))
+        at = append(mut out,at," · ")
+        at = append(mut out,at,study_text(id,2))
+    }
+    if field == 7 { at = append(mut out,0,exclusion_reason(id)) }
+    at.to_u32()
+}

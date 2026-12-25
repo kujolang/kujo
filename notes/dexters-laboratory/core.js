@@ -20,7 +20,7 @@ export function laboratory(bytes) {
         offsets = allocate(4096 * 4),
         synopsis = allocate(14 * 8),
         brushPtr = allocate(4000 * 8),
-        scope = allocate(8 * 8),
+        scope = allocate(32 * 8),
         contact = allocate(24),
         roomPtr = allocate(64 * 8),
         p = allocate(size * 8),
@@ -45,7 +45,34 @@ export function laboratory(bytes) {
             ["number", "name", "scene", "date", "time"].map((key, k) => [key, text(1, i + 1, k)]),
         ),
     );
+    const state = new Float64Array(e.memory.buffer, scope, 32);
+    const stations = ["bench", "clasp", "coffee", "wall", "drawer", "inspect"];
+    const controls = {
+        state,
+        input: (op, x = 0, y = 0, width = 0) => e.lab_input(scope, 32, p, size, op, x, y, width),
+        visit: (name, graphics) => stations[e.lab_visit(scope, 32, stations.indexOf(name), +graphics)],
+        label: (field) => decode(e.lab_ui_text(scope, 32, p, size, utf8, 2048, field)),
+        get drag() {
+            return state[9] === 1 || state[9] === 4 ? state.subarray(10, 16) : null;
+        },
+        get cursor() {
+            return state[16] ? state.subarray(17, 19) : null;
+        },
+        get tool() {
+            return state[8];
+        },
+        get overlay() {
+            return !!state[21];
+        },
+        get alternate() {
+            return !!state[22];
+        },
+        get flag() {
+            return !!state[23];
+        },
+    };
     const room = {
+        visible: (i) => !!e.lab_visible(roomPtr, 64, i),
         board(right) {
             e.lab_board(layout, 256, +right);
             return new Float64Array(e.memory.buffer, layout, 256);
@@ -242,6 +269,7 @@ export function laboratory(bytes) {
                 return Array.from(new Float64Array(e.memory.buffer, scope + 24, 2));
             },
         },
+        controls,
         room,
         trial,
         pose: e.lab_pose,

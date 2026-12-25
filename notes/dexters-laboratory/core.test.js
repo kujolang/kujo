@@ -253,3 +253,34 @@ test("Seeded reconstruction uses actual landing order, stable hit targets and re
         t.command(6);
     }
 });
+test("Blood inspector coordinates keyboard, canceled taps and wall flags", () => {
+    const l = lab(),
+        u = l.controls;
+    l.select(1);
+    u.input(0, 1);
+    u.input(1, 1);
+    assert.match(u.label(3), /01/);
+    u.input(7, 4, 1, 5);
+    u.input(7, 1, 10, 5);
+    assert.equal(u.input(7, 4, 1, 5), 2);
+    assert.deepEqual([...u.state.slice(10, 16)], [1, 300, 300, 310, 300, 5]);
+    l.edit(...u.state.slice(10, 16));
+    u.input(8, 0, 0, 3);
+    assert.equal(u.drag[5], 3);
+    assert.equal(u.input(9), 2);
+    l.touch.optics(600, 600, false, 1, [0, 0]);
+    u.input(1, 3);
+    u.input(2, 300, 300);
+    u.input(6);
+    assert.equal(u.input(5, 310, 310), 1);
+    assert.equal(u.visit("wall", false), "inspect");
+    assert.equal(u.visit("wall", true), "wall");
+    l.room.station("wall");
+    assert.equal(l.room.visible(7), false);
+    u.input(13);
+    assert.equal(u.input(14, 41, 80), 2);
+    assert.deepEqual([...u.state.slice(10, 16)], [3, 41, 80, 0, 0, 0]);
+    assert.equal(u.flag, false);
+    assert.equal(u.visit("coffee", true), "coffee");
+    assert.equal(u.visit("coffee", true), "bench");
+});

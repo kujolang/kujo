@@ -605,22 +605,10 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
     function view(name) {
         mode = name;
         sun.shadow.needsUpdate = true;
-        cup.visible = name !== "clasp";
         mirror.visible = name === "bench" || name === "drawer";
-        breakfast.visible = name === "coffee";
         engine.station(name);
         wall.visible = name === "wall";
-        for (const obj of [lamp, rack, scope, crt, printer, keyboard, carrier, stage, sheet, vial])
-            obj.visible = !wall.visible;
-        if (name === "clasp") {
-            scope.visible = false;
-            stage.visible = false;
-            carrier.visible = false;
-        }
-        if (name === "coffee") {
-            crt.visible = false;
-            keyboard.visible = false;
-        }
+        for (let i = 1; i <= 17; i++) handles[i].visible = engine.visible(i);
     }
     function pick(x, y) {
         const b = canvas.getBoundingClientRect();
