@@ -1,6 +1,3 @@
-#[cfg(kujo_deferred_cli)]
-#[path = "../runtime_image.rs"]
-mod runtime_image;
 #[path = "../utility_entry/mod.rs"]
 mod utility_entry;
 

@@ -31,23 +31,7 @@ pub fn cli(tool: &'static str, args: impl Iterator<Item = OsString>, standalone:
             };
         }
     }
-    #[cfg(not(kujo_deferred_cli))]
-    return kujo::utility::cli(tool, argv.into_iter(), standalone);
-    #[cfg(kujo_deferred_cli)]
-    {
-        let command = match tool {
-            "du" => 1,
-            "awk" => 2,
-            _ => 3,
-        } + if standalone { 3 } else { 0 };
-        match super::runtime_image::run(command) {
-            Ok(status) => ExitCode::from(status),
-            Err(err) => {
-                eprintln!("Error loading Kujo runtime: {err}");
-                ExitCode::from(6)
-            }
-        }
-    }
+    kujo::utility::cli(tool, argv.into_iter(), standalone)
 }
 
 fn output(bytes: &[u8]) -> io::Result<()> {

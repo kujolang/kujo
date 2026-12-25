@@ -1,6 +1,5 @@
 // Native utility dispatch runs before loading the language CLI.
 #![allow(clippy::all)]
-
 #![forbid(unsafe_code)]
 mod utility_entry;
 
@@ -20,11 +19,6 @@ fn main() -> ExitCode {
             return kujo::search::cli(args, "kujo grep");
         }
         Some(command) if command == "find" => {
-            #[cfg(kujo_exec_launcher)]
-            if let Some(status) = kujo::find::try_simple_cli(args, "kujo find") {
-                return ExitCode::from(status);
-            }
-            #[cfg(not(kujo_exec_launcher))]
             return kujo::find::cli_from_process_args(args, 2, "kujo find");
         }
         Some(command) if (command == "--version" || command == "-V") && args.next().is_none() => {

@@ -12,10 +12,6 @@ fn main() {
     {
         println!("cargo:rustc-cfg=kujo_data");
     }
-    println!("cargo:rustc-check-cfg=cfg(kujo_deferred_cli)");
-    println!("cargo:rustc-check-cfg=cfg(kujo_runtime_image)");
-    println!("cargo:rustc-check-cfg=cfg(kujo_exec_launcher)");
-    println!("cargo:rustc-check-cfg=cfg(kujo_embedded_bin)");
     println!("cargo:rerun-if-changed=src/cli_entry.ld");
     if env::var("TARGET").as_deref() == Ok("x86_64-unknown-linux-gnu")
         && env::var("PROFILE").as_deref() == Ok("release")
