@@ -1,6 +1,6 @@
 # Kujo Tiny Builds · Batch 3
 
-Seven experimental Linux x86-64 tools on `bench/tiny-builds-batch-3`, branched from Batch 2 at 6435cc70. [Interactive dashboard and social charts](https://kujo-tiny-builds.devio-digital.workers.dev/batch-3) · [Hosted verification](https://github.com/kujolang/kujo/actions/runs/51796443579).
+Seven experimental Linux x86-64 tools on `bench/tiny-builds-batch-3`, branched from Batch 2 at 6435cc70. [Earlier dashboard and social charts](https://kujo-tiny-builds.devio-digital.workers.dev/batch-3) · [Earlier hosted verification](https://github.com/kujolang/kujo/actions/runs/51796443579).
 
 The compiler lowers Kujo directly to ELF. Each candidate is a standalone file without libc, a Kujo runtime, interpreter or dynamic dependencies. The compiler itself uses Rust. The benchmarks run external GNU programs only as separate controls. The `xargs` benchmarks run the specified child program on each side. The `find` benchmarks only inspect files. Its size is excluded from both file sizes, and execution time includes the child.
 
@@ -11,16 +11,20 @@ The compiler lowers Kujo directly to ELF. Each candidate is a standalone file wi
 | cut | `-d: -f2`, byte ranges, lists, complement, NUL records | Single-byte delimiters, byte-based character selection, partial diagnostics |
 | tr | ranges, common ASCII classes, delete, squeeze, truncate | Byte sets, limited escapes and class syntax. SIMD translations use a checked contiguous offset |
 | tail | signed line and byte counts, multiple files, NULs, `-f`, `-F`, `--pid` | Linux inotify plus polling. Multiple files are reopened by name even in descriptor mode. Pipes and long suffixes can buffer the input |
-| diff | normal, unified, context and conditional hunks, binary detection, `-qsi` | Partial formats, no header timestamps or directory recursion. `-I` is a literal substring filter. Changed middle limited to 8,388,608 LCS cells. Tie choices can differ |
+| diff | normal, unified, context and conditional hunks, binary detection, `-qsi` | Partial formats, no header timestamps or directory recursion. `-I` is a literal substring filter. Changed middle limited to 67,108,864 LCS cells. Tie choices can differ |
 | find | depth, grouping, type and metadata predicates, `-printf`, `-files0-from`, `-exec` | Limited globs and formats. No `-delete`, `-execdir` or general regular expressions. `-exec … +` currently launches one child per match |
 | du | allocated and apparent size, totals, depth, inode counts, link following, thresholds, NUL file lists | No `--time` or environment-based unit selection. 65,536 hard links in the deduplication table |
 | xargs | quoting, NUL and delimiter parsing, count limits, replacement, bounded parallel execution | Collects stdin before dispatch. Up to 128 workers and 128 KiB packed argv. Some quoting, exec errors and exit mappings differ |
 
 Both walkers store directory batches for the active path, capped at roughly 16 MiB with a 4,095-byte pathname limit. They use Linux dirent and stat layouts. The native compiler checks file access for metadata, directory opens and seeks. The native builds of `find` and `xargs` explicitly grant process execution. Each searches PATH, passes an argument vector without an implicit shell, redirects child input from /dev/null and waits for children. Neither tool is a sandbox. Avoid writable directories on PATH and untrusted expressions. Invoked programs have the user's privileges. Never feed untrusted data into commands that interpret arguments as code or options.
 
+## Hardening at a6ffb0ed
+
+See the [audit and measurements](../../../docs/audits/repository-hardening.md), [raw results](results/hardening/) and [hosted run](https://github.com/kujolang/kujo/actions/runs/51801429911). The walkers now reuse storage across roots. Invalid predicates are checked before traversal, file lists respect type filters, and empty xargs calls with suppressed dispatch skip command lookup. The large-subopt pipeline below missed a failed diff in the earlier build. The new test checks exit status and applies both directions of the patch under a 64 MiB address-space limit. The older dashboard and tables below describe the previous binaries.
+
 ## Reproduce
 
-Use a fresh non-root Linux x86-64 guest with AVX2, Rust, Python 3, GNU coreutils, diffutils, findutils, binutils and the usual GNU build tools including make, a C compiler, Perl, DejaGNU, Expect, strace, curl and xz. The C toolchain builds upstream test prerequisites only. Python controls Linux subprocesses, compares raw bytes, checks signals and times launches independently of the Kujo runtime.
+Use a fresh non-root Linux x86-64 guest with AVX2, Rust, Python 3, GNU coreutils, diffutils, findutils, binutils and the usual GNU build tools including make, a C compiler, Perl, DejaGNU, Expect, strace, patch, curl and xz. The C toolchain builds upstream test prerequisites only. Python controls Linux subprocesses, compares raw bytes, checks signals and times launches independently of the Kujo runtime.
 
 ```sh
 cargo build --locked --no-default-features --features runtime-network --bin kujo
@@ -28,6 +32,7 @@ cargo test --locked --no-default-features --features runtime-network --test nati
 benchmarks/tiny-builds/batch3/build.sh
 cd target/batch3
 bash ../../benchmarks/tiny-builds/batch3/full.sh | tee full.log
+python3 ../../benchmarks/tiny-builds/batch3/tests/hardening.py
 bash ../../benchmarks/tiny-builds/batch3/upstream.sh
 python3 ../../benchmarks/tiny-builds/batch3/tests/stress.py
 python3 ../../benchmarks/tiny-builds/batch3/verify.py
@@ -49,7 +54,7 @@ The scope is all 67 scripts under the four coreutils command directories, the 23
 
 A successful inventory job records results even when compatibility fails. Inspect the GNU lines in full.log and the per-tool ledger in the CI artifact. The text files preserve each status, normalizing build paths and child PIDs. DejaGNU can emit multiple failure and error records from one invocation or abort a case during setup. Compare reports per tool and runner. Do not divide DejaGNU diagnostic counts by the number of GNU control tests. In particular, the missing find deletion action can leave a DejaGNU fixture in place and affect the next setup. The smaller eleven-script sample below is separate and never overwrites the stock results.
 
-## Evidence
+## Earlier published evidence
 
 - [Local results](results/local.json) and [hosted results](results/hosted.json) pair Kujo first with GNU second. Each file includes SHA-256 hashes, executable sizes, raw branded help/version differences, comparison counts and individual timings. The harness checks exit status, stdout and stderr in C and C.utf8, checks each timed workload separately and confirms tail follows an append. Branded banners are tested separately.
 - [Local scripts](results/local-suites.txt) and [hosted scripts](results/hosted-suites.txt) list the selected scripts from checksum-pinned coreutils 9.4, diffutils 3.10 and findutils 4.9.0 archives. These are regression samples, not full upstream suites. Zero means pass and 77 means skipped. The cut memory probe can skip a small ELF below its 1,000 KiB search floor. The runner records the original skip and extends only the search range for that retry. The procfs diff script requires /proc/cmdline to report zero size.
@@ -81,7 +86,7 @@ On each runner, the separate xargs DejaGNU suite passed all 96 cases. The find D
 
 Local skip causes include privilege requirements, unavailable GDB, Valgrind and Python inotify support, sparse directory allocation, inode and procfs properties, temporary disk capacity and two memory-limit probes. Full results retain these skips.
 
-## Primary medians
+## Earlier published primary medians
 
 Each pair lists Kujo / GNU. File sizes are hosted bytes and timings are milliseconds.
 
