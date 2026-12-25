@@ -19,6 +19,7 @@ mod integer_leaf;
 mod integer_sort;
 pub(crate) mod local_ops;
 pub(crate) mod safe_backend;
+mod scheduler_wake;
 mod string_map;
 use crate::ast::Pattern;
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constant, OpCode};
@@ -2604,7 +2605,7 @@ impl VM {
             }
 
             if 0 == round_result.completed_contexts {
-                std::thread::sleep(std::time::Duration::from_millis(1));
+                self.wait_for_scheduler_progress(std::time::Duration::from_millis(1));
             }
         }
 
@@ -2651,7 +2652,7 @@ impl VM {
             }
 
             if 0 == round_result.completed_contexts {
-                std::thread::sleep(std::time::Duration::from_millis(1));
+                self.wait_for_scheduler_progress(timeout.saturating_sub(start.elapsed()));
             }
         }
     }
@@ -2670,7 +2671,7 @@ impl VM {
                 return Ok(());
             }
             if 0 == round_result.completed_contexts {
-                std::thread::sleep(std::time::Duration::from_millis(1));
+                self.wait_for_scheduler_progress(std::time::Duration::from_millis(1));
             }
         }
     }
