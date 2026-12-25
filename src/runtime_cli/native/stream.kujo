@@ -633,3 +633,28 @@ func native_scan_until(text, start, needle, delimiter, wide) {
     }
     return -1
 }
+
+// Only expose the two compatibility switches, never the environment values.
+func native_posix_mode() {
+    mut slot := initial_stack() + 24 + shift_left(native_argc(), 3)
+    while load64(slot) != 0 {
+        let p := load64(slot)
+        mut n := 0
+        while load8(p + n) != 0 { n = n + 1 }
+        if n >= 16 { if slice(p,16) == "POSIXLY_CORRECT=" { return true } }
+        slot = slot + 8
+    }
+    return false
+}
+
+func native_old_options() {
+    mut slot := initial_stack() + 24 + shift_left(native_argc(), 3)
+    while load64(slot) != 0 {
+        let p := load64(slot)
+        mut n := 0
+        while load8(p + n) != 0 { n = n + 1 }
+        if slice(p,n) == "_POSIX2_VERSION=199209" { return true }
+        slot = slot + 8
+    }
+    return false
+}

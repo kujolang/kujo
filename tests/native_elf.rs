@@ -290,3 +290,19 @@ mut result := 0
         assert_eq!(run.stdout, b"204900\n");
     }
 }
+
+#[test]
+fn batch2_posix_switches_are_boolean_only() {
+    let dir = tempfile::tempdir().unwrap();
+    compile(dir.path(), "print(native_posix_mode())\nprint(native_old_options())", "modes", 0);
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        let output = Command::new(dir.path().join("modes"))
+            .env_clear()
+            .env("POSIXLY_CORRECT", "1")
+            .env("_POSIX2_VERSION", "199209")
+            .output()
+            .unwrap();
+        assert_eq!(output.stdout, b"true\ntrue\n");
+    }
+}

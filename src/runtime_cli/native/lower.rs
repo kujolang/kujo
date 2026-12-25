@@ -118,7 +118,7 @@ pub(super) fn translate(program: &[Stmt], allow_fs_read: bool) -> R<Program> {
     // Keep normal small programs inlined. For large programs, try a
     // second lowering that shares repeated scalar-returning helpers.
     // Retain the original IR if an operation needs compile-time arguments.
-    if b.ir.code.len() > 8000 {
+    if b.ir.code.len() > 600 {
         let original = std::mem::take(&mut b.ir);
         b.outline = true;
         b.budget = 75_000;
@@ -547,6 +547,8 @@ impl Backend<'_> {
             | ("native_kind", [Text])
             | ("native_ancestor", [Input, Text])
             | ("native_ctype", [])
+            | ("native_posix_mode", [])
+            | ("native_old_options", [])
             | ("native_style", [Text])
             | ("native_tail", [Reader])
             | ("native_rewind", [Input, Int])
