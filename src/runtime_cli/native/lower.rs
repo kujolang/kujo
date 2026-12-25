@@ -74,6 +74,7 @@ struct Backend<'a> {
     active: Vec<(bool, String)>,
     allow_fs_read: bool,
     allow_fs_write: bool,
+    allow_process_exec: bool,
     budget: usize,
 }
 fn functions(stmts: &[Stmt]) -> R<Functions<'_>> {
@@ -87,7 +88,12 @@ fn functions(stmts: &[Stmt]) -> R<Functions<'_>> {
     }
     Ok(out)
 }
-pub(super) fn translate(program: &[Stmt], allow_fs_read: bool, allow_fs_write: bool) -> R<Program> {
+pub(super) fn translate(
+    program: &[Stmt],
+    allow_fs_read: bool,
+    allow_fs_write: bool,
+    allow_process_exec: bool,
+) -> R<Program> {
     let source = concat!(
         include_str!("io.kujo"),
         "\n",
@@ -112,7 +118,9 @@ pub(super) fn translate(program: &[Stmt], allow_fs_read: bool, allow_fs_write: b
         active: vec![],
         allow_fs_read,
         allow_fs_write,
-        budget: 75_000,
+        allow_process_exec,
+        // Profiling visits every inlined call before helper sharing.
+        budget: 150_000,
     };
     let mut f = Frame { entry: true, ..Frame::default() };
     b.block(&mut f, program)?;
@@ -573,6 +581,10 @@ impl Backend<'_> {
             ("http_response", [Int, Text]) if matches!(words[0], Imm(200 | 404)) => {
                 return Ok(Value(Response, words))
             }
+            ("native_filter", [Text, Text, Text, Bytes]) if !self.allow_process_exec => {
+                return Err("native process filters require --allow-process-exec".into())
+            }
+            ("native_filter", [Text, Text, Text, Bytes]) => return self.call(true, name, v),
             ("native_redirect", [Text]) if !self.allow_fs_write => {
                 return Err("native output requires --allow-fs-write".into())
             }

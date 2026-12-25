@@ -702,3 +702,116 @@ func checked_vector_output(bytes,i) {
     if i > byte_capacity(bytes) - 16 { terminate(4) }
     return byte_address(bytes) + i
 }
+
+// Execute a requested filter with distinct, seekable anonymous streams.
+// Only available with --allow-process-exec. Never invoke a command shell.
+func filter_string(s,dest) {
+    let n := byte_count(s)
+    if n > 4095 { return false }
+    mut i := 0
+    while i < n {
+        let c := load8(pointer(s) + i)
+        if c == 0 { return false }
+        store8(dest + i,c)
+        i = i + 1
+    }
+    store8(dest + n,0)
+    return true
+}
+func filter_exec(program,argv,env) {
+    let command := load64(argv)
+    if native_find_byte(program,0,47) >= 0 {
+        syscall(59,command,argv,env)
+        terminate(127)
+    }
+    mut paths := "/bin:/usr/bin"
+    mut slot := env
+    while load64(slot) != 0 {
+        let p := load64(slot)
+        mut n := 0
+        while load8(p + n) != 0 { n = n + 1 }
+        if n >= 5 { if slice(p,5) == "PATH=" { paths = slice(p + 5,n - 5) break } }
+        slot = slot + 8
+    }
+    let buf := buffer(4096)
+    mut start := 0
+    while start <= byte_count(paths) {
+        mut end := native_find_byte(paths,start,58)
+        if end < 0 { end = byte_count(paths) }
+        mut len := end - start
+        if len + byte_count(program) < 4095 {
+            if len > 0 {
+                copy_bytes(buf,pointer(paths) + start,len)
+                store8(buf + len,47)
+                len = len + 1
+            }
+            copy_bytes(buf + len,command,byte_count(program) + 1)
+            syscall(59,buf,argv,env)
+        }
+        start = end + 1
+    }
+    terminate(127)
+}
+func run_filter(program,argv,input,output,data,bytes) {
+    mut n := 0
+    while n < byte_count(data) {
+        let wrote := syscall(1,input,pointer(data) + n,byte_count(data) - n)
+        if wrote == -4 { continue }
+        if wrote <= 0 { return -1 }
+        n = n + wrote
+    }
+    if syscall(8,input,0,0) != 0 { return -1 }
+    let state := buffer(72)
+    clear_bytes(state,72)
+    // An inherited ignored SIGCHLD would discard the filter's exit status.
+    if syscall(13,17,state,state + 32,8) != 0 { return -1 }
+    let pid := syscall(57)
+    if pid == 0 {
+        if syscall(33,input,0) != 0 { terminate(126) }
+        if syscall(33,output,1) != 1 { terminate(126) }
+        filter_exec(program,argv,initial_stack() + 24 + shift_left(native_argc(),3))
+        terminate(127)
+    }
+    mut waited := -4
+    if pid > 0 {
+        while waited == -4 { waited = syscall(61,pid,state + 64,0,0) }
+    }
+    syscall(13,17,state + 32,0,8)
+    if waited <= 0 { return -1 }
+    if load32(state + 64) != 0 { return -1 }
+    let total := syscall(8,output,0,2)
+    if total < 0 { return -1 }
+    if total > byte_capacity(bytes) { return -1 }
+    if syscall(8,output,0,0) != 0 { return -1 }
+    n = 0
+    while n < total {
+        let got := syscall(0,output,byte_address(bytes) + n,total - n)
+        if got == -4 { continue }
+        if got <= 0 { return -1 }
+        n = n + got
+    }
+    return n
+}
+func native_filter(program,arg,data,bytes) {
+    let cmd := buffer(4096)
+    let opt := buffer(4096)
+    if !filter_string(program,cmd) { return -1 }
+    if !filter_string(arg,opt) { return -1 }
+    let argv := buffer(24)
+    store64(argv,cmd)
+    store64(argv + 8,0)
+    if byte_count(arg) > 0 { store64(argv + 8,opt) }
+    store64(argv + 16,0)
+    let input := syscall(319,cmd,1)
+    if input < 0 { return -1 }
+    let output := syscall(319,cmd,1)
+    mut result := -1
+    if output >= 0 {
+        if input > 1 {
+            result = run_filter(program,argv,input,output,data,bytes)
+        }
+        syscall(3,output)
+    }
+    syscall(3,input)
+    return result
+}
