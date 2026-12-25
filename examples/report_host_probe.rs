@@ -120,12 +120,9 @@ fn measure(name: &str, count: usize, expected: &Json, mut operation: impl FnMut(
 
 #[cfg(unix)]
 fn peak() -> i64 {
-    // SAFETY: getrusage initializes the supplied structure on success.
-    let mut value = std::mem::MaybeUninit::<libc::rusage>::uninit();
-    unsafe {
-        assert_eq!(libc::getrusage(libc::RUSAGE_SELF, value.as_mut_ptr()), 0);
-        value.assume_init().ru_maxrss as i64 * if cfg!(target_os = "macos") { 1 } else { 1024 }
-    }
+    use nix::sys::resource::{getrusage, UsageWho};
+    let usage = getrusage(UsageWho::RUSAGE_SELF).unwrap();
+    usage.as_ref().ru_maxrss as i64 * if cfg!(target_os = "macos") { 1 } else { 1024 }
 }
 #[cfg(not(unix))]
 fn peak() -> i64 {
