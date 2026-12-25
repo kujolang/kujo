@@ -2,7 +2,7 @@
 
 Exact published 1.11.0 source: `82c79a67849d8b8c1ddf6998df3a64dea2c7aadc`.
 
-Updated: 2026-12-22
+Updated: 2026-12-24
 Stable release: [v1.11.0](https://github.com/kujolang/kujo/releases/tag/v1.11.0)
 
 > Current crate version: `1.11.0` in [Cargo.toml](Cargo.toml)
@@ -14,6 +14,14 @@ with matching lifecycle-script-free npm packages. See the
 artifact verification. Wave C beta and Wave D alpha remain experimental;
 participant SDK packages remain unpublished. Human adopter usability remains
 post-release validation.
+
+## Serious scripting
+
+The [phased roadmap and implementation checklist](docs/SERIOUS_SCRIPTING_ROADMAP.md)
+tracks twelve proposed investments from opt-in checking through application
+distribution, data processing, recovery and embedding. The
+[runtime and ecosystem audit](docs/audits/serious-scripting.md) identifies
+existing implementations and their limits. These proposals carry no release date.
 
 ## Where Kujo stands
 
