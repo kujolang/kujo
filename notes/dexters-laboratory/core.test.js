@@ -39,8 +39,20 @@ test("undo across stations, branch, save, restore and rollback", () => {
     other.restore(data);
     assert.deepEqual(other.snapshot(), data);
     assert.ok(other.revealed(1));
-    assert.throws(() =>
-        other.restore({ ...data, entries: [1, 1, 0, 0, 0, 0, 2] }),
-    );
+    assert.throws(() => other.restore({ ...data, entries: [1, 1, 0, 0, 0, 0, 2] }));
     assert.deepEqual(other.snapshot(), data);
+});
+test("Blood clips oblique and vertical threads and sequences the guided shift", () => {
+    const l = lab();
+    assert.deepEqual(l.extend([2, 150, 200, 150, 400]), [150, 0, 150, 600]);
+    assert.deepEqual(l.extend([2, 100, 100, 120, 120]), [0, 0, 600, 600]);
+    assert.deepEqual(
+        [1, 8, 12].map((i) => l.next(i, 1)),
+        [8, 12, 0],
+    );
+    assert.deepEqual(
+        [1, 8, 12].map((i) => l.tool(i)),
+        [1, 4, 2],
+    );
+    assert.equal(l.pose(0.5, 1), 1);
 });

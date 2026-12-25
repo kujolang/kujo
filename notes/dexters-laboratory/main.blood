@@ -146,3 +146,46 @@ pub fn pose(t: f64, axis: u32) -> f64 {
     let lift = std.f64.clamp(std.f64.min(t,1.0-t)/0.22,0.0,1.0)
     lift*lift*(3.0-2.0*lift)
 }
+
+// Clip the infinite axis to the four edges of the source plane. Choose the
+// nearest intersection in each direction to avoid camera-dependent endpoints.
+@export("lab_clip")
+pub fn clip(field: u32, x: f64, y: f64, u: f64, v: f64) -> f64 {
+    let dx = u-x
+    let dy = v-y
+    let lo = -std.f64.INFINITY
+    let hi = std.f64.INFINITY
+    if dx != 0.0 {
+        let a = (0.0-x)/dx
+        let b = (600.0-x)/dx
+        lo = std.f64.min(a,b)
+        hi = std.f64.max(a,b)
+    }
+    if dy != 0.0 {
+        let a = (0.0-y)/dy
+        let b = (600.0-y)/dy
+        lo = std.f64.max(lo,std.f64.min(a,b))
+        hi = std.f64.min(hi,std.f64.max(a,b))
+    }
+    if dx == 0.0 && dy == 0.0 { return -1.0 }
+    let t = if field < 2 { lo } else { hi }
+    if field == 0 || field == 2 { x+t*dx } else { y+t*dy }
+}
+
+@export("lab_next")
+pub fn next(id: u32, guided: u32) -> u32 {
+    if guided == 1 {
+        if id == 1 { return 8 }
+        if id == 8 { return 12 }
+        if id == 12 { return 0 }
+    }
+    if id == 12 { 1 } else { id+1 }
+}
+
+@export("lab_tool")
+pub fn tool(id: u32) -> u32 {
+    if id == 12 { return 2 }
+    if id >= 8 && id <= 10 { return 4 }
+    if id >= 4 { return 3 }
+    1
+}
