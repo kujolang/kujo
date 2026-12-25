@@ -100,9 +100,11 @@ async function start() {
     function render(t) {
         frame = 0;
         if (!room || station === "inspect") return;
-        room.render(t, id(), station === "drawer", reduced.checked);
+        const moving = room.render(t, id(), station === "drawer", reduced.checked);
         if (
-            (t < until || (station === "bench" && document.hasFocus() && performance.now() - t < 35)) &&
+            (moving ||
+                t < until ||
+                (station === "bench" && document.hasFocus() && performance.now() - t < 35)) &&
             !reduced.checked
         )
             frame = requestAnimationFrame(render);
@@ -445,7 +447,16 @@ async function start() {
         edit(7, 0, 0, 0, 0, notes.length - 1);
     };
     $("#mode").onchange = () => {
-        if ($("#mode").selectedIndex === 2 && lab.revealed(id())) edit(8);
+        if ($("#mode").selectedIndex === 2) {
+            const current = id(),
+                comparison = other();
+            for (let n = 1; n <= 12; n++)
+                if (lab.revealed(n)) {
+                    lab.select(n);
+                    lab.edit(8);
+                }
+            lab.select(current, comparison);
+        }
         update();
     };
     $("#reset").onclick = () => go("bench");
@@ -602,7 +613,24 @@ async function start() {
         optics();
     };
     document.onkeydown = (e) => {
-        if (e.key !== "Escape" || $("dialog[open]")) return;
+        if ($("dialog[open]")) return;
+        if (station !== "inspect" && e.target === document.body && room) {
+            const move = {
+                ArrowLeft: [-0.07, 0, 1],
+                ArrowRight: [0.07, 0, 1],
+                ArrowUp: [0, 0.07, 1],
+                ArrowDown: [0, -0.07, 1],
+                "+": [0, 0, 0.9],
+                "-": [0, 0, 1.1],
+            }[e.key];
+            if (move) {
+                e.preventDefault();
+                room.orbit(...move);
+                draw();
+                return;
+            }
+        }
+        if (e.key !== "Escape") return;
         if (drag) {
             drag = null;
             update();

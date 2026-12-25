@@ -544,6 +544,7 @@ export function makeRoom(canvas, bay, images, pose, slides) {
         oldCard.visible = outgoing;
         paper.position.z = 0.35 + (printTime ? 0.3 * Math.min(1, (now - printTime) / 900) : 0);
         renderer.render(scene, camera);
+        return transfer > 0;
     }
     return {
         view,
