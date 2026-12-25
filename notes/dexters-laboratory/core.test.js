@@ -56,3 +56,19 @@ test("Blood clips oblique and vertical threads and sequences the guided shift", 
     );
     assert.equal(l.pose(0.5, 1), 1);
 });
+test("Real plates support annotations without a synthetic grade. Flow clears at 3.8 seconds.", () => {
+    const l = lab();
+    for (let n = 13; n <= 17; n++) {
+        l.select(n, 2);
+        l.edit(3, 121, 85);
+        assert.equal(l.outcome(n), 1);
+    }
+    assert.equal(l.next(17, 0), 13);
+    const copy = lab();
+    copy.restore(l.snapshot());
+    assert.equal(copy.rows(17).length, 1);
+    assert.equal(l.flow(0, 0), 0);
+    assert.equal(l.flow(1.5, 0), 1);
+    assert.equal(l.flow(2, 1), 0);
+    assert.ok(l.flow(3.8, 1) > 0.9999);
+});
