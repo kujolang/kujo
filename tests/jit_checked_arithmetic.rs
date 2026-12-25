@@ -70,9 +70,9 @@ fn hot_integer_arithmetic_errors_preserve_handlers_and_side_effects() {
                     output.status
                 ));
             } else if mode == Some("--jit")
-                && !stderr.contains("Successfully compiled function 'calculate'")
+                && !stderr.contains("Kujo: checked dispatch calculate (")
             {
-                failures.push(format!("{operator}: native calculation not compiled: {stderr}"));
+                failures.push(format!("{operator}: checked calculation not dispatched: {stderr}"));
             }
         }
     }
@@ -146,9 +146,9 @@ fn compiled_binary_arithmetic_matches_checked_contract_at_integer_boundaries() {
         );
         let chunk = Compiler::new().compile(&parser.parse()).unwrap();
         let mut vm = VM::new();
-        vm.set_jit_enabled(true);
+        vm.enable_safe_backend();
         let function = vm.execute(chunk).unwrap();
-        assert!(vm.jit_compile_bytecode_function(&function).unwrap());
+        assert!(vm.prepare_bytecode_function(&function).unwrap());
         for left in values {
             for right in values {
                 let actual = vm.call_function_from_jit(
@@ -203,7 +203,7 @@ fn loop_compiler_error_exit_preserves_completed_local_writes() {
     let mut globals = HashMap::new();
     let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
     ctx.local_slots = Some(&mut slots);
-    assert_ne!(jit.invoke_compiled_fn(compiled, &mut ctx), 0);
+    assert_ne!(jit.invoke_compiled_fn(&compiled, &mut ctx), 0);
     assert_eq!(ctx.runtime_error.as_deref(), Some("Integer overflow: 9223372036854775807 + 1"));
     assert!(matches!(slots[0], Value::Int(41)));
     assert!(matches!(slots[1], Value::Int(99)));

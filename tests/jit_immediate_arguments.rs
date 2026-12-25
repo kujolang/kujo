@@ -18,18 +18,8 @@ fn check(source: &str, native_functions: &[&str]) {
         assert!(output.status.success(), "{mode:?}: {stderr}");
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
-            if native_functions.contains(&"walk") {
-                assert!(
-                    stderr.contains("Compiled 'walk' with direct-arg optimization"),
-                    "{stderr}"
-                );
-                assert!(stderr.contains("Interpreter direct-arg call to 'walk'"), "{stderr}");
-            }
             for name in native_functions {
-                assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
-                    "{stderr}"
-                );
+                assert!(stderr.contains(&format!("Kujo: checked dispatch {name} (")), "{stderr}");
             }
         }
     }
@@ -171,9 +161,9 @@ fn compiled_argument_bridge_preserves_immediate_payload_bits() {
         Parser::new(lexer::tokenize("func identity(x) { return x } return identity").unwrap());
     let chunk = Compiler::new().compile(&parser.parse()).unwrap();
     let mut vm = VM::new();
-    vm.set_jit_enabled(true);
+    vm.enable_safe_backend();
     let function = vm.execute(chunk).unwrap();
-    assert!(vm.jit_compile_bytecode_function(&function).unwrap());
+    assert!(vm.prepare_bytecode_function(&function).unwrap());
     for value in [
         Value::Int(i64::MIN),
         Value::Int(i64::MAX),

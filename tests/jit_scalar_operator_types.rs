@@ -102,10 +102,8 @@ fn run(source: &str, mode: Option<&str>, compiled: &str) -> Result<(), String> {
     if String::from_utf8_lossy(&output.stdout).trim() != "PASS" {
         return Err("missing PASS".into());
     }
-    if mode == Some("--jit")
-        && !stderr.contains(&format!("Successfully compiled function '{compiled}'"))
-    {
-        return Err(format!("missing native compilation: {stderr}"));
+    if mode == Some("--jit") && !stderr.contains(&format!("Kujo: checked dispatch {compiled} (")) {
+        return Err(format!("missing checked dispatch: {stderr}"));
     }
     Ok(())
 }
@@ -127,9 +125,9 @@ fn native_type_errors_keep_canonical_messages_and_allow_reuse() {
         let mut parser = Parser::new(lexer::tokenize(&source).unwrap());
         let chunk = Compiler::new().compile(&parser.parse()).unwrap();
         let mut vm = VM::new();
-        vm.set_jit_enabled(true);
+        vm.enable_safe_backend();
         let function = vm.execute(chunk).unwrap();
-        assert!(vm.jit_compile_bytecode_function(&function).unwrap());
+        assert!(vm.prepare_bytecode_function(&function).unwrap());
         for _ in 0..3 {
             assert_eq!(
                 vm.call_function_from_jit(function.clone(), vec![Value::Int(1)]).unwrap_err(),
@@ -170,9 +168,11 @@ fn native_logical_bytecodes_use_truthiness_and_return_boolean() {
         };
         for native in [false, true] {
             let mut vm = VM::new();
-            vm.set_jit_enabled(native);
+            if !native {
+                vm.set_jit_enabled(false);
+            }
             if native {
-                assert!(vm.jit_compile_bytecode_function(&function).unwrap());
+                assert!(vm.prepare_bytecode_function(&function).unwrap());
             }
             for (a, b) in [(0, 0), (0, 2), (2, 0), (2, 4), (-2, 1), (-2, -4)] {
                 let expected = if matches!(operator, OpCode::And) {

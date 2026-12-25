@@ -46,10 +46,7 @@ fn native_predicates_preserve_boolean_return_types_and_call_arguments() {
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
             for name in ["positive", "literal", "mixed", "negate", "relay", "check", "merged"] {
-                assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
-                    "{stderr}"
-                );
+                assert!(stderr.contains(&format!("Kujo: checked dispatch {name} (")), "{stderr}");
             }
         }
     }

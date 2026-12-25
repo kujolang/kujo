@@ -68,8 +68,8 @@ fn discarded_function_locals_preserve_returns_effects_and_caller_state() {
         assert!(output.status.success(), "{mode:?}: {stderr}");
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
-            assert!(stderr.contains("Successfully compiled function 'scalar'"), "{stderr}");
-            assert!(stderr.contains("Successfully compiled function 'update'"), "{stderr}");
+            assert!(stderr.contains("Kujo: checked dispatch scalar ("), "{stderr}");
+            assert!(stderr.contains("Kujo: checked dispatch update ("), "{stderr}");
         }
     }
 }

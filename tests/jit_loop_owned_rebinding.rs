@@ -1,7 +1,10 @@
+#[path = "support/checked_execution.rs"]
+mod checked_execution;
+
 use std::process::Command;
 
 #[test]
-fn native_loop_rebinding_persists_owned_values_without_changing_snapshots() {
+fn checked_loop_rebinding_persists_owned_values_without_changing_snapshots() {
     for (initial, replacement, expected) in [
         ("[-1,false]", "[i,true]", "[199,true]"),
         (
@@ -42,13 +45,17 @@ print("PASS")
                 if let Some(mode) = mode {
                     command.arg(mode);
                 }
+                let metrics = directory.path().join("metrics.json");
+                if mode == Some("--jit") {
+                    command.arg("--measurements").arg(&metrics);
+                }
                 command.env("DISABLE_FUNCTION_JIT", "1").env("DEBUG_JIT_LOOP", "1");
                 let output = command.arg(&path).output().unwrap();
                 let stderr = String::from_utf8_lossy(&output.stderr);
                 assert!(output.status.success(), "{mode:?} {replacement}, fail={fail}: {stderr}");
                 assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
                 if mode == Some("--jit") {
-                    assert!(stderr.contains("Executing compiled loop"), "{stderr}");
+                    checked_execution::verify(&metrics, &stderr, "success", true, &[]);
                 }
             }
         }

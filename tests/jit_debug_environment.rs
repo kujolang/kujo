@@ -1,3 +1,6 @@
+#[path = "support/checked_execution.rs"]
+mod checked_execution;
+
 use std::process::Command;
 
 #[test]
@@ -17,6 +20,7 @@ func call_switch() {
     return switch_debug()
 }
 assert_equal(call_switch(),413)
+assert_equal(env("DEBUG_JIT_CALL"),"1")
 print("DEBUG TRANSITION PASS")
 "#,
     )
@@ -24,7 +28,12 @@ print("DEBUG TRANSITION PASS")
     for mode in ["vm", "interpreter", "jit"] {
         let measurements = directory.path().join(format!("{mode}.json"));
         let mut command = Command::new(env!("CARGO_BIN_EXE_kujo"));
-        command.arg("run").env_remove("DEBUG_JIT_CALL").env_remove("DISABLE_FUNCTION_JIT");
+        command
+            .arg("run")
+            .env_remove("DEBUG_JIT")
+            .env_remove("DEBUG_JIT_LOOP")
+            .env_remove("DEBUG_JIT_CALL")
+            .env_remove("DISABLE_FUNCTION_JIT");
         match mode {
             "interpreter" => {
                 command.arg("--interpreter");
@@ -39,13 +48,7 @@ print("DEBUG TRANSITION PASS")
         assert!(output.status.success(), "{mode}: {stderr}");
         assert_eq!(output.stdout, b"DEBUG TRANSITION PASS\n", "{mode}");
         if mode == "jit" {
-            let report: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(&measurements).unwrap()).unwrap();
-            assert_eq!(report["counters"]["jit_native_function_entries"], 1);
-            // The flag was absent at entry and enabled by the callback. A cached
-            // process-wide or call-entry flag would omit this return diagnostic.
-            assert!(stderr.contains("jit_call_function: result=Int(413)"), "{stderr}");
-            assert!(!stderr.contains("jit_call_function: stack before"), "{stderr}");
+            checked_execution::verify(&measurements, &stderr, "success", false, &[]);
         }
     }
 }

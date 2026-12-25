@@ -69,7 +69,7 @@ fn native_short_circuit_preserves_results_skipped_effects_and_traps() {
                 "looping",
             ] {
                 assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
+                    stderr.contains(&format!("Kujo: checked dispatch {name} (")),
                     "{name}: {stderr}"
                 );
             }
@@ -113,9 +113,11 @@ fn native_stack_joins_preserve_mixed_scalar_types() {
     };
     for native in [false, true] {
         let mut vm = VM::new();
-        vm.set_jit_enabled(native);
+        if !native {
+            vm.set_jit_enabled(false);
+        }
         if native {
-            assert!(vm.jit_compile_bytecode_function(&function).unwrap());
+            assert!(vm.prepare_bytecode_function(&function).unwrap());
         }
         for argument in [0, 1, 0, -1] {
             let actual =
@@ -151,7 +153,7 @@ fn native_stack_joins_preserve_mixed_scalar_types() {
             let mut globals = HashMap::new();
             let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
             ctx.local_slots = Some(&mut slots);
-            assert_eq!(jit.invoke_compiled_fn(compiled, &mut ctx), 0);
+            assert_eq!(jit.invoke_compiled_fn(&compiled, &mut ctx), 0);
             assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
             assert!(ctx.has_return_value);
             let actual = ctx.scalar_value(ctx.return_value);

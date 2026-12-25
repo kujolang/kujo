@@ -76,13 +76,14 @@ fn generated_owned_branches_preserve_values_and_failure_effects_across_runtimes(
         if mode == Some("--jit") {
             for case in 0..24 {
                 assert!(
-                    stderr.contains(&format!("Successfully compiled function 'choose_{case}'")),
+                    stderr.contains(&format!("Kujo: checked dispatch choose_{case} (")),
                     "{stderr}"
                 );
             }
             let report: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(metrics).unwrap()).unwrap();
-            assert!(report["counters"]["jit_native_function_entries"].as_u64().unwrap() >= 2400);
+            assert_eq!(report["counters"]["jit_native_function_entries"], 0);
+            assert!(report["counters"]["vm_call_opcodes"].as_u64().unwrap() >= 2400);
         }
     }
 }

@@ -1,16 +1,14 @@
+#[path = "support/checked_execution.rs"]
+mod checked_execution;
+
 use std::process::{Command, Stdio};
 
-#[cfg(feature = "runtime-jit")]
 #[test]
-fn loop_call_lowering_registers_runtime_helper() {
+fn loop_with_a_call_declines_native_compilation() {
     use kujo::bytecode::{Constant, OpCode};
     use kujo::jit::JitCompiler;
     use kujo::{compiler::Compiler, lexer, parser::Parser};
 
-    // Compile without executing: the loop's guarded Call continuation must have
-    // its runtime helper even when an observed callable would resume in the VM.
-    // Function-local loops use local slots, matching the VM's admitted path.
-    // Top-level loops contain scope opcodes and are deliberately not admitted.
     let mut parser = Parser::new(
         lexer::tokenize("func scan() { mut i := 0 while i < 200 { i += len(\"x\") } return i }")
             .unwrap(),
@@ -35,18 +33,19 @@ fn loop_call_lowering_registers_runtime_helper() {
         .expect("fixture must contain a compiler-generated loop");
     assert!(chunk.instructions[start..end].iter().any(|op| matches!(op, OpCode::Call(1))));
     let mut jit = JitCompiler::new().unwrap();
-    assert!(jit.can_compile_loop(chunk, start, end), "fixture must meet VM loop admission");
-    jit.compile_loop_with_int_dicts(chunk, start, end, Default::default())
-        .expect("loop Call must lower with the standard runtime helper");
+    assert!(!jit.can_compile_loop(chunk, start, end));
+    assert!(!jit.can_compile_loop_with_int_dicts(chunk, start, end));
+    let error = jit.compile_loop_with_int_dicts(chunk, start, end, Default::default()).unwrap_err();
+    assert_eq!(error, "JIT support is disabled in this build");
 }
 
-fn check(source: &str) -> (usize, usize) {
-    check_result(source, "PASS", false)
+fn check(source: &str) {
+    check_result(source, "PASS", false, &[])
 }
 
 #[test]
-fn repeated_callback_fallback_has_bounded_native_reentry() {
-    let (entries, completed) = check_result(
+fn repeated_callback_conditions_evaluate_once_per_check() {
+    check_result(
         r#"
         mut calls := 0
         func bound(text) { calls += 1 return len(text) }
@@ -64,14 +63,13 @@ fn repeated_callback_fallback_has_bounded_native_reentry() {
         "#,
         "PASS",
         false,
+        &[("scan", 3), ("bound", 903)],
     );
-    assert!(entries <= 12, "repeated fallback entered native code {entries} times");
-    assert_eq!(completed, 0);
 }
 
 #[test]
 fn callback_fallback_recovers_after_rebinding_to_builtin() {
-    let (entries, completed) = check(
+    check_result(
         r#"
         mut calls := 0
         func bound(text) { calls += 1 return len(text) }
@@ -89,17 +87,21 @@ fn callback_fallback_recovers_after_rebinding_to_builtin() {
         assert_equal(calls, 601)
         print("PASS")
         "#,
+        "PASS",
+        false,
+        &[("scan", 3), ("bound", 601)],
     );
-    assert!(entries <= 14, "repeated fallback entered native code {entries} times");
-    assert_eq!(completed, 2, "native execution must recover in later calls");
 }
 
-fn check_result(source: &str, expected_stdout: &str, non_callable_error: bool) -> (usize, usize) {
+fn check_result(
+    source: &str,
+    expected_stdout: &str,
+    non_callable_error: bool,
+    dispatches: &[(&str, u64)],
+) {
     let directory = tempfile::tempdir().unwrap();
     let source_path = directory.path().join("condition.kujo");
     std::fs::write(&source_path, source).unwrap();
-    let mut native_entries = 0;
-    let mut completed_loops = 0;
     for mode in [None, Some("--interpreter"), Some("--jit")] {
         let stdout = directory.path().join("stdout");
         let stderr = directory.path().join("stderr");
@@ -107,6 +109,10 @@ fn check_result(source: &str, expected_stdout: &str, non_callable_error: bool) -
         command.args(["run", "--scheduler-no-timeout"]);
         if let Some(mode) = mode {
             command.arg(mode);
+        }
+        let metrics = directory.path().join("metrics.json");
+        if mode == Some("--jit") {
+            command.arg("--measurements").arg(&metrics);
         }
         let mut child = command
             .env("DISABLE_FUNCTION_JIT", "1")
@@ -138,19 +144,24 @@ fn check_result(source: &str, expected_stdout: &str, non_callable_error: bool) -
         } else {
             assert!(status.success(), "{mode:?}: {diagnostics}");
         }
-        assert_eq!(std::fs::read_to_string(stdout).unwrap().trim(), expected_stdout);
+        assert_eq!(std::fs::read_to_string(stdout).unwrap(), format!("{expected_stdout}\n"));
         if mode == Some("--jit") {
             assert!(!diagnostics.contains("Inconsistent JIT stack depth"), "{diagnostics}");
-            native_entries = diagnostics.matches("Executing compiled loop").count();
-            completed_loops = diagnostics.matches("JIT: Execution completed successfully!").count();
-            assert!(native_entries > 0, "{diagnostics}");
+            let outcome = if non_callable_error { "runtime_error" } else { "success" };
+            checked_execution::verify(&metrics, &diagnostics, outcome, true, &[]);
+            for (name, count) in dispatches {
+                let expected = format!("Kujo: checked dispatch {name} ({count} calls)");
+                assert!(
+                    diagnostics.lines().any(|line| line == expected),
+                    "expected {expected}: {diagnostics}"
+                );
+            }
         }
     }
-    (native_entries, completed_loops)
 }
 
 #[test]
-fn condition_calls_and_matched_controls_enter_native_loops() {
+fn condition_calls_and_matched_controls_agree_across_modes() {
     for source in [
         include_str!("../benchmarks/langarena/probes/loop_call_admission/simple-call.kujo"),
         include_str!("../benchmarks/langarena/probes/loop_call_admission/simple-bound.kujo"),
@@ -164,15 +175,12 @@ fn condition_calls_and_matched_controls_enter_native_loops() {
 }
 
 #[test]
-fn builtin_len_does_not_resume_at_every_iteration() {
-    // These sources contain exactly one loop. Require both its native entry and
-    // the VM's completion diagnostic, which is skipped when a guard resumes VM
-    // execution. Entry count alone also passes for a loop that immediately exits.
+fn builtin_len_preserves_results_without_native_dispatch() {
     for source in [
         include_str!("../benchmarks/langarena/probes/loop_call_admission/simple-call.kujo"),
         include_str!("../benchmarks/langarena/probes/loop_call_admission/body-call.kujo"),
     ] {
-        assert_eq!(check(source), (1, 1));
+        check_result(source, "PASS", false, &[("scan", 1)]);
     }
 }
 
@@ -199,12 +207,11 @@ fn loop_break_and_condition_exit_preserve_following_operands_and_values() {
             print("PASS")
             "#
         );
-        assert_eq!(check(&source), (1, 1));
+        check(&source);
     }
     // The first post-loop instruction produces the return operand directly.
-    assert_eq!(
-        check(
-            r#"
+    check(
+        r#"
         func scan(text) {
             mut i := 0
             while i < len(text) {
@@ -215,9 +222,7 @@ fn loop_break_and_condition_exit_preserve_following_operands_and_values() {
         }
         assert_equal(scan(repeat("x", 300)), 150)
         print("PASS")
-    "#
-        ),
-        (1, 1)
+    "#,
     );
 }
 
@@ -288,7 +293,7 @@ fn callback_error_in_condition_preserves_prior_effects() {
 }
 
 #[test]
-fn builtin_error_after_native_entry_preserves_prior_effects() {
+fn checked_builtin_error_preserves_prior_effects() {
     check(
         r#"
         mut effects := 0
@@ -333,6 +338,7 @@ fn non_callable_replacement_resumes_for_vm_error() {
         "#,
         "BEFORE ERROR",
         true,
+        &[("scan", 1)],
     );
 }
 
@@ -359,7 +365,7 @@ fn repeated_calls_reuse_loops_without_crossing_chunk_identity() {
         }
         print("PASS")
     "#;
-    assert_eq!(check(source), (6, 6));
+    check_result(source, "PASS", false, &[("first", 3), ("second", 3)]);
 }
 
 #[test]
@@ -388,7 +394,7 @@ fn reused_loop_keeps_nested_snapshots_across_collection_shapes() {
         assert_equal(nested_dictionary[0][0], 0)
         print("PASS")
     "#;
-    assert_eq!(check(source), (3, 3));
+    check_result(source, "PASS", false, &[("bump", 3)]);
 }
 
 #[test]
@@ -445,14 +451,13 @@ fn loop_locals_keep_physical_identity_across_shadowing_and_iteration_scopes() {
         print("PASS")
         "#,
     ] {
-        let (entries, completed) = check(source);
-        assert!(entries > 0 && completed > 0, "native loops must execute and complete");
+        check(source);
     }
 }
 
 #[test]
 fn loop_storage_keys_preserve_source_names_in_readonly_errors() {
-    let (entries, _) = check_result(
+    check_result(
         r#"
         func scan() {
             if false { let fixed := [0] }
@@ -467,6 +472,6 @@ fn loop_storage_keys_preserve_source_names_in_readonly_errors() {
         "#,
         "Cannot mutate immutable let binding: fixed",
         false,
+        &[("scan", 1)],
     );
-    assert!(entries > 0, "readonly error must follow native loop entry");
 }

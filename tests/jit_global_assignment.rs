@@ -82,16 +82,12 @@ fn run(source: &str, compiled_name: &str) {
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
             if compiled_name == "bump" {
-                assert!(stderr.contains("Successfully compiled function 'shadow'"), "{stderr}");
-                assert!(stderr.contains("Successfully compiled function 'set_count'"), "{stderr}");
-            }
-            if compiled_name == "recurse" {
-                assert!(stderr.contains("with direct-arg optimization for recursion"), "{stderr}");
-                assert!(stderr.contains("direct-arg call to 'recurse'"), "{stderr}");
+                assert!(stderr.contains("Kujo: checked dispatch shadow ("), "{stderr}");
+                assert!(stderr.contains("Kujo: checked dispatch set_count ("), "{stderr}");
             }
 
             assert!(
-                stderr.contains(&format!("Successfully compiled function '{compiled_name}'")),
+                stderr.contains(&format!("Kujo: checked dispatch {compiled_name} (")),
                 "{stderr}"
             );
         }
