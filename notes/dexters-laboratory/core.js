@@ -64,15 +64,22 @@ export function laboratory(bytes) {
     );
     const state = new Float64Array(e.memory.buffer, scope, 32);
     const stations = ["bench", "clasp", "coffee", "wall", "drawer", "inspect"];
+    const output = [layout, 256, pool, 8192, utf8, 2048];
     const controls = {
         panes(w, h, d, zoom) {
             e.lab_panes(scope, 32, p, size, panes, 32, w, h, d, zoom);
             return new Float64Array(e.memory.buffer, panes, 32);
         },
         focus: (...args) => e.lab_focus(scope, 32, ...args),
-        *display(mode, graphics, paper) {
-            const args = [scope, 32, p, size, synopsis, 14, layout, 256, pool, 8192, utf8, 2048];
-            const n = e.lab_display(...args, mode, +graphics, +paper);
+        display(mode, graphics, paper) {
+            const args = [scope, 32, p, size, synopsis, 14, ...output];
+            return this.assignments(e.lab_display(...args, mode, +graphics, +paper));
+        },
+        panel(file = 0, slot = 0, events = 0) {
+            const args = [simulation, 192, p, size, ...output];
+            return this.assignments(e.lab_panel(...args, file, slot, events));
+        },
+        *assignments(n) {
             const data = new Float64Array(e.memory.buffer, layout, 256);
             const part = (start, end) =>
                 decoder.decode(new Uint8Array(e.memory.buffer, pool + start, end - start));

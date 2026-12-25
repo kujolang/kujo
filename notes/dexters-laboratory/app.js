@@ -148,7 +148,7 @@ async function start() {
         $("#saved").textContent = "Autosave paused. Download a copy or open a compatible study.";
     }
     const gallery = caseGallery(lab, cases, photoImages.slice(5));
-    const openCase = dossier(lab, gallery, historyLine, (slide, showReport, compare = 0) => {
+    const openCase = dossier(lab, gallery, assign, historyLine, (slide, showReport, compare = 0) => {
         lab.select(slide, compare);
         ui.input(0, 1);
         run(showReport ? 11 : 1);
@@ -215,9 +215,12 @@ async function start() {
         }
     }
     function display(paper = false) {
+        assign(ui.display($("#mode").selectedIndex, !!room, paper), paper);
+    }
+    function assign(updates, paper = false) {
         const fields = $("#caseFields");
         if (paper) fields.replaceChildren();
-        for (const [selector, prop, n, line] of ui.display($("#mode").selectedIndex, !!room, paper)) {
+        for (const [selector, prop, n, line] of updates) {
             if (prop === 11) {
                 const cell = document.createElement("div");
                 for (const [tag, text] of [
@@ -229,7 +232,10 @@ async function start() {
                 continue;
             }
             for (const el of document.querySelectorAll(selector)) {
-                if (prop === 0) el.textContent = line;
+                if (prop === 0) {
+                    if (el.textContent !== line) el.textContent = line;
+                } else if (prop === 12 || prop === 13)
+                    el.setAttribute("aria-pressed", String(prop === 12 ? !!n : +el.value === n));
                 else if (prop === 3) el.classList.toggle("on", !!n);
                 else if (prop === 7) el.value = notes[n];
                 else if (prop === 8 || prop === 9)
@@ -254,7 +260,7 @@ async function start() {
         draw();
         save();
     }
-    const openTrial = reconstruction(lab, save);
+    const openTrial = reconstruction(lab, save, assign);
     function run(action, value = 0) {
         $("#tip").hidden = true;
         const result = ui.command(action, value, !!room);

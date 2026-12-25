@@ -271,6 +271,10 @@ fn summarize(a: [f64], mut out: [f64], id: u32, mode: u32) {
 // Case membership is authored. A link does not assert a common source.
 @export("lab_companion")
 pub fn companion(id: u32) -> u32 {
+    linked_partner(id)
+}
+
+fn linked_partner(id: u32) -> u32 {
     let file = case_number(id)
     if file == 0 {
         return 0

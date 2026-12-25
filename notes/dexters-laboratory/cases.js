@@ -13,19 +13,14 @@ export function caseGallery(lab, atlas, plates) {
     });
 }
 
-export function dossier(lab, gallery, historyLine, load) {
+export function dossier(lab, gallery, assign, historyLine, load) {
     const $ = (id) => document.getElementById(id),
         dialog = $("dossier");
     const reset = bindZoom(lab.touch, $("caseFrame"), $("casePhoto"), $("caseZoom"));
     return (index, initial) => {
         const file = gallery[index];
-        $("fileNo").textContent = lab.text(10, index + 1, 0);
-        $("fileName").textContent = file.name;
-        $("fileScene").textContent = lab.text(10, index + 1, 1);
-        $("fileNotes").textContent = lab.text(10, index + 1, 2);
         const events = lab.rows(lab.exhibit(index + 1, 0), 2);
-        $("historyLabel").textContent = "Case activity (" + events.length + ")";
-        $("history").textContent = events.map(historyLine).reverse().join("\n") || "No activity yet.";
+        $("history").textContent = events.map(historyLine).reverse().join("\n");
         const prints = file.photos.map(({ image, label }, n) => {
             const b = document.createElement("button");
             const img = new Image();
@@ -43,15 +38,13 @@ export function dossier(lab, gallery, historyLine, load) {
             prints.forEach((b, i) => b.setAttribute("aria-pressed", String(i === n)));
             reset();
             const other = lab.companion(slide);
-            $("caseLinks").textContent = lab.review(slide);
-            $("paired").hidden = !other;
+            assign(lab.controls.panel(index + 1, n, events.length));
             $("paired").onclick = () => {
                 dialog.close();
                 load(slide, false, other);
             };
             for (const action of ["studyCase", "fileReport"]) {
                 const report = action === "fileReport";
-                $(action).textContent = (report ? "Report " : "Inspect ") + "S" + (slide - 17);
                 $(action).onclick = () => {
                     dialog.close();
                     load(slide, report);

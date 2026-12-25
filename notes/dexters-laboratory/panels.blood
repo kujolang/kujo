@@ -1,0 +1,83 @@
+namespace lab
+
+// Dialogs use the station's typed view protocol. Text goes through
+// textContent so filenames and notebook entries never become markup.
+const pressed: u32 = 12
+const pressed_choice: u32 = 13
+
+fn trial_target(index: u32) -> str {
+    if index == 0 { return "#round" }
+    if index == 1 { return "#mission" }
+    if index == 2 { return "#feedback" }
+    if index == 3 { return "#reading" }
+    if index == 4 { return "#elapsed" }
+    "#play"
+}
+
+fn exercise_panel(
+    s: [f64], mut list: [f64], mut pool: [u8], mut buffer: [u8]
+) {
+    for i in 0..6 {
+        let field = i.to_u32()
+        let size = exercise_text(s, mut buffer, field)
+        assign_buffer(mut list, mut pool, trial_target(field), content, buffer, size.to_u64())
+    }
+    let _ = binding(mut list, mut pool, "#timeSlider", value, s[9])
+    switch_state(mut list, mut pool, "#check", disabled, s[check_ready] == 0.0)
+    switch_state(mut list, mut pool, "#hint,#choices button", disabled, s[locked_answer] != 0.0)
+    switch_state(mut list, mut pool, "[data-trial='10']", pressed, s[paths_visible] != 0.0)
+    let chosen = 0.0
+    for i in 1..7 {
+        if s[paths_visible + i] != 0.0 {
+            chosen = i.to_f64()
+        }
+    }
+    let _ = binding(mut list, mut pool, "#choices button", pressed_choice, chosen)
+}
+
+fn file_panel(
+    a: [f64], file: u32, slot: u32, events: u32,
+    mut list: [f64], mut pool: [u8], mut buffer: [u8]
+) {
+    let slide = linked_slide(file, slot)
+    if slide == 0 { return }
+    let n = case_line(mut buffer, file, 0)
+    assign_buffer(mut list, mut pool, "#fileNo", content, buffer, n)
+    assign_text(mut list, mut pool, "#fileName", file_text(file, 1))
+    n = case_line(mut buffer, file, 1)
+    assign_buffer(mut list, mut pool, "#fileScene", content, buffer, n)
+    n = case_line(mut buffer, file, 2)
+    assign_buffer(mut list, mut pool, "#fileNotes", content, buffer, n)
+    n = append(mut buffer, 0, "Case activity (")
+    n = integer(mut buffer, n, events.to_u64())
+    n = append(mut buffer, n, ")")
+    assign_buffer(mut list, mut pool, "#historyLabel", content, buffer, n)
+    if events == 0 {
+        assign_text(mut list, mut pool, "#history", "No activity yet.")
+    }
+    n = case_review(a, slide, mut buffer).to_u64()
+    assign_buffer(mut list, mut pool, "#caseLinks", content, buffer, n)
+    switch_state(mut list, mut pool, "#paired", hidden, linked_partner(slide) == 0)
+    n = append(mut buffer, 0, "Inspect ")
+    n = plate_name(mut buffer, n, slide)
+    assign_buffer(mut list, mut pool, "#studyCase", content, buffer, n)
+    n = append(mut buffer, 0, "Report ")
+    n = plate_name(mut buffer, n, slide)
+    assign_buffer(mut list, mut pool, "#fileReport", content, buffer, n)
+}
+
+@export("lab_panel")
+pub fn dialog_panel(
+    s: [f64], a: [f64], mut list: [f64], mut pool: [u8], mut buffer: [u8],
+    file: u32, slot: u32, events: u32
+) -> u32 {
+    if list.len() < 256 || pool.len() < 8192 || buffer.len() < 2048 { return 0 }
+    list[0] = 0.0
+    list[1] = 0.0
+    if file == 0 {
+        exercise_panel(s, mut list, mut pool, mut buffer)
+    } else if file <= 3 && slot < 4 {
+        file_panel(a, file, slot, events, mut list, mut pool, mut buffer)
+    }
+    list[0].to_u32()
+}

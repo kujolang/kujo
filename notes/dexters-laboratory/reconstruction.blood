@@ -375,6 +375,10 @@ fn trial_details(mut out: [u8], s: [f64]) -> u64 {
 
 @export("lab_trial_text")
 pub fn trial_text(s: [f64], mut out: [u8], field: u32) -> u32 {
+    exercise_text(s, mut out, field)
+}
+
+fn exercise_text(s: [f64], mut out: [u8], field: u32) -> u32 {
     let kind = s[trial_kind].to_u32()
     let at: u64 = 0
     if field == 0 {

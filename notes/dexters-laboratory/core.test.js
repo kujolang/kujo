@@ -518,3 +518,22 @@ test("A failed combined restore preserves the journal and current exercise", () 
     l.restore({ version: 1, entries: [], slide: 1, compare: 0 });
     assert.equal(l.snapshot().reconstruction, undefined);
 });
+
+test("Blood projects the selected case, partner and exercise controls", () => {
+    const l = lab();
+    const panel = (...args) =>
+        Object.fromEntries(
+            Array.from(l.controls.panel(...args), ([key, prop, n, line]) => [key, prop ? n : line]),
+        );
+    const linked = panel(3, 3, 5);
+    assert.equal(linked["#fileReport"], "Report S4");
+    assert.equal(linked["#historyLabel"], "Case activity (5)");
+    assert.equal(linked["#paired"], 0);
+    assert.equal(panel(1)["#paired"], 1);
+    assert.equal(panel(1)["#history"], "No activity yet.");
+    l.trial.command(0, 42);
+    assert.equal(panel()["#check"], 1);
+    l.trial.command(4, 3);
+    assert.equal(panel()["#check"], 0);
+    assert.equal(panel()["#choices button"], 3);
+});

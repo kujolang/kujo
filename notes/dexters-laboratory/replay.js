@@ -32,7 +32,7 @@ export function raster(c, styles, data, wire = false) {
     return lines;
 }
 
-export function reconstruction({ trial, touch, styles, room }, save) {
+export function reconstruction({ trial, touch, styles, room, controls }, save, assign) {
     const $ = (id) => document.getElementById(id),
         dialog = $("trial"),
         canvas = $("volume"),
@@ -49,18 +49,7 @@ export function reconstruction({ trial, touch, styles, room }, save) {
         canvas.height = Math.round(h * d);
         c.scale(d, d);
         raster(c, styles, trial.draw(w, h, performance.now()));
-        ["round", "mission", "feedback", "reading", "elapsed", "play"].forEach((key, i) => {
-            const value = trial.text(i);
-            if ($(key).textContent !== value) $(key).textContent = value;
-        });
-        $("timeSlider").value = s[9];
-        $("check").disabled = !s[128];
-        $("hint").disabled = !!s[129];
-        for (const button of $("choices").children) {
-            button.setAttribute("aria-pressed", String(!!s[131 + Number(button.value)]));
-            button.disabled = !!s[129];
-        }
-        dialog.querySelector('[data-trial="10"]').setAttribute("aria-pressed", String(!!s[131]));
+        assign(controls.panel());
         if (s[130]) frame = requestAnimationFrame(paint);
     }
     function act(code, x = 0, y = 0) {
