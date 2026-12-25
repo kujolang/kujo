@@ -92,8 +92,9 @@ async function start() {
     const storage = "miami.lab.v1";
 
     let station = "bench",
-        notes = [""],
-        locked = false;
+        notes = [""];
+    const notice = (id) => text(13, id),
+        limit = lab.storage(4);
     const reduced = $("#reduce");
     reduced.checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
     await lettering(lab.title, reduced);
@@ -107,8 +108,7 @@ async function start() {
         timeout = setTimeout(() => ($("#alert").hidden = true), 4000);
     }
     const snapshot = () => ({
-        ...lab.snapshot(),
-        notes,
+        ...lab.snapshot(notes),
         mode: $("#mode").selectedIndex,
         reduced: reduced.checked,
     });
@@ -116,31 +116,31 @@ async function start() {
         if (
             !Array.isArray(data.notes) ||
             !data.notes.length ||
-            data.notes.some((n) => typeof n !== "string" || n.length > 1600)
+            data.notes.some((n) => typeof n !== "string" || n.length > limit)
         )
             throw Error("Invalid notes");
         lab.restore(data);
         notes = data.notes;
         reduced.checked = !!data.reduced;
-        $("#mode").selectedIndex = [0, 1, 2].includes(data.mode) ? data.mode : 0;
+        $("#mode").selectedIndex = lab.storage(2, typeof data.mode === "number" ? data.mode : 0);
     }
     function save() {
-        if (locked) return false;
+        if (!lab.storage(0)) return false;
         try {
             localStorage.setItem(storage, JSON.stringify(snapshot()));
-            $("#saved").textContent = "Study saved on this device.";
+            $("#saved").textContent = notice(1);
             return true;
         } catch {
-            $("#saved").textContent = "Autosave unavailable. Use Save study to download a copy.";
+            $("#saved").textContent = notice(2);
         }
     }
     try {
         let data = localStorage.getItem(storage);
         if (data) restore(JSON.parse(data));
     } catch {
-        locked = true;
-        alertUser("Saved study unavailable. Autosave paused to preserve the previous file.");
-        $("#saved").textContent = "Autosave paused. Download a copy or open a compatible study.";
+        lab.storage(1);
+        alertUser(notice(3));
+        $("#saved").textContent = notice(4);
     }
     const gallery = caseGallery(lab, cases, photoImages.slice(5));
     const openCase = dossier(lab, gallery, assign, historyFor, (slide, showReport, compare = 0) => {
@@ -267,7 +267,7 @@ async function start() {
         if (result === 5 || result === 6) return report(result === 6);
         if (result === 7) return spill($("#film"), lab, reduced.checked, draw);
         if (result === 8) {
-            alertUser(room.switchLight() ? "Night shift · 11:47 PM" : "Day shift · 6:12 AM");
+            alertUser(room.switchLight() ? notice(10) : notice(11));
             return draw();
         }
         if (result === 9) {
@@ -287,7 +287,7 @@ async function start() {
         if (result === 3) draw(1250);
         update();
     }
-    $("#compare").add(new Option("Compare…", 0));
+    $("#compare").add(new Option(notice(13), 0));
     studies.forEach(([name], i) => {
         const n = i + 1,
             b = document.createElement("button");
@@ -375,9 +375,9 @@ async function start() {
         }
         if (effect === 2 || effect === 3) {
             if (effect === 3) {
-                const reason = prompt("Why exclude this area?", ui.label(7));
+                const reason = prompt(notice(12), ui.label(7));
                 if (!reason?.trim()) return optics();
-                notes.push(reason.trim().slice(0, 1600));
+                notes.push(reason.trim().slice(0, limit));
             }
             run(53, notes.length - 1);
         }
@@ -463,31 +463,30 @@ async function start() {
         run(11);
         room?.print();
         draw(1100);
-        alertUser(save() ? "Filed on this device." : "Use Save study to keep a copy.");
+        alertUser(save() ? notice(5) : notice(6));
     };
     $("#restore").onclick = () => $("#file").click();
     $("#file").onchange = async (e) => {
         try {
             const file = e.target.files[0];
-            if (!file || file.size > 32000000) throw Error();
+            if (!file || !lab.storage(3, file.size)) throw Error();
             const data = JSON.parse(await file.text());
-            if (!confirm("Replace the current session with this saved study?")) return;
+            if (!confirm(notice(7))) return;
             restore(data.study);
             ui.input(0, 1);
-            locked = false;
             $("#options").close();
             run(11);
         } catch {
-            alert("Incompatible study. The current journal was preserved.");
+            alert(notice(8));
         } finally {
             e.target.value = "";
         }
     };
     $("#fresh").onclick = () => {
-        if (!confirm("Clear all slides and start over? Download a copy first if needed.")) return;
+        if (!confirm(notice(9))) return;
         lab.restore({ version: 1, slide: 1, compare: 0, entries: [] });
         notes = [""];
-        locked = false;
+        lab.storage(2);
         $("#options").close();
         ui.input(0, 1);
         run(11);

@@ -696,3 +696,42 @@ test("Paper, JSON and history share exclusions without rounding saved coordinate
     assert.equal(standard.trainingCase, null);
     assert.equal(standard.source, undefined);
 });
+
+test("A download excludes abandoned notes and keeps reused references intact", () => {
+    const l = lab(),
+        notes = ["", "shared", "abandoned", "active"];
+    l.select(20);
+    const note = (n) => l.edit(7, 0, 0, 0, 0, n);
+    note(3);
+    note(1);
+    note(3);
+    note(2);
+    l.edit(9);
+    const before = l.snapshot(),
+        saved = l.snapshot(notes);
+    assert.deepEqual(saved.notes, ["", "active", "shared"]);
+    assert.deepEqual(
+        saved.entries.filter((_, i) => i % 7 === 6),
+        [1, 2, 1],
+    );
+    assert.deepEqual(l.snapshot(), before);
+    assert.throws(() => l.snapshot([""]));
+    l.edit(10);
+    assert.equal(l.document(1, notes).note, "abandoned");
+    l.restore(saved);
+    assert.equal(l.document(1, saved.notes).note, "active");
+    assert.equal(l.document(2, saved.notes).length, 3);
+});
+test("Autosave stays paused through ordinary edits until explicit recovery", () => {
+    const l = lab();
+    assert.equal(l.storage(0), 1);
+    l.storage(1);
+    l.edit(3, 100, 120);
+    assert.equal(l.storage(0), 0);
+    assert.equal(l.storage(3, 32000001), 0);
+    assert.equal(l.storage(3, 32000000), 1);
+    assert.equal(l.storage(0), 0);
+    assert.equal(l.storage(2, 5), 0);
+    assert.equal(l.storage(0), 1);
+    assert.equal(l.storage(2, 2), 2);
+});

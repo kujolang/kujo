@@ -1,0 +1,88 @@
+namespace lab
+
+// Session notes live in the browser's string table. Index zero is the
+// empty note. Rebuild the table from the committed journal so an abandoned
+// undo branch cannot leak its text through the next download or autosave.
+// Keep superseded notes from committed history for the case activity log.
+@export("lab_notebook")
+pub fn notebook(
+    a: [f64], mut draft: [f64], mut keys: [u32], available: u32
+) -> u32 {
+    if available == 0 || a.len() < header_cells { return 0 }
+    let count = a[0].to_u64()
+    let end = header_cells + count * entry_cells
+    if count > maximum_entries || end > a.len() || end > draft.len() || keys.len() <= count {
+        return 0
+    }
+    keys[0] = 0
+    let used: u64 = 1
+    let highest: u32 = 0
+    for i in 0..count {
+        let p = header_cells + i * entry_cells
+        for j in 0..entry_cells {
+            draft[p + j] = a[p + j]
+        }
+        if a[p + 1] != 4.0 && a[p + 1] != 7.0 { continue }
+        if !integer_in(a[p + 6], 0.0, available.to_f64() - 1.0) { return 0 }
+        let key = a[p + 6].to_u32()
+        // The usual case is an uninterrupted append-only sequence. Only
+        // search for a prior mapping after a gap or a shared reference.
+        let index = used
+        if key == 0 {
+            index = 0
+        } else if key <= highest {
+            index = 1
+            while index < used && keys[index] != key {
+                index = index + 1
+            }
+        } else {
+            highest = key
+        }
+        if index == used {
+            keys[used] = key
+            used = used + 1
+        }
+        draft[p + 6] = index.to_f64()
+    }
+    used.to_u32()
+}
+
+// The device copy is protected after an incompatible load until the
+// examiner explicitly opens a valid study or starts a fresh session.
+const save_paused: u64 = 28
+const note_limit: u32 = 1600
+const file_limit: u32 = 32000000
+
+@export("lab_storage")
+pub fn storage(mut s: [f64], event: u32, amount: f64) -> u32 {
+    if event == 1 {
+        s[save_paused] = 1.0
+    }
+    if event == 2 {
+        s[save_paused] = 0.0
+        if integer_in(amount, 0.0, 2.0) { return amount.to_u32() }
+        return 0
+    }
+    if event == 3 {
+        return if integer_in(amount, 1.0, file_limit.to_f64()) { 1 } else { 0 }
+    }
+    if event == 4 { return note_limit }
+    if s[save_paused] == 0.0 { 1 } else { 0 }
+}
+
+fn notice(code: u32) -> str {
+    if code == 1 { return "Study saved on this device." }
+    if code == 2 { return "Autosave unavailable. Use Save study to download a copy." }
+    if code == 3 { return "Saved study unavailable. Autosave paused to preserve the previous file." }
+    if code == 4 { return "Autosave paused. Download a copy or open a compatible study." }
+    if code == 5 { return "Filed on this device." }
+    if code == 6 { return "Use Save study to keep a copy." }
+    if code == 7 { return "Replace the current session with this saved study?" }
+    if code == 8 { return "Incompatible study. The current journal was preserved." }
+    if code == 9 { return "Clear all slides and start over? Download a copy first if needed." }
+    if code == 10 { return "Night shift · 11:47 PM" }
+    if code == 11 { return "Day shift · 6:12 AM" }
+    if code == 12 { return "Why exclude this area?" }
+    if code == 13 { return "Compare…" }
+    ""
+}

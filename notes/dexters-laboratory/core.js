@@ -27,7 +27,7 @@ export function laboratory(bytes, instrument) {
         materials = allocate(864 * 8),
         surface = allocate(1536 * 768 * 4),
         scratch = allocate(size * 8),
-        offsets = allocate(4096 * 4),
+        offsets = allocate(4097 * 4),
         synopsis = allocate(14 * 8),
         brushPtr = allocate(4000 * 8),
         scope = allocate(32 * 8),
@@ -158,10 +158,19 @@ export function laboratory(bytes, instrument) {
     const select = (id, compare = 0) => e.lab_select(p, size, id, compare);
     select(1);
     const session = [p, size, simulation, 192];
-    function snapshot() {
+    function snapshot(notes) {
         if (!e.lab_snapshot(...session, layout, 5)) throw Error("Invalid journal");
         const [version, slide, compare, end, n] = new Float64Array(e.memory.buffer, layout, 5);
-        const data = { version, slide, compare, entries: Array.from(a.subarray(4, end)) };
+        const data = { version, slide, compare };
+        let source = a;
+        if (notes) {
+            const args = [p, size, scratch, size, offsets, 4097, notes.length];
+            const used = e.lab_notebook(...args);
+            if (!used) throw Error("Invalid note reference");
+            data.notes = Array.from(new Uint32Array(e.memory.buffer, offsets, used), (i) => notes[i]);
+            source = new Float64Array(e.memory.buffer, scratch, size);
+        }
+        data.entries = Array.from(source.subarray(4, end));
         if (n) data.reconstruction = Array.from(trial.state.subarray(0, n));
         return data;
     }
@@ -191,6 +200,7 @@ export function laboratory(bytes, instrument) {
         if (code) throw Error(text(7, code));
     }
     const api = {
+        storage: (event, amount = 0) => e.lab_storage(scope, 32, event, amount),
         a,
         readout(notes, preview = false) {
             const line = decode(e.lab_readout(p, size, scope, 32, utf8, 2048, synopsis, 1, +preview));

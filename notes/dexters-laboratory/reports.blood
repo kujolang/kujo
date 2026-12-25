@@ -611,6 +611,9 @@ fn report_text(mut out: [u8], id: u32, field: u32) -> u64 {
 
 @export("lab_text")
 pub fn read_text(mut out: [u8], section: u32, id: u32, field: u32) -> u32 {
+    if section == 13 {
+        return append(mut out, 0, notice(id)).to_u32()
+    }
     if section == 12 {
         return append(mut out, 0, drawing_style(id, field)).to_u32()
     }
