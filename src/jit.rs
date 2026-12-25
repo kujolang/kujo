@@ -68,6 +68,55 @@ pub struct JitStats {
     pub enabled: bool,
 }
 
+/// A checked reference to a synchronous unary function. Its lifetime ties the
+/// executable bytecode to its owner. No machine-code address is exposed.
+#[derive(Clone, Copy)]
+pub struct DirectPlan<'a> {
+    chunk: &'a BytecodeChunk,
+    name: &'a str,
+}
+
+impl DirectPlan<'_> {
+    fn run(self, ctx: &mut VMContext<'_>, arg: i64) -> Result<Value, String> {
+        use crate::interpreter::{Environment, RuntimeCapabilityPolicy};
+        use std::sync::{Arc, Mutex};
+        let function = Value::BytecodeFunction {
+            chunk: self.chunk.clone(),
+            captured: Default::default(),
+            captured_binding_kinds: Default::default(),
+        };
+        let args = vec![Value::Int(arg)];
+        if let Some(vm) = ctx.vm.as_deref_mut() {
+            return vm.call_function_from_jit(function, args);
+        }
+        // A detached context supplies data, never ambient host capabilities.
+        let mut vm = crate::vm::VM::new_for_script();
+        vm.set_capability_policy(RuntimeCapabilityPolicy::restricted());
+        let mut env = Environment::new();
+        if let Some(globals) = ctx.globals.as_deref() {
+            for (name, value) in globals {
+                env.define(name.clone(), value.clone());
+            }
+        }
+        if env.get(self.name).is_none() {
+            env.define(self.name.to_owned(), function.clone());
+        }
+        let env = Arc::new(Mutex::new(env));
+        vm.set_globals(env.clone());
+        let result = vm.call_function_from_jit(function, args);
+        // Publish writes to caller-owned bindings even on language errors.
+        if let Some(globals) = ctx.globals.as_deref_mut() {
+            let env = env.lock().map_err(|_| "Cannot read callback globals")?;
+            for (name, slot) in globals {
+                if let Some(value) = env.get(name) {
+                    *slot = value;
+                }
+            }
+        }
+        result
+    }
+}
+
 pub struct JitCompiler {
     enabled: bool,
     execution_counts: HashMap<usize, usize>,
@@ -79,13 +128,38 @@ impl JitCompiler {
         invoke_compiled_fn(entry, ctx)
     }
 
+    pub fn compile_function_with_direct_arg<'a>(
+        &mut self,
+        chunk: &'a BytecodeChunk,
+        name: &'a str,
+    ) -> Result<DirectPlan<'a>, String> {
+        if chunk.params.len() != 1 || chunk.is_async || chunk.is_generator {
+            return Err("Direct execution requires one synchronous argument".into());
+        }
+        Ok(DirectPlan { chunk, name })
+    }
+
     pub fn invoke_compiled_fn_with_arg(
         &self,
-        entry: CompiledFnWithArg,
+        entry: DirectPlan<'_>,
         ctx: &mut VMContext,
         arg: i64,
     ) -> i64 {
-        invoke_compiled_fn_with_arg(entry, ctx, arg)
+        ctx.runtime_error = None;
+        ctx.has_return_value = false;
+        ctx.return_value = 0;
+        ctx.return_value_kind = crate::native_scalar::NULL;
+        match entry.run(ctx, arg).and_then(|value| {
+            crate::native_scalar::encode(&value).ok_or_else(|| "Expected scalar result".to_owned())
+        }) {
+            Ok((payload, kind)) => {
+                ctx.has_return_value = true;
+                ctx.return_value_kind = kind;
+                ctx.return_value = payload;
+            }
+            Err(error) => ctx.runtime_error = Some(error),
+        }
+        ctx.return_value
     }
 
     pub(crate) fn new_with_cancellation(_cancellation_checks: bool) -> Result<Self, String> {

@@ -78,3 +78,25 @@ fn direct_index_sum_checks_the_runtime_input_before_fusing() {
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "PASS");
     }
 }
+
+#[test]
+fn detached_direct_calls_deny_host_effects_and_clear_old_results() {
+    use kujo::interpreter::Value;
+    use kujo::jit::{JitCompiler, VMContext};
+    let text = "func probe(x) { if x > 0 { return time_ns() } return x } return probe";
+    let mut parser = Parser::new(lexer::tokenize(text).unwrap());
+    let chunk = Compiler::new().compile(&parser.parse()).unwrap();
+    let Value::BytecodeFunction { chunk, .. } = VM::new().execute(chunk).unwrap() else {
+        panic!("expected a bytecode function")
+    };
+    let mut backend = JitCompiler::new().unwrap();
+    let entry = backend.compile_function_with_direct_arg(&chunk, "probe").unwrap();
+    let mut ctx = VMContext::new(None, None, None);
+    assert_eq!(backend.invoke_compiled_fn_with_arg(entry, &mut ctx, -1), -1);
+    assert!(ctx.has_return_value);
+    backend.invoke_compiled_fn_with_arg(entry, &mut ctx, 1);
+    assert!(!ctx.has_return_value);
+    assert!(ctx.runtime_error.is_some());
+    assert_eq!(backend.invoke_compiled_fn_with_arg(entry, &mut ctx, -3), -3);
+    assert!(ctx.runtime_error.is_none());
+}
