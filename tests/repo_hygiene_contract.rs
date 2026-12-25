@@ -56,8 +56,34 @@ fn tracked_root_files(root: &Path) -> Vec<String> {
 }
 
 fn run_hygiene_audit(root: &Path) -> std::process::Output {
-    Command::new("bash")
-        .arg(repo_root().join("scripts").join("repo_hygiene_audit.sh"))
+    // On Windows, System32/bash.exe is a WSL launcher, even on hosts
+    // with no distributions. Git Bash accepts the native output paths.
+    #[cfg(windows)]
+    let mut cmd = {
+        let mut discovered = None;
+        if let Some(program_files) = std::env::var_os("ProgramFiles") {
+            let git = PathBuf::from(program_files).join("Git");
+            let shell = git.join("bin/bash.exe");
+            if shell.is_file() {
+                let path = std::env::var_os("PATH").unwrap_or_default();
+                let local_git = std::env::var_os("LOCALAPPDATA")
+                    .map(|local| PathBuf::from(local).join("Programs").join("Git").join("bin"))
+                    .filter(|dir| dir.is_dir());
+                let tools = local_git
+                    .into_iter()
+                    .chain(std::iter::once(git.join("usr/bin")))
+                    .chain(std::env::split_paths(&path));
+                let mut candidate = Command::new(shell);
+                candidate.env("PATH", std::env::join_paths(tools).expect("Git tools PATH"));
+                discovered = Some(candidate);
+            }
+        }
+        discovered.unwrap_or_else(|| Command::new("bash"))
+    };
+    #[cfg(not(windows))]
+    let mut cmd = Command::new("bash");
+
+    cmd.arg(repo_root().join("scripts").join("repo_hygiene_audit.sh"))
         .arg("--root")
         .arg(root)
         .current_dir(root)
@@ -91,6 +117,7 @@ fn seed_hygiene_policy_repo(root: &Path) {
         "THIRD_PARTY_NOTICES.md",
         "build.rs",
         "deny.toml",
+        "install.ps1",
         "install.sh",
         "rustfmt.toml",
     ] {
@@ -138,6 +165,7 @@ fn tracked_root_surface_matches_hygiene_allowlist() {
         "THIRD_PARTY_NOTICES.md".to_string(),
         "build.rs".to_string(),
         "deny.toml".to_string(),
+        "install.ps1".to_string(),
         "install.sh".to_string(),
         "rustfmt.toml".to_string(),
     ];
