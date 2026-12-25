@@ -1,5 +1,9 @@
 # Experimental native owned-value lifetime mechanism
 
+This document includes historical Cranelift research. The current candidate
+uses checked Rust plans. Native entry pointers, executable mappings and
+`runtime-jit` build instructions refer to the archived native backend.
+
 Automatic precompiled workers borrow an immutable argument window only
 for a synchronous call. Their plans own scalar descriptors and optional
 guard names, never array data from a guest, an environment or a machine
