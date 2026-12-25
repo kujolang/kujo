@@ -36,8 +36,7 @@ export function laboratory(bytes, instrument) {
         cacheSize = 6400 + 3 * 768 * 336,
         glass = allocate(cacheSize * 8),
         gridSize = 226 * 256 + 2,
-        grid = allocate(gridSize * 8),
-        pixels = allocate(256 * 112);
+        grid = allocate(gridSize * 8);
     const decoder = new TextDecoder("utf-8", { fatal: true });
     const decode = (n) => decoder.decode(new Uint8Array(e.memory.buffer, utf8, n));
     const text = (section, id, field = 0) => decode(e.lab_text(utf8, 2048, section, id, field));
@@ -156,19 +155,6 @@ export function laboratory(bytes, instrument) {
     };
     room.station("bench");
     const a = new Float64Array(e.memory.buffer, p, size);
-    function liquid(aspect, seed = Math.floor(Math.random() * 2147483646)) {
-        const width = e.lab_film_start(grid, gridSize, aspect, seed),
-            height = 112;
-        const data = new Uint8Array(e.memory.buffer, pixels, width * height);
-        return {
-            width,
-            height,
-            advance(t) {
-                e.lab_film_frame(grid, gridSize, pixels, data.length, width, t);
-                return data;
-            },
-        };
-    }
     const select = (id, compare = 0) => e.lab_select(p, size, id, compare);
     select(1);
     const session = [p, size, simulation, 192];
@@ -329,29 +315,24 @@ export function laboratory(bytes, instrument) {
         controls,
         room,
         trial,
-        liquid,
         spill(aspect, seed = Math.floor(Math.random() * 2147483646)) {
-            const sim = liquid(aspect, seed),
-                width = sim.width,
-                scale = e.lab_resolution(width);
-            e.lab_prime(glass, cacheSize, width, seed);
-            const data = new Uint8ClampedArray(
-                e.memory.buffer,
-                surface,
-                width * scale * 112 * scale * 4,
-            );
+            const args = [grid, gridSize, glass, cacheSize];
+            const cols = e.lab_spill(...args, layout, 2, aspect, seed);
+            if (!cols) throw Error("Invalid film dimensions");
+            const [width, height] = new Float64Array(e.memory.buffer, layout, 2);
+            const data = new Uint8ClampedArray(e.memory.buffer, surface, width * height * 4);
             return {
+                width,
+                height,
                 data,
-                width: width * scale,
-                height: 112 * scale,
-                frame(t) {
-                    sim.advance(t);
-                    e.lab_refract(surface, data.length, glass, cacheSize, grid, gridSize, width, t);
-                },
+                frame: (t) => e.lab_spill_frame(...args, surface, data.length, cols, t),
             };
         },
     };
     instrument?.(api, {
+        grid,
+        gridSize,
+        surface,
         e,
         p,
         size,

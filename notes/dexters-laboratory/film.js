@@ -1,6 +1,7 @@
 export function spill(canvas, lab, reduced, resume) {
     if (!canvas.hidden) return;
     const finish = () => {
+        if (canvas.onpointerdown !== finish) return;
         canvas.hidden = true;
         canvas.style.background = "";
         canvas.onpointerdown = null;
@@ -22,8 +23,7 @@ export function spill(canvas, lab, reduced, resume) {
     function frame(now) {
         if (canvas.onpointerdown !== finish) return;
         const t = Math.max(0, (now - start) / 1000);
-        if (t >= 3.8) return finish();
-        film.frame(t);
+        if (!film.frame(t)) return finish();
         c.putImageData(image, 0, 0);
         requestAnimationFrame(frame);
     }

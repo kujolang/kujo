@@ -12,10 +12,6 @@ fn sample_rate(width: u64) -> u64 {
     return 3
 }
 
-@export("lab_resolution")
-pub fn resolution(width: u32) -> u32 {
-    sample_rate(width.to_u64()).to_u32()
-}
 
 // Opacity, pigment and reflection falloff are tabulated once for the
 // whole spill. The hot path only interpolates depths and samples the tables.
@@ -249,8 +245,7 @@ fn illuminate(
     }
 }
 
-@export("lab_prime")
-pub fn prime(mut cache: [f64], width: u32, seed: u32) {
+fn prime(mut cache: [f64], width: u32, seed: u32) {
     let cols = width.to_u64()
     let scale = sample_rate(cols)
     let w = cols * scale
@@ -267,8 +262,7 @@ pub fn prime(mut cache: [f64], width: u32, seed: u32) {
     make_ripples(mut cache, w, h, s)
 }
 
-@export("lab_refract")
-pub fn refract(mut rgba: [u8], mut cache: [f64], grid: [f64], width: u32, t: f64) {
+fn refract(mut rgba: [u8], mut cache: [f64], grid: [f64], width: u32, t: f64) {
     let cols = width.to_u64()
     let scale = sample_rate(cols)
     let w = cols * scale

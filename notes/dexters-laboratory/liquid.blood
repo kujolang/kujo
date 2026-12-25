@@ -13,6 +13,10 @@ fn random_step(seed: u64) -> u64 {
 
 @export("lab_film_start")
 pub fn film_start(mut grid: [f64], aspect: f64, seed: u32) -> u32 {
+    init_film(mut grid, aspect, seed)
+}
+
+fn init_film(mut grid: [f64], aspect: f64, seed: u32) -> u32 {
     let w = film_width(aspect)
     let size = 112 * w
     let inlet = 2 * size
@@ -92,10 +96,15 @@ fn drain_film(mut grid: [f64], w: u64, t: f64, draining: f64) {
 @export("lab_film_frame")
 pub fn film_frame(mut grid: [f64], mut pixels: [u8], width: u32, seconds: f64) {
     let w = width.to_u64()
-    let clock = 226 * w
-    if w < 32 || w > 256 || clock + 1 >= grid.len() || pixels.len() < w * 112 {
-        return
+    if w < 32 || w > 256 || 226 * w + 1 >= grid.len() || pixels.len() < w * 112 { return }
+    step_film(mut grid, w, seconds)
+    for i in 0..w * 112 {
+        pixels[i] = std.f64.min(255.0, grid[i] * 136.0).to_u8()
     }
+}
+
+fn step_film(mut grid: [f64], w: u64, seconds: f64) {
+    let clock = 226 * w
     let target = std.f64.clamp(seconds, 0.0, 3.8) * 184.0
     let tick = grid[clock]
     while tick < target {
@@ -106,7 +115,35 @@ pub fn film_frame(mut grid: [f64], mut pixels: [u8], width: u32, seconds: f64) {
         tick = tick + 1.0
     }
     grid[clock] = tick
-    for i in 0..w * 112 {
-        pixels[i] = std.f64.min(255.0, grid[i] * 136.0).to_u8()
-    }
+}
+
+// Size and prepare the optical surface once. The browser receives only
+// the output dimensions and the simulation width needed for frame calls.
+@export("lab_spill")
+pub fn start_spill(
+    mut grid: [f64], mut cache: [f64], mut dims: [f64], aspect: f64, seed: u32
+) -> u32 {
+    let width = init_film(mut grid, aspect, seed)
+    if width == 0 || dims.len() < 2 { return 0 }
+    let scale = sample_rate(width.to_u64())
+    let w = width.to_u64() * scale
+    let h = 112 * scale
+    if cache.len() < ripple_start + 3 * w * h { return 0 }
+    prime(mut cache, width, seed)
+    dims[0] = w.to_f64()
+    dims[1] = h.to_f64()
+    width
+}
+
+// Refract directly from the floating-point depths. The diagnostic
+// grayscale conversion is unnecessary for production frames.
+@export("lab_spill_frame")
+pub fn spill_frame(
+    mut grid: [f64], mut cache: [f64], mut rgba: [u8], width: u32, t: f64
+) -> u32 {
+    let w = width.to_u64()
+    if w < 32 || w > 256 || 226 * w + 1 >= grid.len() { return 0 }
+    step_film(mut grid, w, t)
+    refract(mut rgba, mut cache, grid, width, t)
+    if t < 3.8 { 1 } else { 0 }
 }

@@ -6,10 +6,41 @@ import { laboratory } from "./core.js";
 // reference tables are instantiated by the shipping browser.
 function probes(
     api,
-    { e, p, size, scope, stations, roomPtr, layout, synopsis, offsets, simulation, utf8, decode },
+    {
+        e,
+        p,
+        size,
+        scope,
+        stations,
+        roomPtr,
+        layout,
+        synopsis,
+        offsets,
+        simulation,
+        utf8,
+        decode,
+        grid,
+        gridSize,
+        surface,
+    },
 ) {
     const { a, text } = api;
     const contact = layout;
+    const pixels = surface;
+    function liquid(aspect, seed = Math.floor(Math.random() * 2147483646)) {
+        const width = e.lab_film_start(grid, gridSize, aspect, seed),
+            height = 112;
+        const data = new Uint8Array(e.memory.buffer, pixels, width * height);
+        return {
+            width,
+            height,
+            advance(t) {
+                e.lab_film_frame(grid, gridSize, pixels, data.length, width, t);
+                return data;
+            },
+        };
+    }
+    api.liquid = liquid;
     const last = (id, kind) => e.lab_last(p, size, id, kind);
     function edit(op, x = 0, y = 0, u = 0, v = 0, w = 0) {
         const code = e.lab_edit(p, size, op, x, y, u, v, w);
