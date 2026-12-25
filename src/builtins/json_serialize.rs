@@ -249,6 +249,34 @@ fn validate<const ORDERED: bool>(value: &Value, depth: usize) -> Result<(), Inva
 }
 
 struct JsonView<'a>(&'a Value);
+// Dense keys are exactly 0..len. Walk decimal prefixes in lexical order
+// (0, 1, 10, 100, 101, ..., 11, ...) without allocating keys or a sort tree.
+// serde_json writes integer map keys as quoted decimal strings.
+fn serialize_dense<S: Serializer, T: Serialize>(
+    serializer: S,
+    len: usize,
+    value: impl Fn(usize) -> T,
+) -> Result<S::Ok, S::Error> {
+    let mut map = serializer.serialize_map(Some(len))?;
+    if len > 0 {
+        map.serialize_entry(&0usize, &value(0))?;
+    }
+    let mut key = 1;
+    for _ in 1..len {
+        map.serialize_entry(&key, &value(key))?;
+        if key <= (len - 1) / 10 {
+            key *= 10;
+        } else {
+            // Ascend until the next sibling is in range and shares its prefix.
+            while key % 10 == 9 || key == len - 1 {
+                key /= 10;
+            }
+            key += 1;
+        }
+    }
+    map.end()
+}
+
 impl Serialize for JsonView<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self.0 {
@@ -313,24 +341,15 @@ impl Serialize for JsonView<'_> {
                 .map(|(key, value)| (key.to_string(), JsonView(value)))
                 .collect::<BTreeMap<_, _>>()
                 .serialize(serializer),
-            Value::DenseIntDict(values) => values
-                .iter()
-                .enumerate()
-                .map(|(key, value)| (key.to_string(), JsonView(value)))
-                .collect::<BTreeMap<_, _>>()
-                .serialize(serializer),
-            Value::DenseIntDictInt(values) => values
-                .iter()
-                .enumerate()
-                .map(|(key, value)| (key.to_string(), value))
-                .collect::<BTreeMap<_, _>>()
-                .serialize(serializer),
-            Value::DenseIntDictIntFull(values) => values
-                .iter()
-                .enumerate()
-                .map(|(key, value)| (key.to_string(), value))
-                .collect::<BTreeMap<_, _>>()
-                .serialize(serializer),
+            Value::DenseIntDict(values) => {
+                serialize_dense(serializer, values.len(), |i| JsonView(&values[i]))
+            }
+            Value::DenseIntDictInt(values) => {
+                serialize_dense(serializer, values.len(), |i| &values[i])
+            }
+            Value::DenseIntDictIntFull(values) => {
+                serialize_dense(serializer, values.len(), |i| &values[i])
+            }
             // Validation rejects these before serialization. Keep a checked
             // fallback for future Value variants rather than inventing output.
             value => {
@@ -357,6 +376,18 @@ mod tests {
                 encoded.map_err(|error| format!("JSON serialization error: {error}"))
             });
             assert_eq!(encode(value, pretty), expected, "pretty={pretty}, value={value:?}");
+        }
+    }
+
+    #[test]
+    fn dense_keys_match_sorted_strings_at_decimal_boundaries() {
+        for len in [0, 1, 2, 9, 10, 11, 19, 20, 21, 99, 100, 101, 110, 111, 999, 1000, 1001] {
+            let ints: Vec<i64> = (0..len).map(|i| i64::MIN + i).collect();
+            let nullable = ints.iter().map(|&n| (n % 3 != 0).then_some(n)).collect();
+            let mixed = ints.iter().map(|&n| Value::Int(n)).collect();
+            assert_matches_owned(&Value::DenseIntDictIntFull(Arc::new(ints)));
+            assert_matches_owned(&Value::DenseIntDictInt(Arc::new(nullable)));
+            assert_matches_owned(&Value::DenseIntDict(Arc::new(mixed)));
         }
     }
 
