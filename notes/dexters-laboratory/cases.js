@@ -66,10 +66,10 @@ export function caseGallery(atlas, plates) {
     });
 }
 
-export function dossier(gallery, load) {
+export function dossier(touch, gallery, load) {
     const $ = (id) => document.getElementById(id),
         dialog = $("dossier");
-    const reset = bindZoom($("caseFrame"), $("casePhoto"), $("caseZoom"));
+    const reset = bindZoom(touch, $("caseFrame"), $("casePhoto"), $("caseZoom"));
     return (index, initial) => {
         const file = gallery[index];
         $("fileNo").textContent = "HC " + file.number;

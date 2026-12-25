@@ -9,10 +9,28 @@ export function laboratory(bytes) {
         if (!pointer) throw Error("Cannot allocate the Blood engine");
         return pointer;
     };
-    const p = allocate(size * 8),
+    const brushPtr = allocate(4000 * 8),
+        scope = allocate(8 * 8),
+        contact = allocate(24),
+        roomPtr = allocate(64 * 8),
+        p = allocate(size * 8),
         gridSize = 226 * 256 + 2,
         grid = allocate(gridSize * 8),
         pixels = allocate(256 * 112);
+    const room = {
+        state: new Float64Array(e.memory.buffer, roomPtr, 64),
+        station: (name) =>
+            e.lab_station(
+                roomPtr,
+                64,
+                ["bench", "clasp", "coffee", "wall", "drawer", "inspect"].indexOf(name),
+            ),
+        orbit: (x, y, z) => e.lab_orbit(roomPtr, 64, x, y, z),
+        light: () => !!e.lab_light(roomPtr, 64),
+        print: (t) => e.lab_print(roomPtr, 64, t),
+        frame: (t, aspect, id, reduced) => e.lab_frame(roomPtr, 64, t, aspect, id, +reduced),
+    };
+    room.station("bench");
     const a = new Float64Array(e.memory.buffer, p, size);
     function liquid(aspect, seed = Math.floor(Math.random() * 2147483646)) {
         const width = e.lab_film_start(grid, gridSize, aspect, seed),
@@ -101,6 +119,33 @@ export function laboratory(bytes) {
         restore,
         metrics,
         references,
+        brush: {
+            data: new Float64Array(e.memory.buffer, brushPtr, 4000),
+            grain: (i) => e.lab_grain(brushPtr, 4000, i),
+            shape: (i, seed, deg) => e.lab_perimeter(brushPtr, 4000, i, seed, deg),
+        },
+        touch: {
+            pair(x, y, u, v) {
+                e.lab_pair(contact, 3, x, y, u, v);
+                const [cx, cy, d] = new Float64Array(e.memory.buffer, contact, 3);
+                return { x: cx, y: cy, d };
+            },
+            pan: e.lab_pan,
+            preview: e.lab_preview,
+            optics: (w, h, pair, zoom, pan) => {
+                e.lab_optics(scope, 8, w, h, +pair, zoom, ...pan);
+                return new Float64Array(e.memory.buffer, scope, 8);
+            },
+            point: (x, y, limit) => {
+                e.lab_point(scope, 8, x, y, +limit);
+                return Array.from(new Float64Array(e.memory.buffer, scope + 48, 2));
+            },
+            pinch: (h, x, y, dx, dy, ratio) => {
+                e.lab_pinch(scope, 8, h, x, y, dx, dy, ratio);
+                return Array.from(new Float64Array(e.memory.buffer, scope + 24, 2));
+            },
+        },
+        room,
         pose: e.lab_pose,
         flow: e.lab_flow,
         liquid,

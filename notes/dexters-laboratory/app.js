@@ -22,7 +22,7 @@ async function start() {
     const { wasm, bay, cards } = window.media;
     const lab = laboratory(Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0)));
     const [sky, drop] = await Promise.all([bay, window.media.drop].map(load));
-    const { previews: images, image } = specimens(cards, drop);
+    const { previews: images, image } = specimens(lab.brush, cards, drop);
     const photoImages = await Promise.all(window.media.photos.map(load));
     const [atlas, cases] = await Promise.all([window.media.stains, window.media.cases].map(load));
     const size = Math.floor(atlas.width / 2);
@@ -49,7 +49,7 @@ async function start() {
         paintPhoto(c, photo);
         images.push(thumbnail);
     }
-    const openLens = microscope(photoImages, (n) => {
+    const openLens = microscope(lab.touch, photoImages, (n) => {
         select(n, 0);
         go("bench");
     });
@@ -132,7 +132,7 @@ async function start() {
         $("#saved").textContent = "Autosave paused. Download a copy or open a compatible study.";
     }
     const gallery = caseGallery(cases, photoImages.slice(5));
-    const openCase = dossier(gallery, (slide, showReport) => {
+    const openCase = dossier(lab.touch, gallery, (slide, showReport) => {
         select(slide, 0);
         go(showReport ? "bench" : "inspect");
         if (showReport) report(true);
@@ -140,7 +140,7 @@ async function start() {
     let room;
     try {
         await document.fonts.load("600 24px Caveat");
-        room = makeRoom(stage, sky, plate, lab.pose, images, gallery);
+        room = makeRoom(stage, sky, plate, lab.room, images, gallery);
     } catch (error) {
         console.warn(error);
         $("#status").textContent = "WebGL unavailable. Use Inspect for the flat workbench.";
@@ -278,7 +278,7 @@ async function start() {
         }
         return lines;
     }
-    let bounds;
+
     function optics() {
         if (station !== "inspect") return;
         const w = view.clientWidth,
@@ -287,19 +287,11 @@ async function start() {
         view.width = w * d;
         view.height = h * d;
         v.scale(d, d);
-        const pair = other() && !overlay,
-            side = Math.min(w / (pair ? 2 : 1), h) * 0.91,
-            scale = (side * Number($("#zoom").value)) / 600;
-        const constrain = (n, axis) =>
-            Math.min(
-                Math.max(0, (600 * scale - axis) / 2),
-                Math.max(-Math.max(0, (600 * scale - axis) / 2), n),
-            );
-        pan = [constrain(pan[0], pair ? w / 2 : w), constrain(pan[1], h)];
+        const pair = !!other() && !overlay;
+        const [x, y, scale, px, py] = lab.touch.optics(w, h, pair, Number($("#zoom").value), pan);
+        pan = [px, py];
         $("#fit").textContent = Number($("#zoom").value).toFixed(1) + "×  ·  Reset";
-        const x = w / (pair ? 4 : 2) - scale * 300 + pan[0],
-            y = h / 2 - scale * 300 + pan[1];
-        bounds = { x, y, scale };
+
         function show(slide, shift, alpha) {
             v.save();
             v.beginPath();
@@ -584,7 +576,7 @@ async function start() {
     let down = null,
         moved = false,
         hover;
-    gestures(stage, {
+    gestures(lab.touch, stage, {
         start(e) {
             down = [e.clientX, e.clientY];
             moved = false;
@@ -663,12 +655,9 @@ async function start() {
         draw();
     };
     const limit = (x) => Math.max(0, Math.min(600, x));
-    function point(e) {
+    function point(e, clamp = false) {
         const b = view.getBoundingClientRect();
-        return [
-            (e.clientX - b.left - bounds.x) / bounds.scale,
-            (e.clientY - b.top - bounds.y) / bounds.scale,
-        ];
+        return lab.touch.point(e.clientX - b.left, e.clientY - b.top, clamp);
     }
     function begin([x, y]) {
         if (tool === 4) {
@@ -693,8 +682,7 @@ async function start() {
         if (!drag) return;
         drag[3] = x;
         drag[4] = y;
-        drag[5] =
-            tool === 1 ? Math.min(Math.hypot(x - drag[1], y - drag[2]), Number($("#width").value)) : 0;
+        drag[5] = lab.touch.preview(tool, drag[1], drag[2], x, y, Number($("#width").value));
         $("#readout").textContent = describe(drag);
         optics();
     }
@@ -707,7 +695,7 @@ async function start() {
         }
     }
     let panning, pending;
-    gestures(view, {
+    gestures(lab.touch, view, {
         start(e) {
             cursor = null;
             if (e.shiftKey || e.button === 1) {
@@ -726,7 +714,7 @@ async function start() {
             if (panning) {
                 pan = [e.clientX - panning[0], e.clientY - panning[1]];
                 optics();
-            } else if (drag) move(point(e).map(limit));
+            } else if (drag) move(point(e, true));
         },
         end(e) {
             panning = null;
@@ -747,12 +735,14 @@ async function start() {
             const prior = Number(zoom.value);
             zoom.value = (prior * b.d) / a.d;
             const ratio = Number(zoom.value) / prior;
-            const pane = other() && !overlay ? box.width / 2 : box.width;
-            const centerX = box.left + pane * (a.x - box.left > pane ? 1.5 : 0.5);
-            pan = [
-                pan[0] * ratio + (a.x - centerX) * (1 - ratio) + b.x - a.x,
-                pan[1] * ratio + (a.y - box.top - box.height / 2) * (1 - ratio) + b.y - a.y,
-            ];
+            pan = lab.touch.pinch(
+                box.height,
+                a.x - box.left,
+                a.y - box.top,
+                b.x - a.x,
+                b.y - a.y,
+                ratio,
+            );
             optics();
         },
     });

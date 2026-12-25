@@ -140,7 +140,9 @@ pub fn outcome(a: [f64], id: u32) -> u32 {
 
 // Slide transfer in three phases. Lift vertically before traversing the box rim.
 @export("lab_pose")
-pub fn pose(t: f64, axis: u32) -> f64 {
+pub fn read_pose(t: f64, axis: u32) -> f64 { pose(t,axis) }
+
+fn pose(t: f64, axis: u32) -> f64 {
     let travel = std.f64.clamp((t-0.22)/0.56,0.0,1.0)
     let smooth = travel*travel*(3.0-2.0*travel)
     if axis == 0 { return smooth }
@@ -304,4 +306,271 @@ pub fn film_frame(mut grid: [f64], mut pixels: [u8], width: u32, seconds: f64) {
     for i in 0..w*112 {
         pixels[i] = std.f64.min(255.0,grid[i]*136.0).to_u8()
     }
+}
+
+// Room state is independent of the journal. Stations are bench, clasp,
+// coffee, wall, drawer and inspection. The host supplies time in milliseconds.
+fn mix(a: f64,b: f64,t: f64) -> f64 {
+    a+(b-a)*t
+}
+
+fn ease(t: f64) -> f64 {
+    let k = std.f64.clamp(t,0.0,1.0)
+    k*k*(3.0-2.0*k)
+}
+
+// Slots 0..3 hold station, yaw, elevation and zoom. Switching stations
+// recenters the view without interrupting the light or paper animation.
+@export("lab_station")
+pub fn station(mut s: [f64], mode: u32) {
+    s[0] = mode.to_f64()
+    s[1] = 0.0
+    s[2] = 0.0
+    s[3] = 1.0
+}
+
+@export("lab_orbit")
+pub fn orbit(mut s: [f64], dx: f64, dy: f64, scale: f64) {
+    let limit = if s[0] == 0.0 { std.f64.PI/2.0 } else { 0.85 }
+    s[1] = std.f64.clamp(s[1]+dx,-limit,limit)
+    s[2] = std.f64.clamp(s[2]+dy,-0.1,1.02)
+    s[3] = std.f64.clamp(s[3]*scale,0.44,1.35)
+}
+
+// Compute the target and eye in world coordinates, including the ceiling
+// constraint. During the last part of the turn, pass the equipment to frame
+// the boards. The zoom distance is aspect-corrected for narrow phones.
+fn camera(mut s: [f64], aspect: f64) {
+    let mode = s[0].to_u32()
+    let yaw = s[1]
+    let zoom = s[3]
+    let x: f64 = 0.0
+    let y: f64 = 0.59
+    let z: f64 = 0.0
+    let radius: f64 = 3.94
+    let elevation: f64 = 0.263
+    if mode == 1 {
+        x = -1.14
+        y = 0.2
+        z = -0.46
+        radius = 1.99
+        elevation = 0.83
+    }
+    if mode == 2 {
+        x = 1.26
+        y = 0.07
+        z = -0.72
+        radius = 1.53
+        elevation = 0.97
+    }
+    if mode == 3 {
+        y = 1.04
+        z = -2.69
+        radius = 4.85
+        elevation = 0.0
+    }
+    if mode == 4 {
+        x = -1.21
+        y = 0.36
+        z = -0.8
+        radius = 2.52
+        elevation = 0.52
+    }
+    let framing = if mode == 0 { 1.41 } else { 1.0 }
+    radius = radius*std.f64.max(1.0,framing/aspect)*zoom
+    if mode == 0 {
+        let turn = ease((std.f64.abs(yaw)-0.38)/(std.f64.PI/2.0-0.38))
+        let side = if yaw > 0.0 { -4.62 } else { 4.62 }
+        let board = std.f64.min(8.5,std.f64.max(3.74,6.45/aspect)*zoom)
+        radius = mix(radius,board,turn)
+        elevation = elevation-0.036*turn
+        x = mix(x,side,turn)
+        y = mix(y,1.48,turn)
+    }
+    let theta = elevation+s[2]
+    let horizontal = radius*std.f64.cos(theta)
+    s[4] = x
+    s[5] = y
+    s[6] = z
+    s[7] = x+horizontal*std.f64.sin(yaw)
+    s[8] = std.f64.min(2.69,y+radius*std.f64.sin(theta))
+    s[9] = z+horizontal*std.f64.cos(yaw)
+}
+
+@export("lab_light")
+pub fn light(mut s: [f64]) -> u32 {
+    let night = s[10] == 0.0
+    s[10] = if night { 1.0 } else { 0.0 }
+    s[11] = if night { 0.12 } else { 3.7 }
+    s[12] = if night { 13.0 } else { 8.0 }
+    s[13] = if night { 2.65 } else { 0.75 }
+    s[14] = if night { 0.08 } else { 0.38 }
+    s[15] = if night { 0.12 } else { 0.57 }
+    s[16] = if night { 3747928.0 } else { 16777215.0 }
+    s[17] = if night { 16716066.0 } else { 16756304.0 }
+    s[18] = if night { 16717097.0 } else { 16759392.0 }
+    s[10].to_u32()
+}
+
+@export("lab_print")
+pub fn print_sheet(mut s: [f64], now: f64) {
+    s[19] = now
+}
+
+// Journal selection changes trigger a two-leg exchange. The outgoing plate
+// returns to its original slot before the incoming one starts to rise.
+fn carrier(mut s: [f64], now: f64, id: u32, reduced: bool) {
+    if s[20] == 0.0 {
+        s[20] = id.to_f64()
+        s[22] = -2000.0
+    }
+    if s[20] != id.to_f64() {
+        s[21] = s[20]
+        s[20] = id.to_f64()
+        s[22] = now
+    }
+    let progress = if reduced { 0.0 } else { std.f64.max(0.0,1.0-(now-s[22])/1050.0) }
+    let phase = std.f64.abs(progress*2.0-1.0)
+    let travel = pose(phase,0)
+    let plate = if progress > 0.5 { s[21] } else { s[20] }
+    s[23] = progress
+    s[24] = travel
+    s[25] = pose(phase,1)*0.67
+    s[26] = 0.36+0.64*travel
+    s[27] = (1.0-travel)*std.f64.PI/2.0
+    s[28] = ((plate.to_u32()-1)%12).to_f64()
+}
+
+@export("lab_frame")
+pub fn room_frame(mut s: [f64], now: f64, aspect: f64, id: u32, reduced: u32) {
+    if aspect <= 0.0 || id < 1 || id > 21 { return }
+    camera(mut s,aspect)
+    carrier(mut s,now,id,reduced == 1)
+    let dt = std.f64.clamp((now-s[29])/1000.0,0.0,0.35)
+    s[29] = now
+    let secret = if s[0] == 1.0 { 1.0 } else { 0.0 }
+    let drawer = if s[0] == 4.0 { 1.0 } else { 0.0 }
+    if reduced == 1 {
+        s[30] = secret
+        s[31] = drawer
+    } else {
+        s[30] = mix(s[30],secret,std.f64.min(1.0,dt*6.0))
+        s[31] = mix(s[31],drawer,std.f64.min(1.0,dt*7.0))
+        s[32] = now*0.003
+    }
+    s[33] = 0.323+s[30]*0.56
+    s[34] = -1.87-s[31]*0.29
+    let paper = if s[19] > 0.0 { std.f64.clamp((now-s[19])/900.0,0.0,1.0) } else { 0.0 }
+    s[35] = 0.35+0.3*paper
+    for i in 0..12 {
+        s[36+i] = 0.325+s[31]*(0.042+0.022*(i%2).to_f64())
+        s[48+i] = (5.5-i.to_f64())*s[31]*0.046
+    }
+}
+
+// Shared touch geometry for the room, microscope, dossier and study panes.
+@export("lab_pair")
+pub fn pair(mut out: [f64], x: f64, y: f64, u: f64, v: f64) {
+    out[0] = (x+u)*0.5
+    out[1] = (y+v)*0.5
+    out[2] = std.f64.max(1.0,distance(u-x,v-y))
+}
+
+@export("lab_pan")
+pub fn pan(offset: f64, content: f64, pane: f64) -> f64 {
+    constrain_axis(offset,content,pane)
+}
+
+fn constrain_axis(offset: f64, content: f64, pane: f64) -> f64 {
+    let limit = std.f64.max(0.0,(content-pane)*0.5)
+    std.f64.clamp(offset,-limit,limit)
+}
+
+// [origin x, origin y, scale, pan x, pan y, pane width]. Pan is in CSS pixels.
+// The screen-to-study transform always uses the left pane for annotations.
+@export("lab_optics")
+pub fn optics(mut out: [f64], width: f64, height: f64, paired: u32, zoom: f64, dx: f64, dy: f64) {
+    let pane = if paired == 1 { width*0.5 } else { width }
+    let span = std.f64.min(pane,height)*0.91*zoom
+    let x = constrain_axis(dx,span,pane)
+    let y = constrain_axis(dy,span,height)
+    out[0] = (pane-span)*0.5+x
+    out[1] = (height-span)*0.5+y
+    out[2] = span/600.0
+    out[3] = x
+    out[4] = y
+    out[5] = pane
+}
+
+@export("lab_point")
+pub fn point(mut state: [f64], px: f64, py: f64, clamp: u32) -> u32 {
+    if state[2] <= 0.0 { return 0 }
+    let x = (px-state[0])/state[2]
+    let y = (py-state[1])/state[2]
+    if clamp == 1 {
+        state[6] = std.f64.clamp(x,0.0,600.0)
+        state[7] = std.f64.clamp(y,0.0,600.0)
+    } else {
+        state[6] = x
+        state[7] = y
+    }
+    if inside(x) && inside(y) { 1 } else { 0 }
+}
+
+// Anchor a pinch on the pixel under its initial midpoint. Use the actual
+// zoom selected by the range control after step rounding.
+@export("lab_pinch")
+pub fn pinch(mut state: [f64], height: f64, x: f64, y: f64, dx: f64, dy: f64, ratio: f64) {
+    let width = state[5]
+    let center = if x > width { width*1.5 } else { width*0.5 }
+    state[3] = state[3]*ratio+(x-center)*(1.0-ratio)+dx
+    state[4] = state[4]*ratio+(y-height*0.5)*(1.0-ratio)+dy
+}
+
+@export("lab_preview")
+pub fn preview(tool: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 {
+    if tool != 1 { return 0.0 }
+    std.f64.min(distance(u-x,v-y),width)
+}
+
+// Emit the synthetic perimeter in unit-circle coordinates. A reproducible
+// seed keeps full-size cards and thumbnails registered under magnification.
+@export("lab_grain")
+pub fn grain(mut out: [f64], index: u32) -> u32 {
+    let seed = 1457+index.to_u64()
+    for i in 0..1000 {
+        seed = random_step(seed)
+        out[i*4] = seed.to_f64()/2147483647.0*0.12
+        seed = random_step(seed)
+        out[i*4+1] = seed.to_f64()/2147483647.0*600.0
+        seed = random_step(seed)
+        out[i*4+2] = seed.to_f64()/2147483647.0*600.0
+        seed = random_step(seed)
+        out[i*4+3] = seed.to_f64()/2147483647.0*1.2
+    }
+    seed.to_u32()
+}
+
+@export("lab_perimeter")
+pub fn perimeter(mut out: [f64], index: u32, start: u32, rotation: f64) -> u32 {
+    let seed = start.to_u64()
+    let variation = if index < 3 { 0.0 } else if index == 9 { 0.18 } else { 0.045 }
+    for k in 0..100 {
+        let t = k.to_f64()*std.f64.PI/50.0
+        seed = random_step(seed)
+        let radius = 1.0+variation*(seed.to_f64()/2147483647.0-0.5)
+        out[k*2] = std.f64.cos(t)*radius
+        out[k*2+1] = std.f64.sin(t)*radius
+    }
+    seed = random_step(seed)
+    out[200] = (seed.to_f64()/2147483647.0-0.5)*0.5-rotation*std.f64.PI/180.0
+    seed = random_step(seed)
+    out[201] = 1.052+seed.to_f64()/2147483647.0*0.026
+    if index == 9 {
+        out[202] = 0.64
+    } else {
+        seed = random_step(seed)
+        out[202] = 0.9+seed.to_f64()/2147483647.0*0.1
+    }
+    seed.to_u32()
 }

@@ -92,3 +92,33 @@ test("Spill streams merge into a full film and drain in both orientations", () =
         assert.equal(coverage(3.8), 0);
     }
 });
+test("Blood frames both boards, resets stations, and animates slide exchange", () => {
+    const { room: r } = lab(),
+        s = r.state;
+    assert.equal(r.light(), true);
+    assert.equal(r.light(), false);
+    r.orbit(-4, 0, 1);
+    r.frame(100, 2, 18, false);
+    assert.equal(s[4], 4.62);
+    r.orbit(4, 0, 1);
+    r.frame(300, 2, 19, false);
+    assert.equal(s[4], -4.62);
+    assert.equal(s[21], 18);
+    assert.equal(s[23], 1);
+    r.station("bench");
+    r.frame(1600, 2, 19, false);
+    assert.equal(s[23], 0);
+    assert.equal(s[4], 0);
+    r.station("clasp");
+    r.frame(1601, 2, 21, true);
+    assert.equal(s[30], 1);
+    assert.equal(s[23], 0);
+});
+test("Paired inspection keeps touch coordinates and calibrated aspect", () => {
+    const { touch } = lab();
+    assert.deepEqual(touch.pair(0, 0, 6, 8), { x: 3, y: 4, d: 10 });
+    touch.optics(800, 400, true, 1, [0, 0]);
+    assert.deepEqual(touch.point(200, 200, false), [300, 300]);
+    assert.deepEqual(touch.pinch(400, 620, 230, 2, 3, 2), [-18, -27]);
+    assert.equal(touch.preview(1, 10, 10, 13, 14, 9), 5);
+});

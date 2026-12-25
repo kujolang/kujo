@@ -3,7 +3,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-export function makeRoom(canvas, bay, images, pose, slides, gallery) {
+export function makeRoom(canvas, bay, images, engine, slides, gallery) {
     const renderer = new T.WebGLRenderer({
         canvas,
         antialias: true,
@@ -816,42 +816,29 @@ export function makeRoom(canvas, bay, images, pose, slides, gallery) {
     monitor.offset.set(0.16, 0.26);
     screen.material.map = monitor;
     const ray = new T.Raycaster();
-    let night = false,
-        extension = 0;
+    const state = engine.state;
     function switchLight() {
-        night = !night;
+        const night = engine.light();
         flare.visible = !night;
-        sky.color.set(night ? 0x393058 : 0xffffff);
-        sun.intensity = night ? 0.12 : 3.7;
-        fill.color.set(night ? 0xff1122 : 0xffae50);
-        fill.intensity = night ? 13 : 8;
-        bulb.color.set(night ? 0xff1529 : 0xffba60);
-        bulb.intensity = night ? 2.65 : 0.75;
-        scene.environmentIntensity = night ? 0.08 : 0.38;
-        scene.children.find((o) => o.isHemisphereLight).intensity = night ? 0.12 : 0.57;
+        sky.color.set(state[16]);
+        sun.intensity = state[11];
+        fill.color.set(state[17]);
+        fill.intensity = state[12];
+        bulb.color.set(state[18]);
+        bulb.intensity = state[13];
+        scene.environmentIntensity = state[14];
+        scene.children.find((o) => o.isHemisphereLight).intensity = state[15];
         return night;
     }
     switchLight();
-    let startMove = -2000,
-        yaw = 0,
-        pitch = 0,
-        zoom = 1,
-        mode = "bench",
-        time = 0,
-        current = 0,
-        transfer = 0,
-        previous = 1,
-        drawer = 0,
-        printTime = 0;
+    let mode = "bench";
     function view(name) {
         mode = name;
         sun.shadow.needsUpdate = true;
         cup.visible = name !== "clasp";
         mirror.visible = name === "bench" || name === "drawer";
         breakfast.visible = name === "coffee";
-        yaw = 0;
-        pitch = 0;
-        zoom = 1;
+        engine.station(name);
         wall.visible = name === "wall";
         for (const obj of [lamp, rack, scope, crt, printer, keyboard, carrier, stage, sheet, vial])
             obj.visible = !wall.visible;
@@ -864,12 +851,6 @@ export function makeRoom(canvas, bay, images, pose, slides, gallery) {
             crt.visible = false;
             keyboard.visible = false;
         }
-    }
-    function orbit(x, y, z) {
-        const limit = mode === "bench" ? Math.PI / 2 : 0.85;
-        yaw = T.MathUtils.clamp(yaw + x, -limit, limit);
-        pitch = T.MathUtils.clamp(pitch + y, -0.1, 1.02);
-        zoom = T.MathUtils.clamp(zoom * z, 0.44, 1.35);
     }
     function pick(x, y) {
         const b = canvas.getBoundingClientRect();
@@ -888,9 +869,6 @@ export function makeRoom(canvas, bay, images, pose, slides, gallery) {
         }
     }
     function render(now, id, open, reduced) {
-        if (!reduced) rotor.rotation.z = now * 0.003;
-        const dt = Math.min(0.35, (now - time) / 1000);
-        time = now;
         const w = canvas.clientWidth,
             h = canvas.clientHeight;
         if (!w || !h) return;
@@ -899,96 +877,41 @@ export function makeRoom(canvas, bay, images, pose, slides, gallery) {
             renderer.setSize(w * ratio, h * ratio, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        if (!current) current = id;
-        if (id !== current) {
+        const current = state[20];
+        engine.frame(now, camera.aspect, id, reduced);
+        if (current && id !== current) {
             oldCard.material.map?.dispose();
             oldCard.material.map = imageMap(slides[current - 1]);
             oldCard.material.needsUpdate = true;
-            previous = current;
-            current = id;
-            transfer = 1;
-            time = now;
-            startMove = now;
         }
-        const target =
-            mode === "clasp"
-                ? vector(-1.14, 0.2, -0.46)
-                : mode === "coffee"
-                  ? vector(1.26, 0.07, -0.72)
-                  : mode === "wall"
-                    ? vector(0, 1.04, -2.69)
-                    : mode === "drawer"
-                      ? vector(-1.21, 0.36, -0.8)
-                      : vector(0, 0.59, 0);
-        const distance =
-            (mode === "clasp"
-                ? 1.99
-                : mode === "coffee"
-                  ? 1.53
-                  : mode === "wall"
-                    ? 4.85
-                    : mode === "drawer"
-                      ? 2.52
-                      : 3.94) *
-            Math.max(1, (mode === "bench" ? 1.41 : 1) / camera.aspect) *
-            zoom;
-        const theta =
-            pitch +
-            (mode === "clasp"
-                ? 0.83
-                : mode === "coffee"
-                  ? 0.97
-                  : mode === "wall"
-                    ? 0
-                    : mode === "drawer"
-                      ? 0.52
-                      : 0.263);
-        extension = reduced
-            ? Number(mode === "clasp")
-            : T.MathUtils.lerp(extension, Number(mode === "clasp"), Math.min(1, dt * 6));
-        secret.position.z = 0.323 + extension * 0.56;
-        // Turn toward the side walls, moving past the equipment at the end of the arc.
-        const turn = mode === "bench" ? T.MathUtils.smoothstep(Math.abs(yaw), 0.38, Math.PI / 2) : 0;
-        target.lerp(vector(-Math.sign(yaw) * 4.62, 1.48, 0), turn);
-        const sideDistance = Math.min(8.5, Math.max(3.74, 6.45 / camera.aspect) * zoom);
-        camera.position
-            .setFromSphericalCoords(
-                T.MathUtils.lerp(distance, sideDistance, turn),
-                Math.PI / 2 - theta + turn * 0.036,
-                yaw,
-            )
-            .add(target);
-        camera.position.y = Math.min(camera.position.y, 2.69);
-        camera.lookAt(target);
+        camera.position.fromArray(state, 7);
+        camera.lookAt(vector().fromArray(state, 4));
+        rotor.rotation.z = state[32];
+        secret.position.z = state[33];
         camera.clearViewOffset();
         if (mode === "wall") camera.setViewOffset(w, h, 0, h * 0.055, w, h);
-        drawer = reduced ? Number(open) : T.MathUtils.lerp(drawer, Number(open), Math.min(1, dt * 7));
-        lid.rotation.x = -1.87 - drawer * 0.29;
+        lid.rotation.x = state[34];
         slots.forEach((s, i) => {
             s.visible = i + 1 !== id;
-            s.position.y = 0.325 + drawer * (0.042 + 0.022 * (i % 2));
-            s.rotation.z = (5.5 - i) * drawer * 0.046;
+            s.position.y = state[36 + i];
+            s.rotation.z = state[48 + i];
         });
-        transfer = reduced ? 0 : Math.max(0, 1 - (now - startMove) / 1050);
-        const outgoing = transfer > 0.5,
-            phase = Math.abs(transfer * 2 - 1),
-            mix = pose(phase, 0),
-            lift = pose(phase, 1);
-        const origin = slots[((outgoing ? previous : current) - 1) % 12].getWorldPosition(vector());
-        carrier.position.lerpVectors(origin, vector(0, 0.104, 0.23), mix);
-        carrier.position.y += lift * 0.67;
-        carrier.scale.setScalar(0.36 + 0.64 * mix);
-        carrier.rotation.z = ((1 - mix) * Math.PI) / 2;
-        card.visible = !outgoing;
-        oldCard.visible = outgoing;
-        paper.position.z = 0.35 + (printTime ? 0.3 * Math.min(1, (now - printTime) / 900) : 0);
+        const transfer = state[23];
+        const origin = slots[state[28]].getWorldPosition(vector());
+        carrier.position.lerpVectors(origin, vector(0, 0.104, 0.23), state[24]);
+        carrier.position.y += state[25];
+        carrier.scale.setScalar(state[26]);
+        carrier.rotation.z = state[27];
+        card.visible = transfer <= 0.5;
+        oldCard.visible = !card.visible;
+        paper.position.z = state[35];
         renderer.render(scene, camera);
         return transfer > 0;
     }
     return {
         switchLight,
         view,
-        orbit,
+        orbit: engine.orbit,
         pick,
         render,
         threads,
@@ -997,7 +920,7 @@ export function makeRoom(canvas, bay, images, pose, slides, gallery) {
             monitor.needsUpdate = true;
         },
         print() {
-            printTime = performance.now();
+            engine.print(performance.now());
         },
     };
 }

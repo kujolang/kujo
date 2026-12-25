@@ -1,11 +1,11 @@
 // A second contact cancels the pending single-finger action. Neither release
 // may then select a 3D object or leave a mark on the specimen.
-export function gestures(surface, { start, move, end, cancel, pinch, hover }) {
+export function gestures(touch, surface, { start, move, end, cancel, pinch, hover }) {
     const pointers = new Map();
     let multi = false;
     function pair() {
         const [[x, y], [u, v]] = pointers.values();
-        return { x: (x + u) / 2, y: (y + v) / 2, d: Math.max(1, Math.hypot(u - x, v - y)) };
+        return touch.pair(x, y, u, v);
     }
     surface.onpointerdown = (e) => {
         if (e.button > 1) return;

@@ -1,13 +1,13 @@
 import { gestures } from "./gestures.js";
 import { photos, credit } from "./photos.js";
-export function microscope(images, place) {
+export function microscope(touch, images, place) {
     const $ = (id) => document.getElementById(id);
     const field = $("field"),
         photo = $("microImage"),
         dial = $("magnify"),
         dialog = $("microscope");
     let i = 2;
-    const reset = bindZoom(field, photo, dial);
+    const reset = bindZoom(touch, field, photo, dial);
     function change(next) {
         i = next;
         photo.src = images[i].src;
@@ -27,18 +27,18 @@ export function microscope(images, place) {
     };
 }
 
-export function bindZoom(field, photo, dial) {
+export function bindZoom(touch, field, photo, dial) {
     let x = 0,
         y = 0,
         origin;
     function paint() {
-        const bound = (field.clientWidth * (Number(dial.value) - 1)) / 2;
-        x = Math.max(-bound, Math.min(bound, x));
-        y = Math.max(-bound, Math.min(bound, y));
+        const w = field.clientWidth;
+        x = touch.pan(x, w * Number(dial.value), w);
+        y = touch.pan(y, w * Number(dial.value), w);
         photo.style.transform = "translate(" + x + "px," + y + "px) scale(" + dial.value + ")";
     }
     dial.oninput = paint;
-    gestures(field, {
+    gestures(touch, field, {
         start(e) {
             origin = [e.clientX - x, e.clientY - y];
         },
