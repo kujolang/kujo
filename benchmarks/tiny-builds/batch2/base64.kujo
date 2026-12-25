@@ -54,18 +54,42 @@ func decode(input,alphabet,ignore) {
 }
 func encode(input,alphabet,width) {
     let out := native_alloc(196608)
+    // Map any two sextets to a little-endian pair. Construct once, only
+    // for a full block. Small inputs keep the scalar path.
+    let pairs := native_bytes(16384)
+    mut ready := false
     mut col := 0
     mut pending := 0
     mut carry := 0
     while true {
         let block := native_read(input)
         let lenb := native_size(block)
+        if !ready { if width == 0 { if lenb >= 4096 {
+            mut k := 0
+            while k < 4096 {
+                let lo := native_byte(alphabet,native_shr(k,6))
+                let hi := native_byte(alphabet,native_and(k,63))
+                native_set32(pairs,k * 4,lo + hi * 256)
+                k = k + 1
+            }
+            ready = true
+        } } }
+        let table := native_view(pairs,16384)
         mut i := 0
         mut n := 0
         while true {
             // Encode complete triples directly when line wrapping is disabled.
             // Require one extra byte before the bounded little-endian load.
             if width == 0 { if pending == 0 {
+                if ready {
+                    while i + 4 <= lenb {
+                        let w := native_swap32(native_u32le(block,i))
+                        let a := native_u32le(table,native_shr(w,20) * 4)
+                        let b := native_u32le(table,native_and(native_shr(w,8),4095) * 4)
+                        native_set32(out,n,a + b * 65536)
+                        n = n + 4 i = i + 3
+                    }
+                }
                 while i + 4 <= lenb {
                     let word := native_u32le(block,i)
                     let a := native_and(word,255)
