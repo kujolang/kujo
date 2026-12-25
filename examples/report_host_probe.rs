@@ -195,3 +195,14 @@ fn main() {
     measure("fresh_library_batch", 16, &panel, || library(&batch));
     lifecycle(&cases);
 }
+
+#[test]
+fn report_lifecycle_never_admits_or_detaches_language_tasks() {
+    use kujo::benchmarks::profiler::runtime;
+    runtime::start().unwrap();
+    lifecycle(&serde_json::from_str::<Vec<Json>>(CASES).unwrap());
+    let snapshot = runtime::snapshot("ok");
+    for counter in ["tasks_admitted", "tasks_started", "detached_tasks_observed"] {
+        assert_eq!(snapshot["counters"][counter], 0, "{counter}");
+    }
+}
