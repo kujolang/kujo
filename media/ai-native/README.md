@@ -25,3 +25,13 @@ The two charts use the [Agents SDK offline fixtures](https://github.com/kujolang
 ## Credits
 
 The Kujo dither-proof preset supplies the processor print, full Kujo mark and Departure Mono. The 22 chapter illustrations are existing Kujo ecosystem prints from kujolang.ai-provider-ecosystem at 9fe542106ac6bfa76c4f5187454850ca2bca485d under assets/images/ecosystem. Sound generated the original instrumental score. The mix uses loudness normalization and a closing fade.
+
+## Public player
+
+[Watch on Cloudflare Workers](https://kujo-ai-native-film-5bd74a.devio-digital.workers.dev/)
+
+From this directory, keep the approved master as Kujo-AI-Native.mp4. Run
+`node share/build.mjs` to stage only the public player, captions, artwork,
+font, transcript and 4 MiB movie segments. Deploy from share with Wrangler 4
+and run `bash share/verify.sh` to compare the served MP4 with the local
+master and exercise seeking. The Worker streams one continuous file.

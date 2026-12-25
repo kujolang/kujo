@@ -5,3 +5,5 @@ frame*.png
 *.mp4
 *.log
 sheet*.jpg
+share/public/
+share/.wrangler/
