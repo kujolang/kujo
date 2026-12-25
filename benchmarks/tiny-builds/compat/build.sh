@@ -8,7 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/empty"
 for tool in cat wc grep; do
     file="benchmarks/tiny-builds/compat/$tool.kujo"
-    target/debug/kujo-tiny native --allow-fs-read "$file" -o "$out/$tool"
-    PATH="$tmp/empty" target/debug/kujo-tiny native --allow-fs-read "$file" -o "$tmp/$tool"
+    target/debug/kujo-tiny native --batch1-layout --allow-fs-read "$file" -o "$out/$tool"
+    PATH="$tmp/empty" target/debug/kujo-tiny native --batch1-layout --allow-fs-read "$file" -o "$tmp/$tool"
     cmp "$tmp/$tool" "$out/$tool"
 done

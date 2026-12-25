@@ -71,7 +71,7 @@ jobs:
           for mode in true false; do
             mkdir -p target/$mode
             sed "s/if native_prefer_mapping()/if $mode/" "$dir/grep.kujo" >target/$mode/grep.kujo
-            target/debug/kujo-tiny native --allow-fs-read target/$mode/grep.kujo -o target/$mode/grep
+            target/debug/kujo-tiny native --batch1-layout --allow-fs-read target/$mode/grep.kujo -o target/$mode/grep
           done
           python3 "$dir/replicate.py" target/false target/true --strategies > strategies.json
       - name: Retrieve pinned pre-optimization cat

@@ -28,12 +28,21 @@ enum Command {
         /// Allow the program to launch other processes.
         #[arg(long)]
         allow_process_exec: bool,
+        /// Use the original Batch 1 outlining and loop inlining policy.
+        #[arg(long)]
+        batch1_layout: bool,
     },
 }
 
 fn run() -> Result<(), (String, CliExitCode)> {
-    let Command::Native { file, output, allow_fs_read, allow_fs_write, allow_process_exec } =
-        Command::parse();
+    let Command::Native {
+        file,
+        output,
+        allow_fs_read,
+        allow_fs_write,
+        allow_process_exec,
+        batch1_layout,
+    } = Command::parse();
     let name = file.display().to_string();
     let mut source = String::new();
     const MAX: u64 = 1_048_576;
@@ -51,7 +60,14 @@ fn run() -> Result<(), (String, CliExitCode)> {
     if let Some(e) = parsed.diagnostics.first() {
         return Err((format!("{name}:{}:{}: {}", e.line, e.column, e.message), CliExitCode::Parse));
     }
-    native::compile(&parsed.stmts, &output, allow_fs_read, allow_fs_write, allow_process_exec)
+    native::compile(
+        &parsed.stmts,
+        &output,
+        allow_fs_read,
+        allow_fs_write,
+        allow_process_exec,
+        batch1_layout,
+    )
 }
 
 fn main() -> ExitCode {

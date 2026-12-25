@@ -60,6 +60,9 @@ larger upstream test suite.
 
 ## Reproduce from the repository root
 
+The build script passes `--batch1-layout` to restore the 8,000-instruction helper-sharing threshold and ordinary calls for checked word access used by the published compiler at 511a6539. The later batches use 600 instructions and inline those accesses in loops. Both policies compile the same Kujo sources with the same permission checks.
+
+
 Build the compiler with the pinned lockfile. Use fresh output directories.
 The script repeats native compilation with an empty executable search path
 and compares the two ELFs byte for byte. The compile-time file grant allows

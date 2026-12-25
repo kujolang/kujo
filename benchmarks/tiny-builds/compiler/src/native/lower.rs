@@ -75,6 +75,7 @@ struct Backend<'a> {
     allow_fs_read: bool,
     allow_fs_write: bool,
     allow_process_exec: bool,
+    batch1_layout: bool,
     budget: usize,
 }
 fn functions(stmts: &[Stmt]) -> R<Functions<'_>> {
@@ -93,6 +94,7 @@ pub(super) fn translate(
     allow_fs_read: bool,
     allow_fs_write: bool,
     allow_process_exec: bool,
+    batch1_layout: bool,
 ) -> R<Program> {
     let source = concat!(
         include_str!("io.kujo"),
@@ -120,6 +122,7 @@ pub(super) fn translate(
         allow_fs_write,
         allow_process_exec,
         // Profiling visits every inlined call before helper sharing.
+        batch1_layout,
         budget: 150_000,
     };
     let mut f = Frame { entry: true, ..Frame::default() };
@@ -128,7 +131,8 @@ pub(super) fn translate(
     // Keep normal small programs inlined. For large programs, try a
     // second lowering that shares repeated scalar-returning helpers.
     // Retain the original IR if an operation needs compile-time arguments.
-    if b.ir.code.len() > 600 {
+    let outline_threshold = if batch1_layout { 8000 } else { 600 };
+    if b.ir.code.len() > outline_threshold {
         let original = std::mem::take(&mut b.ir);
         b.outline = true;
         b.budget = 75_000;
@@ -561,7 +565,7 @@ impl Backend<'_> {
             // Within a loop, the call frame for one checked word access
             // costs more than the access itself. Retain all bounds checks.
             ("native_get_word", [Bytes, Int]) | ("native_put_word", [Bytes, Int, Int])
-                if self.outline && !f.loops.is_empty() =>
+                if !self.batch1_layout && self.outline && !f.loops.is_empty() =>
             {
                 return self.inline(true, name, v)
             }

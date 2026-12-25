@@ -18,9 +18,11 @@ pub(super) fn compile(
     allow_fs_read: bool,
     allow_fs_write: bool,
     allow_process_exec: bool,
+    batch1_layout: bool,
 ) -> Result<(), Failure> {
-    let ir = lower::translate(program, allow_fs_read, allow_fs_write, allow_process_exec)
-        .map_err(|e| (e, CliExitCode::RuntimeError))?;
+    let ir =
+        lower::translate(program, allow_fs_read, allow_fs_write, allow_process_exec, batch1_layout)
+            .map_err(|e| (e, CliExitCode::RuntimeError))?;
     let bytes = x64::emit(&ir).map_err(|e| (e, CliExitCode::InternalError))?;
     let parent = output.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let staged = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
