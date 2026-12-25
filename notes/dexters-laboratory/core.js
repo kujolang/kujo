@@ -11,6 +11,8 @@ export function laboratory(bytes) {
     };
     const dye = allocate(760 * 256 * 4),
         ink = allocate(129 * 8);
+    const views = allocate(80);
+    let viewId = 0;
     const simulation = allocate(192 * 8),
         candidate = allocate(192 * 8),
         capacity = 1 + 8 * (4096 * 3 + 32),
@@ -52,6 +54,12 @@ export function laboratory(bytes) {
     const state = new Float64Array(e.memory.buffer, scope, 32);
     const stations = ["bench", "clasp", "coffee", "wall", "drawer", "inspect"];
     const controls = {
+        command: (action, value, graphics) =>
+            e.lab_command(scope, 32, p, size, action, value, +graphics),
+        get station() {
+            return stations[state[24]];
+        },
+
         state,
         input: (op, x = 0, y = 0, width = 0) => e.lab_input(scope, 32, p, size, op, x, y, width),
         visit: (name, graphics) => stations[e.lab_visit(scope, 32, stations.indexOf(name), +graphics)],
@@ -95,6 +103,7 @@ export function laboratory(bytes) {
                 ];
             }
         },
+        navigate: (op, x = 0, y = 0, r = 1) => e.lab_navigation(roomPtr, 64, op, x, y, r),
         visible: (i) => !!e.lab_visible(roomPtr, 64, i),
         board(right) {
             e.lab_board(layout, 256, +right);
@@ -106,12 +115,7 @@ export function laboratory(bytes) {
             return new Float64Array(e.memory.buffer, graph, (n + 1) * 16);
         },
         state: new Float64Array(e.memory.buffer, roomPtr, 64),
-        station: (name) =>
-            e.lab_station(
-                roomPtr,
-                64,
-                ["bench", "clasp", "coffee", "wall", "drawer", "inspect"].indexOf(name),
-            ),
+        station: (name) => e.lab_station(roomPtr, 64, stations.indexOf(name)),
         orbit: (x, y, z) => e.lab_orbit(roomPtr, 64, x, y, z),
         light: () => !!e.lab_light(roomPtr, 64),
         print: (t) => e.lab_print(roomPtr, 64, t),
@@ -137,16 +141,7 @@ export function laboratory(bytes) {
     const last = (id, kind) => e.lab_last(p, size, id, kind);
     function edit(op, x = 0, y = 0, u = 0, v = 0, w = 0) {
         const code = e.lab_edit(p, size, op, x, y, u, v, w);
-        if (code)
-            throw Error(
-                [
-                    "",
-                    "Keep both axes inside the slide.",
-                    "Drag at least one pixel.",
-                    "Width must be positive and cannot exceed length.",
-                    "Journal full. Export your work before starting a new study.",
-                ][code],
-            );
+        if (code) throw Error(text(7, code));
     }
     function rows(id, mode = 0) {
         const n = e.lab_records(p, size, offsets, 4096, id, mode);
@@ -158,38 +153,15 @@ export function laboratory(bytes) {
     }
     function summary(id, mode = 0) {
         e.lab_summary(p, size, synopsis, 14, id, mode);
-        const [
-            group,
-            number,
-            count,
-            selected,
-            revealed,
-            score,
-            status,
-            note,
-            mark,
-            max,
-            width,
-            undo,
-            redo,
-            file,
-        ] = new Float64Array(e.memory.buffer, synopsis, 14);
-        return {
-            group,
-            number,
-            count,
-            selected,
-            revealed,
-            score,
-            status,
-            note,
-            mark: mark ? a.slice(mark + 1, mark + 7) : null,
-            max,
-            width,
-            undo,
-            redo,
-            file,
-        };
+        const keys =
+            "group number count selected revealed score status note mark max width undo redo file".split(
+                " ",
+            );
+        const values = new Float64Array(e.memory.buffer, synopsis, 14);
+        const result = Object.fromEntries(keys.map((key, i) => [key, values[i]]));
+        const k = result.mark;
+        result.mark = k ? a.slice(k + 1, k + 7) : null;
+        return result;
     }
     function snapshot() {
         return {
@@ -274,6 +246,15 @@ export function laboratory(bytes) {
             shape: (i, seed, deg) => e.lab_perimeter(brushPtr, 4000, i, seed, deg),
         },
         touch: {
+            micro: e.lab_micrograph,
+            photo() {
+                if (viewId >= 2) throw Error("Too many photo viewers");
+                const ptr = views + 40 * viewId++;
+                return (...args) => {
+                    e.lab_photo_view(ptr, 5, ...args);
+                    return new Float64Array(e.memory.buffer, ptr, 3);
+                };
+            },
             pair(x, y, u, v) {
                 e.lab_pair(contact, 3, x, y, u, v);
                 const [cx, cy, d] = new Float64Array(e.memory.buffer, contact, 3);

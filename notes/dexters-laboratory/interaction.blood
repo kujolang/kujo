@@ -191,6 +191,10 @@ fn key_action(mut s: [f64], key: u32, step: f64, width: f64) -> u32 {
 
 @export("lab_input")
 pub fn input(mut s: [f64], a: [f64], op: u32, x: f64, y: f64, width: f64) -> u32 {
+    process_input(mut s, a, op, x, y, width)
+}
+
+fn process_input(mut s: [f64], a: [f64], op: u32, x: f64, y: f64, width: f64) -> u32 {
     if op == 0 {
         focus_slide(mut s, a, x != 0.0)
         return refresh_ui
@@ -259,6 +263,10 @@ const inspect_mode: u32 = 5
 
 @export("lab_visit")
 pub fn visit(mut s: [f64], requested: u32, graphics: u32) -> u32 {
+    enter_station(mut s, requested, graphics)
+}
+
+fn enter_station(mut s: [f64], requested: u32, graphics: u32) -> u32 {
     let mode = requested
     if mode > inspect_mode {
         mode = bench_mode
@@ -374,6 +382,10 @@ fn slide_counter(mut out: [u8], id: u32) -> u64 {
 
 @export("lab_ui_text")
 pub fn ui_text(s: [f64], a: [f64], mut out: [u8], field: u32) -> u32 {
+    ui_caption(s, a, mut out, field)
+}
+
+fn ui_caption(s: [f64], a: [f64], mut out: [u8], field: u32) -> u32 {
     let id = a[2].to_u32()
     let at: u64 = 0
     if field == 0 {

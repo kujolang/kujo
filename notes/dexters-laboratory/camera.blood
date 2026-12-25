@@ -23,6 +23,10 @@ pub fn station(mut s: [f64], mode: u32) {
 
 @export("lab_orbit")
 pub fn orbit(mut s: [f64], dx: f64, dy: f64, scale: f64) {
+    turn(mut s, dx, dy, scale)
+}
+
+fn turn(mut s: [f64], dx: f64, dy: f64, scale: f64) {
     let limit = if s[0] == 0.0 { std.f64.PI / 2.0 } else { 0.85 }
     s[1] = std.f64.clamp(s[1] + dx, -limit, limit)
     s[2] = std.f64.clamp(s[2] + dy, -0.1, 1.02)

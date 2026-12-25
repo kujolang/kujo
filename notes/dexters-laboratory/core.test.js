@@ -316,3 +316,28 @@ test("Board materials, textures and typesetting use stable native records", () =
     assert.equal(cork[0] - cork[1], 35);
     assert.equal(room.pixels(34, 128, 128)[3], 0);
 });
+test("Station controls use the same native commands for ray hits and keyboard controls", () => {
+    const { a, controls: u, room: r, touch: t } = lab();
+    u.input(0, 1);
+    assert.equal(u.command(5, 0, false), 2);
+    assert.equal(u.station, "inspect");
+    assert.equal(u.command(67, 0, true), 0);
+    assert.equal(u.command(75, 0, true), 10);
+    assert.deepEqual([...u.state.slice(26, 28)], [2, 3]);
+    assert.equal(u.command(33, 0, true), 2);
+    assert.equal(a[2], 2);
+    u.command(28, 3, true);
+    u.command(19, 0, true);
+    assert.deepEqual([...a.slice(2, 4)], [3, 2]);
+    assert.equal(u.command(29, 5, true), 9);
+    r.navigate(0, 40, 60);
+    assert.equal(r.navigate(1, 42, 61), 0);
+    assert.equal(r.navigate(2, 42, 61), 2);
+    r.navigate(0, 40, 60);
+    assert.equal(r.navigate(1, 60, 60), 1);
+    assert.equal(r.navigate(2, 60, 60), 0);
+    const zoom = t.photo();
+    zoom(0, 400, 400, 4, 0, 0, 0, 0, 1);
+    assert.deepEqual([...zoom(3, 400, 400, 4, 10, 20, 10, 20, 2)], [-10, -20, 2]);
+    assert.equal(t.micro(15, -1), 17);
+});

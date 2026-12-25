@@ -1,0 +1,167 @@
+namespace lab
+
+// Room pointer capture shares its 64-value allocation with the camera.
+// Slots 60..62 are free after the last slot tilt. A tap can only follow a
+// single down event, and crossing the drag threshold consumes it.
+const anchor_left: u64 = 60
+const anchor_top: u64 = 61
+const contact_phase: u64 = 62
+const idle_contact: f64 = 0.0
+const possible_pick: f64 = 1.0
+const turning: f64 = 2.0
+
+fn press(mut s: [f64], x: f64, y: f64) {
+    s[anchor_left] = x
+    s[anchor_top] = y
+    s[contact_phase] = possible_pick
+}
+
+fn orbit_pointer(mut s: [f64], x: f64, y: f64) -> u32 {
+    if s[contact_phase] == idle_contact {
+        return 0
+    }
+    let dx = x - s[anchor_left]
+    let dy = y - s[anchor_top]
+    if s[contact_phase] == possible_pick && distance(dx, dy) <= 3.0 {
+        return 0
+    }
+    s[contact_phase] = turning
+    s[anchor_left] = x
+    s[anchor_top] = y
+    turn(mut s, -dx * 0.004, dy * 0.004, 1.0)
+    1
+}
+
+fn release_pointer(mut s: [f64], x: f64, y: f64) -> u32 {
+    let state = s[contact_phase]
+    s[contact_phase] = idle_contact
+    if state != possible_pick {
+        return 0
+    }
+    let dx = x - s[anchor_left]
+    let dy = y - s[anchor_top]
+    if distance(dx, dy) > 3.0 {
+        return 0
+    }
+    2
+}
+
+fn orbit_key(mut s: [f64], key: u32) -> u32 {
+    if key == 0 {
+        turn(mut s, -0.07, 0.0, 1.0)
+    } else if key == 1 {
+        turn(mut s, 0.07, 0.0, 1.0)
+    } else if key == 2 {
+        turn(mut s, 0.0, 0.07, 1.0)
+    } else if key == 3 {
+        turn(mut s, 0.0, -0.07, 1.0)
+    } else if key == 4 {
+        turn(mut s, 0.0, 0.0, 0.9)
+    } else if key == 5 {
+        turn(mut s, 0.0, 0.0, 1.1)
+    } else {
+        return 0
+    }
+    1
+}
+
+// Return 0 for a consumed gesture, 1 to redraw, 2 to raycast.
+@export("lab_navigation")
+pub fn navigation(mut s: [f64], action: u32, x: f64, y: f64, ratio: f64) -> u32 {
+    if action == 0 {
+        press(mut s, x, y)
+        return 0
+    }
+    if action == 1 {
+        return orbit_pointer(mut s, x, y)
+    }
+    if action == 2 {
+        return release_pointer(mut s, x, y)
+    }
+    if action == 3 {
+        s[contact_phase] = idle_contact
+        return 0
+    }
+    if action == 4 {
+        s[contact_phase] = idle_contact
+        turn(mut s, -x * 0.002, y * 0.002, ratio)
+        return 1
+    }
+    if action == 5 {
+        return orbit_key(mut s, x.to_u32())
+    }
+    if action == 6 {
+        turn(mut s, 0.0, 0.0, std.f64.exp(x * 0.001))
+        return 1
+    }
+    0
+}
+
+// Zoomable photos have independent views. Keep the image coordinate
+// under the old pinch center at the new one, even during a diagonal pan.
+// Coordinate inputs are relative to the center of the viewer.
+fn photo_zoom(mut s: [f64], factor: f64, max_zoom: f64) {
+    let next = std.f64.clamp(s[2] * factor, 1.0, max_zoom)
+    s[2] = next
+}
+
+fn anchor_photo(mut s: [f64], x: f64, y: f64) {
+    s[3] = x - s[0]
+    s[4] = y - s[1]
+}
+
+fn zoom_photo(mut s: [f64], ratio: f64, max_zoom: f64, x: f64, y: f64, u: f64, v: f64) {
+    let before = s[2]
+    photo_zoom(mut s, ratio, max_zoom)
+    let scale = s[2] / before
+    s[0] = u - (x - s[0]) * scale
+    s[1] = v - (y - s[1]) * scale
+}
+
+fn reset_photo(mut s: [f64]) {
+    s[0] = 0.0
+    s[1] = 0.0
+    s[2] = 1.0
+    s[3] = 0.0
+    s[4] = 0.0
+}
+
+@export("lab_photo_view")
+pub fn photo_view(
+    mut s: [f64], op: u32, w: f64, h: f64, limit: f64,
+    x: f64, y: f64, u: f64, v: f64, ratio: f64
+) {
+    if s[2] < 1.0 || op == 0 {
+        reset_photo(mut s)
+    }
+    if op == 1 {
+        anchor_photo(mut s, x, y)
+    }
+    if op == 2 {
+        s[0] = x - s[3]
+        s[1] = y - s[4]
+    }
+    if op == 3 {
+        zoom_photo(mut s, ratio, limit, x, y, u, v)
+    }
+    if op == 4 {
+        let scale = std.f64.clamp(x, 1.0, limit) / s[2]
+        zoom_photo(mut s, scale, limit, 0.0, 0.0, 0.0, 0.0)
+    }
+    s[0] = constrain_axis(s[0], w * s[2], w)
+    s[1] = constrain_axis(s[1], h * s[2], h)
+}
+
+@export("lab_micrograph")
+pub fn micrograph(id: u32, direction: i32) -> u32 {
+    if id < 15 || id > 17 {
+        return 15
+    }
+    if direction > 0 {
+        return if id == 17 { 15 } else { id + 1 }
+    }
+    if direction < 0 {
+        return if id == 15 { 17 } else { id - 1 }
+    }
+    id
+}

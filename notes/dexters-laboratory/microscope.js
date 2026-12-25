@@ -6,59 +6,56 @@ export function microscope(touch, photos, images, place) {
         photo = $("microImage"),
         dial = $("magnify"),
         dialog = $("microscope");
-    let i = 2;
+    let i = 15;
     const reset = bindZoom(touch, field, photo, dial);
     function change(next) {
         i = next;
-        photo.src = images[i].src;
-        $("microName").textContent = photos[i].title;
-        credit($("microCredit"), photos[i]);
+        photo.src = images[i - 13].src;
+        $("microName").textContent = photos[i - 13].title;
+        credit($("microCredit"), photos[i - 13]);
         reset();
     }
-    $("microPrev").onclick = () => change(i === 2 ? 4 : i - 1);
-    $("microNext").onclick = () => change(i === 4 ? 2 : i + 1);
+    $("microPrev").onclick = () => change(touch.micro(i, -1));
+    $("microNext").onclick = () => change(touch.micro(i, 1));
     $("loadPhoto").onclick = () => {
         dialog.close();
-        place(i + 13);
+        place(i);
     };
     return (id) => {
-        change(id >= 15 && id <= 17 ? id - 13 : 2);
+        change(touch.micro(id, 0));
         dialog.showModal();
     };
 }
 
 export function bindZoom(touch, field, photo, dial) {
-    let x = 0,
-        y = 0,
-        origin;
-    function paint() {
-        const w = field.clientWidth;
-        x = touch.pan(x, w * Number(dial.value), w);
-        y = touch.pan(y, w * Number(dial.value), w);
-        photo.style.transform = "translate(" + x + "px," + y + "px) scale(" + dial.value + ")";
+    const transform = touch.photo();
+    function paint(op, x = 0, y = 0, u = 0, v = 0, r = 1) {
+        const [left, top, scale] = transform(
+            op,
+            field.clientWidth,
+            field.clientHeight,
+            +dial.max,
+            x,
+            y,
+            u,
+            v,
+            r,
+        );
+        dial.value = scale;
+        photo.style.transform = "translate(" + left + "px," + top + "px) scale(" + scale + ")";
     }
-    dial.oninput = paint;
+    dial.oninput = () => paint(4, +dial.value);
     gestures(touch, field, {
-        start(e) {
-            origin = [e.clientX - x, e.clientY - y];
-        },
-        move(e) {
-            x = e.clientX - origin[0];
-            y = e.clientY - origin[1];
-            paint();
-        },
+        start: (e) => paint(1, e.clientX, e.clientY),
+        move: (e) => paint(2, e.clientX, e.clientY),
         end() {},
         cancel() {},
         pinch(a, b) {
-            dial.value = (Number(dial.value) * b.d) / a.d;
-            x += b.x - a.x;
-            y += b.y - a.y;
-            paint();
+            const box = field.getBoundingClientRect(),
+                x = box.left + box.width / 2,
+                y = box.top + box.height / 2;
+            paint(3, a.x - x, a.y - y, b.x - x, b.y - y, b.d / a.d);
         },
     });
-    return () => {
-        x = y = 0;
-        dial.value = 1;
-        paint();
-    };
+    return () => paint(0);
 }

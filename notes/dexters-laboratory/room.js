@@ -105,7 +105,7 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
     const nodes = [scene],
         handles = [],
         model = engine.model();
-    const actions = " inspect drawer clasp lens wall report sheet spill lamp coffee".split(" ");
+
     for (let i = 16; i < model.length; i += 16) {
         const [shape, parent, material, x, y, z, w, h, d, r, rx, ry, rz, action, handle, index] =
             model.subarray(i, i + 16);
@@ -147,12 +147,7 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
         nodes.push(obj);
         if (shape !== 6) obj.rotation.set(rx, ry, rz);
         if (handle) handles[handle] = obj;
-        obj.name =
-            action >= 64
-                ? "case:" + Math.floor((action - 64) / 4) + ":" + (action % 4)
-                : action >= 32
-                  ? "slide" + (action - 31)
-                  : actions[action];
+        obj.userData.action = action;
     }
     // Venetian light in world space, shared across furniture and architecture.
     for (let m of banded) {
@@ -351,8 +346,8 @@ export function makeRoom(canvas, bay, images, engine, slides, gallery) {
             let hidden = false;
             for (let parent = o; parent; parent = parent.parent) if (!parent.visible) hidden = true;
             if (hidden) continue;
-            while (o && !o.name) o = o.parent;
-            if (o && o.visible && mode !== "wall") return o.name;
+            while (o && !o.userData.action) o = o.parent;
+            if (o && o.visible && mode !== "wall") return o.userData.action;
         }
     }
     function render(now, id, open, reduced) {

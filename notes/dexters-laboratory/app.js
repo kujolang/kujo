@@ -88,8 +88,9 @@ async function start() {
         images.push(thumbnail);
     }
     const openLens = microscope(lab.touch, photos, photoImages, (n) => {
-        select(n, 0);
-        go("bench");
+        lab.select(n, 0);
+        ui.input(0, 1);
+        run(11);
     });
     lab.select(18);
     const plate = document.createElement("canvas");
@@ -162,8 +163,9 @@ async function start() {
     }
     const gallery = caseGallery(lab, cases, photoImages.slice(5));
     const openCase = dossier(lab, gallery, historyLine, (slide, showReport, compare = 0) => {
-        select(slide, compare);
-        go(showReport ? "bench" : "inspect");
+        lab.select(slide, compare);
+        ui.input(0, 1);
+        run(showReport ? 11 : 1);
         if (showReport) report(true);
     });
     let room;
@@ -262,7 +264,7 @@ async function start() {
         $("#counter").textContent = ui.label(2);
         credit($("#photoCredit"), photo);
         $("#reveal").hidden = $("#wallReveal").hidden = !!photo;
-        $("#mode").selectedIndex = priorMode = info.selected;
+        $("#mode").selectedIndex = priorMode = ui.state[25] = info.selected;
         $("#title").textContent = name;
         $("#question").textContent = q;
         $("#help").textContent = text(2, tool, 1);
@@ -297,71 +299,37 @@ async function start() {
         draw();
         save();
     }
-    function edit(...args) {
-        try {
-            const prev = id();
-            lab.edit(...args);
-            if (other() === id()) lab.select(id());
-            if (prev !== id()) ui.input(0, 1);
-            update();
-            return true;
-        } catch (error) {
-            alertUser(error.message);
-            optics();
-            return false;
-        }
-    }
-    function select(i, compare = other()) {
-        const changed = i !== id();
-        if (changed) draw(1250);
-        lab.select(i, compare);
-        ui.input(0, +changed);
-        update();
-    }
-    function go(name) {
+    const openTrial = reconstruction(lab, save);
+    function run(action, value = 0) {
         $("#tip").hidden = true;
-        if (name.startsWith("case:")) {
-            const [, index, n] = name.split(":");
-            return openCase(+index, +n);
+        const result = ui.command(action, value, !!room);
+        if (result < 0) {
+            alertUser(text(7, -result));
+            return update();
         }
-        if (name === "lens") {
-            openLens(id());
-            return;
-        }
-        if (name === "spill") {
-            spill($("#film"), lab, reduced.checked);
-            return;
-        }
-        if (name === "sheet") {
-            report(true);
-            return;
-        }
-        if (name === "lamp") {
+        if (result === 4) return openLens(id());
+        if (result === 5 || result === 6) return report(result === 6);
+        if (result === 7) return spill($("#film"), lab, reduced.checked);
+        if (result === 8) {
             alertUser(room.switchLight() ? "Night shift · 11:47 PM" : "Day shift · 6:12 AM");
-            draw();
-            return;
+            return draw();
         }
-
-        if (name === "report") {
-            report();
-            return;
+        if (result === 9) {
+            $("#mode").selectedIndex = priorMode;
+            return openTrial();
         }
-        if (name.startsWith("slide")) {
-            select(Number(name.slice(5)));
-            name = "bench";
+        if (result === 10) return openCase(ui.state[26], ui.state[27]);
+        if (result === 11) {
+            $("#zoom").value = 1;
+            return optics();
         }
-        station = ui.visit(name, !!room);
-        room?.view(station);
+        if (result === 2) {
+            station = ui.station;
+            room?.view(station);
+            draw(1250);
+        }
+        if (result === 3) draw(1250);
         update();
-        draw(850);
-    }
-    function reveal() {
-        const op = lab.revealAction($("#mode").selectedIndex === 2);
-        if (!op) {
-            alertUser("Commit a mark before revealing the reference.");
-            return;
-        }
-        edit(op);
     }
     $("#compare").add(new Option("Compare…", 0));
     studies.forEach(([name], i) => {
@@ -370,78 +338,33 @@ async function start() {
         b.value = n;
         b.title = name;
         b.innerHTML = '<img alt="" src="' + images[i].toDataURL() + '">' + num(n);
-        b.onclick = () => {
-            select(n);
-            go("bench");
-        };
+        b.onclick = () => run(n + 31);
         $(n >= 18 ? "#patterns" : photoFor(n) ? "#photos" : "#slides").append(b);
         $("#choose").add(new Option(num(n) + " · " + name, n));
         $("#compare").add(new Option(num(n) + " · " + name, n));
     });
-    document.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
-    document.querySelectorAll("[data-tool]").forEach(
-        (b) =>
-            (b.onclick = () => {
-                ui.input(1, Number(b.dataset.tool));
-                update();
-            }),
-    );
-    $("#choose").onchange = (e) => select(Number(e.target.value));
-    $("#prev").onclick = () => select(lab.prev(id()));
-    $("#next").onclick = () => select(lab.next(id(), 0));
-    $("#advance").onclick = () => (lab.next(id(), 1) ? select(lab.next(id(), 1)) : report());
-    $("#compare").onchange = (e) => select(id(), Number(e.target.value));
-    $("#swap").onclick = () => select(other(), id());
-    $("#overlay").onclick = () => {
-        ui.input(11);
-        update();
-    };
-    $("#undo").onclick = () => edit(9);
-    $("#redo").onclick = () => edit(10);
-    $("#clear").onclick = () => edit(5);
-    $("#reveal").onclick = $("#wallReveal").onclick = reveal;
-    $("#alternate").onclick = () => {
-        ui.input(12);
-        update();
-    };
-    $("#wallFlag").onclick = () => {
-        ui.input(13);
-        update();
-    };
+    for (let action = 1; action <= 31; action++) {
+        const selector = text(5, action);
+        if (!selector) continue;
+        for (const el of document.querySelectorAll(selector)) {
+            if (el.tagName === "SELECT")
+                el.onchange = () => run(action, el.id === "mode" ? el.selectedIndex : +el.value);
+            else el.onclick = () => run(action);
+        }
+    }
     $("#width").oninput = (e) => {
         $("#amount").textContent = e.target.value;
         input(8);
     };
     $("#width").onchange = () => input(9);
-    $("#fit").onclick = () => {
-        $("#zoom").value = 1;
-        $("#zoom").oninput();
-    };
     $("#zoom").oninput = () => {
         ui.input(10);
         optics();
     };
     $("#notes").onchange = (e) => {
         notes.push(e.target.value);
-        edit(7, 0, 0, 0, 0, notes.length - 1);
+        run(30, notes.length - 1);
     };
-    const openTrial = reconstruction(lab, save);
-
-    $("#mode").onchange = () => {
-        if ($("#mode").selectedIndex === 5) {
-            $("#mode").selectedIndex = priorMode;
-            openTrial();
-            return;
-        }
-        const target = lab.mode($("#mode").selectedIndex);
-        if (!target) {
-            $("#mode").selectedIndex = 0;
-            alertUser("Journal full. Export your study before starting a challenge.");
-            return update();
-        }
-        select(target, target === id() && !photoFor(id()) ? other() : 0);
-    };
-    $("#reset").onclick = () => go("bench");
     $("#settings").onclick = () => $("#options").showModal();
     reduced.onchange = () => {
         save();
@@ -450,83 +373,44 @@ async function start() {
     document
         .querySelectorAll("[data-close]")
         .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
-    let down = null,
-        moved = false,
-        hover;
+    let hover;
+    const navigate = (...args) => {
+        const effect = lab.room.navigate(...args);
+        if (effect === 1) draw();
+        return effect;
+    };
     gestures(lab.touch, stage, {
         start(e) {
-            down = [e.clientX, e.clientY];
-            moved = false;
-            stage.setPointerCapture(e.pointerId);
+            navigate(0, e.clientX, e.clientY);
             $("#tip").hidden = true;
         },
-        move(e) {
-            if (!room) return;
-            const x = e.clientX,
-                y = e.clientY;
-            if (down) {
-                const dx = x - down[0],
-                    dy = y - down[1];
-                if (moved || Math.hypot(dx, dy) > 3) {
-                    moved = true;
-                    room.orbit(-dx * 0.004, dy * 0.004, 1);
-                    down = [x, y];
-                    draw();
-                }
-                return;
-            }
+        move: (e) => navigate(1, e.clientX, e.clientY),
+        end(e) {
+            if (navigate(2, e.clientX, e.clientY) !== 2) return;
+            const hit = room?.pick(e.clientX, e.clientY);
+            if (typeof hit === "number") run(hit);
+            else if (hit) input(14, ...hit);
         },
-        pinch(a, b) {
-            room?.orbit((a.x - b.x) * 0.002, (b.y - a.y) * 0.002, a.d / b.d);
-            draw();
-        },
-        hover(e) {
-            const x = e.clientX,
-                y = e.clientY;
+        cancel: () => navigate(3),
+        pinch: (a, b) => navigate(4, b.x - a.x, b.y - a.y, a.d / b.d),
+        hover({ clientX: x, clientY: y }) {
             if (!room || hover || station === "wall") return;
             hover = requestAnimationFrame(() => {
                 hover = 0;
-                const pick = room.pick(x, y),
-                    tip = $("#tip");
-                tip.hidden = typeof pick !== "string" || !!down;
+                const tip = $("#tip"),
+                    hit = room.pick(x, y);
+                tip.hidden = !hit || !!lab.room.state[62];
                 stage.style.cursor = tip.hidden ? "grab" : "pointer";
                 if (tip.hidden) return;
-                tip.textContent = pick.startsWith("case:")
-                    ? "Open case file"
-                    : pick.startsWith("slide")
-                      ? "Load " + num(pick.slice(5))
-                      : {
-                            inspect: "Inspect specimen",
-                            drawer: "Slide archive",
-                            wall: "Thread wall",
-                            report: "File report",
-                            clasp: "Brass latch",
-                            coffee: "Coffee break",
-                            lamp: "Desk lamp",
-                            sheet: "Folded report",
-                            lens: "Eyepiece",
-                            spill: "Sample vial",
-                        }[pick];
+                tip.textContent = text(6, hit);
                 tip.style.left = Math.min(innerWidth - 145, x + 14) + "px";
                 tip.style.top = y + 16 + "px";
             });
         },
-        cancel() {
-            down = null;
-            moved = true;
-        },
-        end(e) {
-            down = null;
-            if (moved || !room) return;
-            const hit = room.pick(e.clientX, e.clientY);
-            if (typeof hit === "string") go(hit);
-            else if (hit) input(14, ...hit);
-        },
     });
     stage.onwheel = (e) => {
         e.preventDefault();
-        room?.orbit(0, 0, Math.exp(e.deltaY * 0.001));
-        draw();
+        navigate(6, e.deltaY);
     };
     function input(op, x = 0, y = 0) {
         const effect = ui.input(op, x, y, Number($("#width").value));
@@ -535,14 +419,12 @@ async function start() {
             optics();
         }
         if (effect === 2 || effect === 3) {
-            const row = ui.state.slice(10, 16);
             if (effect === 3) {
                 const reason = prompt("Why exclude this area?", ui.label(7));
                 if (!reason?.trim()) return optics();
                 notes.push(reason.trim().slice(0, 1600));
-                row[5] = notes.length - 1;
             }
-            if (!edit(...row)) update();
+            run(53, notes.length - 1);
         }
         if (effect === 4) update();
     }
@@ -578,24 +460,16 @@ async function start() {
         }
         if ($("dialog[open]")) return;
         if (station !== "inspect" && e.target === document.body && room) {
-            const move = {
-                ArrowLeft: [-0.07, 0, 1],
-                ArrowRight: [0.07, 0, 1],
-                ArrowUp: [0, 0.07, 1],
-                ArrowDown: [0, -0.07, 1],
-                "+": [0, 0, 0.9],
-                "-": [0, 0, 1.1],
-            }[e.key];
-            if (move) {
+            const key = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "-"].indexOf(e.key);
+            if (key >= 0) {
                 e.preventDefault();
-                room.orbit(...move);
-                draw();
+                navigate(5, key);
                 return;
             }
         }
         if (e.key !== "Escape") return;
         if (ui.drag) input(6);
-        else go("bench");
+        else run(11);
     };
     function result() {
         const rows = lab.rows(id(), 1),
@@ -686,7 +560,7 @@ async function start() {
     $("#print").onclick = () => window.print();
     $("#archive").onclick = () => {
         $("#report").close();
-        go("bench");
+        run(11);
         room?.print();
         draw(1100);
         alertUser(save() ? "Filed on this device." : "Use Save study to keep a copy.");
@@ -702,7 +576,7 @@ async function start() {
             ui.input(0, 1);
             locked = false;
             $("#options").close();
-            go("bench");
+            run(11);
         } catch {
             alert("Incompatible study. The current journal was preserved.");
         } finally {
@@ -715,8 +589,8 @@ async function start() {
         notes = [""];
         locked = false;
         $("#options").close();
-        select(1);
-        go("bench");
+        ui.input(0, 1);
+        run(11);
     };
     window.onresize = () => {
         optics();

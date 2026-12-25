@@ -1,0 +1,387 @@
+namespace lab
+
+// Action numbers 1 through 10 are shared with the physical pick targets.
+// 32..52 load a slide. 64..75 address a pinned photograph or memo.
+const home: u32 = 11
+const choose_tool: u32 = 12
+const back_one: u32 = 16
+const forward_one: u32 = 17
+const guided_next: u32 = 18
+const compare_swap: u32 = 19
+const compare_overlay: u32 = 20
+const undo_edit: u32 = 21
+const redo_edit: u32 = 22
+const clear_slide: u32 = 23
+const reveal_key: u32 = 24
+const alternate_lines: u32 = 25
+const flag_point: u32 = 26
+const select_primary: u32 = 27
+const select_secondary: u32 = 28
+const change_mode: u32 = 29
+const note_changed: u32 = 30
+const fit_view: u32 = 31
+
+// These are browser effects, not journal operations. Do not add undo
+// entries when a user opens a dialog or changes camera stations.
+const render_study: i32 = 1
+const render_station: i32 = 2
+const render_transfer: i32 = 3
+const show_lens: i32 = 4
+const show_report: i32 = 5
+const show_paper: i32 = 6
+const show_spill: i32 = 7
+const toggle_light: i32 = 8
+const show_trial: i32 = 9
+const show_case: i32 = 10
+const fit_optics: i32 = 11
+
+fn trigger(action: u32) -> str {
+    if action == pick_inspect {
+        return "[data-go=inspect]"
+    }
+    if action == pick_drawer {
+        return "[data-go=drawer]"
+    }
+    if action == pick_wall {
+        return "[data-go=wall]"
+    }
+    if action == pick_report {
+        return "[data-go=report]"
+    }
+    if action == home {
+        return "[data-go=bench],#reset"
+    }
+    if action == choose_tool {
+        return "[data-tool='1']"
+    }
+    if action == choose_tool + 1 {
+        return "[data-tool='2']"
+    }
+    if action == choose_tool + 2 {
+        return "[data-tool='3']"
+    }
+    if action == choose_tool + 3 {
+        return "[data-tool='4']"
+    }
+    if action == back_one {
+        return "#prev"
+    }
+    if action == forward_one {
+        return "#next"
+    }
+    if action == guided_next {
+        return "#advance"
+    }
+    if action == compare_swap {
+        return "#swap"
+    }
+    if action == compare_overlay {
+        return "#overlay"
+    }
+    if action == undo_edit {
+        return "#undo"
+    }
+    if action == redo_edit {
+        return "#redo"
+    }
+    if action == clear_slide {
+        return "#clear"
+    }
+    if action == reveal_key {
+        return "#reveal,#wallReveal"
+    }
+    if action == alternate_lines {
+        return "#alternate"
+    }
+    if action == flag_point {
+        return "#wallFlag"
+    }
+    if action == select_primary {
+        return "#choose"
+    }
+    if action == select_secondary {
+        return "#compare"
+    }
+    if action == change_mode {
+        return "#mode"
+    }
+    if action == fit_view {
+        return "#fit"
+    }
+    ""
+}
+
+fn hint(action: u32) -> str {
+    if action == pick_inspect {
+        return "Inspect specimen"
+    }
+    if action == pick_drawer {
+        return "Slide archive"
+    }
+    if action == pick_clasp {
+        return "Brass latch"
+    }
+    if action == pick_lens {
+        return "Eyepiece"
+    }
+    if action == pick_wall {
+        return "Thread wall"
+    }
+    if action == pick_report {
+        return "File report"
+    }
+    if action == pick_sheet {
+        return "Folded report"
+    }
+    if action == pick_spill {
+        return "Sample vial"
+    }
+    if action == pick_lamp {
+        return "Desk lamp"
+    }
+    if action == pick_coffee {
+        return "Coffee break"
+    }
+    if action >= 64 && action < 76 {
+        return "Open case file"
+    }
+    ""
+}
+
+fn error_text(code: u32) -> str {
+    if code == 1 {
+        return "Keep both axes inside the slide."
+    }
+    if code == 2 {
+        return "Drag at least one pixel."
+    }
+    if code == 3 {
+        return "Width must be positive and cannot exceed length."
+    }
+    if code == 4 {
+        return "Journal full. Export your work before starting a new study."
+    }
+    if code == 5 {
+        return "Commit a mark before revealing the reference."
+    }
+    if code == 6 {
+        return "Journal full. Export your study before starting a challenge."
+    }
+    if code == 7 {
+        return "Invalid notes"
+    }
+    if code == 8 {
+        return "Incompatible study"
+    }
+    if code == 9 {
+        return "Invalid journal entry"
+    }
+    if code == 10 {
+        return "Invalid exercise"
+    }
+    "Unavailable action"
+}
+
+fn activation(mut out: [u8], action: u32) -> u64 {
+    if action >= 32 && action <= 52 {
+        let at = append(mut out, 0, "Load ")
+        return plate_name(mut out, at, action - 31)
+    }
+    append(mut out, 0, hint(action))
+}
+
+fn set_primary(mut s: [f64], mut a: [f64], id: u32, compare: u32) -> i32 {
+    let old = a[2]
+    select_slide(mut a, id, compare)
+    let changed = old != a[2]
+    focus_slide(mut s, a, changed)
+    if changed {
+        return render_transfer
+    }
+    render_study
+}
+
+fn apply_edit(
+    mut s: [f64], mut a: [f64], op: u32,
+    x: f64, y: f64, u: f64, v: f64, width: f64
+) -> i32 {
+    let old = a[2]
+    let result = edit(mut a, op, x, y, u, v, width)
+    if result != 0 {
+        return -result
+    }
+    // Undo may select the comparison slide. Never leave the same image
+    // in both panes, and never keep a preview attached to the old image.
+    if a[2] == a[3] {
+        a[3] = 0.0
+    }
+    if old != a[2] {
+        focus_slide(mut s, a, true)
+        return render_transfer
+    }
+    render_study
+}
+
+fn choose_mode(mut s: [f64], mut a: [f64], mode: u32) -> i32 {
+    if mode == 5 {
+        return show_trial
+    }
+    let target = set_mode(mut a, mode)
+    if target == 0 {
+        return -6
+    }
+    let keep = target == a[2].to_u32() && category(target) == 0
+    let other = if keep { a[3].to_u32() } else { 0 }
+    s[25] = mode.to_f64()
+    set_primary(mut s, mut a, target, other)
+}
+
+fn station_for(action: u32) -> u32 {
+    if action == pick_inspect {
+        return inspect_mode
+    }
+    if action == pick_drawer {
+        return drawer_mode
+    }
+    if action == pick_clasp {
+        return clasp_mode
+    }
+    if action == pick_wall {
+        return wall_mode
+    }
+    if action == pick_coffee {
+        return coffee_mode
+    }
+    bench_mode
+}
+
+fn navigate(mut s: [f64], action: u32, graphics: u32) -> i32 {
+    let _ = enter_station(mut s, station_for(action), graphics)
+    render_station
+}
+
+fn select_action(mut s: [f64], mut a: [f64], action: u32, value: u32) -> i32 {
+    let id = a[2].to_u32()
+    let compare = a[3].to_u32()
+    if action == select_primary {
+        return set_primary(mut s, mut a, value, compare)
+    }
+    if action == select_secondary {
+        return set_primary(mut s, mut a, id, value)
+    }
+    if action == compare_swap && compare != 0 {
+        return set_primary(mut s, mut a, compare, id)
+    }
+    if action == back_one {
+        return set_primary(mut s, mut a, previous_slide(id), compare)
+    }
+    if action == forward_one {
+        return set_primary(mut s, mut a, next(id, 0), compare)
+    }
+    if action == guided_next {
+        let target = next(id, 1)
+        if target == 0 {
+            return show_report
+        }
+        return set_primary(mut s, mut a, target, compare)
+    }
+    0
+}
+
+fn action_tool(mut s: [f64], a: [f64], action: u32) -> i32 {
+    if action >= choose_tool && action < choose_tool + 4 {
+        change_tool(mut s, 1 + action - choose_tool)
+    }
+    if action == compare_overlay {
+        process_input(mut s, a, 11, 0.0, 0.0, 0.0)
+    }
+    if action == alternate_lines {
+        process_input(mut s, a, 12, 0.0, 0.0, 0.0)
+    }
+    if action == flag_point {
+        process_input(mut s, a, 13, 0.0, 0.0, 0.0)
+    }
+    if action == fit_view {
+        reset_pan(mut s)
+        return fit_optics
+    }
+    render_study
+}
+
+fn record_action(mut s: [f64], mut a: [f64], action: u32, value: u32) -> i32 {
+    let op: u32 = 0
+    if action == note_changed {
+        return apply_edit(mut s, mut a, 7, 0.0, 0.0, 0.0, 0.0, value.to_f64())
+    }
+    if action == undo_edit {
+        op = 9
+    }
+    if action == redo_edit {
+        op = 10
+    }
+    if action == clear_slide {
+        op = 5
+    }
+    if action == reveal_key {
+        let challenge = if s[25] == 2.0 { 1 } else { 0 }
+        op = toggle_reference(a, challenge)
+    }
+    if op == 0 {
+        return -5
+    }
+    apply_edit(mut s, mut a, op, 0.0, 0.0, 0.0, 0.0, 0.0)
+}
+
+@export("lab_command")
+pub fn command(mut s: [f64], mut a: [f64], action: u32, value: u32, graphics: u32) -> i32 {
+    if action == pick_lens {
+        return show_lens
+    }
+    if action == pick_report {
+        return show_report
+    }
+    if action == pick_sheet {
+        return show_paper
+    }
+    if action == pick_spill {
+        return show_spill
+    }
+    if action == pick_lamp {
+        return toggle_light
+    }
+    if action >= 64 && action < 76 {
+        let file = (action - 64) / 4
+        let slot = action % 4
+        if linked_slide(file + 1, slot) == 0 {
+            return 0
+        }
+        s[26] = file.to_f64()
+        s[27] = slot.to_f64()
+        return show_case
+    }
+    if action >= 32 && action <= 52 {
+        set_primary(mut s, mut a, action - 31, a[3].to_u32())
+        return navigate(mut s, home, graphics)
+    }
+    if action > 0 && action <= home {
+        return navigate(mut s, action, graphics)
+    }
+    if action == change_mode {
+        return choose_mode(mut s, mut a, value)
+    }
+    if action >= back_one && action <= compare_swap {
+        return select_action(mut s, mut a, action, value)
+    }
+    if action == select_primary || action == select_secondary {
+        return select_action(mut s, mut a, action, value)
+    }
+    if action >= undo_edit && action <= reveal_key || action == note_changed {
+        return record_action(mut s, mut a, action, value)
+    }
+    if action == 53 {
+        let op = s[10].to_u32()
+        let width = if op == 4 { value.to_f64() } else { s[15] }
+        return apply_edit(mut s, mut a, op, s[11], s[12], s[13], s[14], width)
+    }
+    action_tool(mut s, a, action)
+}
