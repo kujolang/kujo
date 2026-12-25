@@ -1,0 +1,809 @@
+{
+  "cpu": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz",
+  "kernel": "7.0.0-48-generic",
+  "tools": {
+    "echo": {
+      "version": "echo (GNU coreutils) 9.4",
+      "reference": "/tmp/kujo-b2/reference/echo",
+      "passed": 38,
+      "failures": [],
+      "identity": [
+        [
+          "C",
+          "--help",
+          "Usage: echo [-neE] [STRING]...\nPrint arguments separated by spaces. -e enables escapes.\n",
+          "Usage: echo [SHORT-OPTION]... [STRING]...\n  or:  echo LONG-OPTION\nEcho the STRING(s) to standard output.\n\n  -n             do not output the trailing newline\n  -e             enable interpretation of backslash escapes\n  -E             disable interpretation of backslash escapes (default)\n      --help        display this help and exit\n      --version     output version information and exit\n\nIf -e is in effect, the following sequences are recognized:\n\n  \\\\      backslash\n  \\a      alert (BEL)\n  \\b      backspace\n  \\c      produce no further output\n  \\e      escape\n  \\f      form feed\n  \\n      new line\n  \\r      carriage return\n  \\t      horizontal tab\n  \\v      vertical tab\n  \\0NNN   byte with octal value NNN (1 to 3 digits)\n  \\xHH    byte with hexadecimal value HH (1 to 2 digits)\n\nNOTE: your shell may have its own version of echo, which usually supersedes\nthe version described here.  Please refer to your shell's documentation\nfor details about the options it supports.\n\nNOTE: printf(1) is a preferred alternative,\nwhich does not have issues outputting option-like strings.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/echo>\nor available locally via: info '(coreutils) echo invocation'\n"
+        ],
+        [
+          "C",
+          "--version",
+          "echo (Kujo Tiny Builds) experimental\n",
+          "echo (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Brian Fox and Chet Ramey.\n"
+        ],
+        [
+          "C.utf8",
+          "--help",
+          "Usage: echo [-neE] [STRING]...\nPrint arguments separated by spaces. -e enables escapes.\n",
+          "Usage: echo [SHORT-OPTION]... [STRING]...\n  or:  echo LONG-OPTION\nEcho the STRING(s) to standard output.\n\n  -n             do not output the trailing newline\n  -e             enable interpretation of backslash escapes\n  -E             disable interpretation of backslash escapes (default)\n      --help        display this help and exit\n      --version     output version information and exit\n\nIf -e is in effect, the following sequences are recognized:\n\n  \\\\      backslash\n  \\a      alert (BEL)\n  \\b      backspace\n  \\c      produce no further output\n  \\e      escape\n  \\f      form feed\n  \\n      new line\n  \\r      carriage return\n  \\t      horizontal tab\n  \\v      vertical tab\n  \\0NNN   byte with octal value NNN (1 to 3 digits)\n  \\xHH    byte with hexadecimal value HH (1 to 2 digits)\n\nNOTE: your shell may have its own version of echo, which usually supersedes\nthe version described here.  Please refer to your shell's documentation\nfor details about the options it supports.\n\nNOTE: printf(1) is a preferred alternative,\nwhich does not have issues outputting option-like strings.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/echo>\nor available locally via: info '(coreutils) echo invocation'\n"
+        ],
+        [
+          "C.utf8",
+          "--version",
+          "echo (Kujo Tiny Builds) experimental\n",
+          "echo (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Brian Fox and Chet Ramey.\n"
+        ]
+      ],
+      "sizes": [
+        3079,
+        46792
+      ],
+      "sha256": [
+        "cb2739240f8ce862672bf1bc7ddf4c5761e209ec0bdc597db7e3eeacd6514321",
+        "d1c664fe8a7dd405a8c0b279aa1522114064e361553ae141ed325037f40592b6"
+      ],
+      "argv": [
+        "Kujo",
+        "tiny builds"
+      ],
+      "bytes": 0,
+      "samples_ns": [
+        [
+          638825,
+          621139,
+          698030,
+          1518842,
+          849202,
+          765072,
+          717799,
+          924602,
+          791634,
+          789365,
+          744064,
+          1103484,
+          780253,
+          919477,
+          1175338,
+          1395991,
+          894281,
+          1308149,
+          1537904,
+          875113,
+          895530,
+          719969,
+          673946,
+          1877830,
+          2155548,
+          1067770,
+          840003,
+          717051,
+          735013,
+          822643
+        ],
+        [
+          2151072,
+          1958627,
+          2400664,
+          4440554,
+          2299774,
+          2186223,
+          2115971,
+          2284876,
+          2496198,
+          2149995,
+          1891742,
+          2068752,
+          2698610,
+          2358294,
+          4084432,
+          3300315,
+          2128953,
+          2457699,
+          3972725,
+          2370218,
+          1828128,
+          2188663,
+          2133557,
+          2508896,
+          2666163,
+          2525893,
+          2345755,
+          2272609,
+          2073803,
+          2177937
+        ]
+      ],
+      "medians_ns": [
+        844602.5,
+        2292325.0
+      ]
+    },
+    "yes": {
+      "version": "yes (GNU coreutils) 9.4",
+      "reference": "/tmp/kujo-b2/reference/yes",
+      "passed": 16,
+      "failures": [],
+      "identity": [
+        [
+          "C",
+          "--help",
+          "Usage: yes [STRING]...\nRepeat a line until the output closes.\n",
+          "Usage: yes [STRING]...\n  or:  yes OPTION\nRepeatedly output a line with all specified STRING(s), or 'y'.\n\n      --help        display this help and exit\n      --version     output version information and exit\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/yes>\nor available locally via: info '(coreutils) yes invocation'\n"
+        ],
+        [
+          "C",
+          "--version",
+          "yes (Kujo Tiny Builds) experimental\n",
+          "yes (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by David MacKenzie.\n"
+        ],
+        [
+          "C.utf8",
+          "--help",
+          "Usage: yes [STRING]...\nRepeat a line until the output closes.\n",
+          "Usage: yes [STRING]...\n  or:  yes OPTION\nRepeatedly output a line with all specified STRING(s), or 'y'.\n\n      --help        display this help and exit\n      --version     output version information and exit\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/yes>\nor available locally via: info '(coreutils) yes invocation'\n"
+        ],
+        [
+          "C.utf8",
+          "--version",
+          "yes (Kujo Tiny Builds) experimental\n",
+          "yes (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by David MacKenzie.\n"
+        ]
+      ],
+      "sizes": [
+        1930,
+        42888
+      ],
+      "sha256": [
+        "59ffc5cbd8674467ff5f5a059413a2860fa35d6c9880ca58b1b2e91982b8b874",
+        "15c8bc95673d41e6a51b76d5b3bced3309020e78b291f1a173e7d781e1c8aff9"
+      ],
+      "argv": [
+        "Kujo"
+      ],
+      "bytes": 1048576,
+      "samples_ns": [
+        [
+          4877113,
+          3582251,
+          3807992,
+          3099770,
+          5104542,
+          4447462,
+          5372129,
+          4631922,
+          4721310,
+          4972047,
+          4751517,
+          4586233,
+          5041240,
+          5287046,
+          3024960,
+          3204371,
+          3966989,
+          3505828,
+          3739461,
+          4468067,
+          1890435,
+          1316207,
+          3866415,
+          3182775,
+          3037762,
+          4138864,
+          4926059,
+          3435916,
+          4359798,
+          5075512
+        ],
+        [
+          3215626,
+          3976416,
+          4911497,
+          3166802,
+          5993567,
+          3806283,
+          3577506,
+          5409002,
+          4594505,
+          5313355,
+          5105395,
+          6823972,
+          4467511,
+          6119685,
+          4195311,
+          9590668,
+          3071607,
+          4458160,
+          5373455,
+          3352769,
+          4300570,
+          3271621,
+          4768561,
+          3391207,
+          5871226,
+          4603267,
+          4380410,
+          3270201,
+          4579495,
+          5036865
+        ]
+      ],
+      "medians_ns": [
+        4249331.0,
+        4523503.0
+      ]
+    },
+    "head": {
+      "version": "head (GNU coreutils) 9.4",
+      "reference": "/tmp/kujo-b2/reference/head",
+      "passed": 236,
+      "failures": [],
+      "identity": [
+        [
+          "C",
+          "--help",
+          "Usage: head [-qvz] [-n N | -c N] [FILE]...\nPrint the first ten lines by default.\n",
+          "Usage: head [OPTION]... [FILE]...\nPrint the first 10 lines of each FILE to standard output.\nWith more than one FILE, precede each with a header giving the file name.\n\nWith no FILE, or when FILE is -, read standard input.\n\nMandatory arguments to long options are mandatory for short options too.\n  -c, --bytes=[-]NUM       print the first NUM bytes of each file;\n                             with the leading '-', print all but the last\n                             NUM bytes of each file\n  -n, --lines=[-]NUM       print the first NUM lines instead of the first 10;\n                             with the leading '-', print all but the last\n                             NUM lines of each file\n  -q, --quiet, --silent    never print headers giving file names\n  -v, --verbose            always print headers giving file names\n  -z, --zero-terminated    line delimiter is NUL, not newline\n      --help        display this help and exit\n      --version     output version information and exit\n\nNUM may have a multiplier suffix:\nb 512, kB 1000, K 1024, MB 1000*1000, M 1024*1024,\nGB 1000*1000*1000, G 1024*1024*1024, and so on for T, P, E, Z, Y, R, Q.\nBinary prefixes can be used, too: KiB=K, MiB=M, and so on.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/head>\nor available locally via: info '(coreutils) head invocation'\n"
+        ],
+        [
+          "C",
+          "--version",
+          "head (Kujo Tiny Builds) experimental\n",
+          "head (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by David MacKenzie and Jim Meyering.\n"
+        ],
+        [
+          "C.utf8",
+          "--help",
+          "Usage: head [-qvz] [-n N | -c N] [FILE]...\nPrint the first ten lines by default.\n",
+          "Usage: head [OPTION]... [FILE]...\nPrint the first 10 lines of each FILE to standard output.\nWith more than one FILE, precede each with a header giving the file name.\n\nWith no FILE, or when FILE is -, read standard input.\n\nMandatory arguments to long options are mandatory for short options too.\n  -c, --bytes=[-]NUM       print the first NUM bytes of each file;\n                             with the leading '-', print all but the last\n                             NUM bytes of each file\n  -n, --lines=[-]NUM       print the first NUM lines instead of the first 10;\n                             with the leading '-', print all but the last\n                             NUM lines of each file\n  -q, --quiet, --silent    never print headers giving file names\n  -v, --verbose            always print headers giving file names\n  -z, --zero-terminated    line delimiter is NUL, not newline\n      --help        display this help and exit\n      --version     output version information and exit\n\nNUM may have a multiplier suffix:\nb 512, kB 1000, K 1024, MB 1000*1000, M 1024*1024,\nGB 1000*1000*1000, G 1024*1024*1024, and so on for T, P, E, Z, Y, R, Q.\nBinary prefixes can be used, too: KiB=K, MiB=M, and so on.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/head>\nor available locally via: info '(coreutils) head invocation'\n"
+        ],
+        [
+          "C.utf8",
+          "--version",
+          "head (Kujo Tiny Builds) experimental\n",
+          "head (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by David MacKenzie and Jim Meyering.\n"
+        ]
+      ],
+      "sizes": [
+        8914,
+        56600
+      ],
+      "sha256": [
+        "7a8c204192939512b2bf4fc7c47587a0fd789898d85618294fbd6362e8225e54",
+        "a9d3d43ad0d71defff1bfdcab1cc0f38c3ed6abc1cc8add6c71d22f74ba66685"
+      ],
+      "argv": [
+        "-n",
+        "10",
+        "input"
+      ],
+      "bytes": 65536,
+      "samples_ns": [
+        [
+          1071647,
+          1111043,
+          923486,
+          1029985,
+          981727,
+          1073540,
+          907404,
+          819888,
+          1009924,
+          900639,
+          856426,
+          1747412,
+          1670650,
+          2059151,
+          2238024,
+          879757,
+          1301905,
+          1093112,
+          862447,
+          904125,
+          711559,
+          884653,
+          787959,
+          1190184,
+          884789,
+          709248,
+          752749,
+          965740,
+          971464,
+          1618507
+        ],
+        [
+          5936647,
+          3887628,
+          2264311,
+          2653661,
+          2503717,
+          2807537,
+          2169589,
+          2126996,
+          2266479,
+          2275041,
+          2865857,
+          3895062,
+          2373787,
+          2142781,
+          4311084,
+          2315683,
+          2618940,
+          2259601,
+          4945086,
+          2832149,
+          2033229,
+          2322754,
+          2139002,
+          2056911,
+          2224883,
+          2040446,
+          2078194,
+          2159720,
+          2204768,
+          3320106
+        ]
+      ],
+      "medians_ns": [
+        968602.0,
+        2295362.0
+      ]
+    },
+    "uniq": {
+      "version": "uniq (GNU coreutils) 9.4",
+      "reference": "/tmp/kujo-b2/reference/uniq",
+      "passed": 204,
+      "failures": [],
+      "identity": [
+        [
+          "C",
+          "--help",
+          "Usage: uniq [-cdiuDz] [-f N] [-s N] [-w N] [INPUT [OUTPUT]]\nFilter adjacent matching records.\n",
+          "Usage: uniq [OPTION]... [INPUT [OUTPUT]]\nFilter adjacent matching lines from INPUT (or standard input),\nwriting to OUTPUT (or standard output).\n\nWith no options, matching lines are merged to the first occurrence.\n\nMandatory arguments to long options are mandatory for short options too.\n  -c, --count           prefix lines by the number of occurrences\n  -d, --repeated        only print duplicate lines, one for each group\n  -D                    print all duplicate lines\n      --all-repeated[=METHOD]  like -D, but allow separating groups\n                                 with an empty line;\n                                 METHOD={none(default),prepend,separate}\n  -f, --skip-fields=N   avoid comparing the first N fields\n      --group[=METHOD]  show all items, separating groups with an empty line;\n                          METHOD={separate(default),prepend,append,both}\n  -i, --ignore-case     ignore differences in case when comparing\n  -s, --skip-chars=N    avoid comparing the first N characters\n  -u, --unique          only print unique lines\n  -z, --zero-terminated     line delimiter is NUL, not newline\n  -w, --check-chars=N   compare no more than N characters in lines\n      --help        display this help and exit\n      --version     output version information and exit\n\nA field is a run of blanks (usually spaces and/or TABs), then non-blank\ncharacters.  Fields are skipped before chars.\n\nNote: 'uniq' does not detect repeated lines unless they are adjacent.\nYou may want to sort the input first, or use 'sort -u' without 'uniq'.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/uniq>\nor available locally via: info '(coreutils) uniq invocation'\n"
+        ],
+        [
+          "C",
+          "--version",
+          "uniq (Kujo Tiny Builds) experimental\n",
+          "uniq (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Richard M. Stallman and David MacKenzie.\n"
+        ],
+        [
+          "C.utf8",
+          "--help",
+          "Usage: uniq [-cdiuDz] [-f N] [-s N] [-w N] [INPUT [OUTPUT]]\nFilter adjacent matching records.\n",
+          "Usage: uniq [OPTION]... [INPUT [OUTPUT]]\nFilter adjacent matching lines from INPUT (or standard input),\nwriting to OUTPUT (or standard output).\n\nWith no options, matching lines are merged to the first occurrence.\n\nMandatory arguments to long options are mandatory for short options too.\n  -c, --count           prefix lines by the number of occurrences\n  -d, --repeated        only print duplicate lines, one for each group\n  -D                    print all duplicate lines\n      --all-repeated[=METHOD]  like -D, but allow separating groups\n                                 with an empty line;\n                                 METHOD={none(default),prepend,separate}\n  -f, --skip-fields=N   avoid comparing the first N fields\n      --group[=METHOD]  show all items, separating groups with an empty line;\n                          METHOD={separate(default),prepend,append,both}\n  -i, --ignore-case     ignore differences in case when comparing\n  -s, --skip-chars=N    avoid comparing the first N characters\n  -u, --unique          only print unique lines\n  -z, --zero-terminated     line delimiter is NUL, not newline\n  -w, --check-chars=N   compare no more than N characters in lines\n      --help        display this help and exit\n      --version     output version information and exit\n\nA field is a run of blanks (usually spaces and/or TABs), then non-blank\ncharacters.  Fields are skipped before chars.\n\nNote: 'uniq' does not detect repeated lines unless they are adjacent.\nYou may want to sort the input first, or use 'sort -u' without 'uniq'.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/uniq>\nor available locally via: info '(coreutils) uniq invocation'\n"
+        ],
+        [
+          "C.utf8",
+          "--version",
+          "uniq (Kujo Tiny Builds) experimental\n",
+          "uniq (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Richard M. Stallman and David MacKenzie.\n"
+        ]
+      ],
+      "sizes": [
+        10241,
+        57520
+      ],
+      "sha256": [
+        "36bbc7b46a70bdec503742f204e5508e63d53a6d19586047a658b628c415d519",
+        "e80b1ac71c185316123c7f6eea599200f27a9252ab1dbd791e3dbad374dd6e35"
+      ],
+      "argv": [
+        "input"
+      ],
+      "bytes": 69632,
+      "samples_ns": [
+        [
+          2551610,
+          1817409,
+          1807720,
+          2254904,
+          2354304,
+          2066673,
+          2294114,
+          2450304,
+          1977941,
+          1987067,
+          1802663,
+          1832614,
+          1769589,
+          1914466,
+          1781902,
+          1657984,
+          1909563,
+          1827532,
+          1866529,
+          2734806,
+          2758128,
+          2161213,
+          3307945,
+          1890119,
+          1877715,
+          3506823,
+          2515388,
+          1959895,
+          2002197,
+          1808380
+        ],
+        [
+          4151208,
+          3049836,
+          3488666,
+          3875386,
+          2768355,
+          2902989,
+          4018003,
+          4251080,
+          4009211,
+          4536012,
+          2887793,
+          2862698,
+          4735326,
+          3700816,
+          2876714,
+          2808177,
+          2638060,
+          3055787,
+          2905172,
+          3143634,
+          3989244,
+          3368378,
+          4368492,
+          2818953,
+          2862846,
+          3281785,
+          3280759,
+          2870651,
+          3116419,
+          2965728
+        ]
+      ],
+      "medians_ns": [
+        1968918.0,
+        3130026.5
+      ]
+    },
+    "base64": {
+      "version": "base64 (GNU coreutils) 9.4",
+      "reference": "/tmp/kujo-b2/reference/base64",
+      "passed": 458,
+      "failures": [],
+      "identity": [
+        [
+          "C",
+          "--help",
+          "Usage: base64 [-di] [-w COLS] [FILE]\nEncode or decode (-d). Use -w0 for no wrapping.\n",
+          "Usage: base64 [OPTION]... [FILE]\nBase64 encode or decode FILE, or standard input, to standard output.\n\nWith no FILE, or when FILE is -, read standard input.\n\nMandatory arguments to long options are mandatory for short options too.\n  -d, --decode          decode data\n  -i, --ignore-garbage  when decoding, ignore non-alphabet characters\n  -w, --wrap=COLS       wrap encoded lines after COLS character (default 76).\n                          Use 0 to disable line wrapping\n      --help        display this help and exit\n      --version     output version information and exit\n\nThe data are encoded as described for the base64 alphabet in RFC 4648.\nWhen decoding, the input may contain newlines in addition to the bytes of\nthe formal base64 alphabet.  Use --ignore-garbage to attempt to recover\nfrom any other non-alphabet bytes in the encoded stream.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/base64>\nor available locally via: info '(coreutils) base64 invocation'\n"
+        ],
+        [
+          "C",
+          "--version",
+          "base64 (Kujo Tiny Builds) experimental\n",
+          "base64 (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Simon Josefsson.\n"
+        ],
+        [
+          "C.utf8",
+          "--help",
+          "Usage: base64 [-di] [-w COLS] [FILE]\nEncode or decode (-d). Use -w0 for no wrapping.\n",
+          "Usage: base64 [OPTION]... [FILE]\nBase64 encode or decode FILE, or standard input, to standard output.\n\nWith no FILE, or when FILE is -, read standard input.\n\nMandatory arguments to long options are mandatory for short options too.\n  -d, --decode          decode data\n  -i, --ignore-garbage  when decoding, ignore non-alphabet characters\n  -w, --wrap=COLS       wrap encoded lines after COLS character (default 76).\n                          Use 0 to disable line wrapping\n      --help        display this help and exit\n      --version     output version information and exit\n\nThe data are encoded as described for the base64 alphabet in RFC 4648.\nWhen decoding, the input may contain newlines in addition to the bytes of\nthe formal base64 alphabet.  Use --ignore-garbage to attempt to recover\nfrom any other non-alphabet bytes in the encoded stream.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/base64>\nor available locally via: info '(coreutils) base64 invocation'\n"
+        ],
+        [
+          "C.utf8",
+          "--version",
+          "base64 (Kujo Tiny Builds) experimental\n",
+          "base64 (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Simon Josefsson.\n"
+        ]
+      ],
+      "sizes": [
+        6283,
+        52232
+      ],
+      "sha256": [
+        "31bd4a10f601fdf99b62270ccba96711c4416c328ac7a69dc69dac7e5f28a5ae",
+        "052727e7739d8559007a582fd3a27b55d73b49f17134616d3e2676fbebe24325"
+      ],
+      "argv": [
+        "-w0",
+        "input"
+      ],
+      "bytes": 65536,
+      "samples_ns": [
+        [
+          3760165,
+          2186110,
+          2413620,
+          4804058,
+          5029938,
+          2234966,
+          2191907,
+          2361314,
+          2126751,
+          2915963,
+          3595459,
+          2249487,
+          2436895,
+          2603962,
+          2170935,
+          2588349,
+          4462575,
+          2382812,
+          2247491,
+          2371956,
+          2231111,
+          2493403,
+          2442802,
+          2678614,
+          2782715,
+          2437990,
+          3288518,
+          2243535,
+          2204304,
+          4104494
+        ],
+        [
+          3617295,
+          2303422,
+          2445152,
+          2320252,
+          2719913,
+          2616934,
+          2661636,
+          2391369,
+          2890844,
+          2676986,
+          3389256,
+          3292041,
+          4018315,
+          3201076,
+          2185007,
+          2455080,
+          3316145,
+          2417127,
+          2718024,
+          2652172,
+          2407580,
+          2351400,
+          2562936,
+          2739272,
+          3461635,
+          2688352,
+          3648293,
+          2510226,
+          2337388,
+          2342030
+        ]
+      ],
+      "medians_ns": [
+        2437442.5,
+        2656904.0
+      ]
+    },
+    "hexdump": {
+      "version": "hexdump from util-linux 2.41.3",
+      "reference": "/usr/bin/hexdump",
+      "passed": 288,
+      "failures": [],
+      "identity": [
+        [
+          "C",
+          "--help",
+          "Usage: hexdump [-Cv] [-n length] [-s skip] [FILE]...\nDisplay hexadecimal data.\n",
+          "\nUsage:\n hexdump [options] <file>...\n\nDisplay file contents in hexadecimal, decimal, octal, or ascii.\n\nOptions:\n -b, --one-byte-octal      one-byte octal display\n -X, --one-byte-hex        one-byte hexadecimal display\n -c, --one-byte-char       one-byte character display\n -C, --canonical           canonical hex+ASCII display\n -d, --two-bytes-decimal   two-byte decimal display\n -o, --two-bytes-octal     two-byte octal display\n -x, --two-bytes-hex       two-byte hexadecimal display\n -L, --color[=<mode>]      interpret color formatting specifiers\n                             colors are enabled by default\n -e, --format <format>     format string to be used for displaying data\n -f, --format-file <file>  file that contains format strings\n -n, --length <length>     interpret only length bytes of input\n -s, --skip <offset>       skip offset bytes from the beginning\n -v, --no-squeezing        output identical lines\n\n -h, --help                display this help\n -V, --version             display version\n\nArguments:\n Values for <length> and <offset> may be followed by a suffix: KiB, MiB,\n GiB, TiB, PiB, EiB, ZiB, or YiB (where the \"iB\" is optional).\n\nFor more details see hexdump(1).\n"
+        ],
+        [
+          "C",
+          "--version",
+          "hexdump (Kujo Tiny Builds) experimental\n",
+          "hexdump from util-linux 2.41.3\n"
+        ],
+        [
+          "C.utf8",
+          "--help",
+          "Usage: hexdump [-Cv] [-n length] [-s skip] [FILE]...\nDisplay hexadecimal data.\n",
+          "\nUsage:\n hexdump [options] <file>...\n\nDisplay file contents in hexadecimal, decimal, octal, or ascii.\n\nOptions:\n -b, --one-byte-octal      one-byte octal display\n -X, --one-byte-hex        one-byte hexadecimal display\n -c, --one-byte-char       one-byte character display\n -C, --canonical           canonical hex+ASCII display\n -d, --two-bytes-decimal   two-byte decimal display\n -o, --two-bytes-octal     two-byte octal display\n -x, --two-bytes-hex       two-byte hexadecimal display\n -L, --color[=<mode>]      interpret color formatting specifiers\n                             colors are enabled by default\n -e, --format <format>     format string to be used for displaying data\n -f, --format-file <file>  file that contains format strings\n -n, --length <length>     interpret only length bytes of input\n -s, --skip <offset>       skip offset bytes from the beginning\n -v, --no-squeezing        output identical lines\n\n -h, --help                display this help\n -V, --version             display version\n\nArguments:\n Values for <length> and <offset> may be followed by a suffix: KiB, MiB,\n GiB, TiB, PiB, EiB, ZiB, or YiB (where the \"iB\" is optional).\n\nFor more details see hexdump(1).\n"
+        ],
+        [
+          "C.utf8",
+          "--version",
+          "hexdump (Kujo Tiny Builds) experimental\n",
+          "hexdump from util-linux 2.41.3\n"
+        ]
+      ],
+      "sizes": [
+        6025,
+        51680
+      ],
+      "sha256": [
+        "61ae25f216ff424e19aaa1cc6f1e8c7fed91b071cc2c8669a74919f4e8e14a29",
+        "19af2dcc33c5ab11c22d372c8ba87d25009ea99f57a3fa8b23e31cd1a5780c40"
+      ],
+      "argv": [
+        "-C",
+        "input"
+      ],
+      "bytes": 65536,
+      "samples_ns": [
+        [
+          5525113,
+          6438385,
+          7457880,
+          5401141,
+          5406392,
+          5436975,
+          5295669,
+          5542932,
+          5481061,
+          6585093,
+          6461703,
+          9577042,
+          6846705,
+          7198579,
+          5340965,
+          5863264,
+          7068313,
+          7137606,
+          6188228,
+          7168021,
+          6084340,
+          5945917,
+          8148946,
+          7474715,
+          6644706,
+          6930631,
+          6789127,
+          7270947,
+          6172037,
+          6851815
+        ],
+        [
+          33518795,
+          33649522,
+          33138023,
+          33691848,
+          34633679,
+          34010187,
+          35641876,
+          32697457,
+          31930376,
+          31289235,
+          36644917,
+          33258324,
+          38151791,
+          33345528,
+          33549218,
+          34986854,
+          33589373,
+          35110700,
+          38728308,
+          37730564,
+          35212731,
+          33998184,
+          37124813,
+          36158197,
+          37281485,
+          37432320,
+          35869136,
+          40013827,
+          41296185,
+          43026513
+        ]
+      ],
+      "medians_ns": [
+        6523398.0,
+        35048777.0
+      ]
+    },
+    "sort": {
+      "version": "sort (GNU coreutils) 9.4",
+      "reference": "/tmp/kujo-b2/reference/sort",
+      "passed": 174,
+      "failures": [],
+      "identity": [
+        [
+          "C",
+          "--help",
+          "Usage: sort [-bcCfgmMnrsuVz] [-k KEY] [-t SEP] [-o FILE] [FILE]...\nSort records in memory. Limit 64 MiB, 4194304 records.\n",
+          "Usage: sort [OPTION]... [FILE]...\n  or:  sort [OPTION]... --files0-from=F\nWrite sorted concatenation of all FILE(s) to standard output.\n\nWith no FILE, or when FILE is -, read standard input.\n\nMandatory arguments to long options are mandatory for short options too.\nOrdering options:\n\n  -b, --ignore-leading-blanks  ignore leading blanks\n  -d, --dictionary-order      consider only blanks and alphanumeric characters\n  -f, --ignore-case           fold lower case to upper case characters\n  -g, --general-numeric-sort  compare according to general numerical value\n  -i, --ignore-nonprinting    consider only printable characters\n  -M, --month-sort            compare (unknown) < 'JAN' < ... < 'DEC'\n  -h, --human-numeric-sort    compare human readable numbers (e.g., 2K 1G)\n  -n, --numeric-sort          compare according to string numerical value\n  -R, --random-sort           shuffle, but group identical keys.  See shuf(1)\n      --random-source=FILE    get random bytes from FILE\n  -r, --reverse               reverse the result of comparisons\n      --sort=WORD             sort according to WORD:\n                                general-numeric -g, human-numeric -h, month -M,\n                                numeric -n, random -R, version -V\n  -V, --version-sort          natural sort of (version) numbers within text\n\nOther options:\n\n      --batch-size=NMERGE   merge at most NMERGE inputs at once;\n                            for more use temp files\n  -c, --check, --check=diagnose-first  check for sorted input; do not sort\n  -C, --check=quiet, --check=silent  like -c, but do not report first bad line\n      --compress-program=PROG  compress temporaries with PROG;\n                              decompress them with PROG -d\n      --debug               annotate the part of the line used to sort,\n                              and warn about questionable usage to stderr\n      --files0-from=F       read input from the files specified by\n                            NUL-terminated names in file F;\n                            If F is - then read names from standard input\n  -k, --key=KEYDEF          sort via a key; KEYDEF gives location and type\n  -m, --merge               merge already sorted files; do not sort\n  -o, --output=FILE         write result to FILE instead of standard output\n  -s, --stable              stabilize sort by disabling last-resort comparison\n  -S, --buffer-size=SIZE    use SIZE for main memory buffer\n  -t, --field-separator=SEP  use SEP instead of non-blank to blank transition\n  -T, --temporary-directory=DIR  use DIR for temporaries, not $TMPDIR or /tmp;\n                              multiple options specify multiple directories\n      --parallel=N          change the number of sorts run concurrently to N\n  -u, --unique              with -c, check for strict ordering;\n                              without -c, output only the first of an equal run\n  -z, --zero-terminated     line delimiter is NUL, not newline\n      --help        display this help and exit\n      --version     output version information and exit\n\nKEYDEF is F[.C][OPTS][,F[.C][OPTS]] for start and stop position, where F is a\nfield number and C a character position in the field; both are origin 1, and\nthe stop position defaults to the line's end.  If neither -t nor -b is in\neffect, characters in a field are counted from the beginning of the preceding\nwhitespace.  OPTS is one or more single-letter ordering options [bdfgiMhnRrV],\nwhich override global ordering options for that key.  If no key is given, use\nthe entire line as the key.  Use --debug to diagnose incorrect key usage.\n\nSIZE may be followed by the following multiplicative suffixes:\n% 1% of memory, b 1, K 1024 (default), and so on for M, G, T, P, E, Z, Y, R, Q.\n\n*** WARNING ***\nThe locale specified by the environment affects sort order.\nSet LC_ALL=C to get the traditional sort order that uses\nnative byte values.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/sort>\nor available locally via: info '(coreutils) sort invocation'\n"
+        ],
+        [
+          "C",
+          "--version",
+          "sort (Kujo Tiny Builds) experimental\n",
+          "sort (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Mike Haertel and Paul Eggert.\n"
+        ],
+        [
+          "C.utf8",
+          "--help",
+          "Usage: sort [-bcCfgmMnrsuVz] [-k KEY] [-t SEP] [-o FILE] [FILE]...\nSort records in memory. Limit 64 MiB, 4194304 records.\n",
+          "Usage: sort [OPTION]... [FILE]...\n  or:  sort [OPTION]... --files0-from=F\nWrite sorted concatenation of all FILE(s) to standard output.\n\nWith no FILE, or when FILE is -, read standard input.\n\nMandatory arguments to long options are mandatory for short options too.\nOrdering options:\n\n  -b, --ignore-leading-blanks  ignore leading blanks\n  -d, --dictionary-order      consider only blanks and alphanumeric characters\n  -f, --ignore-case           fold lower case to upper case characters\n  -g, --general-numeric-sort  compare according to general numerical value\n  -i, --ignore-nonprinting    consider only printable characters\n  -M, --month-sort            compare (unknown) < 'JAN' < ... < 'DEC'\n  -h, --human-numeric-sort    compare human readable numbers (e.g., 2K 1G)\n  -n, --numeric-sort          compare according to string numerical value\n  -R, --random-sort           shuffle, but group identical keys.  See shuf(1)\n      --random-source=FILE    get random bytes from FILE\n  -r, --reverse               reverse the result of comparisons\n      --sort=WORD             sort according to WORD:\n                                general-numeric -g, human-numeric -h, month -M,\n                                numeric -n, random -R, version -V\n  -V, --version-sort          natural sort of (version) numbers within text\n\nOther options:\n\n      --batch-size=NMERGE   merge at most NMERGE inputs at once;\n                            for more use temp files\n  -c, --check, --check=diagnose-first  check for sorted input; do not sort\n  -C, --check=quiet, --check=silent  like -c, but do not report first bad line\n      --compress-program=PROG  compress temporaries with PROG;\n                              decompress them with PROG -d\n      --debug               annotate the part of the line used to sort,\n                              and warn about questionable usage to stderr\n      --files0-from=F       read input from the files specified by\n                            NUL-terminated names in file F;\n                            If F is - then read names from standard input\n  -k, --key=KEYDEF          sort via a key; KEYDEF gives location and type\n  -m, --merge               merge already sorted files; do not sort\n  -o, --output=FILE         write result to FILE instead of standard output\n  -s, --stable              stabilize sort by disabling last-resort comparison\n  -S, --buffer-size=SIZE    use SIZE for main memory buffer\n  -t, --field-separator=SEP  use SEP instead of non-blank to blank transition\n  -T, --temporary-directory=DIR  use DIR for temporaries, not $TMPDIR or /tmp;\n                              multiple options specify multiple directories\n      --parallel=N          change the number of sorts run concurrently to N\n  -u, --unique              with -c, check for strict ordering;\n                              without -c, output only the first of an equal run\n  -z, --zero-terminated     line delimiter is NUL, not newline\n      --help        display this help and exit\n      --version     output version information and exit\n\nKEYDEF is F[.C][OPTS][,F[.C][OPTS]] for start and stop position, where F is a\nfield number and C a character position in the field; both are origin 1, and\nthe stop position defaults to the line's end.  If neither -t nor -b is in\neffect, characters in a field are counted from the beginning of the preceding\nwhitespace.  OPTS is one or more single-letter ordering options [bdfgiMhnRrV],\nwhich override global ordering options for that key.  If no key is given, use\nthe entire line as the key.  Use --debug to diagnose incorrect key usage.\n\nSIZE may be followed by the following multiplicative suffixes:\n% 1% of memory, b 1, K 1024 (default), and so on for M, G, T, P, E, Z, Y, R, Q.\n\n*** WARNING ***\nThe locale specified by the environment affects sort order.\nSet LC_ALL=C to get the traditional sort order that uses\nnative byte values.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport any translation bugs to <https://translationproject.org/team/>\nFull documentation <https://www.gnu.org/software/coreutils/sort>\nor available locally via: info '(coreutils) sort invocation'\n"
+        ],
+        [
+          "C.utf8",
+          "--version",
+          "sort (Kujo Tiny Builds) experimental\n",
+          "sort (GNU coreutils) 9.4\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Mike Haertel and Paul Eggert.\n"
+        ]
+      ],
+      "sizes": [
+        21065,
+        133328
+      ],
+      "sha256": [
+        "52e1cd85048f46dd930d18eb55db1d3bb5d2590b7507b06e4287dedac0e7ea06",
+        "d4eb618f26c115b8a8ceb3fd4b7cb3c29ceb9b6c9f592ef19bef730c2e6f7dea"
+      ],
+      "argv": [
+        "input"
+      ],
+      "bytes": 21504,
+      "samples_ns": [
+        [
+          2325720,
+          2422318,
+          2346564,
+          2612731,
+          3952175,
+          2039040,
+          2655209,
+          2938689,
+          2694103,
+          2848490,
+          3297344,
+          2201309,
+          2044914,
+          2877973,
+          2804007,
+          2597353,
+          2026731,
+          2529868,
+          2864483,
+          2690650,
+          2981518,
+          2373846,
+          1944373,
+          4294330,
+          3310459,
+          2929578,
+          3316607,
+          1937483,
+          1893603,
+          2608024
+        ],
+        [
+          5246642,
+          4416595,
+          6921262,
+          7221236,
+          5828613,
+          4100387,
+          7601222,
+          5756012,
+          6671394,
+          6129063,
+          5653207,
+          5965561,
+          7737681,
+          4640459,
+          7419720,
+          7747673,
+          4551101,
+          5188564,
+          7252135,
+          7573701,
+          7026566,
+          4285686,
+          4609793,
+          9376110,
+          6893585,
+          5594410,
+          7199594,
+          6646891,
+          7285216,
+          4943478
+        ]
+      ],
+      "medians_ns": [
+        2633970.0,
+        6387977.0
+      ]
+    }
+  }
+}
