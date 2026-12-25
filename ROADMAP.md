@@ -22,11 +22,12 @@ tracks twelve proposed investments from opt-in checking through application
 distribution, data processing, recovery and embedding. The
 [runtime and ecosystem audit](docs/audits/serious-scripting.md) identifies
 existing implementations and their limits. These proposals carry no release date.
-Phases A–D are verified on the scripting branch. [Phase C measurements](docs/audits/serious-scripting-phase-c.md)
+Phases A–E are verified on the scripting branch. [Phase C measurements](docs/audits/serious-scripting-phase-c.md)
 cover concurrent byte pipelines, bounded reporting and typed input.
 [Phase D](docs/audits/serious-scripting-phase-d.md) verifies offline reproduction
-and recovery of a local publication after a dropped reply. Phase E starts with
-a portable process boundary.
+and recovery of a local publication after a dropped reply. [Phase E](docs/audits/serious-scripting-phase-e.md)
+verifies four [report callers](docs/HOST_REPORT.md). The measured process path
+met both budgets, so public embedding remains deferred.
 
 ## Where Kujo stands
 

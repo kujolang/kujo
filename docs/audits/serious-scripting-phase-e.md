@@ -95,3 +95,78 @@ maintainers need two independent embedding consumers, per-target ownership
 and panic tests, explicit ABI version and feature negotiation before handle
 creation, and process fallback on incompatibility. No header or library is
 published here.
+
+## Local verification · macOS x86-64
+
+With debug symbols and incremental compilation disabled, the all-feature
+build passed formatting, checking, strict checks for all four Kujo program
+and module files, and the four-caller harness. [d07dd3bc](../../tests/serious_scripting_phase_e.rs)
+covers both engines, an unrelated working directory with a shadow module,
+private and missing imports, denied file access, the independent oracle,
+invalid UTF-8, exact and over-limit inputs and oversized real totals.
+The first concurrent run lost the executable at spawn. Both the isolated
+binary rerun and the ordinary Cargo rerun passed all three tests.
+
+The [d8938a0b lifecycle test](../../examples/report_host_probe.rs)
+observed zero language task admissions, starts or detachments across
+the fixture suite and 200 cycles. The debug probe's peak RSS moved from
+18,558,976 to 18,796,544 bytes. Peak RSS includes allocator effects and
+cannot establish a leak rate or guarantee bounded long-term memory.
+Only the release runner below informs the latency decision.
+
+```sh
+cargo fmt --check
+cargo check --locked --all-features --bin kujo --example report_host_probe
+cargo build --locked --all-features --bin kujo --example report_host_probe
+cargo test --locked --all-features --test serious_scripting_phase_e
+env -u KUJO_MODULE_PATH KUJO_ISOLATED_IMPORTS=1 cargo test --locked --all-features --example report_host_probe
+scripts/report-host/verify.sh "$PWD/target/debug/kujo"
+```
+
+Additional all-feature gates passed. The library had 1,737 passes and nine
+ignored tests. Phases A–D, captured scopes and embedded task globals passed,
+including the opt-in Phase D ecosystem check. CLI, CLI JSON, diagnostics,
+docs examples, Markdown checklist, native capability, README and parity
+suites passed 293 tests. VM, interpreter and dual each passed 150 language
+fixtures with 11 skips. Dual needed no interpreter fallback.
+
+## 10d and 12a · release measurements and decision
+
+[Linux x64 run](https://github.com/kujolang/kujo/actions/runs/51790847659)
+at [a178eafa](https://github.com/kujolang/kujo/commit/a178eafad7ed8beaeea81631fb414cedd86ba51e)
+used Ubuntu 24.04, Cargo release, all features, LTO off and 16 codegen
+units for both executables. [Raw microseconds](serious-scripting-phase-e-results.json)
+cover 21 runs per row including the first. First means first observed in
+that mode, without flushing caches. Rates use total reports over elapsed time.
+Every output matched the oracle. The VM subprocess includes startup and exit.
+The library includes a fresh interpreter and parsing on each call.
+
+| Path | Input bytes | First ms | Median ms | p95 ms | Reports/s |
+|---|---:|---:|---:|---:|---:|
+| One process | 259 | 29.730 | 23.279 | 29.668 | 41.49 |
+| Process, 16 reports | 3,544 | 29.730 | 32.267 | 36.605 | 495.04 |
+| S3 source CSV | 73 | 25.830 | 21.142 | 24.686 | 46.92 |
+| Rust, one report | 259 | 2.121 | 1.034 | 1.259 | 901.29 |
+| Rust, 16 reports | 3,544 | 9.505 | 9.553 | 9.691 | 1,675.23 |
+
+The single process median exceeds the same-build S3 CSV by 2.137 ms.
+S3 includes file access and a different parser. This comparison cannot
+attribute that difference to JSON alone. The earlier macOS S3 run used a
+different target and build. Linux peak RSS stayed at 17,506,304 bytes and
+the thread count stayed at one across 200 cycles. These are endpoint samples.
+
+**Decision.** Keep the one-shot wrapper and batch panel refreshes. Both
+process p95 values clear the budgets declared in 73818b66. The faster
+library path therefore does not justify a supported session. Row 12b
+verifies the conditional decision and private lifecycle experiment only.
+Rust library maintainers should reopen it for a demonstrated lifecycle need
+or if a measured process budget is missed and the library clears it by the
+declared speed factor. The C ABI still requires a second consumer.
+
+To reproduce in a clean checkout with the same settings, run
+
+```sh
+export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+cargo build --locked --release --all-features --bin kujo --example report_host_probe
+env -u KUJO_MODULE_PATH KUJO_ISOLATED_IMPORTS=1 target/release/examples/report_host_probe "$PWD/target/release/kujo"
+```
