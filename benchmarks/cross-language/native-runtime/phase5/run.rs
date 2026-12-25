@@ -1,4 +1,4 @@
-// A small process adapter for the Kujo driver. Build directly with rustc.
+// A small process adapter for the Kujo driver. Build with the parent Cargo manifest.
 // Pass arguments as argv, never as a shell command.
 mod memory;
 use std::env;
@@ -34,7 +34,6 @@ fn timed(argv: &[String]) -> (Output, u64) {
 
 #[cfg(windows)]
 fn timed(argv: &[String]) -> (Output, u64) {
-    use std::os::windows::io::{AsHandle, AsRawHandle};
     use std::process::Stdio;
     let child = Command::new(&argv[0])
         .args(&argv[1..])
@@ -44,9 +43,9 @@ fn timed(argv: &[String]) -> (Output, u64) {
         .spawn()
         .expect("spawn");
     // Retain the process object across wait_with_output (consumes Child).
-    let handle = child.as_handle().try_clone_to_owned().expect("duplicate process handle");
+    let handle = memory::process(&child);
     let out = child.wait_with_output().expect("collect child");
-    (out, memory::working_set(handle.as_raw_handle()).0)
+    (out, handle.GetProcessMemoryInfo().unwrap().PeakWorkingSetSize as u64)
 }
 
 fn host() {

@@ -1,11 +1,6 @@
 // Native utility dispatch runs before loading the language CLI.
 #![allow(clippy::all)]
-
-#[cfg(all(kujo_deferred_cli, not(kujo_exec_launcher)))]
-mod runtime_image;
-#[cfg(kujo_exec_launcher)]
-#[path = "runtime_exec.rs"]
-mod runtime_image;
+#![forbid(unsafe_code)]
 mod utility_entry;
 
 use std::{io::Write, process::ExitCode};
@@ -24,11 +19,6 @@ fn main() -> ExitCode {
             return kujo::search::cli(args, "kujo grep");
         }
         Some(command) if command == "find" => {
-            #[cfg(kujo_exec_launcher)]
-            if let Some(status) = kujo::find::try_simple_cli(args, "kujo find") {
-                return ExitCode::from(status);
-            }
-            #[cfg(not(kujo_exec_launcher))]
             return kujo::find::cli_from_process_args(args, 2, "kujo find");
         }
         Some(command) if (command == "--version" || command == "-V") && args.next().is_none() => {
@@ -39,18 +29,6 @@ fn main() -> ExitCode {
         _ => {}
     }
 
-    #[cfg(kujo_deferred_cli)]
-    return match runtime_image::run(0) {
-        Ok(status) => ExitCode::from(status),
-        Err(error) => {
-            eprintln!("Error loading Kujo runtime: {error}");
-            ExitCode::from(6)
-        }
-    };
-
-    #[cfg(not(kujo_deferred_cli))]
-    {
-        kujo::runtime_cli::run();
-        ExitCode::SUCCESS
-    }
+    kujo::runtime_cli::run();
+    ExitCode::SUCCESS
 }

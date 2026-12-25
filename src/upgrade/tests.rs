@@ -314,7 +314,7 @@ fn symlink_and_subprocess_limits() {
     assert!(check_binary(&script, &Version::parse("9.0.0").unwrap(), Duration::from_millis(100))
         .is_err());
     fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o555)).unwrap();
-    if unsafe { libc::geteuid() } != 0 {
+    if !rustix::process::geteuid().is_root() {
         assert!(execute(&fixture("9.0.0", native_binary()), None, false, false, &path, "8.0.0")
             .is_err());
     }

@@ -208,7 +208,7 @@ fn emit_column<const W: usize>(
     }
     *out.last_mut()? = b']';
     // Only decimal ASCII, commas and brackets have been appended.
-    crate::runtime_limits::validated_text(out)
+    String::from_utf8(out).ok()
 }
 
 pub(super) fn encode_argument(text: &mut Arc<String>) -> Option<String> {

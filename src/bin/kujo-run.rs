@@ -1,8 +1,8 @@
-//! Lean, trusted launcher for latency-sensitive Kujo VM/JIT programs.
+//! Lean, trusted launcher for latency-sensitive Kujo VM programs.
 //!
 //! This deliberately avoids the general-purpose `kujo` command router and its
 //! broad command surface. The language parser, compiler, VM, builtins, imports,
-//! async scheduler, and optional regional JIT are the same library components
+//! async scheduler, and checked function plans are the same library components
 //! used by `kujo run`.
 
 use kujo::bytecode::BytecodeChunk;
@@ -16,11 +16,10 @@ use std::path::{Path, PathBuf};
 
 const EXECUTION_STACK_SIZE: usize = 64 * 1024 * 1024;
 const MAX_REPORTED_DIAGNOSTICS: usize = 8;
-const USAGE: &str = "Usage: kujo-run [--jit] FILE";
+const USAGE: &str = "Usage: kujo-run [--jit | --safe-backend] FILE";
 
 struct RunArgs {
     file: PathBuf,
-    jit: bool,
 }
 
 fn parse_args() -> Result<Option<RunArgs>, String> {
@@ -41,7 +40,7 @@ fn parse_args() -> Result<Option<RunArgs>, String> {
         return Ok(None);
     }
 
-    let jit = first == OsStr::new("--jit");
+    let jit = first == OsStr::new("--jit") || first == OsStr::new("--safe-backend");
     let file = if jit { args.next().ok_or_else(|| USAGE.to_string())? } else { first };
     let file =
         if file == OsStr::new("--") { args.next().ok_or_else(|| USAGE.to_string())? } else { file };
@@ -49,7 +48,7 @@ fn parse_args() -> Result<Option<RunArgs>, String> {
         return Err(USAGE.to_string());
     }
 
-    Ok(Some(RunArgs { file: PathBuf::from(file), jit }))
+    Ok(Some(RunArgs { file: PathBuf::from(file) }))
 }
 
 fn render_source_errors(
@@ -96,24 +95,42 @@ fn compile_file(file: &Path) -> Result<BytecodeChunk, String> {
 
 fn run(args: RunArgs) -> Result<(), String> {
     let chunk = compile_file(&args.file)?;
-    let runner = std::thread::Builder::new()
+    let execute = move || -> Result<(), String> {
+        let mut vm = VM::new_for_script();
+        for search_path in kujo::module::entry_script_search_paths(&args.file) {
+            vm.add_module_search_path(search_path);
+        }
+        let result = match vm.execute_until_suspend(chunk)? {
+            VmExecutionResult::Completed => Ok(()),
+            VmExecutionResult::Suspended { .. } => vm.run_scheduler_until_complete_unbounded(),
+        };
+        if std::env::var_os("KUJO_TRACE_SAFE_BACKEND").is_some() {
+            eprintln!("safe_backend_calls={}", vm.safe_backend_calls());
+        }
+        result
+    };
+
+    // Match the full CLI's stack size and supported stack-switch targets.
+    // Keep panic translation identical to the worker-thread path.
+    #[cfg(all(
+        any(target_os = "linux", target_os = "macos"),
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        stacker::grow(EXECUTION_STACK_SIZE, execute)
+    }));
+    #[cfg(not(all(
+        any(target_os = "linux", target_os = "macos"),
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    )))]
+    let result = std::thread::Builder::new()
         .name("kujo-runtime".to_string())
         .stack_size(EXECUTION_STACK_SIZE)
-        .spawn(move || -> Result<(), String> {
-            let mut vm = VM::new_for_script();
-            for search_path in kujo::module::entry_script_search_paths(&args.file) {
-                vm.add_module_search_path(search_path);
-            }
-            vm.set_jit_enabled(args.jit && std::env::var("DISABLE_JIT").is_err());
+        .spawn(execute)
+        .map_err(|error| format!("Failed to start runtime worker: {error}"))?
+        .join();
 
-            match vm.execute_until_suspend(chunk)? {
-                VmExecutionResult::Completed => Ok(()),
-                VmExecutionResult::Suspended { .. } => vm.run_scheduler_until_complete_unbounded(),
-            }
-        })
-        .map_err(|error| format!("Failed to start runtime worker: {error}"))?;
-
-    runner.join().map_err(|_| "Runtime worker panicked".to_string())?
+    result.map_err(|_| "Runtime worker panicked".to_string())?
 }
 
 fn main() {

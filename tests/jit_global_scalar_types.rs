@@ -19,17 +19,7 @@ fn check(source: &str, names: &[&str]) {
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
             for name in names {
-                assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
-                    "{stderr}"
-                );
-            }
-            if names.contains(&"walk") {
-                assert!(
-                    stderr.contains("Compiled 'walk' with direct-arg optimization"),
-                    "{stderr}"
-                );
-                assert!(stderr.contains("Interpreter direct-arg call to 'walk'"), "{stderr}");
+                assert!(stderr.contains(&format!("Kujo: checked dispatch {name} (")), "{stderr}");
             }
         }
     }
@@ -133,7 +123,9 @@ fn explicit_global_bytecodes_ignore_same_named_parameters_and_check_bindings() {
             let mut parser = Parser::new(lexer::tokenize(&source).unwrap());
             let code = Compiler::new().compile(&parser.parse()).unwrap();
             let mut vm = VM::new();
-            vm.set_jit_enabled(native);
+            if !native {
+                vm.set_jit_enabled(false);
+            }
             let mut function = vm.execute(code).unwrap();
             let Value::BytecodeFunction { chunk, .. } = &mut function else {
                 panic!("function expected")
@@ -150,7 +142,7 @@ fn explicit_global_bytecodes_ignore_same_named_parameters_and_check_bindings() {
                 chunk.emit(opcode);
             }
             if native {
-                assert!(vm.jit_compile_bytecode_function(&function).unwrap());
+                assert!(vm.prepare_bytecode_function(&function).unwrap());
             }
             let result = vm.call_function_from_jit(
                 function,

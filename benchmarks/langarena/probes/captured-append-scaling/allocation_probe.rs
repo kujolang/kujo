@@ -1,6 +1,7 @@
 // Diagnostic only: process-wide requested allocation traffic, not retained heap.
 // Setup/parse are excluded; task workers and callback execution are included.
-use std::alloc::{GlobalAlloc, Layout, System};
+#[path = "../observer.rs"]
+mod observer;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -11,7 +12,6 @@ static BYTES: AtomicU64 = AtomicU64::new(0);
 static TRACK_ROWS: AtomicBool = AtomicBool::new(false);
 static SHORT_ROWS: AtomicU64 = AtomicU64::new(0);
 static WIDE_ROWS: AtomicU64 = AtomicU64::new(0);
-struct Counter;
 fn record(size: usize) {
     if TRACK.load(Relaxed) {
         REQUESTS.fetch_add(1, Relaxed);
@@ -23,17 +23,9 @@ fn record(size: usize) {
         }
     }
 }
-// SAFETY: all operations delegate to System with the original arguments;
-// accounting uses allocation-free atomics, including on worker threads.
-unsafe impl GlobalAlloc for Counter {
-    unsafe fn alloc(&self, l: Layout) -> *mut u8 { record(l.size()); unsafe { System.alloc(l) } }
-    unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 { record(l.size()); unsafe { System.alloc_zeroed(l) } }
-    unsafe fn realloc(&self, p: *mut u8, l: Layout, s: usize) -> *mut u8 { record(s); unsafe { System.realloc(p,l,s) } }
-    unsafe fn dealloc(&self, p: *mut u8, l: Layout) { unsafe { System.dealloc(p,l) } }
-}
-#[global_allocator]
-static ALLOCATOR: Counter = Counter;
+
 fn main() {
+    observer::install();
     let args: Vec<String> = std::env::args().collect();
     assert!(args.len() == 3 || (args.len() == 4 && args[3] == "row-buffers"), "MODE SOURCE [row-buffers]");
     assert!(args[1] == "vm" || args[1] == "jit");

@@ -1,0 +1,12 @@
+case,metric,baseline_ms,branch_ms,median_paired_delta_pct,slower_pairs,pairs,mad_pp
+safe_vs_jit/startup,wall_ns,23.7426,22.8253,-3.48,9,20,8.66
+safe_vs_jit/scalar,wall_ns,41.0423,25.6659,-37.94,0,20,3.10
+safe_vs_jit/scalar,kernel_ns,5.5302,1.9960,-63.50,0,20,0.61
+safe_vs_jit/owned,wall_ns,141.3562,32.9450,-76.68,0,20,0.82
+safe_vs_jit/owned,kernel_ns,105.8354,9.0828,-91.43,0,20,0.10
+safe_vs_jit/callback,wall_ns,243.4336,168.1890,-31.40,0,20,1.02
+safe_vs_jit/callback,kernel_ns,207.3883,140.7269,-32.73,0,20,1.24
+safe_vs_jit/integer_keys,wall_ns,53.7391,31.4097,-41.26,0,20,2.21
+safe_vs_jit/integer_keys,kernel_ns,17.9276,6.2665,-65.18,0,20,0.42
+safe_vs_jit/checked,wall_ns,768.9882,543.7751,-29.07,0,20,1.30
+safe_vs_jit/checked,kernel_ns,738.3453,519.7811,-29.24,0,20,1.38

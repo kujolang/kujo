@@ -1,0 +1,19 @@
+[package]
+name = "kujo-runtime-probes"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[[bin]]
+name = "p5-lab"
+path = "phase5/run.rs"
+
+[[bin]]
+name = "residency"
+path = "phase7/residency.rs"
+
+[target.'cfg(windows)'.dependencies]
+winsafe = { version = "=0.0.29", features = ["psapi"] }

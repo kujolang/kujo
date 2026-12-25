@@ -1,0 +1,17 @@
+target,passed,failed,ignored
+collection_ownership_contracts,9,1,0
+concurrency_lifecycle_contracts,18,1,0
+jit_boolean_returns,2,0,0
+jit_call_contracts,3,0,0
+jit_callback_depth,1,0,0
+jit_checked_arithmetic,5,0,0
+jit_constant_contracts,1,0,0
+jit_generated_value_parity,1,0,0
+jit_global_assignment,6,0,0
+jit_guarded_collections,2,0,0
+jit_immediate_values,4,0,0
+jit_nested_paths,15,2,0
+jit_short_circuit,2,0,0
+native_representation_parity,22,0,0
+task_jit_policy,3,1,0
+vm_interpreter_parity_surfaces,124,0,0

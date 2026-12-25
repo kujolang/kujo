@@ -21,12 +21,6 @@ define i64 @dog_sort(ptr %pixels, ptr %scratch) {
 IR
 opt -passes=internalize,globaldce -internalize-public-api-list=dog_sort "$out/host.ll" -o "$out/dog.bc"
 clang -O3 -c "$out/dog.bc" -o "$out/dog.o"
-# Keep the original Rust harness. Substitute just the timed sort for Blood.
-sed '/let mut cols =/,/let elapsed = start.elapsed()/c\
-        restore(\&mut pixels, \&mut scratch);\
-        let elapsed = start.elapsed();
-' ../radix.rs > "$out/blood.rs"
-cat bridge.rs >> "$out/blood.rs"
-rustc -O -C target-cpu=x86-64-v3 -C link-arg="$out/dog.o" "$out/blood.rs" -o "$out/blood"
+clang++ -std=c++17 -O3 -march=x86-64-v3 -DBLOOD_IR native.cpp "$out/dog.o" -o "$out/blood"
 rustc -O -C target-cpu=x86-64-v3 ../radix.rs -o "$out/rust"
 cp dog.gray "$out/cat.gray"

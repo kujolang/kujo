@@ -30,9 +30,6 @@ impl FromStr for Generate {
 }
 
 pub(super) fn write(mode: Generate, name: &str, out: &mut impl Write) -> io::Result<()> {
-    // Only manual and completion generation need this inventory. Keep
-    // its bytes out of the Linux launcher's anonymous startup constants.
-    #[cfg_attr(kujo_deferred_cli, link_section = ".rodata.kujo.grep_inventory")]
     static INVENTORY: [u8; include_bytes!("../../docs/search/compatibility.json").len()] =
         *include_bytes!("../../docs/search/compatibility.json");
     let manifest: Value = serde_json::from_slice(&INVENTORY)?;

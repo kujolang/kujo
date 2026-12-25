@@ -1,5 +1,5 @@
 // Diagnostic-only phase/ownership allocator. See LOCAL_ISOLATION.md.
-use std::alloc::{GlobalAlloc, Layout, System};
+mod observer;
 use std::cell::Cell;
 
 thread_local! {
@@ -12,22 +12,15 @@ thread_local! {
     static PHASE_REQUESTS: [Cell<usize>; 6] = const { [const { Cell::new(0) }; 6] };
     static PHASE_BYTES: [Cell<usize>; 6] = const { [const { Cell::new(0) }; 6] };
 }
-unsafe extern "C" {
-    fn getenv(name: *const std::ffi::c_char) -> *mut std::ffi::c_char;
-}
-struct CountingAllocator;
 
 fn record(bytes: usize) {
     let _ = TRACK.try_with(|enabled| {
         if enabled.get() {
-            // Single-thread probe only. libc getenv does not allocate; only the
-            // diagnostic source changes this private phase marker between calls.
-            let p = unsafe { getenv(c"KUJO_ALLOCATION_PHASE".as_ptr()) };
-            let phase = if p.is_null() {
-                0
-            } else {
-                (unsafe { *p } as u8).saturating_sub(b'0').min(5) as usize
-            };
+            let phase = std::env::var_os("KUJO_ALLOCATION_PHASE")
+                .and_then(|s| s.as_encoded_bytes().first().copied())
+                .unwrap_or(b'0')
+                .saturating_sub(b'0')
+                .min(5) as usize;
             PHASE_REQUESTS.with(|a| a[phase].set(a[phase].get() + 1));
             PHASE_BYTES.with(|a| a[phase].set(a[phase].get() + bytes));
 
@@ -37,33 +30,6 @@ fn record(bytes: usize) {
     });
 }
 
-// SAFETY: all allocation operations delegate unchanged to System. Accounting
-// uses allocation-free thread-local Cells and never dereferences allocation data.
-unsafe impl GlobalAlloc for CountingAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        record(layout.size());
-        // SAFETY: caller supplies a valid allocation layout.
-        unsafe { System.alloc(layout) }
-    }
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        record(layout.size());
-        // SAFETY: caller supplies a valid allocation layout.
-        unsafe { System.alloc_zeroed(layout) }
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        // SAFETY: ownership and layout requirements are inherited from the caller.
-        unsafe { System.dealloc(ptr, layout) }
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        record(size);
-        // SAFETY: pointer, original layout and new size are supplied by the caller.
-        unsafe { System.realloc(ptr, layout, size) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: CountingAllocator = CountingAllocator;
-
 // Repository-maintenance diagnostic: unchanged port and test configuration.
 // Counts this thread's allocation/reallocation requests during VM execution,
 // including setup/warmup/checksum, never retained heap or clean-host timing.
@@ -71,6 +37,7 @@ use kujo::{compiler::Compiler, lexer, parser::Parser, vm::VM};
 include!("local_isolation_micro.rs");
 include!("local_isolation_calls.rs");
 fn main() {
+    observer::install();
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).is_some_and(|a| a == "micro") {
         micro_controls();

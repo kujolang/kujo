@@ -1,30 +1,14 @@
 // Component experiment only; ManuallyDrop<Null> preserves exact Value layout without pulling runtime destruction into this storage-only probe. No owned payload is leaked.
-use std::alloc::{GlobalAlloc, Layout, System};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use kujo::interpreter::{Value, BindingKind};
 use std::mem::ManuallyDrop;
-static TRACK: AtomicBool = AtomicBool::new(false);
-static REQUESTS: AtomicU64 = AtomicU64::new(0);
-static BYTES: AtomicU64 = AtomicU64::new(0);
-struct Counter;
-unsafe impl GlobalAlloc for Counter {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        if TRACK.load(Relaxed) { REQUESTS.fetch_add(1, Relaxed); BYTES.fetch_add(layout.size() as u64, Relaxed); }
-        unsafe { System.alloc(layout) }
-    }
-    unsafe fn dealloc(&self, p: *mut u8, layout: Layout) { unsafe { System.dealloc(p, layout) } }
-    unsafe fn realloc(&self, p: *mut u8, old: Layout, size: usize) -> *mut u8 {
-        if TRACK.load(Relaxed) { REQUESTS.fetch_add(1, Relaxed); BYTES.fetch_add(size as u64, Relaxed); }
-        unsafe { System.realloc(p, old, size) }
-    }
-}
-#[global_allocator] static ALLOCATOR: Counter = Counter;
+#[path = "../../../tests/support/allocation.rs"]
+mod allocation;
 fn measure<T>(make: impl FnOnce() -> T) -> (T, u64, u64) {
-    REQUESTS.store(0, Relaxed); BYTES.store(0, Relaxed); TRACK.store(true, Relaxed);
+    let start = allocation::Snapshot::start();
     let result = make();
-    TRACK.store(false, Relaxed);
-    (result, REQUESTS.load(Relaxed), BYTES.load(Relaxed))
+    let (requests, bytes) = start.finish();
+    (result, requests as u64, bytes as u64)
 }
 fn main() {
     println!("value_size={} value_align={}", std::mem::size_of::<Value>(), std::mem::align_of::<Value>());

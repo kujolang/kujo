@@ -2,55 +2,18 @@
 //! Counts requested traffic, not live bytes. The filtered map is a diagnostic
 //! counterfactual only: it must never be used as an execution environment.
 use kujo::{interpreter::Value, module::ModuleLoader};
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
 use std::hint::black_box;
 
-thread_local! {
-    static ACTIVE: Cell<bool> = const { Cell::new(false) };
-    static REQUESTS: Cell<usize> = const { Cell::new(0) };
-    static BYTES: Cell<usize> = const { Cell::new(0) };
-}
-struct Counter;
-fn count(size: usize) {
-    let _ = ACTIVE.try_with(|active| {
-        if active.get() {
-            REQUESTS.with(|v| v.set(v.get() + 1));
-            BYTES.with(|v| v.set(v.get() + size));
-        }
-    });
-}
-// SAFETY: operations and layouts are forwarded unchanged to System. Accounting
-// uses allocation-free thread-local cells and never examines allocated memory.
-unsafe impl GlobalAlloc for Counter {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        count(layout.size());
-        unsafe { System.alloc(layout) }
-    }
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        count(layout.size());
-        unsafe { System.alloc_zeroed(layout) }
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        count(size);
-        unsafe { System.realloc(ptr, layout, size) }
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(ptr, layout) }
-    }
-}
-#[global_allocator]
-static ALLOCATOR: Counter = Counter;
+#[path = "../../../tests/support/allocation.rs"]
+mod allocation;
 fn measure(label: &str, rounds: usize, mut operation: impl FnMut()) -> (usize, usize) {
     operation(); // Warm TLS and runtime paths outside accounting.
-    REQUESTS.with(|v| v.set(0));
-    BYTES.with(|v| v.set(0));
-    ACTIVE.with(|v| v.set(true));
+    let start = allocation::Snapshot::start();
     for _ in 0..rounds {
         operation();
     }
-    ACTIVE.with(|v| v.set(false));
-    let result = (REQUESTS.with(Cell::get), BYTES.with(Cell::get));
+    let measured = start.finish();
+    let result = measured;
     println!("{label} rounds={rounds} requests={} bytes={}", result.0, result.1);
     result
 }

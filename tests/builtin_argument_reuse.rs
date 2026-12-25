@@ -52,10 +52,7 @@ fn builtin_callbacks_preserve_snapshots_and_recover_after_errors() {
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
             for name in ["convert", "nested_array", "bad_call"] {
-                assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
-                    "{stderr}"
-                );
+                assert!(stderr.contains(&format!("Kujo: checked dispatch {name} (")), "{stderr}");
             }
         }
     }

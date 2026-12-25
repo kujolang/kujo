@@ -106,11 +106,8 @@ fn quicksort_promotes_pivot_helper_without_changing_snapshots_or_errors() {
         assert!(output.status.success(), "{mode:?}: {stderr}");
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
-            assert!(stderr.contains("Successfully compiled function 'quick_sort'"), "{stderr}");
-            assert!(
-                stderr.contains("Successfully compiled function 'idiv' from native callback"),
-                "{stderr}"
-            );
+            assert!(stderr.contains("Kujo: checked dispatch quick_sort ("), "{stderr}");
+            assert!(stderr.contains("Kujo: checked dispatch idiv ("), "{stderr}");
         }
     }
 }

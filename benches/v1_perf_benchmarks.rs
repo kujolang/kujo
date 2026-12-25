@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use criterion::{black_box, criterion_group, criterion_main, BatchSize, Criterion};
 use kujo::ast::Stmt;
 use kujo::compiler::Compiler;

@@ -20,7 +20,7 @@ fn run(source: &str, names: &[&str]) {
         if mode == Some("--jit") {
             for name in names {
                 assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
+                    stderr.contains(&format!("Kujo: checked dispatch {name} (")),
                     "{name}: {stderr}"
                 );
             }
@@ -178,10 +178,9 @@ fn native_loop_entry_and_exit_preserve_immediate_local_types() {
     let mut globals = HashMap::new();
     for initial in [Value::Int(1), Value::Float(1.0)] {
         let mut slots = vec![initial, Value::Int(3)];
-        let mut ctx = VMContext::new(&mut stack, &mut locals, &mut globals);
-        ctx.local_slots_ptr = &mut slots;
-        // SAFETY: compiled code and all context storage remain live and exclusive.
-        assert_eq!(unsafe { compiled(&mut ctx) }, 0);
+        let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
+        ctx.local_slots = Some(&mut slots);
+        assert_eq!(jit.invoke_compiled_fn(&compiled, &mut ctx), 0);
         assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
         assert!(matches!(ctx.scalar_value(ctx.return_value), Value::Float(x) if x == 2.5));
         assert!(matches!(slots[0], Value::Float(x) if x == 2.5), "{:?}", slots[0]);
@@ -226,14 +225,14 @@ fn native_immediate_operations_match_vm_at_ieee_and_integer_boundaries() {
         let chunk = Compiler::new().compile(&parser.parse()).unwrap();
         let mut reference = VM::new();
         let mut native = VM::new();
-        native.set_jit_enabled(true);
+        native.enable_safe_backend();
         let reference_env = Arc::new(Mutex::new(Environment::new()));
         let native_env = Arc::new(Mutex::new(Environment::new()));
         reference.set_globals(Arc::clone(&reference_env));
         native.set_globals(Arc::clone(&native_env));
         let function = reference.execute(chunk.clone()).unwrap();
         let native_function = native.execute(chunk).unwrap();
-        assert!(native.jit_compile_bytecode_function(&native_function).unwrap());
+        assert!(native.prepare_bytecode_function(&native_function).unwrap());
         for left in &values {
             for right in &values {
                 for env in [&reference_env, &native_env] {

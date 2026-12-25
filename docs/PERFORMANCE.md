@@ -22,7 +22,7 @@ target/release/kujo-data run my-script.kujo -- "input file.json"
 The build script opts into a reduced native library. Each invocation reads,
 parses and compiles the source and runs it in a fresh VM. The runner does
 not cache scripts or results. Its only execution command is `run FILE [-- ARGS...]`.
-Use the regular CLI for database, network, HTTP server, media, PDF, JIT,
+Use the regular CLI for database, network, HTTP server, media, PDF,
 archive, compression, platform, crypto, token, native search, web or XML functionality.
 
 **Only run trusted code.** File access, imports and system operations remain
@@ -34,7 +34,11 @@ use the same inputs and host, rotate fresh processes after warmup, verify every
 output and report median elapsed time and peak memory separately. Include
 startup and file I/O when comparing end-to-end CLI performance.
 
-## Runtime Posture
+## Historical native runtime trials
+
+These studies describe pinned development builds. Reproduce native runs
+at the recorded revisions. The candidate builds a single `kujo` executable
+with checked plans and bytecode fallback.
 
 [Phases XIII–XVII](audits/native-runtime-13-17/README.md) document the ARM64 array path, checked arithmetic blocks, five-host trial, standalone integer experiment and [dashboard](audits/native-runtime-13-17/comparison.html). Automatic execution remains opt-in.
 
@@ -70,7 +74,9 @@ peak RSS, per-workload regressions and platform status.
 For development builds, see [Phase III](audits/native-runtime-phase-3.md)
 for the automatic tiering trial, explicit VM control and paired comparisons.
 
-Kujo is VM-first for normal execution:
+## Candidate runtime
+
+Use the VM for normal execution.
 
 ```bash
 kujo run script.kujo
@@ -83,43 +89,39 @@ debug path:
 kujo run --interpreter script.kujo
 ```
 
-The JIT is experimental and opt-in on JIT-compatible bytecode surfaces:
+Compare ordinary bytecode and checked plans on the same executable.
 
 ```bash
-kujo run --jit script.kujo
+kujo run --vm script.kujo
+kujo run --safe-backend script.kujo
 ```
 
 ### Low-latency trusted launcher
 
-`kujo-run` is a smaller launcher for latency-sensitive trusted VM/JIT programs:
+`kujo-run` is a separate development tool for measuring trusted programs.
 
 ```bash
-cargo build --release --locked --no-default-features --features runtime-jit --bin kujo-run
-target/release/kujo-run --jit program.kujo
+cargo build --release --locked --no-default-features --bin kujo-run
+target/release/kujo-run --safe-backend program.kujo
 ```
 
 It uses the same lexer, parser, bytecode compiler, VM, builtins, module search,
-cooperative scheduler, and regional JIT as `kujo run`, but avoids the general
+cooperative scheduler, and checked plans as `kujo run`, but avoids the general
 CLI command router and can omit optional database, image, PDF, and archive
 features. The reduced build above also omits network transports and the OS
 credential-store adapter; network natives fail with an explicit feature-disabled
 error, while local URL parsing helpers remain available. The launcher accepts
-`kujo-run [--jit] [--] FILE`. Use `--` before a file named like an option.
+`kujo-run [--jit | --safe-backend] [--] FILE`. Use `--` before a file named like an option.
 The launcher reads UTF-8 source up to 1,048,576 bytes and displays up to eight
 lexer or parser diagnostics with source locations and a count of any omitted
 diagnostics. Use the full CLI for network or credential APIs, capability
 flags, script arguments, runtime measurements, interpreter fallback,
 process-lifetime controls, or scheduler deadlines.
 
-`--jit` is not the default runtime mode. When `--jit` is requested for a program
-that contains an unsupported bytecode surface, Kujo emits deterministic fallback
-messaging and executes the program on the VM without JIT. The CLI contract is
-covered by `tests/jit_execution_contract.rs`.
+The legacy `--jit` and `--auto-jit` flags select the default checked backend.
+The candidate has no `runtime-jit` or `native-default` feature.
 
-The crate feature `runtime-jit` controls whether the JIT implementation is
-compiled into the binary. It is enabled by the default feature set, and
-`cargo check --no-default-features --features runtime-jit` is the reduced build
-that checks JIT-only feature wiring. The default feature set includes
+The default feature set includes
 `runtime-network`; add that feature explicitly to a reduced build that needs
 HTTP, DNS, sockets, TLS, external-link validation, or OS credential storage.
 
@@ -209,9 +211,7 @@ artifacts.
 
 - Use default VM execution for production-like script runs.
 - Use `--interpreter` when isolating interpreter/VM differences or debugging.
-- Use `--jit` only for experiments or workloads that are known to stay within
-  the currently supported JIT surface.
-- Keep hot loops type-stable when testing JIT behavior.
+- Use `--vm` to isolate checked plan costs and verify equivalent output.
 - Prefer native helpers for filesystem, collection, crypto, archive, image, and
   database work when they match the task.
 - Profile before optimizing; do not infer bottlenecks from source shape alone.
@@ -229,24 +229,12 @@ kujo profile script.kujo
 Check whether the workload is CPU-bound, I/O-bound, allocation-heavy, or using
 the interpreter path.
 
-### JIT was requested but did not run
-
-Check for the fallback message:
-
-```text
-JIT opt-in requested, but this program is not JIT-compatible (...). Falling back to VM bytecode execution without JIT.
-```
-
-That message means the program completed on the VM path after an explicit JIT
-request encountered an unsupported surface.
-
 ### Feature-reduced build behavior is unclear
 
 Use the feature-matrix checks tracked by release readiness:
 
 ```bash
 cargo check --no-default-features
-cargo check --no-default-features --features runtime-jit
 cargo check --no-default-features --features runtime-db,runtime-image,runtime-archive
 ```
 
@@ -288,7 +276,7 @@ cargo test lsp_server::tests::non_object_json_message_does_not_panic_or_emit_res
 
 Last updated: 2026-06-20 for v1.0 benchmark publication posture.
 
-## Experimental automatic tiering (unreleased)
+## Historical automatic tiering measurements
 
 The [paired runtime lab](../benchmarks/cross-language/native-runtime/README.md) separates process latency, first use, warm execution and output checks. Report per-workload timings and disclose missing tiers.
 See the [engineering record](audits/native-runtime-performance-2026-12-18.md).

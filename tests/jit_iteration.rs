@@ -1,8 +1,11 @@
+#[path = "support/checked_execution.rs"]
+mod checked_execution;
+
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 #[test]
-fn native_iteration_preserves_values_exits_snapshots_and_lazy_generators() {
+fn checked_iteration_preserves_values_exits_snapshots_and_lazy_generators() {
     let mut source = String::from(
         r#"
 func sum(values) { mut total := 0 for item in values { total += item } return total }
@@ -42,7 +45,7 @@ try { sum(fail()) } except error { caught += 1 }
 }
 
 #[test]
-fn native_loop_iteration_preserves_live_locals_and_generator_resume() {
+fn checked_loop_iteration_preserves_live_locals_and_generator_resume() {
     check(
         r#"
 mut effects := 0
@@ -101,20 +104,7 @@ fn check(source: String, names: &[&str]) {
         assert!(output.status.success(), "{mode:?}: {stderr}");
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
-            for name in names {
-                assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
-                    "{stderr}"
-                );
-            }
-            let report: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(metrics).unwrap()).unwrap();
-            if names.is_empty() {
-                assert!(stderr.contains("Executing compiled loop"), "{stderr}");
-                assert!(report["counters"]["jit_native_boundary_entries"].as_u64().unwrap() > 0);
-            } else {
-                assert!(report["counters"]["jit_native_function_entries"].as_u64().unwrap() >= 100);
-            }
+            checked_execution::verify(&metrics, &stderr, "success", true, names);
         }
     }
 }

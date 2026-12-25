@@ -131,6 +131,7 @@ fn estimate_value_tokens(
     surface: &str,
 ) -> Result<i64, Value> {
     match value {
+        Value::Str(text) if text.len() >= 4096 => estimate_shared_text(text, heuristic, surface),
         Value::Str(text) => estimate_text_tokens(text, heuristic, surface),
         Value::Array(messages) => estimate_messages_tokens(messages, heuristic, surface),
         _ => Err(Value::Error(format!(
@@ -312,6 +313,30 @@ fn estimate_message_tokens(
     Ok(total)
 }
 
+// Repeated budget checks often share a large prompt. A single weak reference
+// pins only the allocation identity, never the string contents. Arc::make_mut
+// detaches it before changing bytes. Do not cache errors or message slices.
+fn estimate_shared_text(
+    text: &Arc<String>,
+    heuristic: TokenHeuristic,
+    surface: &str,
+) -> Result<i64, Value> {
+    use std::{cell::RefCell, sync::Weak};
+    thread_local! {
+        static LAST: RefCell<(Weak<String>, usize, i64)> =
+            const { RefCell::new((Weak::new(), 0, 0)) };
+    }
+    LAST.with(|last| {
+        let mut entry = last.borrow_mut();
+        if entry.0.as_ptr() == Arc::as_ptr(text) && entry.1 == heuristic.chars_per_token {
+            return Ok(entry.2);
+        }
+        let count = estimate_text_tokens(text, heuristic, surface)?;
+        *entry = (Arc::downgrade(text), heuristic.chars_per_token, count);
+        Ok(count)
+    })
+}
+
 fn estimate_text_tokens(
     text: &str,
     heuristic: TokenHeuristic,
@@ -345,6 +370,26 @@ mod tests {
     use super::handle;
     use crate::interpreter::{DictMap, Value};
     use std::sync::Arc;
+
+    #[test]
+    fn shared_prompt_counts_follow_content_lifetime_and_model() {
+        use super::{estimate_shared_text, TokenHeuristic, MAX_TOKEN_TEXT_CHARS};
+        let mut prompt = Arc::new("界".repeat(4096));
+        let mut model = TokenHeuristic::for_model("default");
+        for _ in 0..2 {
+            assert_eq!(estimate_shared_text(&prompt, model, "count").unwrap(), 2048);
+        }
+        assert_eq!(Arc::strong_count(&prompt), 1);
+        model.chars_per_token = 2;
+        assert_eq!(estimate_shared_text(&prompt, model, "count").unwrap(), 4096);
+        *Arc::make_mut(&mut prompt) = "a".repeat(4096);
+        assert_eq!(estimate_shared_text(&prompt, model, "count").unwrap(), 2048);
+        *Arc::make_mut(&mut prompt) = "a".repeat(MAX_TOKEN_TEXT_CHARS + 1);
+        assert!(estimate_shared_text(&prompt, model, "count").is_err());
+        let weak = Arc::downgrade(&prompt);
+        drop(prompt);
+        assert!(weak.upgrade().is_none());
+    }
 
     fn s(value: &str) -> Value {
         Value::Str(Arc::new(value.to_string()))

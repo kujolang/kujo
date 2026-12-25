@@ -1,48 +1,10 @@
 // Exploratory storage model using real Kujo Values, not a runtime implementation.
 // Counts requested allocation traffic, including publication where specified.
 use kujo::interpreter::Value;
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::Arc;
-static TRACK: AtomicBool = AtomicBool::new(false);
-static REQUESTS: AtomicU64 = AtomicU64::new(0);
-static BYTES: AtomicU64 = AtomicU64::new(0);
-struct Counter;
-fn record(n: usize) {
-    if TRACK.load(Relaxed) {
-        REQUESTS.fetch_add(1, Relaxed);
-        BYTES.fetch_add(n as u64, Relaxed);
-    }
-}
-// SAFETY: System receives unchanged allocation/deallocation arguments.
-unsafe impl GlobalAlloc for Counter {
-    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        record(l.size());
-        unsafe { System.alloc(l) }
-    }
-    unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
-        record(l.size());
-        unsafe { System.alloc_zeroed(l) }
-    }
-    unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
-        record(n);
-        unsafe { System.realloc(p, l, n) }
-    }
-    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
-        unsafe { System.dealloc(p, l) }
-    }
-}
-#[global_allocator]
-static ALLOCATOR: Counter = Counter;
-fn begin() {
-    REQUESTS.store(0, Relaxed);
-    BYTES.store(0, Relaxed);
-    TRACK.store(true, Relaxed);
-}
-fn end() -> (u64, u64) {
-    TRACK.store(false, Relaxed);
-    (REQUESTS.load(Relaxed), BYTES.load(Relaxed))
-}
+#[path = "../../../tests/support/allocation.rs"]
+mod allocation;
+
 fn integer(v: &Value) -> i64 {
     match v {
         Value::Int(n) => *n,
@@ -237,7 +199,7 @@ fn run(len: usize, updates: usize, policy: &str, pattern: &str, mode: &str) {
         let replacement = (policy == "replace").then(|| Arc::new(vec![Value::Int(-1); len]));
         let mut observed = None;
         let mut escaped = None;
-        begin();
+        let start = allocation::Snapshot::start();
         let mut active = Active::new(&owner, mode);
         let completed = if policy == "partial_error" { updates.div_ceil(2) } else { updates };
         for step in 0..completed {
@@ -271,7 +233,7 @@ fn run(len: usize, updates: usize, policy: &str, pattern: &str, mode: &str) {
         }
         // The partial-error policy publishes completed writes just like return.
         active.publish(&mut owner);
-        let measured = end();
+        let measured = start.finish();
         totals.0 += measured.0;
         totals.1 += measured.1;
         for i in 0..len {

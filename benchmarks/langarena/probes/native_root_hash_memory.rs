@@ -1,49 +1,10 @@
 // Allocation/retention control for the root table's exact u64->usize map shape.
 // No runtime change; counter snapshots exclude printing and validate final drop.
-use std::alloc::{GlobalAlloc, Layout, System};
+use std::alloc::System;
 use std::collections::HashMap;
 use std::hash::{BuildHasher, BuildHasherDefault, Hasher};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static REQUESTS: AtomicUsize = AtomicUsize::new(0);
-static BYTES: AtomicUsize = AtomicUsize::new(0);
-struct Count;
-unsafe impl GlobalAlloc for Count {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let p = unsafe { System.alloc(layout) };
-        if !p.is_null() {
-            LIVE.fetch_add(layout.size(), Relaxed);
-            REQUESTS.fetch_add(1, Relaxed);
-            BYTES.fetch_add(layout.size(), Relaxed);
-        }
-        p
-    }
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        let p = unsafe { System.alloc_zeroed(layout) };
-        if !p.is_null() {
-            LIVE.fetch_add(layout.size(), Relaxed);
-            REQUESTS.fetch_add(1, Relaxed);
-            BYTES.fetch_add(layout.size(), Relaxed);
-        }
-        p
-    }
-    unsafe fn realloc(&self, p: *mut u8, old: Layout, size: usize) -> *mut u8 {
-        let new = unsafe { System.realloc(p, old, size) };
-        if !new.is_null() {
-            LIVE.fetch_add(size, Relaxed);
-            LIVE.fetch_sub(old.size(), Relaxed);
-            REQUESTS.fetch_add(1, Relaxed);
-            BYTES.fetch_add(size, Relaxed);
-        }
-        new
-    }
-    unsafe fn dealloc(&self, p: *mut u8, layout: Layout) {
-        LIVE.fetch_sub(layout.size(), Relaxed);
-        unsafe { System.dealloc(p, layout) }
-    }
-}
 #[global_allocator]
-static ALLOCATOR: Count = Count;
+static ALLOCATOR: alloc_count_global::AllocCounter = alloc_count_global::AllocCounter(System);
 #[derive(Default)]
 struct Multiplied(nohash_hasher::NoHashHasher<u64>);
 impl Hasher for Multiplied {
@@ -58,7 +19,8 @@ impl Hasher for Multiplied {
     }
 }
 fn snapshot() -> [usize; 3] {
-    [REQUESTS.load(Relaxed), BYTES.load(Relaxed), LIVE.load(Relaxed)]
+    let s = alloc_count_global::global_stats();
+    [s.alloc_calls + s.realloc_calls, s.bytes_allocated, s.bytes_allocated - s.bytes_deallocated]
 }
 fn run<S: BuildHasher + Default>(round: usize, name: &str, live: u64) {
     let before = snapshot();

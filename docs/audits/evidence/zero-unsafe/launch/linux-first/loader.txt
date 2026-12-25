@@ -1,0 +1,28 @@
+release-control
+     57058:
+     57058:	runtime linker statistics:
+     57058:	  total startup time in dynamic loader: 132373 cycles
+     57058:	            time needed for relocation: 36621 cycles (27.6%)
+     57058:	                 number of relocations: 246
+     57058:	      number of relocations from cache: 7
+     57058:	        number of relative relocations: 3999
+     57058:	           time needed to load objects: 32136 cycles (24.2%)
+kujo 1.11.0
+     57058:
+     57058:	runtime linker statistics:
+     57058:	           final number of relocations: 246
+     57058:	final number of relocations from cache: 7
+perf-runtime/target/release
+     57059:
+     57059:	runtime linker statistics:
+     57059:	  total startup time in dynamic loader: 398806 cycles
+     57059:	            time needed for relocation: 303854 cycles (76.1%)
+     57059:	                 number of relocations: 522
+     57059:	      number of relocations from cache: 24
+     57059:	        number of relative relocations: 75108
+     57059:	           time needed to load objects: 41171 cycles (10.3%)
+kujo 1.10.0
+     57059:
+     57059:	runtime linker statistics:
+     57059:	           final number of relocations: 522
+     57059:	final number of relocations from cache: 24

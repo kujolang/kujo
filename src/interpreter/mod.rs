@@ -107,7 +107,7 @@ use rusqlite::Connection as SqliteConnection;
 #[allow(unused_imports)]
 use sha2::{Digest as Sha2Digest, Sha256};
 #[allow(unused_imports)]
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 #[allow(unused_imports)]
 use std::fs::File;
 #[allow(unused_imports)]
@@ -6545,7 +6545,6 @@ impl Interpreter {
         method: &str,
         args: &[Value],
     ) -> Option<Value> {
-        #[cfg(not(kujo_lazy_pdf))]
         use image::{GenericImage, GenericImageView};
         let (data, format) = match obj {
             Value::Image { data, format } => (data, format),

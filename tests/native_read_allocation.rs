@@ -5,118 +5,54 @@ use kujo::jit::{
     jit_enter_function, jit_field_read, jit_indexed_read, jit_leave_function, jit_load_literal,
     VMContext,
 };
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
 use std::{collections::HashMap, sync::Arc};
 
-thread_local! {
-    static TRACK: Cell<bool> = const { Cell::new(false) };
-    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
-    static REQUESTED_BYTES: Cell<usize> = const { Cell::new(0) };
-}
-
-struct CountingAllocator;
-fn record(bytes: usize) {
-    let _ = TRACK.try_with(|enabled| {
-        if enabled.get() {
-            ALLOCATIONS.with(|count| count.set(count.get().saturating_add(1)));
-            REQUESTED_BYTES.with(|count| count.set(count.get().saturating_add(bytes)));
-        }
-    });
-}
-
-// Allocator callbacks must not unwind, even when diagnostic counters fill.
-#[test]
-fn allocation_accounting_saturates_without_unwinding() {
-    ALLOCATIONS.with(|value| value.set(usize::MAX));
-    REQUESTED_BYTES.with(|value| value.set(usize::MAX - 1));
-    TRACK.with(|value| value.set(true));
-    record(2);
-    TRACK.with(|value| value.set(false));
-    let allocations = ALLOCATIONS.with(Cell::get);
-    let bytes = REQUESTED_BYTES.with(Cell::get);
-    ALLOCATIONS.with(|value| value.set(0));
-    REQUESTED_BYTES.with(|value| value.set(0));
-    assert_eq!(allocations, usize::MAX);
-    assert_eq!(bytes, usize::MAX);
-}
-
-// SAFETY: all allocation operations delegate unchanged to System. Accounting
-// uses allocation-free thread-local Cells and never dereferences allocation data.
-unsafe impl GlobalAlloc for CountingAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        record(layout.size());
-        // SAFETY: caller supplies a valid allocation layout.
-        unsafe { System.alloc(layout) }
-    }
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        record(layout.size());
-        // SAFETY: caller supplies a valid allocation layout.
-        unsafe { System.alloc_zeroed(layout) }
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        // SAFETY: ownership and layout requirements are inherited from the caller.
-        unsafe { System.dealloc(ptr, layout) }
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        record(size);
-        // SAFETY: pointer, original layout and new size are supplied by the caller.
-        unsafe { System.realloc(ptr, layout, size) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: CountingAllocator = CountingAllocator;
+#[path = "support/allocation.rs"]
+mod allocation;
 
 #[test]
 fn fixed_dictionary_reads_do_not_clone_the_container() {
     for width in [8usize, 128, 1024] {
         for field in [false, true] {
-            // SAFETY: all pointers refer to live exclusively borrowed context storage;
-            // encoded roots stay live through the paired native activation.
-            unsafe {
-                let mut stack = Vec::new();
-                let mut globals = HashMap::new();
-                let mut ctx = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-                assert_eq!(jit_enter_function(&mut ctx), 0);
-                let object = Value::FixedDict {
-                    keys: Arc::new((0..width).map(|n| Arc::<str>::from(format!("k{n}"))).collect()),
-                    values: vec![Value::Int(7); width].into(),
+            let mut stack = Vec::new();
+            let mut globals = HashMap::new();
+            let mut ctx = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+            assert_eq!(jit_enter_function(Some(&mut ctx)), 0);
+            let object = Value::FixedDict {
+                keys: Arc::new((0..width).map(|n| Arc::<str>::from(format!("k{n}"))).collect()),
+                values: vec![Value::Int(7); width].into(),
+            };
+            let target = jit_load_literal(Some(&mut ctx), Some(&object));
+            let kind = ctx.return_value_kind;
+            drop(object);
+            let key = Value::Str(Arc::new("k0".into()));
+            let index = jit_load_literal(Some(&mut ctx), Some(&key));
+            let ikind = ctx.return_value_kind;
+            let name = String::from("k0");
+            let snapshot = allocation::Snapshot::start();
+            for _ in 0..128 {
+                let got = if field {
+                    jit_field_read(Some(&mut ctx), target, kind, Some(&name))
+                } else {
+                    jit_indexed_read(Some(&mut ctx), target, kind, index, ikind)
                 };
-                let target = jit_load_literal(&mut ctx, &object as *const Value as i64);
-                let kind = ctx.return_value_kind;
-                drop(object);
-                let key = Value::Str(Arc::new("k0".into()));
-                let index = jit_load_literal(&mut ctx, &key as *const Value as i64);
-                let ikind = ctx.return_value_kind;
-                let name = String::from("k0");
-                ALLOCATIONS.with(|v| v.set(0));
-                REQUESTED_BYTES.with(|v| v.set(0));
-                TRACK.with(|v| v.set(true));
-                for _ in 0..128 {
-                    let got = if field {
-                        jit_field_read(&mut ctx, target, kind, &name as *const String as i64)
-                    } else {
-                        jit_indexed_read(&mut ctx, target, kind, index, ikind)
-                    };
-                    assert_eq!(got, 7);
-                    assert_eq!(ctx.return_value_kind, 0);
-                }
-                TRACK.with(|v| v.set(false));
-                assert_eq!(ALLOCATIONS.with(Cell::get), 0, "width={width} field={field}");
-                assert_eq!(REQUESTED_BYTES.with(Cell::get), 0);
-                assert!(ctx.runtime_error.is_none());
-                ctx.has_return_value = false;
-                jit_leave_function(&mut ctx);
-                assert!(ctx.runtime_error.is_none());
+                assert_eq!(got, 7);
+                assert_eq!(ctx.return_value_kind, 0);
             }
+            let measured = snapshot.finish();
+            assert_eq!(measured.0, 0, "width={width} field={field}");
+            assert_eq!(measured.1, 0);
+            assert!(ctx.runtime_error.is_none());
+            ctx.has_return_value = false;
+            jit_leave_function(Some(&mut ctx));
+            assert!(ctx.runtime_error.is_none());
         }
     }
 }
 
 use kujo::{
     bytecode::{BytecodeBindingKind, BytecodeChunk, OpCode},
-    jit::{invoke_compiled_fn, JitCompiler},
+    jit::JitCompiler,
 };
 use std::hash::{Hash, Hasher};
 #[test]
@@ -146,23 +82,21 @@ fn compiled_local_field_reads_do_not_copy_fixed_dictionary_storage() {
             let mut stack = Vec::new();
             let mut h = std::collections::hash_map::DefaultHasher::new();
             "item".hash(&mut h);
-            let mut names = HashMap::from([(h.finish(), "item".into())]);
-            let mut ctx = VMContext::new(&mut stack, &mut locals, std::ptr::null_mut());
-            ctx.var_names_ptr = &mut names;
-            assert_eq!(invoke_compiled_fn(compiled, &mut ctx), 0);
+            let names = HashMap::from([(h.finish(), "item".into())]);
+            let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), None);
+            ctx.var_names = Some(&names);
+            assert_eq!(compiler.invoke_compiled_fn(compiled, &mut ctx), 0);
             assert_eq!(ctx.return_value, 7);
-            locals.insert("item".into(), value);
-            ALLOCATIONS.with(|v| v.set(0));
-            REQUESTED_BYTES.with(|v| v.set(0));
-            TRACK.with(|v| v.set(true));
-            let status = invoke_compiled_fn(compiled, &mut ctx);
-            TRACK.with(|v| v.set(false));
+            ctx.locals.as_deref_mut().unwrap().insert("item".into(), value);
+            let snapshot = allocation::Snapshot::start();
+            let status = compiler.invoke_compiled_fn(compiled, &mut ctx);
+            let measured = snapshot.finish();
             assert_eq!(status, 0, "{:?}", ctx.runtime_error);
             assert_eq!(ctx.return_value, 7);
             assert_eq!(ctx.return_value_kind, 0);
             assert!(ctx.runtime_error.is_none());
-            assert_eq!(ALLOCATIONS.with(Cell::get), 0, "width={width} reads={reads}");
-            assert_eq!(REQUESTED_BYTES.with(Cell::get), 0);
+            assert_eq!(measured.0, 0, "width={width} reads={reads}");
+            assert_eq!(measured.1, 0);
         }
     }
 }
@@ -202,18 +136,16 @@ fn warmed_compiled_call_setup_has_bounded_allocations() {
         ));
         for calls in [1usize, 128] {
             let inputs: Vec<_> = (0..calls).map(|_| (function.clone(), arguments())).collect();
-            ALLOCATIONS.with(|v| v.set(0));
-            REQUESTED_BYTES.with(|v| v.set(0));
-            TRACK.with(|v| v.set(true));
+            let snapshot = allocation::Snapshot::start();
             for (f, a) in inputs {
                 assert!(matches!(vm.call_function_from_jit(f, a).unwrap(), Value::Int(7)));
             }
-            TRACK.with(|v| v.set(false));
+            let measured = snapshot.finish();
             assert!(
-                ALLOCATIONS.with(Cell::get) <= calls * 3,
+                measured.0 <= calls * 3,
                 "arity={arity} calls={calls} allocations={} bytes={}",
-                ALLOCATIONS.with(Cell::get),
-                REQUESTED_BYTES.with(Cell::get)
+                measured.0,
+                measured.1
             );
         }
     }
@@ -243,13 +175,12 @@ fn vm_call_validation_does_not_allocate_per_parameter() {
         vm.set_jit_enabled(false);
         let inputs: Vec<_> =
             (0..128).map(|_| (function.clone(), vec![Value::Int(7); arity])).collect();
-        ALLOCATIONS.with(|v| v.set(0));
-        TRACK.with(|v| v.set(true));
+        let snapshot = allocation::Snapshot::start();
         for (f, args) in inputs {
             assert!(matches!(vm.call_function_from_jit(f, args).unwrap(), Value::Int(7)));
         }
-        TRACK.with(|v| v.set(false));
-        counts.push(ALLOCATIONS.with(Cell::get));
+        let measured = snapshot.finish();
+        counts.push(measured.0);
     }
     assert_eq!(counts[0], counts[1], "parameter metadata allocation slope: {counts:?}");
 }
@@ -298,12 +229,11 @@ fn repeated_global_writes_do_not_copy_or_rescan_the_container() {
             let mut vm = VM::new();
             vm.set_globals(Arc::new(Mutex::new(env)));
             vm.set_jit_enabled(false);
-            REQUESTED_BYTES.with(|v| v.set(0));
-            TRACK.with(|v| v.set(true));
+            let snapshot = allocation::Snapshot::start();
             let result = vm.execute(chunk);
-            TRACK.with(|v| v.set(false));
+            let measured = snapshot.finish();
             result.unwrap();
-            REQUESTED_BYTES.with(Cell::get)
+            measured.1
         };
         // Subtract first-write work, including initial depth validation. Only
         // repeated-mutation growth must be independent of container width.
@@ -324,15 +254,14 @@ fn environment_snapshots_do_not_duplicate_permission_names() {
     for index in 0..width {
         environment.define(format!("binding_{index}"), Value::Int(index as i64));
     }
-    ALLOCATIONS.with(|v| v.set(0));
-    TRACK.with(|v| v.set(true));
-    let snapshot = environment.clone();
-    TRACK.with(|v| v.set(false));
-    let count = ALLOCATIONS.with(Cell::get);
+    let snapshot = allocation::Snapshot::start();
+    let cloned = environment.clone();
+    let measured = snapshot.finish();
+    let count = measured.0;
     // Value-map keys still need copying. A second per-binding allocation slope
     // means the immutable permission metadata is being copied again.
     assert!(count < width + 32, "snapshot allocations={count}, bindings={width}");
-    assert!(matches!(snapshot.get("binding_1023"), Some(Value::Int(1023))));
+    assert!(matches!(cloned.get("binding_1023"), Some(Value::Int(1023))));
 }
 
 #[test]
@@ -341,14 +270,13 @@ fn empty_local_scopes_do_not_allocate_permission_storage() {
     // Warm the vectors once; subsequent scope creation/pop must not allocate.
     environment.push_scope();
     environment.pop_scope();
-    ALLOCATIONS.with(|v| v.set(0));
-    TRACK.with(|v| v.set(true));
+    let snapshot = allocation::Snapshot::start();
     for _ in 0..128 {
         environment.push_scope();
         environment.pop_scope();
     }
-    TRACK.with(|v| v.set(false));
-    assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+    let measured = snapshot.finish();
+    assert_eq!(measured.0, 0);
 }
 
 #[test]
@@ -358,11 +286,10 @@ fn byte_materialization_does_not_grow_the_output_buffer_repeatedly() {
     for width in [8, 128, 2048] {
         let args = [Value::array(vec![Value::Int(7); width])];
         drop(interpreter.call_native_function_impl("bytes", &args));
-        ALLOCATIONS.with(|v| v.set(0));
-        TRACK.with(|v| v.set(true));
+        let snapshot = allocation::Snapshot::start();
         let result = interpreter.call_native_function_impl("bytes", &args);
-        TRACK.with(|v| v.set(false));
-        counts.push(ALLOCATIONS.with(Cell::get));
+        let measured = snapshot.finish();
+        counts.push(measured.0);
         let Value::Bytes(data) = result else { panic!("bytes() did not return bytes") };
         assert_eq!(data.len(), width);
         assert!(data.iter().all(|value| *value == 7));
@@ -386,16 +313,11 @@ fn imported_environment_snapshots_do_not_copy_native_preload_tables() {
     };
     let env = captured.lock().unwrap();
     std::hint::black_box(env.clone());
-    ALLOCATIONS.with(|v| v.set(0));
-    REQUESTED_BYTES.with(|v| v.set(0));
-    TRACK.with(|v| v.set(true));
+    let snapshot = allocation::Snapshot::start();
     for _ in 0..64 {
         std::hint::black_box(env.clone());
     }
-    TRACK.with(|v| v.set(false));
-    assert!(ALLOCATIONS.with(Cell::get) < 2_048, "native preload names were copied per snapshot");
-    assert!(
-        REQUESTED_BYTES.with(Cell::get) < 524_288,
-        "native preload map was copied per snapshot"
-    );
+    let measured = snapshot.finish();
+    assert!(measured.0 < 2_048, "native preload names were copied per snapshot");
+    assert!(measured.1 < 524_288, "native preload map was copied per snapshot");
 }

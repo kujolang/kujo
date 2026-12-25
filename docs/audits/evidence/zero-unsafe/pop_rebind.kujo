@@ -1,0 +1,14 @@
+func stack(input) {
+    mut state := input
+    let pair := pop(state)
+    state = pair[0]
+    return [state,pair[1]]
+}
+let items := [1,2]
+mut n := 0
+while n < 200 {
+    assert_equal(stack(items),[[1],2])
+    n += 1
+}
+assert_equal(items,[1,2])
+print("PASS")

@@ -1,0 +1,297 @@
+name: Native migration verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/zero-unsafe, integrate/zero-unsafe-main]
+permissions:
+  contents: read
+env:
+  SOURCE_SHA: 82c79a67849d8b8c1ddf6998df3a64dea2c7aadc
+  CANDIDATE_SHA: ${{ github.sha }}
+  CARGO_BUILD_JOBS: '3'
+  CARGO_INCREMENTAL: '0'
+jobs:
+  regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["candidate","8cf4158f9b463574ee07e1ceaf2b695e128081fa","82c79a67849d8b8c1ddf6998df3a64dea2c7aadc"]' || '["candidate"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_STRIP: symbols
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      RUST_TEST_THREADS: '2'
+      KUJO_AGENT_FIXTURE_ECOSYSTEM_ROOT: ${{ github.workspace }}/.agent-fixtures
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ matrix.revision == 'candidate' && github.sha || matrix.revision }}
+          persist-credentials: false
+      - name: Checkout AI SDK fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/ai-sdk
+          ref: be9617a32344728919b1394b80f72f46559d69a7
+          path: .agent-fixtures/ai-sdk
+          persist-credentials: false
+
+      - name: Checkout Agents SDK fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/agents-sdk
+          ref: d3904d348754b492bda298b6c30f49c1eb24b7ea
+          path: .agent-fixtures/agents-sdk
+          persist-credentials: false
+
+      - name: Checkout Eval fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/eval
+          ref: 955713f487c094b20b7b8c44414ae17395194cc9
+          path: .agent-fixtures/eval
+          persist-credentials: false
+
+      - name: Checkout MCP fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/mcp
+          ref: 2ab8111f2c5174841204f5c762d8ce8d281e57b6
+          path: .agent-fixtures/mcp
+          persist-credentials: false
+
+      - name: Checkout RAG fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/rag
+          ref: 28690e3aa1b7a5947616843574cacf03b32905c9
+          path: .agent-fixtures/rag
+          persist-credentials: false
+
+      - name: Checkout Dispatch fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/dispatch
+          ref: 662417c264bd55f8d802eef3fc21f9f372590753
+          path: .agent-fixtures/dispatch
+          persist-credentials: false
+
+      - name: Checkout RunLedger fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/runledger
+          ref: 12bbf2b3723325913eb75ececaba0ce3fdc68b87
+          path: .agent-fixtures/runledger
+          persist-credentials: false
+
+      - name: Checkout Watchdog fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/watchdog
+          ref: 9e82e8f5b05edca948f6a432ae517031388296e6
+          path: .agent-fixtures/watchdog
+          persist-credentials: false
+
+      - name: Checkout Relay fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: kujolang/relay
+          ref: 0480733735a69f3b01d5452e6c86b4df3343c9d6
+          path: .agent-fixtures/relay
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run full candidate suite or selected control targets
+        shell: bash
+        env:
+          REVISION: ${{ matrix.revision }}
+        run: |
+          targets=()
+          if [[ "$REVISION" != candidate ]]; then
+            targets=(--lib --bin kujo --test agent_project_contracts --test collection_ownership_contracts --test concurrency_lifecycle_contracts --test generated_artifact_freshness_contract --test jit_nested_paths --test task_jit_policy --test v1_code_todo_triage_contract)
+          fi
+          result=0
+          log="$RUNNER_TEMP/regression.log"
+          cargo test --locked --no-fail-fast "${targets[@]}" > "$log" 2>&1 || result=$?
+          grep -E 'FAILED|error:|panicked at|test result:' "$log" | cut -c1-240 || true
+          tail -30 "$log"
+          exit "$result"
+      - name: VM fixtures
+        if: always()
+        run: cargo run --locked --bin kujo -- test --runtime vm 2>&1 | tee "$RUNNER_TEMP/vm.log"
+        shell: bash
+      - name: Dual fixtures
+        if: always()
+        run: cargo run --locked --bin kujo -- test --runtime dual 2>&1 | tee "$RUNNER_TEMP/dual.log"
+        shell: bash
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: regression-results-${{ matrix.revision }}
+          path: |
+            ${{ runner.temp }}/regression.log
+            ${{ runner.temp }}/vm.log
+            ${{ runner.temp }}/dual.log
+  performance:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - control: v1.11
+            sha: 82c79a67849d8b8c1ddf6998df3a64dea2c7aadc
+          - control: native
+            sha: b0c586048411ab3c9ee702ff0aab8677a9c2d1fe
+    env:
+      SOURCE_SHA: ${{ matrix.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build both locked release profiles
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/perf-runtime" "$SOURCE_SHA"
+          node scripts/build_release_comparison.js
+      - name: Compare runtime and static analysis corpus
+        run: |
+          node scripts/release_performance_campaign.js "$RUNNER_TEMP/baseline-kujo" "$RUNNER_TEMP/perf-runtime/target/release/kujo" "$SOURCE_SHA" "$CANDIDATE_SHA" performance-evidence
+          cat performance-evidence/summary.json
+      - name: Compare checked VM and JIT kernels on the same Linux runner
+        run: |
+          mkdir "$RUNNER_TEMP/release-control"
+          cp "$RUNNER_TEMP/baseline-kujo" "$RUNNER_TEMP/release-control/kujo"
+          harness=docs/audits/evidence/zero-unsafe
+          node "$harness/paired.cjs" "$RUNNER_TEMP/release-control" "$RUNNER_TEMP/perf-runtime/target/release" performance-evidence/kernels.json 20 --runtime-cli
+          node "$harness/summarize.cjs" performance-evidence/kernels.json > performance-evidence/kernels.csv
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const env = require('./performance-evidence/environment.json');
+          const samples = require('./performance-evidence/kernels.json');
+          assert.equal(Object.keys(samples.workloads).length, 10);
+          assert.equal(samples.pairs, 20);
+          assert.deepEqual(samples.hashes.map(x => x.kujo),
+              [env.baseline.binary_sha256, env.candidate.binary_sha256]);
+          NODE
+          cat performance-evidence/kernels.csv
+      - name: Separate short script startup from version-only loader costs
+        shell: bash
+        run: |
+          harness=docs/audits/evidence/zero-unsafe
+          node "$harness/paired.cjs" "$RUNNER_TEMP/release-control" "$RUNNER_TEMP/perf-runtime/target/release" performance-evidence/startup.json 40 --startup-cli
+          node "$harness/summarize.cjs" performance-evidence/startup.json | tee performance-evidence/startup.csv
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const samples = require('./performance-evidence/startup.json');
+          const env = require('./performance-evidence/environment.json');
+          assert.deepEqual(Object.keys(samples.workloads).sort(), ['cli/startup', 'cli/version']);
+          assert.equal(samples.pairs, 40);
+          assert.deepEqual(samples.hashes.map(x => x.kujo),
+              [env.baseline.binary_sha256, env.candidate.binary_sha256]);
+          NODE
+          # Collect loader diagnostics outside the timing samples.
+          for side in release-control perf-runtime/target/release; do
+            echo "$side"
+            LD_DEBUG=statistics "$RUNNER_TEMP/$side/kujo" --version 2>&1
+          done | tee performance-evidence/loader.txt
+      - name: Compare packed OpenSSL object identifiers with the upstream table
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/perf-runtime"
+          # The control and the candidate share a target directory. Only the
+          # candidate's Cargo messages name the objects linked into this CLI.
+          cargo build --locked --release --bin kujo --message-format=json > "$RUNNER_TEMP/linked.jsonl"
+          lib=$(jq -ers '[.[] | select(.reason=="build-script-executed" and (.package_id | contains("openssl-sys"))) | .linked_paths[] | sub("^native=";"")] | unique | if length==1 then .[0] else error("ambiguous libcrypto paths: \(.)") end' "$RUNNER_TEMP/linked.jsonl")
+          out=$(jq -ers '[.[] | select(.reason=="build-script-executed" and (.package_id | contains("openssl-src"))) | .out_dir] | unique | if length==1 then .[0] else error("ambiguous OpenSSL sources: \(.)") end' "$RUNNER_TEMP/linked.jsonl")
+          echo "Checking linked libraries in $lib against source in $out"
+          objects="$out/openssl-src-300.6.1+3.6.3/openssl/crypto/objects"
+          include="$(dirname "$lib")/include"
+          test -f "$objects/obj_dat.reference.h"
+          test -f "$lib/libcrypto.a"
+          cc -std=c11 -O2 -Wall -Wextra -Wno-missing-field-initializers \
+            -I "$include" -I "$objects" tests/openssl_oid_compatibility.c \
+            "$lib/libcrypto.a" -ldl -pthread -lm -o "$RUNNER_TEMP/kujo-oid-compatibility"
+          "$RUNNER_TEMP/kujo-oid-compatibility"
+          cc -std=c11 -O2 -Wall -Wextra -Werror \
+            -I "$include" tests/openssl_error_compatibility.c \
+            "$lib/libssl.a" "$lib/libcrypto.a" -ldl -pthread -lm \
+            -o "$RUNNER_TEMP/kujo-error-compatibility"
+          "$RUNNER_TEMP/kujo-error-compatibility"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: migration-performance-${{ matrix.control }}
+          path: |
+            performance-evidence/
+            baseline-build.log
+            candidate-build.log
+            candidate-checkout.log
+  safe-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check the build without the native backend
+        shell: bash
+        run: |
+          cargo test --locked --lib vm::safe_backend
+          cargo test --locked --test lean_runner_contract --test safe_backend
+          cargo tree --locked --all-features -e normal > "$RUNNER_TEMP/tree"
+          if grep -F cranelift "$RUNNER_TEMP/tree"; then exit 1; fi
+          cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --check --zero
+  compare-safe-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      PRE_BACKEND: b0c586048411ab3c9ee702ff0aab8677a9c2d1fe
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      OPENSSL_NO_VENDOR: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build pinned controls and safe launcher with matching compiler settings
+        shell: bash
+        run: |
+          tree="$RUNNER_TEMP/controls"
+          git worktree add --detach "$tree" "$SOURCE_SHA"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/build"
+          mkdir safe-evidence
+          rustc -Vv > safe-evidence/compiler.txt
+          for revision in "$SOURCE_SHA" "$PRE_BACKEND" "$CANDIDATE_SHA"; do
+            git -C "$tree" checkout --detach "$revision"
+            flags=()
+            if [[ "$revision" == "$SOURCE_SHA" ]]; then
+              for crate in cranelift-codegen regalloc2 printpdf azul-layout allsorts-azul; do
+                flags+=(--config "profile.release.package.$crate.opt-level=3")
+              done
+            fi
+            cargo build --locked --release --manifest-path "$tree/Cargo.toml" --bin kujo-run "${flags[@]}"
+            mkdir "$RUNNER_TEMP/$revision"
+            cp "$CARGO_TARGET_DIR/release/kujo-run" "$RUNNER_TEMP/$revision/"
+            sha256sum "$RUNNER_TEMP/$revision/kujo-run" >> safe-evidence/binaries.txt
+          done
+      - name: Compare both native controls with the safe launcher
+        shell: bash
+        run: |
+          harness=docs/audits/evidence/zero-unsafe
+          for control in "$SOURCE_SHA" "$PRE_BACKEND"; do
+            node "$harness/paired.cjs" "$RUNNER_TEMP/$control" "$RUNNER_TEMP/$CANDIDATE_SHA" "safe-evidence/$control.json" 20 --safe-default
+            node "$harness/summarize.cjs" "safe-evidence/$control.json" | tee "safe-evidence/$control.csv"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: safe-comparison
+          path: safe-evidence/

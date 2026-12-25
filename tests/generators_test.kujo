@@ -23,7 +23,7 @@ test_group "Basic Generator Syntax" {
         
         result := []
         for val in single() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 1)
@@ -39,7 +39,7 @@ test_group "Basic Generator Syntax" {
         
         result := []
         for val in three() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 3)
@@ -81,7 +81,7 @@ test_group "Basic Generator Syntax" {
 test_group "Generator State Preservation" {
     test "generator preserves local variables between yields" {
         func* counter() {
-            let i := 0
+            mut i := 0
             yield i
             i := i + 1
             yield i
@@ -91,7 +91,7 @@ test_group "Generator State Preservation" {
         
         result := []
         for val in counter() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(result[0], 0)
@@ -101,8 +101,8 @@ test_group "Generator State Preservation" {
     
     test "multiple local variables preserved" {
         func* state_test() {
-            let a := 0
-            let b := 1
+            mut a := 0
+            mut b := 1
             yield a
             yield b
             let c := a + b
@@ -111,7 +111,7 @@ test_group "Generator State Preservation" {
         
         result := []
         for val in state_test() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(result[0], 0)
@@ -121,7 +121,7 @@ test_group "Generator State Preservation" {
     
     test "conditional yields with state" {
         func* conditional() {
-            let x := 10
+            mut x := 10
             if x > 5 {
                 yield x
             }
@@ -131,7 +131,7 @@ test_group "Generator State Preservation" {
         
         result := []
         for val in conditional() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(result[0], 10)
@@ -148,7 +148,7 @@ test_group "Generator Parameters" {
         
         result := []
         for val in echo("hello") {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 2)
@@ -164,7 +164,7 @@ test_group "Generator Parameters" {
         
         result := []
         for val in greet("John", "Doe") {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 2)
@@ -181,13 +181,13 @@ test_group "Generator Parameters" {
         # First call
         result1 := []
         for val in repeat_twice("a") {
-            result1 := result1 + [val]
+            result1 = push(result1, val)
         }
         
         # Second call
         result2 := []
         for val in repeat_twice("b") {
-            result2 := result2 + [val]
+            result2 = push(result2, val)
         }
         
         assert_equal(len(result1), 2)
@@ -240,7 +240,7 @@ test_group "Generator Edge Cases" {
         
         result := []
         for val in one() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 1)
@@ -249,14 +249,14 @@ test_group "Generator Edge Cases" {
     
     test "generator with complex expressions in yield" {
         func* calculated() {
-            let x := 10
+            mut x := 10
             yield x * 2 + 5
             yield x + 10
         }
         
         result := []
         for val in calculated() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(result[0], 25)  # 10 * 2 + 5
@@ -274,12 +274,12 @@ test_group "Generator Edge Cases" {
         
         result1 := []
         for val in gen1() {
-            result1 := result1 + [val]
+            result1 = push(result1, val)
         }
         
         result2 := []
         for val in gen2() {
-            result2 := result2 + [val]
+            result2 = push(result2, val)
         }
         
         assert_equal(result1[0], 1)
@@ -298,7 +298,7 @@ test_group "Generator Edge Cases" {
         # Loop val should shadow
         result := []
         for val in nums() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         # Check loop worked
@@ -314,7 +314,7 @@ test_group "Generator Edge Cases" {
         
         result := []
         for word in words() {
-            result := result + [word]
+            result = push(result, word)
         }
         
         assert_equal(len(result), 2)
@@ -330,7 +330,7 @@ test_group "Generator Edge Cases" {
         
         result := []
         for arr in arrays() {
-            result := result + [arr]
+            result = push(result, arr)
         }
         
         assert_equal(len(result), 2)
@@ -338,6 +338,7 @@ test_group "Generator Edge Cases" {
         assert_equal(result[0][0], 1)
     }
 }
+test_group "Additional generator basics" {
 
     test "generator function can be defined with func*" {
         func* simple() {
@@ -356,7 +357,7 @@ test_group "Generator Edge Cases" {
         
         result := []
         for val in single() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 1)
@@ -372,7 +373,7 @@ test_group "Generator Edge Cases" {
         
         result := []
         for val in three() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 3)
@@ -414,7 +415,7 @@ test_group "Generator Edge Cases" {
 test_group "Generator State Preservation" {
     test "generator preserves local variables between yields" {
         func* counter() {
-            let i := 0
+            mut i := 0
             yield i
             i := i + 1
             yield i
@@ -424,7 +425,7 @@ test_group "Generator State Preservation" {
         
         result := []
         for val in counter() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(result[0], 0)
@@ -434,7 +435,7 @@ test_group "Generator State Preservation" {
     
     test "generator with loop state works" {
         func* range_gen(max) {
-            let i := 0
+            mut i := 0
             loop {
                 if i >= max {
                     break
@@ -446,7 +447,7 @@ test_group "Generator State Preservation" {
         
         result := []
         for val in range_gen(5) {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 5)
@@ -456,8 +457,8 @@ test_group "Generator State Preservation" {
     
     test "multiple local variables preserved" {
         func* fibonacci_gen() {
-            let a := 0
-            let b := 1
+            mut a := 0
+            mut b := 1
             yield a
             yield b
             let c := a + b
@@ -466,7 +467,7 @@ test_group "Generator State Preservation" {
         
         result := []
         for val in fibonacci_gen() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(result[0], 0)
@@ -484,7 +485,7 @@ test_group "Generator Parameters" {
         
         result := []
         for val in echo("hello") {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 2)
@@ -494,7 +495,7 @@ test_group "Generator Parameters" {
     
     test "generator accepts multiple parameters" {
         func* range_with_step(start, end, step) {
-            let i := start
+            mut i := start
             loop {
                 if i >= end {
                     break
@@ -506,7 +507,7 @@ test_group "Generator Parameters" {
         
         result := []
         for val in range_with_step(0, 10, 2) {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 5)
@@ -517,7 +518,7 @@ test_group "Generator Parameters" {
     
     test "generator parameters are independent per call" {
         func* repeat(val, times) {
-            let i := 0
+            mut i := 0
             loop {
                 if i >= times {
                     break
@@ -530,13 +531,13 @@ test_group "Generator Parameters" {
         # First call
         result1 := []
         for val in repeat("a", 2) {
-            result1 := result1 + [val]
+            result1 = push(result1, val)
         }
         
         # Second call
         result2 := []
         for val in repeat("b", 3) {
-            result2 := result2 + [val]
+            result2 = push(result2, val)
         }
         
         assert_equal(len(result1), 2)
@@ -549,7 +550,7 @@ test_group "Generator Parameters" {
 test_group "Generator Control Flow" {
     test "break exits generator iteration early" {
         func* infinite() {
-            let i := 0
+            mut i := 0
             loop {
                 yield i
                 i := i + 1
@@ -582,7 +583,7 @@ test_group "Generator Control Flow" {
     
     test "generator with conditional yields" {
         func* evens(max) {
-            let i := 0
+            mut i := 0
             loop {
                 if i >= max {
                     break
@@ -596,7 +597,7 @@ test_group "Generator Control Flow" {
         
         result := []
         for val in evens(10) {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 5)
@@ -609,8 +610,8 @@ test_group "Generator Control Flow" {
 test_group "Classic Generator Patterns" {
     test "fibonacci generator produces correct sequence" {
         func* fibonacci() {
-            let a := 0
-            let b := 1
+            mut a := 0
+            mut b := 1
             loop {
                 yield a
                 let temp := a
@@ -625,7 +626,7 @@ test_group "Classic Generator Patterns" {
         
         result := []
         for val in fibonacci() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         # Check first few fibonacci numbers
@@ -640,7 +641,7 @@ test_group "Classic Generator Patterns" {
     
     test "counter generator with limits" {
         func* count_to(max) {
-            let i := 0
+            mut i := 0
             loop {
                 if i >= max {
                     break
@@ -652,7 +653,7 @@ test_group "Classic Generator Patterns" {
         
         result := []
         for n in count_to(5) {
-            result := result + [n]
+            result = push(result, n)
         }
         
         assert_equal(len(result), 5)
@@ -662,7 +663,7 @@ test_group "Classic Generator Patterns" {
     
     test "fizzbuzz generator" {
         func* fizzbuzz(max) {
-            let i := 1
+            mut i := 1
             loop {
                 if i > max {
                     break
@@ -682,7 +683,7 @@ test_group "Classic Generator Patterns" {
         
         result := []
         for val in fizzbuzz(15) {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 15)
@@ -701,7 +702,7 @@ test_group "Generator Edge Cases" {
         
         result := []
         for val in one() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(len(result), 1)
@@ -710,14 +711,14 @@ test_group "Generator Edge Cases" {
     
     test "generator with complex expressions in yield" {
         func* calculated() {
-            let x := 10
+            mut x := 10
             yield x * 2 + 5
             yield x + 10
         }
         
         result := []
         for val in calculated() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         assert_equal(result[0], 25)  # 10 * 2 + 5
@@ -735,12 +736,12 @@ test_group "Generator Edge Cases" {
         
         result1 := []
         for val in gen1() {
-            result1 := result1 + [val]
+            result1 = push(result1, val)
         }
         
         result2 := []
         for val in gen2() {
-            result2 := result2 + [val]
+            result2 = push(result2, val)
         }
         
         assert_equal(result1[0], 1)
@@ -759,7 +760,7 @@ test_group "Generator Edge Cases" {
         # Loop val should shadow
         result := []
         for val in nums() {
-            result := result + [val]
+            result = push(result, val)
         }
         
         # Check loop worked

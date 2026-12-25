@@ -50,10 +50,11 @@ fn native_caller_can_invoke_full_vm_array_helper_and_recover_errors() {
         assert!(output.status.success(), "{mode:?}: {stderr}");
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
-            assert!(stderr.contains("Successfully compiled function 'wrapper'"), "{stderr}");
+            assert!(stderr.contains("Kujo: checked dispatch wrapper ("), "{stderr}");
             let report: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(metrics).unwrap()).unwrap();
-            assert!(report["counters"]["jit_native_function_entries"].as_u64().unwrap() >= 100);
+            assert_eq!(report["counters"]["jit_native_function_entries"], 0);
+            assert!(report["counters"]["vm_call_opcodes"].as_u64().unwrap() >= 100);
         }
     }
 }

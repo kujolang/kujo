@@ -14,15 +14,13 @@ if [[ -e "$dest" ]]; then
 fi
 common=(--locked --release -j 2 --no-default-features --features runtime-network,utility-tools)
 cargo test "${common[@]}" --test utility_cli
-cargo rustc "${common[@]}" --example utility_launcher -- \
-    -C target-feature=+crt-static -C link-arg=-Wl,-z,pack-relative-relocs
+cargo build "${common[@]}" --bin kujo --bin du --bin awk --bin jq
 mkdir -p "$target"
 stage=$(mktemp -d "$target/utility-tools.XXXXXXXX")
 trap 'if [[ -d "$stage" ]]; then rm -r -- "$stage"; fi' EXIT
-mkdir -p "$stage/bin" "$stage/libexec/kujolang"
+mkdir -p "$stage/bin"
 for name in kujo du awk jq; do
-    install -m 755 "$target/release/$name" "$stage/libexec/kujolang/$name"
-    install -m 755 "$target/release/examples/utility_launcher" "$stage/bin/$name"
+    install -m 755 "$target/release/$name" "$stage/bin/$name"
     "$stage/bin/$name" --help >/dev/null
 done
 mv -T "$stage" "$dest"

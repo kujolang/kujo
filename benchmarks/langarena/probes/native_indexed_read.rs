@@ -26,35 +26,33 @@ fn main() {
         };
         let mut stack = Vec::new();
         let mut globals = HashMap::new();
-        let mut ctx = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-        unsafe {
-            assert_eq!(jit_enter_function(&mut ctx), 0);
-            let object = jit_load_literal(&mut ctx, &object as *const Value as i64);
-            let object_kind = ctx.return_value_kind;
-            let index = jit_load_literal(&mut ctx, &index as *const Value as i64);
-            let index_kind = ctx.return_value_kind;
-            let reads = 100000u64;
-            let started = Instant::now();
-            let mut checksum = 0u64;
-            for _ in 0..reads {
-                let value =
-                    jit_indexed_read(black_box(&mut ctx), object, object_kind, index, index_kind);
-                assert_eq!(ctx.return_value_kind, kind);
-                if kind == 4 {
-                    assert_eq!(jit_release_operand(&mut ctx, value, kind), 0);
-                } else {
-                    checksum = checksum.wrapping_add(black_box(value as u64));
-                }
+        let mut ctx = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+        assert_eq!(jit_enter_function(Some(&mut ctx)), 0);
+        let object = jit_load_literal(Some(&mut ctx), Some(&object));
+        let object_kind = ctx.return_value_kind;
+        let index = jit_load_literal(Some(&mut ctx), Some(&index));
+        let index_kind = ctx.return_value_kind;
+        let reads = 100000u64;
+        let started = Instant::now();
+        let mut checksum = 0u64;
+        for _ in 0..reads {
+            let value =
+                jit_indexed_read(Some(black_box(&mut ctx)), object, object_kind, index, index_kind);
+            assert_eq!(ctx.return_value_kind, kind);
+            if kind == 4 {
+                assert_eq!(jit_release_operand(Some(&mut ctx), value, kind), 0);
+            } else {
+                checksum = checksum.wrapping_add(black_box(value as u64));
             }
-            let elapsed = started.elapsed().as_nanos();
-            assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
-            if kind != 4 {
-                assert_eq!(checksum, (want as u64).wrapping_mul(reads));
-            }
-            ctx.has_return_value = false;
-            jit_leave_function(&mut ctx);
-            assert!(ctx.runtime_error.is_none());
-            println!("{mode} reads={reads} elapsed_ns={elapsed}");
         }
+        let elapsed = started.elapsed().as_nanos();
+        assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
+        if kind != 4 {
+            assert_eq!(checksum, (want as u64).wrapping_mul(reads));
+        }
+        ctx.has_return_value = false;
+        jit_leave_function(Some(&mut ctx));
+        assert!(ctx.runtime_error.is_none());
+        println!("{mode} reads={reads} elapsed_ns={elapsed}");
     }
 }

@@ -232,13 +232,11 @@ not qualify a performance claim.
 
 ## Linux utility package
 
-On x86_64 GNU/Linux, this opt-in release profile keeps the small static
-entry points and the dynamic Kujo runtime in one relocatable directory.
-Use a trusted build directory. The script builds with runtime-network and
-utility-tools, runs utility_cli and checks that each command can reach
-its help. It requires a GNU toolchain with static libc archives and a
-linker supporting packed relative relocations. It refuses to overwrite an
-existing package. With the default Cargo target directory run
+On x86_64 GNU/Linux the optional utility package builds Kujo and the
+standalone du, awk and jq commands with runtime-network and utility-tools.
+Every binary contains its own runtime. The script runs utility_cli, checks
+each help screen and refuses to overwrite an existing package. Use a trusted
+build directory. With the default Cargo target directory run
 
 ```sh
 scripts/build_utility_launchers.sh
@@ -250,15 +248,10 @@ target/utility-bench "$bin" /usr/bin/du /usr/bin/awk /usr/bin/jq > target/paired
 ```
 
 Build the benchmark executable as shown above. To try standalone names
-use the earlier subshell with this bin directory. Keep bin and
-libexec/kujolang together. Move the whole prefix or symlink its commands.
-For non-native plans and other subcommands the entry point replaces its
-process with the corresponding bundled Kujo engine using the original
-arguments and streams. It resolves the engine relative to the installed
-binary and never searches PATH for another utility. Keep the normal
-installation for general Kujo use. Replace the entire prefix to update
-it and remove it from PATH to roll back. This layout trades installation
-size and extra VM dispatch time for lower native startup cost.
+use the earlier subshell with this bin directory. The kujo executable
+handles the utility subcommands directly and needs no sibling binaries.
+The standalone commands are for use under their own names. Replace the
+prefix to update it and remove it from PATH to roll back.
 
 The gate takes one combined raw CSV or three size-specific CSVs. Each
 tool must have 24 groups of 20 ordered pairs. The geometric mean uses

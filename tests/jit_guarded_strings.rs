@@ -81,18 +81,20 @@ fn check(source: String, names: &[&str]) {
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
             for name in names {
-                assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
-                    "{stderr}"
-                );
+                assert!(stderr.contains(&format!("Kujo: checked dispatch {name} (")), "{stderr}");
             }
             let report: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(metrics).unwrap()).unwrap();
             if names.is_empty() {
-                assert!(stderr.contains("Executing compiled loop"), "{stderr}");
-                assert!(report["counters"]["jit_native_boundary_entries"].as_u64().unwrap() > 0);
+                assert!(
+                    stderr.contains("Kujo: --jit uses checked execution with bytecode fallback"),
+                    "{stderr}"
+                );
+                assert_eq!(report["counters"]["jit_native_boundary_entries"], 0);
+                assert!(report["counters"]["vm_entries"].as_u64().unwrap() > 0);
             } else {
-                assert!(report["counters"]["jit_native_function_entries"].as_u64().unwrap() >= 100);
+                assert_eq!(report["counters"]["jit_native_function_entries"], 0);
+                assert!(report["counters"]["vm_call_opcodes"].as_u64().unwrap() >= 100);
             }
         }
     }

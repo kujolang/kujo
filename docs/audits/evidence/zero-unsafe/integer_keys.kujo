@@ -1,0 +1,25 @@
+func sum_keys(table, limit) {
+    mut i := 0
+    mut total := 0
+    while i < limit {
+        total += table[i % 64]
+        i += 1
+    }
+    return total
+}
+mut table := {}
+mut j := 0
+while j < 64 {
+    table[j] := j + 1
+    j += 1
+}
+mut n := 0
+while n < 160 {
+    assert_equal(sum_keys(table, 64), 2080)
+    n += 1
+}
+let before := time_ns()
+let result := sum_keys(table, 320000)
+let elapsed := time_ns() - before
+assert_equal(result, 10400000)
+print(elapsed)

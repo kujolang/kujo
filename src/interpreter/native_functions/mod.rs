@@ -83,8 +83,6 @@ pub mod http {
 pub mod io;
 pub mod json;
 pub mod math;
-#[cfg(any(kujo_lazy_pdf, kujo_pdf_image))]
-pub(crate) mod media;
 #[cfg(feature = "runtime-network")]
 pub mod network;
 #[cfg(feature = "runtime-pdf")]

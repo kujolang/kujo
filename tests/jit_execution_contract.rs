@@ -1,3 +1,6 @@
+#[path = "support/checked_execution.rs"]
+mod checked_execution;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -59,7 +62,7 @@ assert(values[1] == 2, "unexpected value")
 }
 
 #[test]
-fn cli_run_with_jit_opt_in_reports_unsupported_regions_without_disabling_jit() {
+fn cli_run_with_jit_opt_in_handles_global_loop_without_native_warnings() {
     let dir = unique_temp_dir("jit_contract_unsupported_surface");
     let file = dir.join("unsupported_jit_surface.kujo");
     write_fixture(
@@ -71,24 +74,20 @@ assert_equal(count, 3)
 "#,
     );
 
-    let output = run_kujo(&["run", "--jit", file.to_str().expect("path should be utf-8")]);
-    assert_eq!(
-        output.status.code(),
-        Some(0),
-        "expected regional fallback success, stderr={} stdout={}",
-        String::from_utf8_lossy(&output.stderr),
-        String::from_utf8_lossy(&output.stdout)
-    );
-
-    let stderr = String::from_utf8(output.stderr).expect("stderr should be utf-8");
-    assert!(stderr.contains("JIT opt-in requested"), "{stderr}");
-    assert!(stderr.contains("unsupported opcode"));
-    assert!(
-        stderr.contains("DefineGlobal"),
-        "fixture must exercise an unsupported surface: {stderr}"
-    );
-    assert!(stderr.contains("unsupported bytecode regions will use the VM"));
-    assert!(!stderr.contains("without JIT"));
+    let metrics = dir.join("metrics.json");
+    let output = Command::new(env!("CARGO_BIN_EXE_kujo"))
+        .args(["run", "--jit", "--measurements"])
+        .arg(&metrics)
+        .env_remove("DEBUG_JIT")
+        .env_remove("DEBUG_JIT_LOOP")
+        .env_remove("DEBUG_JIT_CALL")
+        .arg(&file)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(stderr.is_empty(), "{stderr}");
+    checked_execution::verify(&metrics, &stderr, "success", false, &[]);
 }
 
 #[test]
@@ -119,7 +118,7 @@ assert(values[1] == 2, "unexpected value")
 }
 
 #[test]
-fn cli_jit_compiles_function_local_control_flow_inside_mixed_programs() {
+fn cli_jit_checks_function_local_control_flow_inside_mixed_programs() {
     let dir = unique_temp_dir("jit_contract_regional_function");
     let file = dir.join("regional_function.kujo");
     write_fixture(
@@ -141,8 +140,15 @@ assert(sum_odds(10000) == 25000000, "hot-loop JIT result mismatch")
 "#,
     );
 
+    let metrics = dir.join("metrics.json");
     let output = run_kujo_with_env(
-        &["run", "--jit", file.to_str().expect("path should be utf-8")],
+        &[
+            "run",
+            "--jit",
+            "--measurements",
+            metrics.to_str().unwrap(),
+            file.to_str().expect("path should be utf-8"),
+        ],
         &[("DEBUG_JIT", "1")],
     );
     assert_eq!(
@@ -154,7 +160,5 @@ assert(sum_odds(10000) == 25000000, "hot-loop JIT result mismatch")
     );
 
     let stderr = String::from_utf8(output.stderr).expect("stderr should be utf-8");
-    assert!(stderr.contains("unsupported bytecode regions will use the VM"));
-    assert!(stderr.contains("Successfully compiled function 'sum_odds'"), "{stderr}");
-    assert!(stderr.contains("Retrying current call to 'sum_odds' with native code"));
+    checked_execution::verify(&metrics, &stderr, "success", true, &["sum_odds"]);
 }

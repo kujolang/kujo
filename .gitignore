@@ -45,6 +45,7 @@ rust-toolchain.toml
 
 # === SYSTEM ===
 .DS_Store
+/.venv/
 Thumbs.db
 ehthumbs.db
 Icon?
@@ -432,3 +433,5 @@ __pycache__/
 !/docs/find/evidence/ordinary-runtime/streaming/offsets-differential.log
 
 /reports/bfs/
+/.lab/
+/.lab-private/

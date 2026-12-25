@@ -10,6 +10,12 @@ def inject(file, anchor, replacement):
     p.write_text(text.replace(anchor, replacement))
 
 
+# The disposable instrumented binary needs the existing test dependency.
+meter = next(line for line in Path("Cargo.toml").read_text().splitlines()
+             if line.startswith("alloc_count_global = "))
+inject("Cargo.toml", meter, "")
+inject("Cargo.toml", "[dependencies]\n", "[dependencies]\n" + meter + "\n")
+
 main = "src/bin/kujo-light.rs"
 light = "src/runtime_cli/light.rs"
 inject(main, "fn main()", Path(__file__).with_name("count-alloc.rs").read_text() + "\nfn main()")

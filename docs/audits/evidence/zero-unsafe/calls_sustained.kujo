@@ -1,0 +1,4 @@
+func plus(n) { return n + 1 }
+mut n := 0
+while n < 200000 { n = plus(n) }
+print(n)

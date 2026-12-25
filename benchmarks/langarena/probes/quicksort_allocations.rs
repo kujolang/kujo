@@ -1,7 +1,7 @@
 // Structural allocation probe, not a wall-time benchmark. Link against a built
 // Kujo rlib (see ROOT_POOL_2026_10_24.md) and run from the repository root.
 use kujo::interpreter::Value;
-use std::alloc::{GlobalAlloc, Layout, System};
+mod observer;
 use std::cell::Cell;
 
 thread_local! {
@@ -15,7 +15,6 @@ thread_local! {
     static SIZES: [Cell<usize>; 2049] = const { [const { Cell::new(0) }; 2049] };
 }
 
-struct CountingAllocator;
 fn record(bytes: usize) {
     let _ = TRACK.try_with(|enabled| {
         if enabled.get() {
@@ -32,36 +31,12 @@ fn record(bytes: usize) {
     });
 }
 
-// SAFETY: all allocation operations delegate unchanged to System. Accounting
-// uses allocation-free thread-local Cells and never dereferences allocation data.
-unsafe impl GlobalAlloc for CountingAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        record(layout.size());
-        // SAFETY: caller supplies a valid allocation layout.
-        unsafe { System.alloc(layout) }
-    }
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        record(layout.size());
-        // SAFETY: caller supplies a valid allocation layout.
-        unsafe { System.alloc_zeroed(layout) }
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        // SAFETY: ownership and layout requirements are inherited from the caller.
-        unsafe { System.dealloc(ptr, layout) }
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        record(size);
-        // SAFETY: pointer, original layout and new size are supplied by the caller.
-        unsafe { System.realloc(ptr, layout, size) }
-    }
-}
 
-#[global_allocator]
-static ALLOCATOR: CountingAllocator = CountingAllocator;
 
 use kujo::{compiler::Compiler, lexer, parser::Parser, vm::VM};
 use std::sync::Arc;
 fn main() {
+    observer::install();
     let enforce_reuse_budget = std::env::args().any(|arg| arg == "--expect-reuse");
     let enforce_return_budget = std::env::args().any(|arg| arg == "--expect-local-return-budget");
     let enforce_identity_budget =

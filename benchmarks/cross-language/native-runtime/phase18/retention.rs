@@ -4,46 +4,32 @@
 mod accounting {
     include!("../../../langarena/probes/vm_live_allocations.rs");
     pub fn live() -> usize {
-        LIVE.load(Relaxed)
+        live_bytes()
     }
 }
 use accounting::live;
-use kujo::bytecode::{BytecodeChunk, Constant, OpCode};
-use kujo::interpreter::Value;
-use kujo::vm::VM;
+use kujo::{compiler::Compiler, lexer, parser::Parser, vm::VM};
 
 fn cycle() -> [usize; 4] {
-    let mut vm = VM::new();
-    vm.enable_auto_jit();
+    // Distinct bytecode identities exercise all 64 checked-plan slots and
+    // 32 further fallback calls. Reusing one global keeps symbol count fixed.
+    let tokens = lexer::tokenize_with_file(
+        "func branch(n) { if n < 2 { return n } return branch(n - 2) + branch(n - 1) } assert_equal(branch(10), 55)",
+        None,
+    ).unwrap();
+    let source = Parser::new(tokens).parse_with_diagnostics();
+    assert!(source.diagnostics.is_empty());
+    let mut vm = VM::new_for_script();
     let before = live();
     let mut full = 0;
-    // JitStats counts backend caches. Whole functions are cached by the VM.
-    let mut admitted = 0;
-    for i in 0..160 {
-        let mut chunk = BytecodeChunk::new();
-        chunk.name = Some(format!("sample_{i}"));
-        let index = chunk.add_constant(Constant::Int(i));
-        chunk.emit(OpCode::LoadConst(index));
-        chunk.emit(OpCode::Return);
-        let function = Value::BytecodeFunction {
-            chunk,
-            captured: Default::default(),
-            captured_binding_kinds: Default::default(),
-        };
-        let compiled = vm.jit_compile_bytecode_function(&function);
-        if i < 128 {
-            assert_eq!(compiled, Ok(true));
-            admitted += 1;
-            let result = vm.call_function_from_jit(function, vec![]).unwrap();
-            assert!(matches!(result,Value::Int(n) if n == i));
-        } else {
-            assert!(compiled.unwrap_err().contains("compilation budget exhausted"));
-        }
-        if i == 127 {
-            full = live()
+    for i in 1..=96 {
+        let chunk = Compiler::new().compile(&source.stmts).unwrap();
+        vm.execute(chunk).unwrap();
+        assert_eq!(vm.safe_backend_calls(), i.min(64));
+        if i == 64 {
+            full = live();
         }
     }
-    assert_eq!(admitted, 128);
     let saturated = live();
     drop(vm);
     [before, full, saturated, live()]

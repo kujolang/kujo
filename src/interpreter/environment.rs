@@ -785,7 +785,7 @@ impl std::fmt::Debug for ModuleDefault {
 ///
 /// # Examples
 ///
-/// ```ignore
+/// ```rust
 /// use kujo::interpreter::{Environment, Value};
 ///
 /// let mut env = Environment::new();
@@ -2631,6 +2631,15 @@ impl Environment {
         self.module_default(name)
     }
 
+    /// Borrow the innermost stored value only when there is no external
+    /// capture owner or unpublished write. Other reads must go through get.
+    pub(crate) fn direct_binding(&self, name: &str) -> Option<&Value> {
+        if self.live_capture.is_some() || self.pending_visible(name) {
+            return None;
+        }
+        self.scopes.iter().rev().find_map(|scope| scope.get(name))
+    }
+
     /// Define a new variable in the current (innermost) scope
     pub fn define(&mut self, name: String, value: Value) {
         self.define_with_kind(name, value, BindingKind::Mutable);
@@ -2748,10 +2757,18 @@ impl Environment {
     }
 
     pub fn assign_checked(&mut self, name: String, value: Value) -> Result<(), String> {
+        self.assign_name(name.into(), value)
+    }
+
+    pub(crate) fn assign_name(
+        &mut self,
+        name: std::borrow::Cow<'_, str>,
+        value: Value,
+    ) -> Result<(), String> {
         self.flush_indexed_name(&name);
         for (scope_index, scope) in self.scopes.iter_mut().enumerate().rev() {
-            let has_slot = scope.contains_key(&name);
-            if has_slot
+            let slot = scope.get_mut(name.as_ref());
+            if slot.is_some()
                 || Self::capture_metadata_contains(
                     &self.live_capture,
                     &self.binding_kinds,
@@ -2760,7 +2777,7 @@ impl Environment {
                 )
             {
                 let kind = self.binding_kinds[scope_index]
-                    .get(&name)
+                    .get(name.as_ref())
                     .copied()
                     .unwrap_or(BindingKind::Mutable);
                 if !kind.allows_mutation() {
@@ -2774,19 +2791,21 @@ impl Environment {
                 );
                 let shared =
                     Self::publish_capture_value(&self.live_capture, scope_index, &name, &value);
-                if has_slot || !shared {
-                    scope.insert(name, if shared { Value::Null } else { value });
+                if let Some(slot) = slot {
+                    *slot = if shared { Value::Null } else { value };
+                } else if !shared {
+                    scope.insert(name.into_owned(), value);
                 }
                 return Ok(());
             }
         }
 
-        if self.module_defaults.as_ref().is_some_and(|map| map.contains_key(&name)) {
+        if self.module_defaults.as_ref().is_some_and(|map| map.contains_key(name.as_ref())) {
             self.set_module_override(&name, value);
             return Ok(());
         }
         // Preserve existing Kujo behavior: assignment can create a new mutable binding.
-        self.define(name, value);
+        self.define(name.into_owned(), value);
         Ok(())
     }
 
@@ -4927,5 +4946,24 @@ mod import_startup {
                 "{name}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod borrowed_assignment {
+    use super::*;
+
+    #[test]
+    fn borrowed_stores_respect_shadowing_and_immutable_bindings() {
+        let mut env = Environment::new();
+        env.assign_name("x".into(), Value::Int(1)).unwrap();
+        env.push_scope();
+        env.define_with_kind("x".to_owned(), Value::Int(2), BindingKind::LetImmutable);
+        assert!(env.assign_name("x".into(), Value::Int(3)).is_err());
+        assert!(matches!(env.get("x"), Some(Value::Int(2))));
+        env.pop_scope();
+        assert!(matches!(env.get("x"), Some(Value::Int(1))));
+        env.assign_name("x".into(), Value::Int(4)).unwrap();
+        assert!(matches!(env.get("x"), Some(Value::Int(4))));
     }
 }

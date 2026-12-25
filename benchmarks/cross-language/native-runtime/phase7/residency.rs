@@ -171,41 +171,17 @@ pub(crate) fn counters(child: &Child) -> Counters {
 
 #[cfg(windows)]
 pub(crate) fn counters(child: &Child) -> Counters {
-    use std::os::windows::io::AsRawHandle;
-    // PROCESS_MEMORY_COUNTERS_EX, in the field order from psapi.h.
-    #[repr(C)]
-    #[derive(Default)]
-    struct ProcessMemory {
-        size: u32,
-        page_faults: u32,
-        peak: usize,
-        working: usize,
-        pool_quotas: [usize; 4],
-        pagefile: usize,
-        peak_pagefile: usize,
-        private: usize,
-    }
-    #[link(name = "psapi")]
-    extern "system" {
-        fn GetProcessMemoryInfo(
-            handle: *mut std::ffi::c_void,
-            info: *mut ProcessMemory,
-            size: u32,
-        ) -> i32;
-    }
-    let size = std::mem::size_of::<ProcessMemory>() as u32;
-    let mut c = ProcessMemory { size, ..Default::default() };
-    // SAFETY: the child owns the handle for the duration of this synchronous
-    // call. The initialized ABI-sized output buffer is exclusively borrowed.
-    // GetProcessMemoryInfo retains neither the pointer nor the handle.
-    let ok = unsafe { GetProcessMemoryInfo(child.as_raw_handle(), &mut c, size) };
-    assert_ne!(ok, 0, "GetProcessMemoryInfo: {}", std::io::Error::last_os_error());
+    use winsafe::{co::PROCESS, HPROCESS};
+    let process =
+        HPROCESS::OpenProcess(PROCESS::QUERY_INFORMATION | PROCESS::VM_READ, false, child.id())
+            .expect("open child for memory sampling");
+    let c = process.GetProcessMemoryInfo().expect("read process counters");
     Counters::from([
-        ("rss_bytes", c.working as u64),
-        ("peak_rss_bytes", c.peak as u64),
-        ("private_commit_bytes", c.private as u64),
-        ("peak_pagefile_bytes", c.peak_pagefile as u64),
-        ("page_faults", u64::from(c.page_faults)),
+        ("rss_bytes", c.WorkingSetSize as u64),
+        ("peak_rss_bytes", c.PeakWorkingSetSize as u64),
+        ("private_commit_bytes", c.PrivateUsage as u64),
+        ("peak_pagefile_bytes", c.PeakPagefileUsage as u64),
+        ("page_faults", u64::from(c.PageFaultCount)),
     ])
 }
 

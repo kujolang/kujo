@@ -1,67 +1,9 @@
 //! Opt-in allocation accounting for JSON serialization; no wall-clock assertions.
 use kujo::interpreter::{DictMap, Value};
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
 use std::sync::Arc;
 
-thread_local! {
-    static TRACK: Cell<bool> = const { Cell::new(false) };
-    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
-    static REQUESTED_BYTES: Cell<usize> = const { Cell::new(0) };
-}
-
-struct CountingAllocator;
-fn record(bytes: usize) {
-    let _ = TRACK.try_with(|enabled| {
-        if enabled.get() {
-            ALLOCATIONS.with(|count| count.set(count.get().saturating_add(1)));
-            REQUESTED_BYTES.with(|count| count.set(count.get().saturating_add(bytes)));
-        }
-    });
-}
-
-// Allocator callbacks must not unwind, even when diagnostic counters fill.
-#[test]
-fn allocation_accounting_saturates_without_unwinding() {
-    ALLOCATIONS.with(|value| value.set(usize::MAX));
-    REQUESTED_BYTES.with(|value| value.set(usize::MAX - 1));
-    TRACK.with(|value| value.set(true));
-    record(2);
-    TRACK.with(|value| value.set(false));
-    let allocations = ALLOCATIONS.with(Cell::get);
-    let bytes = REQUESTED_BYTES.with(Cell::get);
-    ALLOCATIONS.with(|value| value.set(0));
-    REQUESTED_BYTES.with(|value| value.set(0));
-    assert_eq!(allocations, usize::MAX);
-    assert_eq!(bytes, usize::MAX);
-}
-
-// SAFETY: all allocation operations delegate unchanged to System. Accounting
-// uses allocation-free thread-local Cells and never dereferences allocation data.
-unsafe impl GlobalAlloc for CountingAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        record(layout.size());
-        // SAFETY: caller supplies a valid allocation layout.
-        unsafe { System.alloc(layout) }
-    }
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        record(layout.size());
-        // SAFETY: caller supplies a valid allocation layout.
-        unsafe { System.alloc_zeroed(layout) }
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        // SAFETY: ownership and layout requirements are inherited from the caller.
-        unsafe { System.dealloc(ptr, layout) }
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        record(size);
-        // SAFETY: pointer, original layout and new size are supplied by the caller.
-        unsafe { System.realloc(ptr, layout, size) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: CountingAllocator = CountingAllocator;
+#[path = "support/allocation.rs"]
+mod allocation;
 
 fn object(entries: Vec<(&str, Value)>) -> Value {
     let values: DictMap = entries.into_iter().map(|(key, value)| (key.into(), value)).collect();
@@ -95,13 +37,10 @@ fn measure(rows: usize) -> (usize, usize, usize) {
 
     // Initialize TLS before enabling accounting; exclude fixture creation,
     // assertions, parsing, printing and destruction of the result buffer.
-    ALLOCATIONS.with(|count| count.set(0));
-    REQUESTED_BYTES.with(|count| count.set(0));
-    TRACK.with(|enabled| enabled.set(true));
+    let snapshot = allocation::Snapshot::start();
     let result = kujo::builtins::to_json(&input);
-    TRACK.with(|enabled| enabled.set(false));
-    let allocations = ALLOCATIONS.with(Cell::get);
-    let bytes = REQUESTED_BYTES.with(Cell::get);
+    let measured = snapshot.finish();
+    let (allocations, bytes) = measured;
     let text = result.unwrap();
     let decoded: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(decoded["coordinates"].as_array().unwrap().len(), rows);

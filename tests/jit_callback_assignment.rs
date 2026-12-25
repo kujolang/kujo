@@ -72,10 +72,10 @@ fn compiled_caller_can_update_bindings_through_a_cold_bytecode_callee() {
         assert!(output.status.success(), "{mode:?}: {stderr}");
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
-            assert!(stderr.contains("Successfully compiled function 'relay'"), "{stderr}");
+            assert!(stderr.contains("Kujo: checked dispatch relay ("), "{stderr}");
             assert!(
-                !stderr.contains("Successfully compiled function 'calculate'"),
-                "callee must remain cold: {stderr}"
+                stderr.contains("Kujo: checked dispatch calculate (20 calls)"),
+                "only the positive branch should call calculate: {stderr}"
             );
         }
     }

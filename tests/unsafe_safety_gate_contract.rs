@@ -38,6 +38,7 @@ fn unsafe_safety_gate_dry_run_emits_expected_commands() {
 
     let stdout = String::from_utf8(output.stdout).expect("stdout should be utf-8");
     for expected in [
+        "[dry-run] cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --check",
         "[dry-run] bash scripts/generate_unsafe_inventory.sh",
         "[dry-run] cargo test --test unsafe_inventory_contract",
         "[dry-run] cargo test --test vm_interpreter_parity_surfaces",

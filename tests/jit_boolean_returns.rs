@@ -46,10 +46,7 @@ fn native_predicates_preserve_boolean_return_types_and_call_arguments() {
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
             for name in ["positive", "literal", "mixed", "negate", "relay", "check", "merged"] {
-                assert!(
-                    stderr.contains(&format!("Successfully compiled function '{name}'")),
-                    "{stderr}"
-                );
+                assert!(stderr.contains(&format!("Kujo: checked dispatch {name} (")), "{stderr}");
             }
         }
     }
@@ -90,11 +87,10 @@ fn direct_native_return_tags_survive_recursion_and_reset_between_calls() {
             variable.hash(&mut hash);
             names.insert(hash.finish(), variable.to_owned());
         }
-        let mut ctx = VMContext::new(&mut stack, &mut locals, &mut globals);
-        ctx.var_names_ptr = &mut names;
+        let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
+        ctx.var_names = Some(&names);
         for (argument, expected) in checks {
-            // SAFETY: code/context storage stay live with exclusive access during the call.
-            let result = unsafe { compiled(&mut ctx, argument) };
+            let result = jit.invoke_compiled_fn_with_arg(compiled, &mut ctx, argument);
             assert!(ctx.runtime_error.is_none(), "{name}: {:?}", ctx.runtime_error);
             assert_eq!(format!("{:?}", ctx.scalar_value(result)), format!("{expected:?}"), "{name}({argument})");
         }

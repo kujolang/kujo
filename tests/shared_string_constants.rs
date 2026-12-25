@@ -24,7 +24,8 @@ fn shared_string_constants_preserve_recursive_imported_and_callback_values() {
         if mode == "jit" {
             let report: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(metrics).unwrap()).unwrap();
-            assert!(report["counters"]["jit_native_function_entries"].as_u64().unwrap() >= 1);
+            assert_eq!(report["counters"]["jit_native_function_entries"], 0);
+            assert!(report["counters"]["vm_call_opcodes"].as_u64().unwrap() >= 1);
         }
     }
 }

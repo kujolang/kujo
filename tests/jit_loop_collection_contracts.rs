@@ -1,3 +1,6 @@
+#[path = "support/checked_execution.rs"]
+mod checked_execution;
+
 use std::process::Command;
 
 fn check(source: &str) {
@@ -9,6 +12,10 @@ fn check(source: &str) {
         command.args(["run", "--scheduler-no-timeout"]);
         if let Some(mode) = mode {
             command.arg(mode);
+        }
+        let metrics = directory.path().join("metrics.json");
+        if mode == Some("--jit") {
+            command.arg("--measurements").arg(&metrics);
         }
         command.env("DISABLE_FUNCTION_JIT", "1").env("DEBUG_JIT_LOOP", "1");
         let mut child = command
@@ -31,13 +38,13 @@ fn check(source: &str) {
         assert!(output.status.success(), "{mode:?}: {error}");
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode == Some("--jit") {
-            assert!(error.contains("Executing compiled loop"), "{error}");
+            checked_execution::verify(&metrics, &error, "success", true, &[]);
         }
     }
 }
 
 #[test]
-fn loop_struct_literals_preserve_owned_values_after_native_entry() {
+fn loop_struct_literals_preserve_owned_values_in_checked_execution() {
     check(
         r#"
         struct Pair { left: any, right: any }
@@ -60,7 +67,7 @@ fn loop_struct_literals_preserve_owned_values_after_native_entry() {
 }
 
 #[test]
-fn loop_array_literals_preserve_types_after_native_entry() {
+fn loop_array_literals_preserve_types_in_checked_execution() {
     check(
         r#"
         func once() {
@@ -79,7 +86,7 @@ fn loop_array_literals_preserve_types_after_native_entry() {
 }
 
 #[test]
-fn loop_nested_index_reads_preserve_owned_operands_after_native_entry() {
+fn loop_nested_index_reads_preserve_owned_operands_in_checked_execution() {
     check(
         r#"
         func once() {
@@ -101,7 +108,7 @@ fn loop_nested_index_reads_preserve_owned_operands_after_native_entry() {
 }
 
 #[test]
-fn loop_literal_loads_preserve_owned_values_after_native_entry() {
+fn loop_literal_loads_preserve_owned_values_in_checked_execution() {
     check(
         r#"
         func once() {
@@ -122,7 +129,7 @@ fn loop_literal_loads_preserve_owned_values_after_native_entry() {
 }
 
 #[test]
-fn loop_constant_append_resumes_for_operator_after_native_entry() {
+fn loop_constant_append_resumes_for_operator_in_checked_execution() {
     check(
         r#"
         mut calls := 0
@@ -216,7 +223,7 @@ fn loop_call_resumes_without_replaying_arguments_or_prior_effects() {
 }
 
 #[test]
-fn loop_operator_error_unwinds_after_native_resume() {
+fn loop_operator_error_unwinds_with_prior_effects() {
     check(
         r#"
         mut effects := 0
@@ -255,7 +262,7 @@ fn loop_operator_error_unwinds_after_native_resume() {
 }
 
 #[test]
-fn loop_callback_error_unwinds_after_native_resume() {
+fn loop_callback_error_unwinds_with_prior_effects() {
     check(
         r#"
         mut effects := 0
@@ -282,7 +289,7 @@ fn loop_callback_error_unwinds_after_native_resume() {
 }
 
 #[test]
-fn loop_writes_and_reads_preserve_types_after_native_entry() {
+fn loop_writes_and_reads_preserve_types_in_checked_execution() {
     check(
         r#"
         let word := "done"
