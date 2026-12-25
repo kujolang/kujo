@@ -5839,6 +5839,12 @@ impl VM {
                                 {
                                     "updating array element"
                                 }
+                                (Value::IntDict(a), Value::IntDict(b), Value::Int(_))
+                                    if Arc::ptr_eq(a, b) =>
+                                {
+                                    hashmap_profile_bump(&HASHMAP_SET_INTDICT);
+                                    "updating integer dictionary entry"
+                                }
                                 (Value::Dict(a), Value::Dict(b), Value::Str(_))
                                     if Arc::ptr_eq(a, b) =>
                                 {

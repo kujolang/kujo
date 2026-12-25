@@ -529,3 +529,23 @@ fn lifo_updates_preserve_snapshots_order_and_empty_contracts() {
     support::failure("func f() { mut a := 1 let p := pop(a) a = p[0] } f()", "array");
     support::failure("mut a := [1] let p := 9 let p := pop(a) a = p[0]", "Duplicate");
 }
+
+#[test]
+fn global_sparse_integer_writes_preserve_aliases_and_mixed_keys() {
+    support::success(
+        r#"
+        mut d := {}
+        for i in range(40) { d[i * 100000] = i }
+        let snapshot := d
+        d[100000] = 99
+        d[-1] = [42]
+        assert_equal(snapshot[100000], 1)
+        assert_equal(len(snapshot), 40)
+        assert_equal(d[100000], 99)
+        assert_equal(d[-1], [42])
+        d["label"] = "kept"
+        assert_equal(d["label"], "kept")
+        assert_equal(d[3900000], 39)
+        "#,
+    );
+}

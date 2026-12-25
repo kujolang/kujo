@@ -156,6 +156,7 @@ pub(crate) fn validate(root: &Value, path: &[Access], value: &Value) -> Result<(
                 value,
             )
         }
+        (Value::IntDict(_), Access::Index(Value::Int(_))) if rest.is_empty() => Ok(()),
         (_, _) if root.integer_dictionary_as_dict().is_some() => {
             validate(&root.integer_dictionary_as_dict().unwrap(), path, value)
         }
@@ -178,6 +179,13 @@ fn write(root: &mut Value, path: &[Access], value: Value) -> Result<(), String> 
         *root = value;
         return Ok(());
     };
+
+    // A terminal integer write preserves the sparse representation and
+    // detaches only if another owner still observes the previous snapshot.
+    if let (Value::IntDict(map), Access::Index(Value::Int(key)), []) = (&mut *root, access, rest) {
+        Arc::make_mut(map).insert(*key, value);
+        return Ok(());
+    }
 
     // Specialized maps are a VM storage detail, not a different language value.
     if let Value::FixedDict { keys, values } = root {
@@ -562,6 +570,25 @@ pub(crate) fn update_checked(
 #[cfg(test)]
 mod state_depth_tests {
     use super::*;
+    #[test]
+    fn sparse_writes_reuse_depth_proof_and_preserve_snapshots() {
+        let mut root = Value::IntDict(Arc::new(Default::default()));
+        let mut cache = DepthCache::default();
+        for i in 0..512 {
+            let path = [Access::Index(Value::Int(i * 100_000))];
+            update_checked(&mut root, &path, Value::Int(i), &mut cache).unwrap();
+        }
+        assert_eq!(cache.scan_count(), 1);
+        let snapshot = root.clone();
+        let path = [Access::Index(Value::Int(100_000))];
+        update_checked(&mut root, &path, Value::Int(42), &mut cache).unwrap();
+        let (Value::IntDict(old), Value::IntDict(new)) = (snapshot, root) else {
+            panic!("sparse dictionary lost its integer representation")
+        };
+        assert!(matches!(old.get(&100_000), Some(Value::Int(1))));
+        assert!(matches!(new.get(&100_000), Some(Value::Int(42))));
+    }
+
     #[test]
     fn fixed_paths_detach_only_on_success_and_keep_their_keys() {
         let keys = Arc::new(vec!["row".into()]);
