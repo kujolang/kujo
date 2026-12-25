@@ -4,3 +4,7 @@ base64 6 round trips passed
 sort rejected record and byte overflow before output
 sort -R permutation, seed reproducibility and equal-key grouping passed
 sort gzip staging, binary round trips and output preservation on filter failure passed
+sort Swedish grouping, decimal comma and locale precedence matched GNU
+yes matched 6 line layouts and SIGPIPE at pipe capacity 4096
+yes matched 6 line layouts and SIGPIPE at pipe capacity 65536
+yes reported ENOSPC on /dev/full
