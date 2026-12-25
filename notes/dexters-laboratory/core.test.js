@@ -122,3 +122,50 @@ test("Paired inspection keeps touch coordinates and calibrated aspect", () => {
     assert.deepEqual(touch.pinch(400, 620, 230, 2, 3, 2), [-18, -27]);
     assert.equal(touch.preview(1, 10, 10, 13, 14, 9), 5);
 });
+test("Case chronology survives a clear, filters unrelated exhibits, honors undo and persists", () => {
+    const l = lab();
+    l.select(20);
+    l.edit(3, 20, 70);
+    l.edit(5);
+    l.select(18);
+    l.edit(3, 40, 90);
+    l.select(21);
+    l.edit(7, 0, 0, 0, 0, 1);
+    assert.equal(l.exhibit(3, 3), 21);
+    assert.equal(l.exhibit(1, 3), 0);
+    assert.equal(l.caseId(15), 0);
+    assert.deepEqual(
+        l.rows(20, 2).map((e) => e.sequence),
+        [1, 2, 4],
+    );
+    assert.equal(l.rows(20).length, 0);
+    const save = { ...l.snapshot(), notes: ["", "test"] };
+    l.edit(9);
+    assert.equal(l.rows(21, 2).length, 2);
+    assert.throws(() => l.restore({ ...save, notes: [""] }));
+    assert.equal(l.rows(21, 2).length, 2);
+    l.restore(save);
+    assert.equal(l.summary(21).note, 1);
+    assert.equal(l.summary(21).selected, 4);
+    assert.equal(l.rows(21, 2).length, 3);
+});
+test("Blood selects report rows and handles challenge transitions atomically", () => {
+    const l = lab();
+    l.edit(1, 10, 10, 40, 10, 3);
+    l.edit(1, 10, 10, 50, 10, 4);
+    assert.equal(l.rows(1, 1).length, 1);
+    assert.equal(l.summary(1).max, 40);
+    l.edit(6);
+    l.select(2);
+    l.edit(6);
+    assert.equal(l.mode(2), 2);
+    assert.equal(l.revealed(1), false);
+    assert.equal(l.revealed(2), false);
+    assert.equal(l.revealAction(true), 0);
+    assert.equal(l.prev(18), 21);
+    l.select(1);
+    l.edit(6);
+    for (let i = l.a[0]; i < 4096; i++) l.edit(3, 10, 11);
+    assert.equal(l.mode(2), 0);
+    assert.equal(l.revealed(1), true);
+});

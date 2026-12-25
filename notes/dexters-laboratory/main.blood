@@ -13,7 +13,9 @@ fn inside(v: f64) -> bool {
 }
 
 @export("lab_select")
-pub fn select_slide(mut a: [f64], id: u32, compare: u32) {
+pub fn api_select_slide(mut a: [f64], id: u32, compare: u32) { select_slide(mut a,id,compare) }
+
+fn select_slide(mut a: [f64], id: u32, compare: u32) {
     if id >= 1 && id <= 21 && compare <= 21 {
         a[2] = id.to_f64()
         a[3] = if compare == id { 0.0 } else { compare.to_f64() }
@@ -23,7 +25,9 @@ pub fn select_slide(mut a: [f64], id: u32, compare: u32) {
 // Commands 1 caliper, 2 thread, 3 flag, 4 exclusion, 5 clear,
 // 6 reveal, 7 note, 8 conceal, 9 undo, 10 redo.
 @export("lab_edit")
-pub fn edit(mut a: [f64], op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 {
+pub fn api_edit(mut a: [f64], op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 { edit(mut a,op,x,y,u,v,width) }
+
+fn edit(mut a: [f64], op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 {
     if op == 9 {
         if a[0] > 0.0 {
             a[0] = a[0] - 1.0
@@ -63,7 +67,9 @@ pub fn edit(mut a: [f64], op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -
 
 // Derive the report from source pixels, independent of camera and display resolution.
 @export("lab_metric")
-pub fn metric(kind: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 {
+pub fn api_metric(kind: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 { metric(kind,x,y,u,v,width) }
+
+fn metric(kind: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 {
     let dx = u-x
     let dy = v-y
     let len = distance(dx, dy)
@@ -82,7 +88,9 @@ pub fn metric(kind: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> f64 {
 
 // Reference threads exist only on the synthetic outlier card.
 @export("lab_ref")
-pub fn reference(i: u32, field: u32) -> f64 {
+pub fn api_reference(i: u32, field: u32) -> f64 { reference(i,field) }
+
+fn reference(i: u32, field: u32) -> f64 {
     let angle = i.to_f64()*std.f64.PI/6.0
     let axis = if i == 7 { std.f64.PI/12.0 } else { angle }
     let x = 300.0 + 196.0*std.f64.cos(angle)
@@ -96,7 +104,9 @@ pub fn reference(i: u32, field: u32) -> f64 {
 }
 
 @export("lab_grade")
-pub fn grade(id: u32, op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 {
+pub fn api_grade(id: u32, op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 { grade(id,op,x,y,u,v,width) }
+
+fn grade(id: u32, op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i32 {
     if id > 12 { return 0 }
     if id == 8 || id == 9 || id == 10 { return if op == 4 { 1 } else { 0 } }
     if id == 12 { return if op == 3 && distance(x-130.0,y-202.0) <= 44.0 { 1 } else { 0 } }
@@ -114,7 +124,9 @@ pub fn grade(id: u32, op: u32, x: f64, y: f64, u: f64, v: f64, width: f64) -> i3
 // Return the latest applicable journal offset, or zero. Clear is a barrier.
 // Group calipers, flags and exclusion decisions separately from reveal state.
 @export("lab_last")
-pub fn last(a: [f64], id: u32, kind: u32) -> u32 {
+pub fn api_last(a: [f64], id: u32, kind: u32) -> u32 { last(a,id,kind) }
+
+fn last(a: [f64], id: u32, kind: u32) -> u32 {
     let count = a[0].to_u64()
     for i in 0..count {
         let p = 4 + 7*(count-i-1)
@@ -129,7 +141,9 @@ pub fn last(a: [f64], id: u32, kind: u32) -> u32 {
 // Report outcome: 0 pending, 1 recorded, 2 within reference,
 // 3 review, 4 excluded with reason. Never grade free observations as facts.
 @export("lab_outcome")
-pub fn outcome(a: [f64], id: u32) -> u32 {
+pub fn api_outcome(a: [f64], id: u32) -> u32 { outcome(a,id) }
+
+fn outcome(a: [f64], id: u32) -> u32 {
     let p = last(a,id,0).to_u64()
     if p == 0 { return 0 }
     let op = a[p+1].to_u32()
@@ -573,4 +587,185 @@ pub fn perimeter(mut out: [f64], index: u32, start: u32, rotation: f64) -> u32 {
         out[202] = 0.9+seed.to_f64()/2147483647.0*0.1
     }
     seed.to_u32()
+}
+
+// One source of truth for navigation, case membership and board actions.
+// Archive categories: 0 diagram, 1 licensed photograph, 2 fictional exhibit.
+fn category(id: u32) -> u32 {
+    if id >= 18 { return 2 }
+    if id >= 13 { return 1 }
+    0
+}
+
+fn case_number(id: u32) -> u32 {
+    if id == 18 { return 1 }
+    if id == 19 { return 2 }
+    if id == 20 || id == 21 { return 3 }
+    0
+}
+
+@export("lab_case")
+pub fn case_id(id: u32) -> u32 { case_number(id) }
+
+@export("lab_exhibit")
+pub fn exhibit(file: u32, photo: u32) -> u32 {
+    if file == 0 || file > 3 { return 0 }
+    if photo < 2 { return 17+file }
+    let n = 2
+    for i in 18..22 {
+        if case_number(i.to_u32()) != file { continue }
+        if n == photo { return i.to_u32() }
+        n = n+1
+    }
+    0
+}
+
+@export("lab_prev")
+pub fn previous(id: u32) -> u32 {
+    if id == 1 { return 12 }
+    if id == 13 { return 17 }
+    if id == 18 { return 21 }
+    id-1
+}
+
+fn shown(a: [f64], id: u32) -> bool {
+    let p = last(a,id,6).to_u64()
+    p != 0 && a[p+1] == 6.0
+}
+
+@export("lab_reveal")
+pub fn reveal_action(a: [f64], challenge: u32) -> u32 {
+    let id = a[2].to_u32()
+    if category(id) != 0 { return 0 }
+    if shown(a,id) { return 8 }
+    if challenge == 1 && outcome(a,id) == 0 { return 0 }
+    6
+}
+
+// Hide all reference overlays together on entering a challenge. Preflight
+// the available space before making any writes, including after an undo.
+@export("lab_mode")
+pub fn mode_change(mut a: [f64], mode: u32) -> u32 {
+    if mode == 4 { return 18 }
+    if mode == 3 { return 15 }
+    let id = a[2].to_u32()
+    if mode == 2 {
+        let count: u64 = 0
+        for i in 1..13 {
+            if shown(a,i.to_u32()) { count = count+1 }
+        }
+        if 4+7*(a[0].to_u64()+count) > a.len() { return 0 }
+        for i in 1..13 {
+            if shown(a,i.to_u32()) {
+                a[2] = i.to_f64()
+                let result = edit(mut a,8,0.0,0.0,0.0,0.0,0.0)
+                if result != 0 {
+                    a[2] = id.to_f64()
+                    return 0
+                }
+            }
+        }
+        a[2] = id.to_f64()
+    }
+    if category(id) == 0 { id } else { 1 }
+}
+
+// Stage a version-one snapshot in a separate arena. Replay each command
+// through the same geometry checks as live input. A failed import leaves
+// the entire current study, including the redo tail, intact.
+fn integer_in(value: f64, lo: f64, hi: f64) -> bool {
+    value >= lo && value <= hi && value.to_u32().to_f64() == value
+}
+
+@export("lab_restore")
+pub fn restore(mut a: [f64], mut scratch: [f64], count: u32, selected: f64, other: f64, notes: u32) -> u32 {
+    if !integer_in(selected,1.0,21.0) || !integer_in(other,0.0,21.0) { return 1 }
+    let length = 4+7*count.to_u64()
+    if length > a.len() || length > scratch.len() { return 1 }
+    scratch[0] = 0.0
+    scratch[1] = 0.0
+    scratch[3] = 0.0
+    for i in 0..count.to_u64() {
+        let p = 4+7*i
+        if !integer_in(scratch[p],1.0,21.0) { return 2 }
+        if !integer_in(scratch[p+1],1.0,8.0) { return 2 }
+        let op = scratch[p+1].to_u32()
+        let width = scratch[p+6]
+        if op == 4 || op == 7 {
+            if !integer_in(width,0.0,notes.to_f64()-1.0) { return 3 }
+        }
+        scratch[2] = scratch[p]
+        let x = scratch[p+2]
+        let y = scratch[p+3]
+        let u = scratch[p+4]
+        let v = scratch[p+5]
+        let error = edit(mut scratch,op,x,y,u,v,width)
+        if error != 0 { return 2 }
+    }
+    select_slide(mut scratch,selected.to_u32(),other.to_u32())
+    for i in 0..length { a[i] = scratch[i] }
+    0
+}
+
+// Index journal records without copying their geometry. Mode zero returns
+// live marks, one returns the report set and two the whole case history.
+// Cleared and superseded entries remain visible in history only.
+@export("lab_records")
+pub fn records(a: [f64], mut offsets: [u32], id: u32, mode: u32) -> u32 {
+    let barrier = last(a,id,5)
+    let caliper = last(a,id,1)
+    let file = case_number(id)
+    let used: u64 = 0
+    for i in 0..a[0].to_u64() {
+        let p = 4+7*i
+        let slide = a[p].to_u32()
+        let op = a[p+1].to_u32()
+        if mode == 2 {
+            if file == 0 || case_number(slide) != file { continue }
+        } else {
+            if id != slide || p.to_u32() <= barrier { continue }
+            if mode == 1 {
+                if op > 4 { continue }
+                if op == 1 && p.to_u32() != caliper { continue }
+            }
+        }
+        if used == offsets.len() { break }
+        offsets[used] = p.to_u32()
+        used = used+1
+    }
+    used.to_u32()
+}
+
+// Read-only synopsis shared by the inspector, reports and JSON export.
+@export("lab_summary")
+pub fn summary(a: [f64], mut out: [f64], id: u32, mode: u32) {
+    let group = category(id)
+    let number = if group == 2 { id-17 } else if group == 1 { id-12 } else { id }
+    let count = if group == 2 { 4.0 } else if group == 1 { 5.0 } else { 12.0 }
+    let revealed = shown(a,id)
+    let score = outcome(a,id)
+    let note = last(a,id,7).to_u64()
+    let readout = last(a,id,0)
+    let caliper = last(a,id,1).to_u64()
+    out[0] = group.to_f64()
+    out[1] = number.to_f64()
+    out[2] = count
+    out[3] = if group == 2 { 4.0 } else if group == 1 { 3.0 } else if mode <= 2 { mode.to_f64() } else { 0.0 }
+    out[4] = if revealed { 1.0 } else { 0.0 }
+    out[5] = score.to_f64()
+    out[6] = if revealed { score.to_f64() } else if readout > 0 { 1.0 } else { 0.0 }
+    out[7] = if note > 0 { a[note+6] } else { 0.0 }
+    out[8] = readout.to_f64()
+    if caliper > 0 {
+        let dx = a[caliper+4]-a[caliper+2]
+        let dy = a[caliper+5]-a[caliper+3]
+        out[9] = distance(dx,dy)
+        out[10] = a[caliper+6]
+    } else {
+        out[9] = 600.0
+        out[10] = 108.0
+    }
+    out[11] = if a[0] > 0.0 { 1.0 } else { 0.0 }
+    out[12] = if a[0] < a[1] { 1.0 } else { 0.0 }
+    out[13] = case_number(id).to_f64()
 }

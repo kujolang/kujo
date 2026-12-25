@@ -24,7 +24,6 @@ export const files = [
         time: "23:09",
     },
 ];
-export const fileFor = (id) => (id >= 18 ? files[Math.min(id - 18, 2)] : null);
 
 // These are fictional desk notes, distinct from the user's saved observations.
 const logs = [
@@ -44,7 +43,7 @@ const logs = [
         "A handbag was logged at marker 7. Review the diner’s rear camera and compare the trail and partial tread exhibits against the scene log.",
     ],
 ];
-export function caseGallery(atlas, plates) {
+export function caseGallery(lab, atlas, plates) {
     return files.map((file, index) => {
         const photos = [file.name, file.scene].map((label, row) => {
             const image = document.createElement("canvas");
@@ -55,7 +54,7 @@ export function caseGallery(atlas, plates) {
             return { label, image };
         });
         for (const [i, image] of plates.entries()) {
-            if (fileFor(18 + i) === file)
+            if (lab.caseId(18 + i) === index + 1)
                 photos.push({
                     image,
                     label: "S" + (i + 1) + " / " + patterns[i].title,
@@ -66,16 +65,19 @@ export function caseGallery(atlas, plates) {
     });
 }
 
-export function dossier(touch, gallery, load) {
+export function dossier(lab, gallery, historyLine, load) {
     const $ = (id) => document.getElementById(id),
         dialog = $("dossier");
-    const reset = bindZoom(touch, $("caseFrame"), $("casePhoto"), $("caseZoom"));
+    const reset = bindZoom(lab.touch, $("caseFrame"), $("casePhoto"), $("caseZoom"));
     return (index, initial) => {
         const file = gallery[index];
         $("fileNo").textContent = "HC " + file.number;
         $("fileName").textContent = file.name;
         $("fileScene").textContent = file.scene + " · " + file.date + " / " + file.time;
         $("fileNotes").textContent = file.log[2];
+        const events = lab.rows(lab.exhibit(index + 1, 0), 2);
+        $("historyLabel").textContent = "Case activity (" + events.length + ")";
+        $("history").textContent = events.map(historyLine).reverse().join("\n") || "No activity yet.";
         const prints = file.photos.map(({ image, label }, n) => {
             const b = document.createElement("button");
             const img = new Image();
@@ -87,7 +89,7 @@ export function dossier(touch, gallery, load) {
         });
         function choose(n) {
             const photo = file.photos[n],
-                slide = photo.id ?? file.photos[2].id;
+                slide = lab.exhibit(index + 1, n);
             $("casePhoto").src = prints[n].firstChild.src;
             $("casePhoto").alt = $("caption").textContent = photo.label;
             prints.forEach((b, i) => b.setAttribute("aria-pressed", String(i === n)));

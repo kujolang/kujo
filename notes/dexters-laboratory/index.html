@@ -910,6 +910,19 @@
             .record button {
                 color: white;
             }
+            #historyLabel {
+                cursor: pointer;
+                margin-top: 12px;
+                padding: 8px 0;
+                border-top: 1px solid #a69374;
+            }
+            #history {
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+                font: 13px/1.6 monospace;
+                max-height: 200px;
+                overflow: auto;
+            }
             #fileNotes {
                 font: 600 23px/1.08 Caveat;
                 margin: 6px 0 14px;
@@ -1062,6 +1075,10 @@
                     <small>Detective’s notes</small>
                     <p id="fileNotes"></p>
                     <button class="primary" id="studyCase"></button> <button id="fileReport"></button>
+                    <details>
+                        <summary id="historyLabel">Case activity</summary>
+                        <div id="history"></div>
+                    </details>
                     <p class="source">Fictional case · AI-generated photographs</p>
                 </div>
             </div>
@@ -1141,15 +1158,14 @@
                 <button data-close>Close</button>
             </div>
             <p>
-                Swipe across the bench to turn toward either case board. Tap a pinned photograph
-                to open the file. Pinch the photo to zoom and drag to pan. Tap the lamp to switch
-                between night and day.
+                Swipe across the bench to turn toward either case board. Tap a pinned photograph to open
+                the file. Pinch the photo to zoom and drag to pan. Tap the lamp to switch between night
+                and day.
             </p>
             <p>
-                Open Slides for four stain patterns, five photographs and twelve exercises.
-                One of twelve marks on
-                slide 12 misses the center. Learn the calipers on 01, decide whether to measure 08, then
-                solve 12 on the thread wall.
+                Open Slides for four stain patterns, five photographs and twelve exercises. One of twelve
+                marks on slide 12 misses the center. Learn the calipers on 01, decide whether to measure
+                08, then solve 12 on the thread wall.
             </p>
             <p>
                 Drag the room to orbit. Pinch to zoom the room or specimen. Pan with two fingers on a

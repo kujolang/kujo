@@ -1,4 +1,4 @@
-import { fileFor, caseGallery, dossier } from "./cases.js";
+import { files, caseGallery, dossier } from "./cases.js";
 import { gestures } from "./gestures.js";
 import { specimens } from "./specimens.js";
 import { laboratory } from "./core.js";
@@ -62,8 +62,7 @@ async function start() {
         id >= 18 ? "S" + (id - 17) : id > 12 ? "P" + (id - 12) : String(id).padStart(2, "0");
     const id = () => lab.a[2],
         other = () => lab.a[3];
-    const a = lab.a,
-        stage = $("#room"),
+    const stage = $("#room"),
         view = $("#view"),
         v = view.getContext("2d");
     const storage = "miami.lab.v1";
@@ -81,7 +80,20 @@ async function start() {
     reduced.checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const read = () => lab.rows(id());
     const last = (code) => read().findLast((row) => row[0] === code);
-    const note = () => notes[last(7)?.[5] || 0];
+    function historyLine({ sequence, slide, row }) {
+        const op = row[0];
+        const event =
+            op <= 4
+                ? describe(row)
+                : op === 7
+                  ? "Note · " + (notes[row[5]] || "removed")
+                  : op === 5
+                    ? "Cleared marks"
+                    : op === 6
+                      ? "Revealed reference"
+                      : "Hid reference";
+        return "#" + sequence + " · " + num(slide) + " · " + event;
+    }
     let timeout;
     function alertUser(message) {
         $("#alert").hidden = false;
@@ -99,13 +111,7 @@ async function start() {
         if (
             !Array.isArray(data.notes) ||
             !data.notes.length ||
-            data.notes.some((n) => typeof n !== "string" || n.length > 1600) ||
-            data.entries.some(
-                (value, i) =>
-                    i % 7 === 6 &&
-                    [4, 7].includes(data.entries[i - 5]) &&
-                    (!Number.isInteger(value) || typeof data.notes[value] !== "string"),
-            )
+            data.notes.some((n) => typeof n !== "string" || n.length > 1600)
         )
             throw Error("Invalid notes");
         lab.restore(data);
@@ -131,8 +137,8 @@ async function start() {
         alertUser("Saved study unavailable. Autosave paused to preserve the previous file.");
         $("#saved").textContent = "Autosave paused. Download a copy or open a compatible study.";
     }
-    const gallery = caseGallery(cases, photoImages.slice(5));
-    const openCase = dossier(lab.touch, gallery, (slide, showReport) => {
+    const gallery = caseGallery(lab, cases, photoImages.slice(5));
+    const openCase = dossier(lab, gallery, historyLine, (slide, showReport) => {
         select(slide, 0);
         go(showReport ? "bench" : "inspect");
         if (showReport) report(true);
@@ -319,7 +325,8 @@ async function start() {
         document.body.dataset.station = station;
         const i = id(),
             [name, q, key] = studies[i - 1],
-            revealed = lab.revealed(i);
+            info = lab.summary(i, $("#mode").selectedIndex),
+            revealed = !!info.revealed;
         $("#tray").hidden = station !== "drawer";
         $("#back").hidden = station === "bench";
         $("#wallTools").hidden = station !== "wall";
@@ -335,31 +342,26 @@ async function start() {
             ? (i >= 18 ? "Miami · Pattern " : "Miami · Photo ") + num(i) + " / " + photo.title
             : "Miami · Synthetic training study";
         $("#counter").textContent = photo
-            ? i >= 18
-                ? "Pattern " + (i - 17) + " of 4 · 600 × 600 grid"
-                : "Photograph " + (i - 12) + " of 5 · 600 × 600 grid"
-            : "Synthetic study  /  " + num(i) + " of 12";
+            ? (info.group === 2 ? "Pattern " : "Photograph ") +
+              info.number +
+              " of " +
+              info.count +
+              " · 600 × 600 grid"
+            : "Synthetic study  /  " + num(i) + " of " + info.count;
         credit($("#photoCredit"), photo);
         $("#reveal").hidden = $("#wallReveal").hidden = !!photo;
-        $("#mode").value = photo
-            ? i >= 18
-                ? "Stain patterns"
-                : "Photo archive"
-            : $("#mode").selectedIndex >= 3
-              ? "Guided shift"
-              : $("#mode").value;
+        $("#mode").selectedIndex = info.selected;
         $("#title").textContent = name;
         $("#question").textContent = q;
         $("#help").textContent = instructions[tool];
         $("#widthBox").hidden = tool !== 1;
-        const prev = last(1);
-        $("#width").max = prev ? lab.metrics(prev)[0] : 600;
-        $("#width").value = prev ? prev[5] : Math.min(108, Number($("#width").max));
+        $("#width").max = info.max;
+        $("#width").value = info.width;
         $("#amount").textContent = $("#width").value;
-        $("#readout").textContent = describe(read().findLast((r) => r[0] <= 4));
-        $("#notes").value = note();
-        $("#undo").disabled = !a[0];
-        $("#redo").disabled = a[0] === a[1];
+        $("#readout").textContent = describe(info.mark);
+        $("#notes").value = notes[info.note];
+        $("#undo").disabled = !info.undo;
+        $("#redo").disabled = !info.redo;
         $("#overlay").disabled = $("#swap").disabled = !other();
         $("#overlay").classList.toggle("on", overlay);
         $("#advance").hidden = !!photo || $("#mode").selectedIndex !== 0;
@@ -367,7 +369,7 @@ async function start() {
             i === 12 ? "File report" : i === 1 ? "Next · 08" : i === 8 ? "Next · 12" : "Continue";
         $("#reveal").textContent = $("#wallReveal").textContent = revealed ? "Hide reference" : "Reveal";
         $("#key").hidden = !revealed;
-        $("#key").textContent = labels[lab.outcome(i)] + " · " + key;
+        $("#key").textContent = labels[info.score] + " · " + key;
         $("#wallFlag").classList.toggle("on", flag);
         $("#alternate").classList.toggle("on", alternate);
         for (const b of document.querySelectorAll("[data-tool]"))
@@ -465,11 +467,12 @@ async function start() {
         draw(850);
     }
     function reveal() {
-        if (!lab.revealed(id()) && $("#mode").selectedIndex === 2 && !lab.outcome(id())) {
+        const op = lab.revealAction($("#mode").selectedIndex === 2);
+        if (!op) {
             alertUser("Commit a mark before revealing the reference.");
             return;
         }
-        edit(lab.revealed(id()) ? 8 : 6);
+        edit(op);
     }
     $("#compare").add(new Option("Compare…", 0));
     studies.forEach(([name], i) => {
@@ -496,8 +499,7 @@ async function start() {
             }),
     );
     $("#choose").onchange = (e) => select(Number(e.target.value));
-    $("#prev").onclick = () =>
-        select(id() === 18 ? 21 : id() > 12 ? (id() === 13 ? 17 : id() - 1) : ((id() + 10) % 12) + 1);
+    $("#prev").onclick = () => select(lab.prev(id()));
     $("#next").onclick = () => select(lab.next(id(), 0));
     $("#advance").onclick = () => (lab.next(id(), 1) ? select(lab.next(id(), 1)) : report());
     $("#compare").onchange = (e) => select(id(), Number(e.target.value));
@@ -546,23 +548,13 @@ async function start() {
         edit(7, 0, 0, 0, 0, notes.length - 1);
     };
     $("#mode").onchange = () => {
-        if ($("#mode").selectedIndex === 4) return select(18, 0);
-        if ($("#mode").selectedIndex === 3) {
-            select(15, 0);
-            return;
+        const target = lab.mode($("#mode").selectedIndex);
+        if (!target) {
+            $("#mode").selectedIndex = 0;
+            alertUser("Journal full. Export your study before starting a challenge.");
+            return update();
         }
-        if (photoFor(id())) select(1, 0);
-        if ($("#mode").selectedIndex === 2) {
-            const current = id(),
-                comparison = other();
-            for (let n = 1; n <= 12; n++)
-                if (lab.revealed(n)) {
-                    lab.select(n);
-                    lab.edit(8);
-                }
-            lab.select(current, comparison);
-        }
-        update();
+        select(target, target === id() && !photoFor(id()) ? other() : 0);
     };
     $("#reset").onclick = () => go("bench");
     $("#settings").onclick = () => $("#options").showModal();
@@ -789,9 +781,8 @@ async function start() {
         } else go("bench");
     };
     function result() {
-        const rows = read()
-            .filter((r) => r[0] <= 4)
-            .filter((r, i, all) => r[0] !== 1 || i === all.findLastIndex((mark) => mark[0] === 1));
+        const rows = lab.rows(id(), 1),
+            info = lab.summary(id());
         return {
             label:
                 id() >= 18
@@ -800,7 +791,7 @@ async function start() {
                       ? "Photographic reference"
                       : "Synthetic training study",
             source: photoFor(id()),
-            trainingCase: fileFor(id()),
+            trainingCase: files[info.file - 1] ?? null,
             slide: id(),
             name: studies[id() - 1][0],
             dimensions: [600, 600],
@@ -811,13 +802,9 @@ async function start() {
                 ...(r[0] <= 2 ? { end: r.slice(3, 5), width: r[5] } : {}),
                 observation: describe(r),
             })),
-            note: note(),
+            note: notes[info.note],
             reference: lab.revealed(id()) ? studies[id() - 1][2] : null,
-            status: lab.revealed(id())
-                ? labels[lab.outcome(id())]
-                : rows.length
-                  ? "Recorded"
-                  : "Pending",
+            status: labels[info.status],
             study: snapshot(),
         };
     }

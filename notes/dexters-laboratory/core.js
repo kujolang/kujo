@@ -9,7 +9,10 @@ export function laboratory(bytes) {
         if (!pointer) throw Error("Cannot allocate the Blood engine");
         return pointer;
     };
-    const brushPtr = allocate(4000 * 8),
+    const scratch = allocate(size * 8),
+        offsets = allocate(4096 * 4),
+        synopsis = allocate(14 * 8),
+        brushPtr = allocate(4000 * 8),
         scope = allocate(8 * 8),
         contact = allocate(24),
         roomPtr = allocate(64 * 8),
@@ -61,12 +64,48 @@ export function laboratory(bytes) {
                 ][code],
             );
     }
-    function rows(id) {
-        const list = [];
-        for (let i = last(id, 5) + (last(id, 5) ? 7 : 4); i < 4 + a[0] * 7; i += 7) {
-            if (a[i] === id) list.push(Array.from(a.slice(i + 1, i + 7)));
-        }
-        return list;
+    function rows(id, mode = 0) {
+        const n = e.lab_records(p, size, offsets, 4096, id, mode);
+        return Array.from(new Uint32Array(e.memory.buffer, offsets, n), (index) =>
+            mode === 2
+                ? { sequence: 1 + (index - 4) / 7, slide: a[index], row: a.slice(index + 1, index + 7) }
+                : Array.from(a.slice(index + 1, index + 7)),
+        );
+    }
+    function summary(id, mode = 0) {
+        e.lab_summary(p, size, synopsis, 14, id, mode);
+        const [
+            group,
+            number,
+            count,
+            selected,
+            revealed,
+            score,
+            status,
+            note,
+            mark,
+            max,
+            width,
+            undo,
+            redo,
+            file,
+        ] = new Float64Array(e.memory.buffer, synopsis, 14);
+        return {
+            group,
+            number,
+            count,
+            selected,
+            revealed,
+            score,
+            status,
+            note,
+            mark: mark ? a.slice(mark + 1, mark + 7) : null,
+            max,
+            width,
+            undo,
+            redo,
+            file,
+        };
     }
     function snapshot() {
         return {
@@ -78,31 +117,29 @@ export function laboratory(bytes) {
     }
     function restore(data) {
         const { entries, slide, compare } = data;
-        const valid = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
         if (
             data.version !== 1 ||
-            !valid(slide, 1, 21) ||
-            !valid(compare, 0, 21) ||
+            !Number.isFinite(slide) ||
+            !Number.isFinite(compare) ||
             !Array.isArray(entries) ||
             entries.length % 7 ||
             entries.length > size - 4 ||
             !entries.every(Number.isFinite)
         )
             throw Error("Incompatible study");
-        const old = a.slice();
-        try {
-            a.fill(0);
-            for (let j = 0; j < entries.length; j += 7) {
-                const [id, op, ...args] = entries.slice(j, j + 7);
-                if (!valid(id, 1, 21) || !valid(op, 1, 8)) throw Error("Invalid journal entry");
-                select(id);
-                edit(op, ...args);
-            }
-            select(slide, compare);
-        } catch (error) {
-            a.set(old);
-            throw error;
-        }
+        new Float64Array(e.memory.buffer, scratch, size).set(entries, 4);
+        const code = e.lab_restore(
+            p,
+            size,
+            scratch,
+            size,
+            entries.length / 7,
+            slide,
+            compare,
+            data.notes?.length ?? 4294967295,
+        );
+        if (code)
+            throw Error(["", "Incompatible study", "Invalid journal entry", "Invalid notes"][code]);
     }
     const metrics = ([op, ...points]) => [0, 1, 2, 3].map((k) => e.lab_metric(k, ...points));
     const references = Array.from({ length: 12 }, (_, i) => [
@@ -115,6 +152,12 @@ export function laboratory(bytes) {
         select,
         edit,
         rows,
+        summary,
+        prev: e.lab_prev,
+        caseId: e.lab_case,
+        exhibit: e.lab_exhibit,
+        revealAction: (challenge) => e.lab_reveal(p, size, +challenge),
+        mode: (m) => e.lab_mode(p, size, m),
         snapshot,
         restore,
         metrics,
