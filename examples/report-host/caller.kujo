@@ -4,6 +4,10 @@ func reject(reason) {
     exit(6)
 }
 
+func position(value) {
+    return value == null || (type(value) == "int" && value > 0)
+}
+
 let argv := args()
 mut raw := ""
 try { raw = read_stdin(65536) } except problem { reject("input") }
@@ -16,10 +20,15 @@ if child.timed_out { reject("timeout") }
 if child.stdout_truncated { reject("oversize") }
 mut reply := null
 try { reply = parse_json(child.stdout) } except problem { reject("protocol") }
-if type(reply) != "dict" || get_default(reply,"v",0) != 1 { reject("protocol") }
-if child.exitcode == 0 && get_default(reply,"ok",null) == true && has_key(reply,"results") == 1 {
+if type(reply) != "dict" || type(get_default(reply,"v",null)) != "int" || get_default(reply,"v",0) != 1 { reject("protocol") }
+let ok := get_default(reply,"ok",null)
+let failure := get_default(reply,"error",null)
+if type(ok) != "bool" { reject("protocol") }
+if child.exitcode == 0 && ok && has_key(reply,"error") == 0 && type(get_default(reply,"results",null)) == "array" {
     print(trim(child.stdout))
-} else if child.exitcode == 4 && get_default(reply,"ok",null) == false && has_key(reply,"error") == 1 {
+} else if child.exitcode == 4 && !ok && has_key(reply,"results") == 0 && type(failure) == "dict" {
+    let code := get_default(failure,"code",null)
+    if type(code) != "string" || code == "" || has_key(failure,"call") == 0 || has_key(failure,"row") == 0 || !position(failure["call"]) || !position(failure["row"]) { reject("protocol") }
     print(trim(child.stdout))
     exit(4)
 } else { reject("protocol") }

@@ -36,6 +36,9 @@ for client in clients {
     }
     check(prefix,runner,fixtures + "oversize.kujo","",{"host_error":"oversize"},6,5000,"")
     check(prefix,runner,fixtures + "malformed.kujo","",{"host_error":"protocol"},6,5000,"")
+    for fault in ["results","conflict","error","missing","status","version","position"] {
+        check(prefix,runner,fixtures + "envelope.kujo",fault,{"host_error":"protocol"},6,5000,"")
+    }
     check(prefix,runner,fixtures + "noisy.kujo","",{"v":1,"ok":true,"results":[]},0,5000,"")
     check(prefix,runner,fixtures + "stall.kujo","",{"host_error":"timeout"},6,200,"")
     let stop := marker + "-" + client[0]

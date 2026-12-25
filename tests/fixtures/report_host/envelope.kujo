@@ -1,0 +1,9 @@
+# Valid JSON with an inconsistent envelope or exit status.
+let fault := read_stdin(32)
+if fault == "results" { print(to_json({"v":1,"ok":true,"results":"unavailable"})) }
+if fault == "conflict" { print(to_json({"v":1,"ok":true,"results":[],"error":null})) }
+if fault == "version" { print(to_json({"v":true,"ok":true,"results":[]})) }
+if fault == "status" { print(to_json({"v":1,"ok":true,"results":[]})); exit(4) }
+if fault == "error" { print(to_json({"v":1,"ok":false,"error":"bad"})); exit(4) }
+if fault == "missing" { print(to_json({"v":1,"ok":false,"error":{"code":"order"}})); exit(4) }
+if fault == "position" { print(to_json({"v":1,"ok":false,"error":{"code":"order","call":1,"row":0}})); exit(4) }

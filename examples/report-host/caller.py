@@ -51,10 +51,25 @@ try:
     reply = json.loads(output.decode("utf-8"))
 except ValueError:
     reject("protocol")
-if not isinstance(reply, dict) or reply.get("v") != 1 or not (
-    child.returncode == 0 and reply.get("ok") is True and "results" in reply
-    or child.returncode == 4 and reply.get("ok") is False and "error" in reply
-):
+if not isinstance(reply, dict) or type(reply.get("v")) is not int or reply["v"] != 1:
+    reject("protocol")
+
+def position(n):
+    return n is None or (type(n) is int and n > 0)
+
+
+failure = reply.get("error")
+success = (
+    child.returncode == 0 and reply.get("ok") is True
+    and isinstance(reply.get("results"), list) and "error" not in reply
+)
+rejected = (
+    child.returncode == 4 and reply.get("ok") is False and "results" not in reply
+    and isinstance(failure, dict) and isinstance(failure.get("code"), str)
+    and failure["code"] and "call" in failure and "row" in failure
+    and position(failure["call"]) and position(failure["row"])
+)
+if not (success or rejected):
     reject("protocol")
 sys.stdout.buffer.write(output)
 sys.exit(child.returncode)

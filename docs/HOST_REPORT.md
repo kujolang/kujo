@@ -64,7 +64,9 @@ and create the file to cancel. Deadlines cover the child after input collection.
 The tests target a single child without descendants.
 
 Reject unknown versions, invalid JSON, missing result or error fields and
-inconsistent exit status. Never extract totals from diagnostics. Consumer
+inconsistent exit status. Exit 0 requires a results array and no error key.
+Exit 4 requires no results key and an error object with a nonempty string
+code and both call and row fields (positive integers or null). Never extract totals from diagnostics. Consumer
 test exit 6 with `host_error` distinguishes transport failures such as
 `protocol`, `timeout`, `cancelled`, `oversize` or a local `input` limit.
 The examples assume valid host arguments and functioning process APIs.

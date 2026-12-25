@@ -39,10 +39,18 @@ proc_close($child);
 fclose($source);
 if ($failure !== null) reject($failure);
 $code = $status['exitcode'];
+function position(mixed $n): bool {
+    return $n === null || (is_int($n) && $n > 0);
+}
 $reply = json_decode($output, false, 64);
-if (($reply->v ?? null) !== 1 || !(
-    ($code === 0 && ($reply->ok ?? null) === true && isset($reply->results)) ||
-    ($code === 4 && ($reply->ok ?? null) === false && isset($reply->error))
-)) reject('protocol');
+if (($reply->v ?? null) !== 1) reject('protocol');
+$failure = $reply->error ?? null;
+$success = $code === 0 && ($reply->ok ?? null) === true &&
+    is_array($reply->results ?? null) && !property_exists($reply, 'error');
+$rejected = $code === 4 && ($reply->ok ?? null) === false &&
+    !property_exists($reply, 'results') && is_string($failure->code ?? null) &&
+    $failure->code !== '' && property_exists($failure, 'call') && property_exists($failure, 'row') &&
+    position($failure->call) && position($failure->row);
+if (!$success && !$rejected) reject('protocol');
 echo $output;
 exit($code);

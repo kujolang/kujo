@@ -35,10 +35,10 @@ fn eval(host: &mut Interpreter, source: &str) -> Result<(), String> {
 // module cache and print sink. Cancellation is cooperative between stages.
 fn fresh(
     input: &str,
-    cancel: &AtomicBool,
+    mut cancelled: impl FnMut() -> bool,
     deliver: impl FnOnce(&str) -> Result<(), String>,
 ) -> Result<(), String> {
-    if cancel.load(Ordering::Acquire) {
+    if cancelled() {
         return Err("cancelled".into());
     }
     let output = Arc::new(Mutex::new(Vec::new()));
@@ -54,7 +54,7 @@ fn fresh(
     if !output.lock().unwrap().is_empty() {
         return Err("application printed".into());
     }
-    if cancel.load(Ordering::Acquire) {
+    if cancelled() {
         return Err("cancelled".into());
     }
     deliver(&reply)
@@ -62,10 +62,14 @@ fn fresh(
 
 fn library(input: &str) -> Json {
     let mut answer = Json::Null;
-    fresh(input, &AtomicBool::new(false), |text| {
-        answer = serde_json::from_str(text).map_err(|_| "invalid reply")?;
-        Ok(())
-    })
+    fresh(
+        input,
+        || false,
+        |text| {
+            answer = serde_json::from_str(text).map_err(|_| "invalid reply")?;
+            Ok(())
+        },
+    )
     .unwrap();
     answer
 }
@@ -136,11 +140,23 @@ fn lifecycle(cases: &[Json]) {
     }
     let cancel = AtomicBool::new(true);
     assert_eq!(
-        fresh(input, &cancel, |_| panic!("delivered after cancellation")).unwrap_err(),
+        fresh(input, || cancel.load(Ordering::Acquire), |_| panic!("delivered after cancellation"))
+            .unwrap_err(),
         "cancelled"
     );
     cancel.store(false, Ordering::Release);
-    assert_eq!(fresh(input, &cancel, |_| Err("sink failed".into())).unwrap_err(), "sink failed");
+    // Simulate cancellation between evaluation and delivery without sleeps.
+    let late = fresh(
+        input,
+        || cancel.swap(true, Ordering::AcqRel),
+        |_| panic!("delivered a cancelled result"),
+    );
+    assert_eq!(late.unwrap_err(), "cancelled");
+    cancel.store(false, Ordering::Release);
+    assert_eq!(
+        fresh(input, || cancel.load(Ordering::Acquire), |_| Err("sink failed".into())).unwrap_err(),
+        "sink failed"
+    );
     let mut denied = Interpreter::with_capability_policy(RuntimeCapabilityPolicy::default());
     let mut allowed = Interpreter::with_capability_policy(RuntimeCapabilityPolicy {
         filesystem_read: true,

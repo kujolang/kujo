@@ -31,8 +31,15 @@ if (size > 65536) {
     let value
     try { value = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(stdout)) }
     catch { return reject('protocol') }
-    if (value?.v !== 1 || !(code === 0 && value.ok === true && value.results ||
-        code === 4 && value.ok === false && value.error)) return reject('protocol')
+    const failure = value?.error
+    const position = n => n === null || (Number.isSafeInteger(n) && n > 0)
+    const success = code === 0 && value?.ok === true &&
+      Array.isArray(value.results) && !Object.hasOwn(value, 'error')
+    const rejected = code === 4 && value?.ok === false &&
+      !Object.hasOwn(value, 'results') && typeof failure?.code === 'string' &&
+      failure.code.length > 0 && Object.hasOwn(failure, 'call') && Object.hasOwn(failure, 'row') &&
+      position(failure.call) && position(failure.row)
+    if (value?.v !== 1 || !(success || rejected)) return reject('protocol')
     process.stdout.write(stdout)
     process.exitCode = code
   })
