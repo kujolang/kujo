@@ -169,3 +169,24 @@ test("Blood selects report rows and handles challenge transitions atomically", (
     assert.equal(l.mode(2), 0);
     assert.equal(l.revealed(1), true);
 });
+test("Blood supplies a complete acyclic room graph and all animated handles", () => {
+    const model = lab().room.model();
+    const handles = new Set(),
+        actions = new Set();
+    assert.ok(model.length > 800 * 16);
+    for (let i = 16; i < model.length; i += 16) {
+        const record = model.subarray(i, i + 16);
+        assert.ok(record.every(Number.isFinite));
+        assert.ok(record[1] >= 0 && record[1] < i / 16);
+        assert.ok(record[0] >= 0 && record[0] <= 4);
+        assert.ok(record[2] >= 0 && record[2] <= 22);
+        if (record[14]) {
+            assert.ok(!handles.has(record[14]));
+            handles.add(record[14]);
+        }
+        actions.add(record[13]);
+    }
+    for (let id = 1; id <= 17; id++) assert.ok(handles.has(id));
+    for (let id = 1; id <= 10; id++) assert.ok(actions.has(id));
+    for (let id = 32; id < 44; id++) assert.ok(handles.has(id) && actions.has(id));
+});

@@ -9,7 +9,8 @@ export function laboratory(bytes) {
         if (!pointer) throw Error("Cannot allocate the Blood engine");
         return pointer;
     };
-    const scratch = allocate(size * 8),
+    const graph = allocate(16384 * 8),
+        scratch = allocate(size * 8),
         offsets = allocate(4096 * 4),
         synopsis = allocate(14 * 8),
         brushPtr = allocate(4000 * 8),
@@ -21,6 +22,11 @@ export function laboratory(bytes) {
         grid = allocate(gridSize * 8),
         pixels = allocate(256 * 112);
     const room = {
+        model() {
+            const n = e.lab_scene(graph, 16384);
+            if (!n || n >= 1024) throw Error("Invalid room model");
+            return new Float64Array(e.memory.buffer, graph, (n + 1) * 16);
+        },
         state: new Float64Array(e.memory.buffer, roomPtr, 64),
         station: (name) =>
             e.lab_station(
