@@ -69,3 +69,16 @@ assert(!command_values(command_tokens(["run"],description),description,{}, {})["
 assert(!command_values(command_tokens(["run","--mode=bad"],description),description,{}, {})["ok"], "choice")
 assert(contains(command_help(description),"Run a job"), "command help")
 assert(contains(bash_completion(description),"run --count -c"), "Bash completion")
+
+let optional := [{"name":"label","kind":"value","allow_empty":true}, ...spec]
+let blank := parse(["--label","","-o","file"],optional)
+assert(blank["ok"] && blank["value"]["options"]["label"] == "", "allow separated empty strings")
+for token in ["","--","--json=false","--output=other"] {
+    let bad := parse(["-o",token],optional)
+    assert(!bad["ok"] && bad["error"]["code"] == "missing_value", "preserve option boundaries")
+}
+let literal := parse(["--output=--","tail"],optional)
+assert(literal["value"]["options"]["output"] == "--","equals passes a literal terminator")
+let invalid_last := command_tokens(["run","--mode=safe","--count=9","-c","bad"],description)
+let rejected_last := command_values(invalid_last,description,{}, {})
+assert(!rejected_last["ok"] && rejected_last["error"]["index"] == 3,"retain winning argv index")

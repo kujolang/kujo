@@ -18,7 +18,7 @@ func cli_error(index, token, code, message) {
 func find_entry(spec, token) {
     for entry in spec {
         let long_name := "--" + entry["name"]
-        if token == long_name || token == get_default(entry, "short", "") {
+        if token == long_name || (token != "" && token == get_default(entry, "short", "")) {
             return entry
         }
     }
@@ -59,8 +59,15 @@ func option_value(entry, token, argv, index, spec) {
     }
 
     let next_token := argv[index + 1]
-    let next_entry := find_entry(spec, next_token)
-    if next_entry != null {
+    if next_token == "" && !get_default(entry, "allow_empty", false) {
+        return cli_error(index, token, "missing_value", "option value cannot be empty")
+    }
+    mut next_name := next_token
+    if starts_with(next_token, "--") {
+        let split_at := index_of(next_token, "=")
+        if split_at >= 0 { next_name = substring(next_token, 0, split_at) }
+    }
+    if next_token == "--" || find_entry(spec, next_name) != null {
         return cli_error(index, token, "missing_value", "option requires a value before the next flag")
     }
     return {"ok": true, "value": next_token, "next_index": index + 1}
@@ -149,17 +156,7 @@ export func parse(argv, spec) {
     mut command := null
     if len(positionals) > 0 {
         command = positionals[0]
-        if len(positionals) > 1 {
-            mut remaining := []
-            mut position := 1
-            while position < len(positionals) {
-                remaining = append(remaining, positionals[position])
-                position = position + 1
-            }
-            positionals = remaining
-        } else {
-            positionals = []
-        }
+        positionals = slice(positionals, 1, len(positionals))
     }
 
     return {
@@ -385,6 +382,9 @@ export func command_values(tokens, description, config, environment) {
     if type(config) != "dict" || type(environment) != "dict" {
         return cli_error(0, "", "invalid_source", "Expected option dictionaries")
     }
+    # Preserve the full occurrence list for clients, index only the winning values.
+    mut last := {}
+    for occurrence in value["occurrences"] { last[occurrence["name"]] = occurrence }
     mut options := {}
     for option in description["options"] {
         let name := option["name"]
@@ -400,12 +400,11 @@ export func command_values(tokens, description, config, environment) {
             supplied = 1
         }
         mut index := 0
-        for occurrence in value["occurrences"] {
-            if occurrence["name"] == name {
-                raw = occurrence["value"]
-                index = occurrence["index"]
-                supplied = 1
-            }
+        if has_key(last, name) {
+            let occurrence := last[name]
+            raw = occurrence["value"]
+            index = occurrence["index"]
+            supplied = 1
         }
         if supplied == 0 && get_default(option, "required", false) {
             return cli_error(index, name, "missing_required", "Missing --" + name)

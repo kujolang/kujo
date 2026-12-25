@@ -15,7 +15,10 @@ Each spec entry supplies name and kind ("bool" or "value"). Optional fields
 are short, required, default, and allow_empty. Long flags, short aliases,
 --name=value, separated values, repeated occurrences, and the -- terminator
 are supported. Values remain strings so the caller owns typed conversion and
-domain validation.
+domain validation. A separated empty string follows the same allow_empty
+rule as an empty inline value. A terminator or declared flag (including
+a long flag with an inline value) cannot fill a preceding option. Use
+`--output=--` or `--output=--mode=safe` to pass those strings literally.
 
 The package does not read process arguments, environment variables, or files;
 the parser never renders help or exits the process. Callers can pass args() when they

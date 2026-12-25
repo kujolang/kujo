@@ -1,5 +1,5 @@
 {
   "examples/orders-report/report.kujo": "5b24c47e795b7d12042e82a02669813f73979bf0693383fce37d44be074a3a26",
-  "modules/cli.kujo": "b1701fa5cf8817e1f3a3ead092c4209fca1f3ee4b59ba4ad06f0da567a828800",
+  "modules/cli.kujo": "932fd00090fa89ac0c5c82f164f2ae94b9484f72be48e06d0d406d93d56a33de",
   "examples/orders-report/orders.csv": "a8847d6c3951d2868ff59a0043c5338d728ef533e0a9a452d1fd0cf0c814e84b"
 }
