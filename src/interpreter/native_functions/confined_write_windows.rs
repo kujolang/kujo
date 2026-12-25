@@ -127,15 +127,38 @@ fn private_policy() -> io::Result<LocalBox<SecurityDescriptor>> {
 
 fn verify_private(file: &File) -> io::Result<()> {
     let actual = GetSecurityInfo(file, SE_FILE_OBJECT, SecurityInformation::Dacl)?;
-    if sddl(&actual, SecurityInformation::Dacl)?
-        != sddl(&*private_policy()?, SecurityInformation::Dacl)?
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "expected protected owner-only snapshot",
-        ));
+    verify_policy(&actual)
+}
+
+fn verify_policy(actual: &SecurityDescriptor) -> io::Result<()> {
+    // Windows may retain the auto-inheritance bookkeeping flag (AI) when
+    // protecting an existing DACL. Require P and exactly one explicit owner
+    // rights ACE in either case. Never accept inherited or additional ACEs.
+    let actual = sddl(actual, SecurityInformation::Dacl)?;
+    let expected = private_policy()?;
+    if actual == sddl(&expected, SecurityInformation::Dacl)? {
+        return Ok(());
     }
-    Ok(())
+    let protected: LocalBox<SecurityDescriptor> = "D:PAI(A;;FA;;;OW)".parse()?;
+    if actual == sddl(&protected, SecurityInformation::Dacl)? {
+        return Ok(());
+    }
+    Err(io::Error::new(io::ErrorKind::PermissionDenied, "expected protected owner-only snapshot"))
+}
+
+#[test]
+fn snapshot_policy_requires_protection_and_exactly_one_owner_grant() {
+    for (descriptor, allowed) in [
+        ("D:P(A;;FA;;;OW)", true),
+        ("D:PAI(A;;FA;;;OW)", true),
+        ("D:(A;;FA;;;OW)", false),
+        ("D:P(A;;FA;;;OW)(A;;FR;;;WD)", false),
+        ("D:P(A;ID;FA;;;OW)", false),
+        ("D:P(A;;FA;;;WD)", false),
+    ] {
+        let policy: LocalBox<SecurityDescriptor> = descriptor.parse().unwrap();
+        assert_eq!(verify_policy(&policy).is_ok(), allowed, "{descriptor}");
+    }
 }
 
 struct RemoveDirectory(File);

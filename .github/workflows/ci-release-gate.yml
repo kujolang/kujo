@@ -33,7 +33,7 @@ jobs:
         run: cargo test --locked --features search-rg,search-pcre2 --test safe_backend
       - name: Verify Windows handle-relative publication and cleanup
         if: runner.os == 'Windows'
-        run: cargo test --locked --features search-rg,search-pcre2 --lib -- publication_and_cleanup_follow_the_original_temporary_handle concurrent_snapshots_retain_private_acl_after_every_round native_functions::snapshot::tests
+        run: cargo test --locked --features search-rg,search-pcre2 --lib -- publication_and_cleanup_follow_the_original_temporary_handle snapshot_policy_requires_protection concurrent_snapshots_retain_private_acl_after_every_round native_functions::snapshot::tests
 
 
   loop-condition-regressions:
