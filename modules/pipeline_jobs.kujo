@@ -1,6 +1,8 @@
 # Bounded waves of independent pipelines share one external stop marker.
 export func pipeline_jobs(jobs, width, stop_path, timeout_ms) {
-    if width < 1 || width > 8 || len(jobs) > 256 { throw("expected width 1..8 and at most 256 jobs") }
+    if type(jobs) != "array" || type(width) != "int" || width < 1 || width > 8 || len(jobs) > 256 { throw("expected width 1..8 and at most 256 jobs") }
+    if type(stop_path) != "string" || stop_path == "" { throw("expected a stop path") }
+    if type(timeout_ms) != "int" || timeout_ms < 1 { throw("expected a positive integer timeout in ms") }
     mut results := []
     mut i := 0
     while i < len(jobs) {

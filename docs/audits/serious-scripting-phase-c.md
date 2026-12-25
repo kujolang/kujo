@@ -113,6 +113,10 @@ to avoid building a schema and struct per row.
 
 ## 05a–e process evidence
 
+The `pipeline_jobs` helper validates its arguments before returning even
+for empty work. Supply an array of at most 256 jobs, integer width 1–8,
+a nonempty stop path and a positive integer timeout in milliseconds.
+
 [Runtime 3fa0ae9c](https://github.com/kujolang/kujo/commit/3fa0ae9c)
 and [five-target fixture 14ea5696](https://github.com/kujolang/kujo/actions/runs/51745308901)
 use `cargo build --locked --all-features --bin kujo` with dev debug info

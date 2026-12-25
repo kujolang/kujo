@@ -11,7 +11,7 @@ func exact_ints(value, schema, path, row, remaining) {
         for key in sort(keys(props)) {
             if has_key(value,key) == 1 {
                 let nested := exact_ints(value[key],props[key],path + "/" + key,row,remaining - len(errors))
-                errors = [...errors,...nested]
+                if len(nested) > 0 { errors = [...errors,...nested] }
                 if len(errors) >= remaining { break }
             }
         }
@@ -19,7 +19,7 @@ func exact_ints(value, schema, path, row, remaining) {
         mut index := 0
         for item in value {
             let nested := exact_ints(item,schema["items"],path + "/" + to_string(index),row,remaining - len(errors))
-            errors = [...errors,...nested]
+            if len(nested) > 0 { errors = [...errors,...nested] }
             index += 1
             if len(errors) >= remaining { break }
         }
@@ -60,8 +60,9 @@ func issue_at(value, schema, row, error) {
     mut item := value
     mut path := ""
     mut actual := type(value)
-    for part in split(error["path"], "/") {
-        if part == "" { continue }
+    # Only the first empty segment is the JSON Pointer root.
+    let parts := split(error["path"], "/")
+    for part in slice(parts,1,len(parts)) {
         if node["type"] == "array" {
             item = item[parse_int(part)]
             node = node["items"]
