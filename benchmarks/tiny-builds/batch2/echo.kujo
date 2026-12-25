@@ -14,14 +14,16 @@ func emit(b,n) {
     }
 }
 let count := native_argc()
-if count == 1 {
+let posix := native_posix_mode()
+if !posix { if count == 1 {
     if native_arg(1) == "--help" { native_write("Usage: echo [-neE] [STRING]...\nPrint arguments separated by spaces. -e enables escapes.\n",1) native_exit(0) }
     if native_arg(1) == "--version" { native_write("echo (Kujo Tiny Builds) experimental\n",1) native_exit(0) }
-}
+} }
 mut nl := true
 mut esc := false
 mut i := 1
 while i <= count {
+    if posix { if native_arg(1) != "-n" { break } }
     let s := native_arg(i)
     if native_size(s) < 2 { break }
     if native_byte(s,0) != 45 { break }
@@ -40,6 +42,7 @@ while i <= count {
     nl = line
     i = i + 1
 }
+if posix { esc = true }
 mut size := 1
 mut k := i
 while k <= count { size = size + native_size(native_arg(k)) + 1 k = k + 1 }
@@ -61,6 +64,7 @@ while i <= count {
                     mut radix := 0
                     mut limit := 3
                     if a == 48 { radix = 8 }
+                    if a >= 49 { if a <= 55 { radix = 8 p = p - 1 } }
                     if a == 120 { radix = 16 limit = 2 }
                     mut v := 0
                     mut taken := 0

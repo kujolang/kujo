@@ -63,6 +63,21 @@ func encode(input,alphabet,width) {
         mut i := 0
         mut n := 0
         while true {
+            // Encode complete triples directly when line wrapping is disabled.
+            // Require one extra byte before the bounded little-endian load.
+            if width == 0 { if pending == 0 {
+                while i + 4 <= lenb {
+                    let word := native_u32le(block,i)
+                    let a := native_and(word,255)
+                    let b := native_and(native_shr(word,8),255)
+                    let c := native_and(native_shr(word,16),255)
+                    native_set(out,n,native_byte(alphabet,native_shr(a,2)))
+                    native_set(out,n + 1,native_byte(alphabet,native_and(a,3) * 16 + native_shr(b,4)))
+                    native_set(out,n + 2,native_byte(alphabet,native_and(b,15) * 4 + native_shr(c,6)))
+                    native_set(out,n + 3,native_byte(alphabet,native_and(c,63)))
+                    n = n + 4 i = i + 3
+                }
+            } }
             if pending < 3 {
                 if i < lenb {
                     carry = carry * 256 + native_byte(block,i)

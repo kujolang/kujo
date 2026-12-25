@@ -23,13 +23,16 @@ func count(s,bytes) {
         if c < 48 { badcount(s,bytes,utf) }
         if c > 57 {
             if i + 1 == end {
+                if c == 107 { return n * 1024 }
+                if c == 109 { return n * 1048576 }
                 if c == 75 { return n * 1024 }
                 if c == 77 { return n * 1048576 }
                 if c == 98 { return n * 512 }
             }
             badcount(s,bytes,utf)
         }
-        if n > 922337203685477579 { badcount(s,bytes,utf) }
+        if n > 922337203685477580 { badcount(s,bytes,utf) }
+        if n == 922337203685477580 { if c > 55 { badcount(s,bytes,utf) } }
         n = n * 10 + (c - 48)
         i = i + 1
     }
@@ -38,7 +41,7 @@ func count(s,bytes) {
 func output(s) {
     let e := native_try_write(s)
     if e != 0 {
-        if e == 28 { native_warn("head: write error: No space left on device\n") }
+        if e == 28 { native_warn("head: error writing 'standard output': No space left on device\n") }
         else { native_warn("head: write error\n") }
         native_exit(1)
     }
@@ -46,21 +49,47 @@ func output(s) {
 func take(input,limit,bytes,negative,delimiter) {
     mut left := limit
     if negative {
-        let s := native_collect(input)
-        mut end := native_size(s)
-        if bytes { end = end - left } else {
-            if left > 0 {
-                if end > 0 { if native_byte(s,end - 1) == delimiter { end = end - 1 } }
-                while end > 0 {
-                    if native_byte(s,end - 1) == delimiter {
-                        left = left - 1
-                        if left == 0 { break }
-                    }
-                    end = end - 1
+        // Keep a sliding suffix. Only the withheld records plus one block
+        // need to be resident, even when reading an endless pipe.
+        mut cap := 262144
+        mut pending := native_alloc(cap)
+        mut size := 0 mut kept := 0
+        let reader := native_reader(input)
+        mut sep := "\n"
+        if delimiter == 0 { sep = native_hex("00") }
+        while true {
+            mut chunk := ""
+            if bytes { chunk = native_read(input) } else { chunk = native_next(reader,sep) }
+            let n := native_size(chunk)
+            if n == 0 { break }
+            if left == 0 { output(chunk) continue }
+            if size + n > cap {
+                cap = 2 * (size + n)
+                let bigger := native_alloc(cap)
+                native_copy_into(bigger,0,native_view(pending,size))
+                pending = bigger
+            }
+            native_copy_into(pending,size,chunk)
+            size = size + n
+            let text := native_view(pending,size)
+            mut end := 0
+            if bytes {
+                if size > left { end = size - left }
+            } else {
+                kept = kept + native_tally(chunk,delimiter)
+                if native_byte(chunk,n - 1) != delimiter { kept = kept + 1 }
+                while kept > left {
+                    end = native_find_byte(text,end,delimiter) + 1
+                    kept = kept - 1
                 }
             }
+            if end > 0 {
+                output(native_span(text,0,end))
+                native_copy_into(pending,0,native_span(text,end,size))
+                size = size - end
+            }
         }
-        if end > 0 { output(native_span(s,0,end)) }
+        native_rewind(input,size)
         return
     }
     while left > 0 {
@@ -109,6 +138,17 @@ while i <= argc {
     if s == "--silent" { mode = 1 continue }
     if s == "--verbose" { mode = 2 continue }
     if s == "--zero-terminated" { delim = 0 continue }
+    if i == 2 {
+        let first := native_byte(s,1)
+        if first >= 48 { if first <= 57 {
+            let last := native_byte(s,n - 1)
+            bytes = native_find_byte("cbkm",0,last) >= 0
+            mut stop := n
+            if last == 99 { stop = n - 1 }
+            limit = count(native_span(s,1,stop),bytes)
+            continue
+        } }
+    }
     mut p := 1
     if native_byte(s,1) == 45 {
         let eq := native_find_byte(s,2,61)

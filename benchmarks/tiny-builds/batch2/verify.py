@@ -21,6 +21,8 @@ for t in tools:
     ref = Path('/usr/bin/gnu'+t)
     if not ref.exists():
         ref = Path('/usr/bin')/t
+    if os.environ.get('GNU_BIN') and t != 'hexdump':
+        ref = Path(os.environ['GNU_BIN']).resolve() / t
     refs[t] = ref
     version = sp.check_output([ref, '--version'], env=env).decode().splitlines()[0]
     assert ('util-linux' if t == 'hexdump' else 'GNU coreutils') in version, version
@@ -38,7 +40,7 @@ def run(t, path, args, data=b'', bounded=0, devnull=False):
             try:
                 buf = proc.stdout.read(bounded)
                 proc.stdout.close()
-                code = proc.wait(timeout=3)
+                code = proc.wait()
                 return code, buf, proc.stderr.read()
             finally:
                 signal.alarm(0)
@@ -77,6 +79,14 @@ def verify():
                  ['--','foo'],['-no'],['-e','\\a\\b\\e\\f\\n\\r\\t\\v\\\\'],['-e','\\0110\\x69\\0\\x1Z'],
                  ['-e','ab\\cdef','ghi'],['-e','\\x\\q\\'],['--help','x'],['-nE','-e','\\n']]:
         case('echo',args)
+    case('echo',['-e',r'\33\033\0033'])
+    env['POSIXLY_CORRECT']='1'
+    for args in [['-n','-E',r'foo\n'],['--version'],['-nE','foo']]:
+        case('echo',args)
+    del env['POSIXLY_CORRECT']
+    env['_POSIX2_VERSION']='199209'
+    case('uniq',['+1'],b'abc\nzbc\n')
+    del env['_POSIX2_VERSION']
     for args in [[],[''],['hello','world'],['--','-n'],['hi','🐾'],['a'*65000]]:
         case('yes',args,b'',131073)
     samples=[b'',b'\n',b'\0',b'last',b'1\n2\n3',b'\n\n\nx\nx',b'\x00\xff\nx\0y\n',
@@ -88,12 +98,29 @@ def verify():
             case('uniq',args,data)
         for args in [[],['-r'],['-ru'],['-z'],['-n'],['-f'],['-b']]:
             case('sort',args,data)
+    for arg in ['-1c','-1b','-2k','-2','-n-2','--bytes=-3']:
+        case('head',[arg],b'one\ntwo\nthree\n'*10000)
+    for args in [['--group'],['--group=prepend'],['--group=both'],['--group=append'],
+                 ['--all-repeated=prepend'],['--all-repeated=separate'],['-1'],['--group','-c']]:
+        case('uniq',args,b'abc\nabc\nabc\nc\nc\nd\n')
     for args in [['a','b'],['-q','a','b'],['-v','a'],['-n','oops'],['-c','bad'],['-n'],['a','missing','b']]:
         case('head',args)
     for args in [['a','b'],['-nru'],['-sn'],['-fu'],['-bn']]:
         case('sort',args,b'100\n22\n-12\n10.50\n10.7\n10\n-0.23\n2\nABC\nabc\n')
     for args in [['-ci'],['-cd'],['-du'],['-cD'],['--skip-fields=1'],['-s','1','-w1']]:
         case('uniq',args,b'a AB\na ab\nb ab\nz ab\n')
+    for args,data in [
+        (['-k2,2n'],b'x 8\ny 2\nz 12\n'),(['-t,','-k2,2'],b'a,bb\nb,aa\n'),
+        (['-sg'],b'1e100\n-1e-4\n10.0\n1.2e1\n'),(['-V'],b'v1.10\nv1.2\nv2.0\n'),
+        (['-M'],b'Feb\nJAN\nDEC\n'),(['-m','a','b'],b''),(['-c'],b'a\nb\n'),
+        (['-C'],b'b\na\n'),(['-c'],b'b\na\n')]:
+        case('sort',args,data)
+    for t,args in [('sort',['-o','result','b']),('uniq',['a','result'])]:
+        outputs=[]
+        for path in (root/t,refs[t]):
+            Path('result').write_bytes(b'old content'*50)
+            outputs.append((run(t,path,args),Path('result').read_bytes()))
+        assert outputs[0]==outputs[1] and outputs[0][0][0]==0,outputs
     for n in [*range(20),31,32,33,48,56,57,58,76,255,65535,65536,65537,131073]:
         data=(bytes(range(256))*(n//256+1))[:n]
         for args in [[],['-w0'],['--wrap=5'],['-w','1']]:
@@ -150,6 +177,6 @@ for t,r in report['tools'].items():
     print(t,r['sizes'],r['passed'],len(r['failures']),r['medians_ns'],flush=True)
     for diff in r['failures'][:2]:
         print(diff)
-print('BATCH2_JSON '+json.dumps(report,separators=(',',':')))
+for line in json.dumps(report,indent=2).splitlines(): print("BATCH2_JSON "+line)
 (root/'run.json').write_text(json.dumps(report,indent=2)+'\n')
 assert not any(r['failures'] for r in report['tools'].values())

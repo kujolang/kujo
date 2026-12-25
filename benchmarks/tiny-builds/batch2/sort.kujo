@@ -73,9 +73,150 @@ func lexical(a,b,ignore,blank) {
     }
     return y - m
 }
-func compare(a,b,num,ignore,blank,stable) {
+func field(s,which,sep) {
+    if which == 0 { return s }
+    mut start := 0 mut end := 0 mut index := 0
+    let n := native_size(s)
+    mut limit := which
+    if limit < 0 { limit = 0 - limit }
+    while index < limit {
+        start = end
+        if sep < 0 {
+            while end < n { if native_find_byte(" \t",0,at(s,end)) < 0 { break } end = end + 1 }
+            while end < n { if native_find_byte(" \t",0,at(s,end)) >= 0 { break } end = end + 1 }
+        } else {
+            if index > 0 { if start < n { start = start + 1 } }
+            end = native_find_byte(s,start,sep)
+            if end < 0 { end = n }
+        }
+        index = index + 1
+        if end == n { if index < limit { return "" } }
+    }
+    if which < 0 { end = n }
+    return native_span(s,start,end)
+}
+func month(s) {
+    let names := "JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC"
+    let p := skip(s)
+    mut i := 0
+    while i < 36 {
+        if fold(at(s,p),true) == native_byte(names,i) {
+            if fold(at(s,p + 1),true) == native_byte(names,i + 1) {
+                if fold(at(s,p + 2),true) == native_byte(names,i + 2) { return i + 1 }
+            }
+        }
+        i = i + 3
+    }
+    return 0
+}
+func isdigit(c) {
+    if c < 48 { return false }
+    return c <= 57
+}
+func order(s,i) {
+    if i >= native_size(s) { return -1 }
+    let c := native_byte(s,i)
+    if c == 126 { return -2 }
+    if isdigit(c) { return 0 }
+    let upper := fold(c,true)
+    if upper >= 65 { if upper <= 90 { return c } }
+    return c + 256
+}
+func version(a,b) {
+    mut x := 0 mut y := 0
+    while true {
+        let d := order(a,x) - order(b,y)
+        if d != 0 { return d }
+        if x >= native_size(a) { break }
+        if isdigit(at(a,x)) {
+            while at(a,x) == 48 { x = x + 1 }
+            while at(b,y) == 48 { y = y + 1 }
+            let left := digits(a,x) let right := digits(b,y)
+            let diff := (left - x) - (right - y)
+            if diff != 0 { return diff }
+            while x < left {
+                let cmp := at(a,x) - at(b,y)
+                if cmp != 0 { return cmp }
+                x = x + 1 y = y + 1
+            }
+        } else { x = x + 1 y = y + 1 }
+    }
+    return 0
+}
+// Normalize decimal scientific notation to sign, order of magnitude and digits.
+// This avoids conversion to a machine float for large exponents.
+func magnitude(s) {
+    mut p := skip(s)
+    mut sign := 1
+    if at(s,p) == 45 { sign = -1 p = p + 1 } else { if at(s,p) == 43 { p = p + 1 } }
+    let first := p
+    let end := digits(s,p)
+    mut stop := end
+    if at(s,end) == 46 { stop = digits(s,end + 1) }
+    if stop == first {
+        let kind := fold(at(s,p),true)
+        if kind == 78 { return -3000000 }
+        if kind == 73 { return sign * 2000000 }
+        return -4000000
+    }
+    while p < stop {
+        if at(s,p) != 48 { if at(s,p) != 46 { break } }
+        p = p + 1
+    }
+    if p == stop { return 0 }
+    mut power := end - p
+    if p > end { power = power + 1 }
+    if fold(at(s,stop),true) == 69 {
+        mut e := stop + 1 mut dir := 1
+        if at(s,e) == 45 { dir = -1 e = e + 1 } else { if at(s,e) == 43 { e = e + 1 } }
+        mut exp := 0
+        while isdigit(at(s,e)) {
+            if exp < 100000 { exp = exp * 10 + (at(s,e) - 48) }
+            e = e + 1
+        }
+        power = power + exp * dir
+    }
+    if power < -499999 { power = -499999 }
+    if power > 499999 { power = 499999 }
+    return sign * (500000 + power)
+}
+func mantissa(s) {
+    mut p := skip(s)
+    if at(s,p) == 45 { p = p + 1 } else { if at(s,p) == 43 { p = p + 1 } }
+    while p < native_size(s) {
+        if at(s,p) != 48 { if at(s,p) != 46 { break } }
+        p = p + 1
+    }
+    return p
+}
+func general(a,b) {
+    let orderA := magnitude(a)
+    let d := orderA - magnitude(b)
+    if d != 0 { return d }
+    if orderA == 0 { return 0 }
+    mut x := mantissa(a) mut y := mantissa(b)
+    while true {
+        if at(a,x) == 46 { x = x + 1 }
+        if at(b,y) == 46 { y = y + 1 }
+        mut left := 48 mut right := 48
+        mut done := true
+        if isdigit(at(a,x)) { left = at(a,x) x = x + 1 done = false }
+        if isdigit(at(b,y)) { right = at(b,y) y = y + 1 done = false }
+        if done { break }
+        if left != right { if orderA < 0 { return right - left } return left - right }
+    }
+    return 0
+}
+func compare(a,b,mode,ignore,blank,stable,which,sep) {
+    if a == b { return 0 }
+    let x := field(a,which,sep)
+    let y := field(b,which,sep)
     mut d := 0
-    if num { d = numeric(a,b) } else { d = lexical(a,b,ignore,blank) }
+    if mode == 0 { d = lexical(x,y,ignore,blank) }
+    if mode == 1 { d = numeric(x,y) }
+    if mode == 2 { d = general(x,y) }
+    if mode == 3 { d = version(x,y) }
+    if mode == 4 { d = month(x) - month(y) }
     if d == 0 { if !stable { return lexical(a,b,false,false) } }
     return d
 }
@@ -86,7 +227,9 @@ func send(s) {
     if native_try_write(s) != 0 { native_warn("sort: write failed: 'standard output': No space left on device\n") native_exit(2) }
 }
 mut rev := false mut unique := false mut stable := false mut ignore := false
-mut num := false mut blank := false mut sep := "\n" mut flags := true
+mut mode := 0 mut which := 0 mut separator := -1
+mut destination := "" mut check := false mut quiet := false
+ mut blank := false mut sep := "\n" mut flags := true
 let paths := native_alloc(8 * (native_argc() + 1))
 mut files := 0 mut i := 1
 while i <= native_argc() {
@@ -97,7 +240,7 @@ while i <= native_argc() {
     if !option { native_put_word(paths,files,i - 1) files = files + 1 continue }
     if s == "--" { flags = false continue }
     if s == "--version" { send("sort (Kujo Tiny Builds) experimental\n") native_exit(0) }
-    if s == "--help" { send("Usage: sort [-bfnrsuz] [FILE]...\nSort records in memory. Limit 64 MiB, 4194304 records.\n") native_exit(0) }
+    if s == "--help" { send("Usage: sort [-bcCfgmMnrsuVz] [-k KEY] [-t SEP] [-o FILE] [FILE]...\nSort records in memory. Limit 64 MiB, 4194304 records.\n") native_exit(0) }
     if s == "--reverse" { s = "-r" }
     if s == "--unique" { s = "-u" }
     if s == "--stable" { s = "-s" }
@@ -105,6 +248,16 @@ while i <= native_argc() {
     if s == "--ignore-leading-blanks" { s = "-b" }
     if s == "--numeric-sort" { s = "-n" }
     if s == "--zero-terminated" { s = "-z" }
+    if s == "--merge" { s = "-m" }
+    if s == "--check" { s = "-c" }
+    if s == "--check=quiet" { s = "-C" }
+    if s == "--check=silent" { s = "-C" }
+    if s == "--version-sort" { s = "-V" }
+    if s == "--sort=version" { s = "-V" }
+    if s == "--month-sort" { s = "-M" }
+    if s == "--general-numeric-sort" { s = "-g" }
+    if s == "--output" { s = "-o" }
+    if native_find(s,0,"--output=") == 0 { destination = native_span(s,9,native_size(s)) continue }
     if native_byte(s,1) == 45 { native_warn("sort: unrecognized option '") native_warn(s) fail() }
     mut j := 1
     while j < native_size(s) {
@@ -113,7 +266,52 @@ while i <= native_argc() {
         if c == 117 { unique = true stable = true continue }
         if c == 115 { stable = true continue }
         if c == 102 { ignore = true continue }
-        if c == 110 { num = true continue }
+        if c == 110 { mode = 1 continue }
+        if c == 103 { mode = 2 continue }
+        if c == 86 { mode = 3 continue }
+        if c == 77 { mode = 4 continue }
+        if c == 99 { check = true continue }
+        if c == 67 { check = true quiet = true continue }
+        // A stable full sort also merges inputs sorted by this comparator.
+        if c == 109 { stable = true continue }
+        if native_find_byte("kot",0,c) >= 0 {
+            mut arg := native_span(s,j,native_size(s))
+            if arg == "" { arg = native_arg(i) i = i + 1 }
+            if arg == "" { native_exit(2) }
+            if c == 111 { destination = arg break }
+            if c == 116 {
+                if native_size(arg) != 1 { native_exit(2) }
+                separator = native_byte(arg,0) break
+            }
+            if which != 0 { native_warn("sort: multiple keys unsupported\n") native_exit(2) }
+            let stop := digits(arg,0)
+            mut p := 0
+            while p < stop {
+                if which > 1000000 { native_exit(2) }
+                which = which * 10 + (native_byte(arg,p) - 48) p = p + 1
+            }
+            if which == 0 { native_exit(2) }
+            if at(arg,p) == 44 {
+                let last := digits(arg,p + 1)
+                if native_span(arg,0,p) != native_span(arg,p + 1,last) {
+                    native_warn("sort: multi-field ranges unsupported\n") native_exit(2)
+                }
+                p = last
+            } else { which = 0 - which }
+            while p < native_size(arg) {
+                let flag := native_byte(arg,p)
+                p = p + 1
+                if flag == 110 { mode = 1 continue }
+                if flag == 103 { mode = 2 continue }
+                if flag == 77 { mode = 4 continue }
+                if flag == 86 { mode = 3 continue }
+                if flag == 98 { blank = true continue }
+                if flag == 102 { ignore = true continue }
+                if flag == 114 { rev = true continue }
+                native_exit(2)
+            }
+            break
+        }
         if c == 98 { blank = true continue }
         if c == 122 { sep = native_hex("00") continue }
         native_warn("sort: invalid option -- '") native_warn(native_span(s,j - 1,j)) fail()
@@ -141,7 +339,10 @@ while f < files {
         native_set(buffer,n,delim) n = n + 1
     } }
 }
-if n == 0 { native_exit(0) }
+if n == 0 {
+    if destination != "" { if !check { if native_redirect(destination) != 0 { native_exit(2) } } }
+    native_exit(0)
+}
 let data := native_view(buffer,n)
 let count := native_tally(data,delim)
 if count > 4194304 { too_big() }
@@ -156,6 +357,27 @@ while i < count {
     i = i + 1
 }
 native_put_word(starts,count,n)
+if check {
+    mut j := 1
+    while j < count {
+        let a := record(data,starts,j - 1) let b := record(data,starts,j)
+        let d := compare(a,b,mode,ignore,blank,stable,which,separator)
+        mut bad := d > 0
+        if rev { bad = d < 0 }
+        if unique { if d == 0 { bad = true } }
+        if bad {
+            if !quiet {
+                mut file := native_arg(native_get_word(paths,0))
+                if file == "" { file = "-" }
+                native_warn("sort: ") native_warn(file) native_warn(":")
+                native_warn(native_number(j + 1,0)) native_warn(": disorder: ") native_warn(b) native_warn(sep)
+            }
+            native_exit(1)
+        }
+        j = j + 1
+    }
+    native_exit(0)
+}
 mut width := 1
 while width < count {
     mut start := 0
@@ -170,7 +392,7 @@ while width < count {
             if l < mid { if r < end {
                 let a := record(data,starts,native_get_word(src,l))
                 let b := record(data,starts,native_get_word(src,r))
-                let d := compare(a,b,num,ignore,blank,stable)
+                let d := compare(a,b,mode,ignore,blank,stable,which,separator)
                 if rev { left = d >= 0 } else { left = d <= 0 }
             } }
             mut k := r
@@ -188,11 +410,16 @@ i = 0
 while i < count {
     let line := record(data,starts,native_get_word(src,i))
     i = i + 1
-    if unique { if i > 1 { if compare(line,prev,num,ignore,blank,true) == 0 { continue } } }
+    if unique { if i > 1 { if compare(line,prev,mode,ignore,blank,true,which,separator) == 0 { continue } } }
     native_copy_into(out,used,line)
     used = used + native_size(line)
     native_set(out,used,delim)
     used = used + 1
     prev = line
+}
+if destination != "" {
+    if native_redirect(destination) != 0 {
+        native_warn("sort: open failed: ") native_warn(destination) native_warn(": cannot create output\n") native_exit(2)
+    }
 }
 send(native_view(out,used))

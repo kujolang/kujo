@@ -25,6 +25,7 @@ jobs:
       - name: Compile twice with identical bytes
         run: |
           cargo build --locked --no-default-features --features runtime-network --bin kujo
+          cargo test --locked --no-default-features --features runtime-network --test native_elf
           benchmarks/tiny-builds/batch2/build.sh echo yes head uniq base64 hexdump sort
           if ! test -x /usr/bin/hexdump;then sudo apt-get update && sudo apt-get install -y bsdextrautils;fi
       - name: Compare stdout, stderr, status, size and warm launches

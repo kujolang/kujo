@@ -73,21 +73,35 @@ func emit(line,sep,count,counts,only,unique,all,out,offset) {
     native_set(out,used,native_byte(sep,0))
     return used + 1
 }
+func groupError(arg,group) {
+    native_warn("uniq: invalid argument '") native_warn(arg)
+    if group { native_warn("' for '--group'\nValid arguments are:\n  - 'prepend'\n  - 'append'\n  - 'separate'\n  - 'both'\n") }
+    else { native_warn("' for '--all-repeated'\nValid arguments are:\n  - 'none'\n  - 'prepend'\n  - 'separate'\n") }
+    native_warn("Try 'uniq --help' for more information.\n") native_exit(1)
+}
+let old := native_old_options()
+mut group := false mut before := false mut after := false mut separate := false
 mut counts := false mut only := false mut unique := false mut ignore := false mut all := false
 mut sep := "\n" mut width := 922337203685477580 mut fields := 0 mut chars := 0
-mut file := native_argc() + 1 mut i := 1 mut flags := true
+mut destination := "" mut file := native_argc() + 1 mut i := 1 mut flags := true
 while i <= native_argc() {
     mut s := native_arg(i)
     i = i + 1
     mut option := false
     if flags { if native_size(s) > 1 { option = native_byte(s,0) == 45 } }
+    if flags { if native_size(s) > 1 {
+        if old { if native_byte(s,0) == 43 { chars = number(native_span(s,1,native_size(s))) continue } }
+        if option { if native_find_byte("0123456789",0,native_byte(s,1)) >= 0 {
+            fields = number(native_span(s,1,native_size(s))) continue
+        } }
+    } }
     if !option {
-        if file <= native_argc() { native_warn("uniq: output paths unsupported\n") native_exit(1) }
+        if file <= native_argc() { if destination != "" { native_warn("uniq: extra operand '") native_warn(s) fail() } destination = s continue }
         file = i - 1 continue
     }
     if s == "--" { flags = false continue }
     if s == "--version" { output("uniq (Kujo Tiny Builds) experimental\n") native_exit(0) }
-    if s == "--help" { output("Usage: uniq [-cdiuDz] [-f N] [-s N] [-w N] [INPUT]\nFilter adjacent matching records.\n") native_exit(0) }
+    if s == "--help" { output("Usage: uniq [-cdiuDz] [-f N] [-s N] [-w N] [INPUT [OUTPUT]]\nFilter adjacent matching records.\n") native_exit(0) }
     if s == "--count" { s = "-c" }
     if s == "--repeated" { s = "-d" }
     if s == "--all-repeated" { s = "-D" }
@@ -100,6 +114,19 @@ while i <= native_argc() {
         if eq >= 0 { name = native_span(s,0,eq) }
         mut arg := ""
         if eq >= 0 { arg = native_span(s,eq + 1,native_size(s)) } else { arg = native_arg(i) i = i + 1 }
+        if name == "--group" {
+            group = true
+            if eq < 0 { i = i - 1 arg = "separate" }
+            before = arg == "prepend" after = arg == "append"
+            if arg == "both" { before = true after = true }
+            if !before { if !after { if arg != "separate" { groupError(arg,true) } } }
+            continue
+        }
+        if name == "--all-repeated" {
+            all = true before = arg == "prepend" separate = arg == "separate"
+            if !before { if !separate { if arg != "none" { groupError(arg,false) } } }
+            continue
+        }
         if name == "--skip-fields" { fields = number(arg) continue }
         if name == "--skip-chars" { chars = number(arg) continue }
         if name == "--check-chars" { width = number(arg) continue }
@@ -127,6 +154,18 @@ while i <= native_argc() {
         native_warn("uniq: invalid option -- '") native_warn(native_span(s,j - 1,j)) fail()
     }
 }
+if group {
+    mut conflict := all
+    if counts { conflict = true }
+    if only { conflict = true }
+    if unique { conflict = true }
+    if conflict {
+        native_warn("uniq: --group is mutually exclusive with -c/-d/-D/-u\nTry 'uniq --help' for more information.\n")
+        native_exit(1)
+    }
+    all = true
+}
+mut printed := false
 if all { if counts {
     native_warn("uniq: printing all duplicated lines and repeat counts is meaningless\nTry 'uniq --help' for more information.\n")
     native_exit(1)
@@ -135,6 +174,11 @@ let input := native_open(file)
 if native_error(input) != 0 {
     native_warn("uniq: ") native_warn(native_arg(file)) native_warn(": No such file or directory\n") native_exit(1)
 }
+if destination != "" { if destination != "-" {
+    if native_redirect(destination) != 0 {
+        native_warn("uniq: ") native_warn(destination) native_warn(": cannot create output\n") native_exit(1)
+    }
+} }
 let reader := native_reader(input)
 let out := native_alloc(65536)
 mut used := 0
@@ -155,13 +199,22 @@ while true {
         if same(previousKey,k,ignore) {
             if count > 0 {
                 if all {
-                    if count == 1 { output(previous) output(sep) }
+                    if count == 1 { if !group {
+                        mut gap := before
+                        if separate { if printed { gap = true } }
+                        if gap { output(sep) }
+                        output(previous) output(sep) printed = true
+                    } }
                     output(line) output(sep)
                 }
                 count = count + 1 p = end + 1 continue
             }
         }
         used = emit(previous,sep,count,counts,only,unique,all,out,used)
+        if group {
+            if printed { output(sep) } else { if before { output(sep) } }
+            output(line) output(sep) printed = true
+        }
         previous = line previousKey = k count = 1
         p = end + 1
     }
@@ -173,3 +226,5 @@ while true {
 }
 used = emit(previous,sep,count,counts,only,unique,all,out,used)
 output(native_view(out,used))
+
+if after { if printed { output(sep) } }
