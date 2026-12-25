@@ -1,0 +1,8 @@
+# Execute from the RunLedger checkout. No prompt, machine path or command history.
+from src.record import new_record
+let key := args()[0]
+if !regex_match(key,"^[a-f0-9]{64}$") { exit(2) }
+mut receipt := new_record(key,"local","fixture","verify publication",null,".")
+receipt["status"] = "pass"
+receipt["notes"] = ["Eval verified the local publication and parent output"]
+print(to_json(receipt))

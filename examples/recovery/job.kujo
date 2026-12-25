@@ -1,0 +1,213 @@
+from order_replay import replay_orders
+from publication_fixture import lookup_publication, submit_publication, checkpoint_pause
+
+func read(root,name) {
+    return read_file_beneath(root,name,8192)
+}
+
+func exists(root,name) {
+    return file_exists(root + "/" + name)
+}
+
+func save(root,name,value) {
+    write_file_atomic_beneath(root,name,to_json(value),true)
+}
+
+func identity(root,input) {
+    mut tools := {}
+    for file in ["examples/recovery/job.kujo","modules/publication_fixture.kujo","modules/order_replay.kujo",
+                 "modules/validation.kujo","scripts/recovery/evaluate.kujo","scripts/recovery/receipt.kujo"] {
+        tools[file] = sha256(read_file_beneath(".",file,65536))
+    }
+    let data := replay_orders(input,"us",0)
+    let tool := sha256(to_json(tools))
+    let key := sha256(to_json(["local-report/v1",sha256(path_absolute(root)),data["input"],tool,data["report"]]))
+    return {"key":key,"input":data["input"],"tool":tool,"report":data["report"]}
+}
+
+func plan(id) {
+    return {"operation":id,"reads":["approved GET fixture","destination lookup","checkpoint","authority"],
+        "writes":["run.lock","approval.json","checkpoint.json","cleanup-failed.json","repair.json","render.tmp","destination.json","report.json","evaluation.json","receipt.json","terminal.json"],
+        "permissions":{"plan":["fs-read"],"inspect":["fs-read"],"approve":["fs-read","fs-write","clock"],
+        "repair":["fs-read","fs-write","fs-delete"],"resume":["fs-read","fs-write","fs-delete","clock"],
+        "execute":["fs-read","fs-write","fs-delete","clock"],
+        "finalize":["fs-read","fs-write","clock","process-exec"]},
+        "opaque":["Eval","RunLedger"],"steps":["validate","render","publish","verify"]}
+}
+
+func lookup(root,id) {
+    if !exists(root,"destination.json") { throw("review: lookup unavailable") }
+    let result := lookup_publication(root,id["key"],id["report"])
+    if result == "conflict" { throw("review: conflicting destination") }
+    return result
+}
+
+func check_state(root,id) {
+    if !exists(root,"checkpoint.json") { return "new" }
+    let raw := read(root,"checkpoint.json")
+    for phase in ["prepared","submitting","acknowledged","checked"] {
+        if raw == to_json({"operation":id,"phase":phase,"cleanup":["render.tmp"]}) { return phase }
+    }
+    throw("review: changed input, tool or checkpoint")
+}
+
+func phase_save(root,id,phase) {
+    save(root,"checkpoint.json",{"operation":id,"phase":phase,"cleanup":["render.tmp"]})
+}
+
+func generation(root,id) {
+    if !exists(root,"repair.json") { return 1 }
+    if read(root,"repair.json") != to_json({"key":id["key"],"result":"temporary file removed"}) {
+        throw("review: invalid repair evidence")
+    }
+    return 2
+}
+
+func authorize(root,id) {
+    if !exists(root,"approval.json") { throw("review: missing authority") }
+    let grant := parse_json(read(root,"approval.json"))
+    if grant["key"] != id["key"] || grant["revision"] != generation(root,id) || grant["approved"] != true {
+        throw("review: wrong authority")
+    }
+    if type(grant["expires"]) != "int" || grant["expires"] <= now_unix() { throw("review: stale authority") }
+}
+
+func cleanup(root,id) {
+    if !exists(root,"render.tmp") { return }
+    if read(root,"render.tmp") != to_json(id["report"]) { throw("review: unexpected temporary file") }
+    try {
+        delete_file(root + "/render.tmp")
+    } except problem {
+        save(root,"cleanup-failed.json",{"key":id["key"],"path":"render.tmp","result":"preserved"})
+        throw("review: cleanup failed")
+    }
+}
+
+func verify_parent(root,id) {
+    if lookup(root,id) != "present" { throw("review: missing publication") }
+    if !exists(root,"report.json") || read(root,"report.json") != to_json(id["report"]) {
+        throw("review: parent output mismatch")
+    }
+    if exists(root,"render.tmp") { throw("review: cleanup pending") }
+}
+
+func participant(runner,dir,script,values) {
+    let command := [runner,"run","--allow-fs-read","--allow-clock",path_absolute("scripts/recovery/" + script),"--",...values]
+    let result := spawn_process(command,{"cwd":path_absolute(dir),"inherit_env":false,"timeout_ms":20000,"max_output_bytes":8192})
+    if !result.success || result.stdout_truncated { throw("review: participant failed") }
+    return parse_json(result.stdout)
+}
+
+func verify_tools() {
+    let expected := [["../eval","checks","3b738f3aea337a9cb643c432eb575705da34d3360f1507f3c811ea5857b13cdd"],
+        ["../eval","common","d69d0b39f13071394d755d9543734bdc9fdf8233c6d67d927dc44675f6c018d0"],
+        ["../runledger","record","0533d0e7a6954c68d3ce051208648eedeecc70bb8df1223680a686edcd480973"]]
+    for tool in expected {
+        if sha256(read_file_beneath(tool[0],"src/" + tool[1] + ".kujo",131072)) != tool[2] {
+            throw("review: participant changed")
+        }
+    }
+}
+
+func finalize(root,id,runner) {
+    verify_tools()
+    verify_parent(root,id)
+    let evaluation := participant(runner,"../eval","evaluate.kujo",
+        [to_json(id),read(root,"destination.json"),read(root,"report.json")])
+    if to_json(evaluation) != to_json({"checks":4,"key":id["key"],"passed":true}) { throw("review: evaluation failed") }
+    let receipt := participant(runner,"../runledger","receipt.kujo",[id["key"]])
+    if receipt["id"] != id["key"] || receipt["status"] != "pass" { throw("review: receipt mismatch") }
+    save(root,"evaluation.json",evaluation)
+    save(root,"receipt.json",receipt)
+    authorize(root,id)
+    verify_parent(root,id)
+    let decision := {"key":id["key"],"result":"verified","evaluation":sha256(to_json(evaluation)),
+        "receipt":sha256(to_json(receipt)),"report":sha256(to_json(id["report"]))}
+    write_file_atomic_beneath(root,"terminal.json",to_json(decision))
+    return decision
+}
+
+func drive(action,root,id,option) {
+    if action == "resume" && option != "" { throw("review: unexpected resume argument") }
+    let phase := check_state(root,id)
+    let found := lookup(root,id)
+    if action == "inspect" {
+        return {"phase":phase,"key":id["key"],"lookup":found,"cleanup_failure":exists(root,"cleanup-failed.json"),
+            "approval_recorded":exists(root,"approval.json"),"repair_recorded":exists(root,"repair.json"),
+            "terminal_recorded":exists(root,"terminal.json")}
+    }
+    if action == "repair" {
+        if phase != "acknowledged" || found != "present" || !exists(root,"cleanup-failed.json") || exists(root,"repair.json") {
+            throw("review: no matching cleanup failure")
+        }
+        if read(root,"cleanup-failed.json") != to_json({"key":id["key"],"path":"render.tmp","result":"preserved"}) {
+            throw("review: cleanup evidence mismatch")
+        }
+        cleanup(root,id)
+        save(root,"repair.json",{"key":id["key"],"result":"temporary file removed"})
+        return {"result":"repaired"}
+    }
+    if action == "approve" {
+        if phase == "new" && found != "absent" { throw("review: missing intent") }
+        if option != id["key"] { throw("review: plan changed") }
+        save(root,"approval.json",{"approved":true,"key":id["key"],"revision":generation(root,id),"expires":now_unix()+900})
+        return {"result":"approved"}
+    }
+    authorize(root,id)
+    if exists(root,"terminal.json") {
+        if action == "execute" { throw("review: run exists") }
+        if phase != "checked" { throw("review: terminal conflict") }
+        verify_parent(root,id)
+        let decision := {"key":id["key"],"result":"verified","evaluation":sha256(read(root,"evaluation.json")),
+            "receipt":sha256(read(root,"receipt.json")),"report":sha256(read(root,"report.json"))}
+        if read(root,"terminal.json") != to_json(decision) { throw("review: terminal evidence mismatch") }
+        return decision
+    }
+    if action == "finalize" {
+        if phase != "checked" || option == "" { throw("review: incomplete parent") }
+        return finalize(root,id,option)
+    }
+    if action == "execute" {
+        if phase != "new" || found != "absent" || exists(root,"report.json") || exists(root,"render.tmp") {
+            throw("review: run exists")
+        }
+        phase_save(root,id,"prepared")
+    } else if action != "resume" || phase == "new" { throw("review: missing intent") }
+    if phase == "checked" {
+        verify_parent(root,id)
+        return {"result":"awaiting evaluation"}
+    }
+    if exists(root,"cleanup-failed.json") && !exists(root,"repair.json") { throw("review: repair required") }
+    if phase == "prepared" || phase == "new" {
+        if found != "absent" { throw("review: unexpected destination") }
+        if !exists(root,"render.tmp") { write_file_atomic_beneath(root,"render.tmp",to_json(id["report"])) }
+        if read(root,"render.tmp") != to_json(id["report"]) { throw("review: render mismatch") }
+        checkpoint_pause(root,option,"prepared")
+        authorize(root,id)
+        phase_save(root,id,"submitting")
+        if !submit_publication(root,id["key"],id["report"],option) { throw("review: reply lost") }
+    } else if found != "present" { throw("review: uncertain submission") }
+    if lookup(root,id) != "present" { throw("review: verification failed") }
+    phase_save(root,id,"acknowledged")
+    checkpoint_pause(root,option,"acknowledged")
+    if !exists(root,"report.json") { write_file_atomic_beneath(root,"report.json",to_json(id["report"])) }
+    cleanup(root,id)
+    verify_parent(root,id)
+    phase_save(root,id,"checked")
+    return {"result":"awaiting evaluation"}
+}
+
+let argv := args()
+if len(argv) < 3 || len(argv) > 4 { print("job ACTION ROOT INPUT [KEY|FAULT|RUNNER]"); exit(2) }
+let action := argv[0]
+let root := argv[1]
+mut option := ""
+if len(argv) == 4 { option = argv[3] }
+if action == "plan" { print(to_json(plan(identity(root,argv[2])))); exit(0) }
+if action == "inspect" { print(to_json(drive(action,root,identity(root,argv[2]),option))); exit(0) }
+if !contains(["execute","approve","repair","resume","finalize"],action) { throw("unknown action") }
+if action == "execute" && !contains(["","prepared","committed","acknowledged","drop"],option) { throw("unknown fault") }
+let lock := file_lock(root + "/run.lock",0)
+let result := drive(action,root,identity(root,argv[2]),option)
+file_unlock(lock)
+print(to_json(result))

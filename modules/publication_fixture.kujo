@@ -1,5 +1,8 @@
 # One cooperative destination per dedicated run directory. Caller holds the run lock.
 export func initialize_store(root) {
+    for name in ["approval.json","checkpoint.json","report.json","terminal.json","render.tmp","repair.json"] {
+        if file_exists(root + "/" + name) { throw("review: existing run") }
+    }
     write_file_atomic_beneath(root,"destination.json",to_json({"counter":0,"key":"","report":{},"revision":1}))
 }
 
@@ -20,7 +23,8 @@ export func checkpoint_pause(root, requested, boundary) {
 export func submit_publication(root, key, report, fault) {
     # No retries hidden in this function. Refuse to replace a committed slot.
     if lookup_publication(root,key,report) != "absent" { throw("slot occupied") }
-    write_file_atomic_beneath(root,"destination.json",to_json({"counter":1,"key":key,"report":report,"revision":1}),true)
+    let previous := parse_json(read_file_beneath(root,"destination.json",4096))
+    write_file_atomic_beneath(root,"destination.json",to_json({"counter":previous["counter"]+1,"key":key,"report":report,"revision":1}),true)
     checkpoint_pause(root,fault,"committed")
     return fault != "drop"
 }

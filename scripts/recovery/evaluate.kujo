@@ -1,0 +1,12 @@
+# Execute from the Eval checkout. Only prevalidated synthetic JSON crosses the boundary.
+from src.checks import check_json_value_equals
+let argv := args()
+let expected := parse_json(argv[0])
+let currency := keys(expected["report"])[0]
+let amount := expected["report"][currency]
+for check in [[argv[1],"counter",1],[argv[1],"key",expected["key"]],
+              [argv[1],"report." + currency,amount],[argv[2],currency,amount]] {
+    let result := check_json_value_equals({"json":check[0],"json_path":check[1],"expected":check[2],"redact_values":true})
+    if !result["ok"] { exit(1) }
+}
+print(to_json({"key":expected["key"],"checks":4,"passed":true}))
