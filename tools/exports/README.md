@@ -1197,3 +1197,8 @@ integer only if argument zero is the i32 selector 3. Otherwise the input is
 null and the address is ignored. A null output value leaves storage intact.
 The selected non-null pointer must be readable and writable for the call.
 See paint_swatches and tools/exports/test for an unrelated palette example.
+
+When multiple selectors exchange the same integer type, list their
+signed decimal values separated by commas. For example,
+`exchange32:0:3,5` accepts selector 3 or 5 and ignores 4. The generator
+validates each value as an i32 before emitting the match.

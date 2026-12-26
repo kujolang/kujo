@@ -1029,6 +1029,7 @@ int main(void) {
         assert(paint_swatches(3,&sw,colors,3,"abcde",-1)==6 && sw==10);
         assert(paint_swatches(4,NULL,colors,3,"a",-1)==5);
         assert(paint_swatches(4,&sw,colors,3,"a",-1)==5 && sw==10);
+        assert(!paint_swatches(5,&sw,colors,3,"a",-1) && sw==11);
         void *packet=NULL;
         int length=-1;
         assert(!paint_palette_bytes(0,&length,&packet) && length==4 && packet);

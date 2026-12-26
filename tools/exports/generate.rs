@@ -764,12 +764,14 @@ macro_rules! export_state {
                     let (slot, tag) = token[11..].split_once(':').expect("exchange selector");
                     let slot = slot.parse::<usize>().expect("selector index");
                     assert!(slot < i && arguments[slot] == "i32");
-                    let tag = tag.parse::<i32>().expect("selector value");
+                    let tags = tag.split(',').map(|s| {
+                        s.parse::<i32>().expect("selector value").to_string()
+                    }).collect::<Vec<_>>().join("|");
                     let index = outputs.len();
                     outputs.push(arg.clone());
                     layout.push('o');
-                    inputs.push(format!("if a{slot}=={tag} && !{arg}.is_null() {{Value::Int(i64::from(unsafe {{ {arg}.read_unaligned() }}))}} else {{Value::Null}}"));
-                    store += &format!("if a{slot}=={tag} && !{arg}.is_null() && values[{index}] != i64::MIN {{unsafe {{ {arg}.write_unaligned(values[{index}] as i32); }} }}");
+                    inputs.push(format!("if matches!(a{slot},{tags}) && !{arg}.is_null() {{Value::Int(i64::from(unsafe {{ {arg}.read_unaligned() }}))}} else {{Value::Null}}"));
+                    store += &format!("if matches!(a{slot},{tags}) && !{arg}.is_null() && values[{index}] != i64::MIN {{unsafe {{ {arg}.write_unaligned(values[{index}] as i32); }} }}");
                     "*mut i32"
                 }
                 "optout32" => {
