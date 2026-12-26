@@ -975,3 +975,16 @@ export func paint_read(state,read,user,unused,resume,reply) {
     if len(reply[1])==0 { return [state,10] }
     return [state,21]
 }
+
+// @abi paint_register_label -71 handle stored_named_predicate i32
+export func paint_register_label(state,key,choose,reject) {
+    if reject!=0 { return [state,1] }
+    return [[choose,state[0]],0]
+}
+// @abi paint_use_label -71 dispatch_status handle i32
+export func paint_use_label(state,key,slot) {
+    return [state,[state[slot],key,[key,"blue"]]]
+}
+export func paint_use_label_resume(state,key,answer) { return [state,answer] }
+// @abi paint_clear_labels -71 forget
+export func paint_clear_labels(state,key) { return [state,0] }

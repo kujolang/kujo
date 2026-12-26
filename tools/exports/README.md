@@ -1254,3 +1254,10 @@ nonzero status discards any bytes. Success requires a count from zero to
 capacity and returns just that prefix. Resume receives [status, bytes].
 paint_read verifies short and empty reads, embedded NULs, signed failure,
 and invalid lengths. Native callbacks must respect the supplied capacity.
+
+A `stored_named_predicate` on a handle-first status export persists a
+name callback beyond its registration call. Success replaces the owner's
+previous name predicate, or clears it for a null pointer. Failure leaves
+it intact. A successful forget retires the owner's callbacks. The
+paint_register_label fixture exercises replacement, rejection, clearing
+and stale tokens. Use named_predicate for call-scoped ownership.

@@ -468,7 +468,7 @@ macro_rules! export_state {
                 }
                 "visitor" | "notice" | "tagged_event" | "tagged_notice" | "tagged_notice16" | "filter4" | "progress" | "pair_bytes"
                 | "measured_notice" | "paired_notice" | "range_notice" | "named_status" | "named_u32x3"
-                | "finalizer" | "destructor" | "eager_destructor" | "poll" => {
+                | "finalizer" | "destructor" | "eager_destructor" | "poll" | "stored_named_predicate" => {
                     assert!(i > 0);
                     let (variant, native) = match ty {
                         "destructor" | "eager_destructor" => ("Destructor", "Option<Finalizer>"),
@@ -483,6 +483,7 @@ macro_rules! export_state {
                         "named_status" => ("NamedStatus", "Option<NamedStatus>"),
                         "notice" => ("Notice", "Option<Notice>"),
                         "pair_bytes" => ("PairBytes", "Option<PairBytes>"),
+                        "stored_named_predicate" => ("NamedPredicate", "Option<NamedPredicate>"),
                         "poll" => ("Poll", "Option<Poll>"),
                         "progress" => ("Progress", "Option<Progress>"),
                         "filter4" => ("Filter4", "Option<Filter4>"),
@@ -495,6 +496,11 @@ macro_rules! export_state {
                     let success = if kind == "handle" { "true" } else { "code==0" };
                     init+=&format!("let cb{i}={arg}.map(Registered::{variant});let token{i}=visitor_token(a0 as usize as i64,cb{i});");
                     inputs.push(format!("Value::Int(token{i}?)"));
+                    if ty == "stored_named_predicate" {
+                        assert_eq!(arguments[0], "handle");
+                        assert_eq!(kind, "i32");
+                        store+="if code==0 {VISITORS.with(|m|m.borrow_mut().retain(|_,v|v.0!=a0 as usize as i64 || !matches!(v.1,Registered::NamedPredicate(_))));}";
+                    }
                     store+=&format!("if {success} {{if let Some(cb)=cb{i} {{VISITORS.with(|m|m.borrow_mut().insert(token{i}?,(a0 as usize as i64,cb)));}}}}");
                     native
                 }
