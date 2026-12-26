@@ -1,6 +1,8 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn unique_temp_dir(prefix: &str) -> PathBuf {
@@ -26,7 +28,7 @@ fn vm_runtime_mismatch_inventory_script_generates_expected_outputs() {
     let output_md = dir.join("inventory.md");
     let output_csv = dir.join("inventory.csv");
 
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .arg(script_path())
         .arg("--tests-dir")
         .arg("tests")
@@ -108,7 +110,7 @@ fn vm_runtime_mismatch_inventory_script_is_deterministic_for_capped_scan() {
     let output_csv_b = dir.join("inventory_b.csv");
 
     let run_once = |output_md: &PathBuf, output_csv: &PathBuf| {
-        let output = Command::new("bash")
+        let output = bash::bash_command()
             .arg(script_path())
             .arg("--tests-dir")
             .arg("tests")
@@ -155,7 +157,7 @@ fn interpreter_override_mismatch_is_a_parity_bug() {
     fs::write(dir.join("sample.kujo"), "print(\"actual\")\n").unwrap();
     fs::write(dir.join("sample.out"), "actual\n").unwrap();
     fs::write(dir.join("sample.interpreter.out"), "wrong\n").unwrap();
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .arg(script_path())
         .args(["--tests-dir", &relative, "--runner", env!("CARGO_BIN_EXE_kujo"), "--strict"])
         .arg("--output-csv")

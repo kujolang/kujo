@@ -1,7 +1,9 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -94,7 +96,7 @@ fn vm_runtime_mismatch_generator_strict_mode_succeeds_for_repo_scan() {
     fs::create_dir_all(&temp_dir).expect("temp dir should be creatable");
     let output_md = temp_dir.join("inventory.md");
     let output_csv = temp_dir.join("inventory.csv");
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(&root)
         .args([
             "scripts/generate_vm_runtime_mismatch_inventory.sh",

@@ -10,6 +10,7 @@
 // and repository-bounded access) lives entirely in the MCP package.
 
 use clap::Subcommand;
+use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
@@ -186,7 +187,8 @@ fn normalize_dot_components(path: &Path) -> PathBuf {
 ///   3. The target repository's Kennel lockfile: a locked `[[package]]` entry
 ///      named `mcp`, resolved safely inside `kennel_packages`.
 ///   4. The first-party ecosystem installation root
-///      (`$KUJO_INSTALL_ROOT/sources/mcp`, default `$HOME/.kujo/sources/mcp`),
+///      (`$KUJO_INSTALL_ROOT/sources/mcp`, default `$HOME/.kujo/sources/mcp`,
+///      or `%USERPROFILE%\.kujo\sources\mcp` when `HOME` is unset on Windows),
 ///      which the official Kujo installer populates.
 fn find_mcp_package_root(target_repo: &Path) -> Result<PathBuf, String> {
     if let Some(root) = mcp_package_root_from_env()? {
@@ -272,14 +274,22 @@ fn mcp_package_root_from_kennel(target_repo: &Path) -> Option<PathBuf> {
     }
 }
 
+fn home_from_env(home: Option<OsString>, userprofile: Option<OsString>) -> Option<PathBuf> {
+    home.map(PathBuf::from).or_else(|| {
+        if cfg!(target_os = "windows") {
+            userprofile.map(PathBuf::from)
+        } else {
+            None
+        }
+    })
+}
+
 fn mcp_package_root_from_ecosystem() -> Option<PathBuf> {
     let install_root = match std::env::var_os(ECOSYSTEM_INSTALL_ROOT_ENV) {
         Some(raw) => PathBuf::from(&raw),
         None => {
-            let Some(home) = std::env::var_os("HOME") else {
-                return None;
-            };
-            PathBuf::from(home).join(DEFAULT_ECOSYSTEM_INSTALL_DIR)
+            let home = home_from_env(std::env::var_os("HOME"), std::env::var_os("USERPROFILE"))?;
+            home.join(DEFAULT_ECOSYSTEM_INSTALL_DIR)
         }
     };
 
@@ -507,6 +517,21 @@ mod tests {
 
         assert_eq!(found.expect("ecosystem layout should resolve"), package_root);
         fs::remove_dir_all(&temp_root).unwrap();
+    }
+
+    #[test]
+    fn home_env_resolution_prefers_home_and_falls_back_to_userprofile_on_windows() {
+        let home = OsString::from("/home/dev");
+        let userprofile = OsString::from(r"C:\Users\Dev");
+        assert_eq!(
+            home_from_env(Some(home.clone()), Some(userprofile.clone())),
+            Some(PathBuf::from("/home/dev"))
+        );
+        assert_eq!(
+            home_from_env(None, Some(userprofile)),
+            if cfg!(target_os = "windows") { Some(PathBuf::from(r"C:\Users\Dev")) } else { None }
+        );
+        assert_eq!(home_from_env(None, None), None);
     }
 
     #[test]

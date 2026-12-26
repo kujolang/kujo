@@ -1,9 +1,11 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::path::PathBuf;
-use std::process::Command;
 
 #[test]
 fn current_jit_unsafe_boundaries_have_lifetime_contracts() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .arg("scripts/check_jit_safety_contracts.sh")
         .current_dir(repo_root())
         .output()
@@ -61,7 +63,7 @@ const WRONG_HEADINGS: &str = r#"pub unsafe extern "C" fn jit_ffi(ptr: *mut i64) 
 fn check(input: &str, options: &[&str]) -> std::process::Output {
     use std::io::Write;
     use std::process::Stdio;
-    let mut child = Command::new("bash")
+    let mut child = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/check_jit_safety_contracts.sh", "--file", "-"])
         .args(options)
@@ -76,7 +78,7 @@ fn check(input: &str, options: &[&str]) -> std::process::Output {
 
 #[test]
 fn checker_help_lists_schema_and_modes() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/check_jit_safety_contracts.sh", "--help"])
         .output()
@@ -150,7 +152,7 @@ fn checker_fails_on_wrong_heading_spelling() {
 
 #[test]
 fn checker_rejects_unknown_argument() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/check_jit_safety_contracts.sh", "--nope"])
         .output()

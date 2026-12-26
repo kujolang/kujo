@@ -655,6 +655,17 @@ fn run_process(
     if let Some(home) = std::env::var_os("HOME") {
         command.env("HOME", home);
     }
+    if let Some(userprofile) = std::env::var_os("USERPROFILE") {
+        command.env("USERPROFILE", userprofile);
+    }
+    // Windows subprocesses need these for DNS/crypto initialization, executable
+    // lookup, and temp-file creation after `env_clear()`.
+    #[cfg(windows)]
+    for key in ["SYSTEMROOT", "PATHEXT", "TEMP", "TMP"] {
+        if let Some(value) = std::env::var_os(key) {
+            command.env(key, value);
+        }
+    }
     for (key, value) in env {
         command.env(key, value);
     }

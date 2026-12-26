@@ -1,5 +1,7 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::path::PathBuf;
-use std::process::Command;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -7,7 +9,7 @@ fn repo_root() -> PathBuf {
 
 #[test]
 fn enterprise_verify_help_lists_modes_and_replay_contract() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/enterprise_verify.sh", "--help"])
         .output()
@@ -23,7 +25,7 @@ fn enterprise_verify_help_lists_modes_and_replay_contract() {
 
 #[test]
 fn enterprise_verify_minimal_dry_run_emits_expected_commands() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/enterprise_verify.sh", "--minimal", "--dry-run"])
         .output()
@@ -54,7 +56,7 @@ fn enterprise_verify_minimal_dry_run_emits_expected_commands() {
 
 #[test]
 fn enterprise_verify_full_dry_run_includes_release_matrix() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/enterprise_verify.sh", "--full", "--dry-run"])
         .output()
@@ -76,7 +78,7 @@ fn enterprise_verify_full_dry_run_includes_release_matrix() {
 
 #[test]
 fn enterprise_verify_rejects_unknown_argument() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/enterprise_verify.sh", "--nope"])
         .output()

@@ -1,7 +1,9 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use jiff::civil::Date;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const FRESHNESS_MAX_AGE_DAYS: i64 = 7;
 
@@ -54,7 +56,7 @@ fn run_script_with_env(
     output_md: &Path,
     output_csv: &Path,
 ) -> std::process::Output {
-    let mut command = Command::new("bash");
+    let mut command = bash::bash_command();
     command.arg(repo_root().join("scripts").join(script)).args(args).current_dir(repo_root());
     for (name, value) in envs {
         command.env(name, value);

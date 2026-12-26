@@ -1,6 +1,8 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn repo_root() -> PathBuf {
@@ -23,7 +25,7 @@ fn interpreter_flag_dependency_map_generator_covers_required_surfaces_and_tags()
     let temp_dir = unique_temp_dir("interpreter_flag_map");
     let output_path = temp_dir.join("INTERPRETER_FLAG_DEPENDENCY_MAP.md");
 
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(&root)
         .args([
             "scripts/generate_interpreter_flag_dependency_map.sh",
