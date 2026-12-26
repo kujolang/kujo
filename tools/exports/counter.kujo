@@ -645,6 +645,40 @@ export func palette_apply_resume(state,owner,value) {
     return [state,-2]
 }
 
+// A palette plugin can select a brush by tag and label. Keep the visitor
+// token and its user handle separately, since two brushes may share code.
+// @abi palette_catalog -1 handle callbacks:resolver@0
+export func palette_catalog(state,owner,ops) {
+    if ops[1] == 0 { return [state,17] }
+    return [[state,ops[1],0,0],0]
+}
+
+// @abi palette_lookup -1 dispatch_status handle handle i64 utf8
+export func palette_lookup(state,owner,palette,tag,label) {
+    return [state,[state[1],owner,[owner,palette,tag,label]]]
+}
+export func palette_lookup_resume(state,owner,result) {
+    if result[1] == 0 {
+        if result[2] != 0 { return [state,-2] }
+        return [state,result[0]]
+    }
+    if result[0] == 0 || (state[2] != 0 && state[2] != result[1]) { return [state,-3] }
+    return [[state[0],state[1],result[1],result[2]],result[0]]
+}
+
+// @abi palette_stamp -1 dispatch
+export func palette_stamp(state) {
+    return [state,[state[2],state[3],[4242,5262]]]
+}
+export func palette_stamp_resume(state,user) {
+    if user != state[3] { return [state,-2] }
+    return [state,0]
+}
+
+// Deliberately retain the old token for the stale-dispatch test.
+// @abi palette_retire -1 forget
+export func palette_retire(state,owner) { return [state,0] }
+
 // Guard an entire callback, including direct re-entry through the same key.
 // @guard percentage palette_keys 0
 // @guard stop_progress palette_keys 0 retire

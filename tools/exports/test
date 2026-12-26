@@ -462,6 +462,46 @@ static void check_methods(void){
     assert(palette_apply(&workshop,NULL)==17);
     assert(!palette_apply(&workshop,&ink));
 }
+typedef void (*stroke)(void *,int,void **);
+struct catalog_methods {
+    int (*lookup)(void *,int,const char *,stroke *,void **);
+};
+extern int palette_catalog(void *,const struct catalog_methods *);
+extern int palette_lookup(void *,void *,int64_t,const char *);
+extern int palette_stamp(void);
+extern int palette_retire(void *);
+static int kit,tool,lookups,strokes;
+static void stamp(void *user,int n,void **args){
+    assert(user==(strokes ? (void *)&kit : (void *)&tool));
+    assert(n==2 && args[0]==(void *)4242 && args[1]==(void *)5262);
+    ++strokes;
+}
+static int resolve_stroke(void *object,int tag,const char *name,stroke *out,void **user){
+    assert(object==&tool && !*out && !*user);
+    assert(!strcmp(name,"雪") && palette_size(NULL)==-2);
+    ++lookups;
+    *user=tag==-3 ? &tool : &kit;
+    if(tag==2) return 2;  /* null visitor */
+    *out=stamp;
+    if(tag==0) return 0;  /* miss, including stray outputs */
+    if(tag==9) assert(!palette_retire(&kit));
+    return tag==-3 ? 1 : 152;
+}
+static void check_resolver(void){
+    struct catalog_methods methods={resolve_stroke};
+    assert(palette_catalog(&kit,NULL)==17);
+    assert(!palette_catalog(&kit,&methods));
+    assert(palette_lookup(&tool,&tool,0,"雪")==-1);
+    assert(palette_lookup(&kit,&tool,INT64_MAX,"雪")==-1);
+    assert(palette_lookup(&kit,&tool,0,NULL)==-1 && !lookups);
+    assert(palette_lookup(&kit,&tool,-3,"雪")==1 && !palette_stamp());
+    assert(palette_lookup(&kit,&tool,0,"雪")==0);
+    assert(palette_lookup(&kit,&tool,2,"雪")==2);
+    assert(palette_lookup(&kit,&tool,3,"雪")==152 && !palette_stamp());
+    assert(palette_lookup(&kit,&tool,9,"雪")==-1);
+    assert(palette_stamp()==-1 && lookups==5 && strokes==2);
+    assert(!release_brush(&kit));
+}
 struct tint { int size; struct tint *next; const char *label;
     int (*expand)(void*,const char*,int,char*);
     int (*make)(void*,const char*,void*,int,int*);
@@ -576,6 +616,7 @@ int main(void) {
     check_brush();
     check_swatch();
     check_methods();
+    check_resolver();
     check_locks();
     check_sources();
     {

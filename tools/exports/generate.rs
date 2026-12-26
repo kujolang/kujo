@@ -360,6 +360,7 @@ macro_rules! export_state {
                             "number" => "Number",
                             "field" => "Field",
                             "batch" => "Batch",
+                            "resolver" => "Resolver",
                             "frame" => "Frame",
                             "factory" => "Factory",
                             "poll" => "Poll",

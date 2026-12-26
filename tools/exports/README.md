@@ -904,6 +904,39 @@ throughout dispatch. Kujo determines when to invoke cleanup.
 The palette example in `tools/exports/test` exercises owner mismatch,
 failed creation, linkage, reentry, integer range and signed output.
 
+### Resolving a visitor at runtime
+
+At revision `3a9efada`, object callback slots could return a child or a
+number. A plugin selecting a named operation also needs to return a typed
+function pointer and a separate user handle. Declare a `resolver@N` slot
+for the following C signature, where N is the pointer-sized word offset.
+
+```c
+typedef void (*visitor)(void *context, int count, void **arguments);
+int lookup(void *object, int tag, const char *label,
+           visitor *operation, void **user);
+```
+
+The palette example in `counter.kujo` registers `callbacks:resolver@0`.
+It sends `[token, continuation, [owner, palette, tag, label]]` from
+`palette_lookup`. The owner must match the registration. The tag must fit
+a signed 32-bit integer. The non-null UTF-8 label cannot contain a NUL
+byte and expires on return. Both output slots start null.
+
+The continuation receives `[status, visitorToken, userHandle]`. A zero
+status or null visitor clears both returned handles. Other statuses
+preserve the signed result. The host interns a returned visitor under the
+same owner. Two matches may share a token and carry different user handles.
+`palette_stamp` subsequently dispatches `[visitorToken, userHandle,
+argumentHandles]` through the existing visitor interface.
+
+The plugin owns the code and user data. Keep them valid through the last
+dispatch and forget the owner before unloading the plugin. As with other
+visitors, serialize access per owner and allow synchronous reentry. If
+the resolver forgets its registration during lookup, the bridge rejects
+the result and the export returns its declared failure value. See
+`check_resolver` in `tools/exports/test` for the C caller and failure cases.
+
 ### Recursive guards for shared exports
 
 A shared module can add `// @guard percentage palette_keys 0` to select

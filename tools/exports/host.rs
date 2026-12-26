@@ -775,6 +775,9 @@ type OwnerInt = Number;
 type OwnerReal = unsafe extern "C" fn(NativeObject, *mut f64) -> i32;
 type Field = unsafe extern "C" fn(NativeObject, NativeObject, i32) -> i32;
 type Batch = unsafe extern "C" fn(NativeObject, i32, *const i8, i32, *mut NativeObject) -> i32;
+type Resolver = unsafe extern "C" fn(
+    NativeObject, i32, *const i8, *mut Option<Visitor>, *mut NativeObject,
+) -> i32;
 type Frame = unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void) -> i32;
 type Factory = unsafe extern "C" fn(
     *mut std::ffi::c_void, *mut std::ffi::c_void, i32, *const *const i8,
@@ -830,6 +833,7 @@ enum Registered {
     Number(Number),
     Field(Field),
     Batch(Batch),
+    Resolver(Resolver),
     Frame(Frame),
     Factory(Factory),
     Probe(Probe),
@@ -864,6 +868,7 @@ impl Registered {
             (Self::Number(a), Self::Number(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Field(a), Self::Field(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Batch(a), Self::Batch(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Resolver(a), Self::Resolver(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Frame(a), Self::Frame(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Factory(a), Self::Factory(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Probe(a), Self::Probe(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1066,12 +1071,45 @@ fn object_method(callback: Registered, items: &[Value]) -> Option<Value> {
     };
     Some(Value::Array(vec![Value::Int(i64::from(rc)), Value::Int(value)].into()))
 }
+// A resolver can reenter the host, even to forget its own registration.
+// Publish only a typed visitor under the still-live original owner. The
+// returned user pointer is opaque and is never dereferenced by the host.
+fn resolve_visitor(token: i64, owner: i64, lookup: Resolver, args: &[Value]) -> Option<Value> {
+    let [Value::Int(object), Value::Int(tag), Value::Str(label)] = args else { return None };
+    let tag = i32::try_from(*tag).ok()?;
+    let label = std::ffi::CString::new(label.as_bytes()).ok()?;
+    let mut function = None;
+    let mut user = std::ptr::null_mut();
+    let status = unsafe {
+        lookup(*object as usize as NativeObject, tag, label.as_ptr().cast(), &mut function, &mut user)
+    };
+    let visitor = function.filter(|_| status != 0).map(Registered::Visitor);
+    let id = visitor_token(owner, visitor)?;
+    VISITORS.with(|map| {
+        let mut slots = map.borrow_mut();
+        let (key, original) = slots.get(&token).copied()?;
+        if key != owner || !original.same(Registered::Resolver(lookup)) { return None; }
+        if let Some(callback) = visitor {
+            slots.insert(id, (owner, callback));
+        } else {
+            user = std::ptr::null_mut();
+        }
+        Some(Value::Array(vec![
+            Value::Int(i64::from(status)), Value::Int(id), Value::Int(user as usize as i64),
+        ].into()))
+    })
+}
+
 fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>> {
     if matches!(id,Value::Str(action) if action.as_ref()=="retained") {
         return Some(Some(retained_action(ctx,items)?));
     }
     if let (Value::Int(token), [Value::Int(owner), args @ ..]) = (id,items) {
         let cb = VISITORS.with(|map| map.borrow().get(token).copied());
+        if let Some((key, Registered::Resolver(lookup))) = cb {
+            if key != *owner { return None; }
+            return Some(Some(resolve_visitor(*token, *owner, lookup, args)?));
+        }
         if let Some((key, method @ (Registered::Child(_) | Registered::Number(_)
             | Registered::Field(_) | Registered::Batch(_)))) = cb {
             if key != *owner { return None; }
@@ -1301,7 +1339,8 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
                 check(*user as usize as *mut _, i32::try_from(*count).ok()?)
             })));
         }
-        Registered::Child(_) | Registered::Number(_) | Registered::Field(_) | Registered::Batch(_) => return None,
+        Registered::Child(_) | Registered::Number(_) | Registered::Field(_)
+        | Registered::Batch(_) | Registered::Resolver(_) => return None,
         Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::TaggedEvent(send) => {
             let [Value::Int(tag), Value::Int(user), Value::Int(object), payload] = items else {
