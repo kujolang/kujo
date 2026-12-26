@@ -1125,10 +1125,21 @@ Retained objects also accept these actions. Each returns `[status,value]`.
 | `"child",name,byteSize,flags` | A new independent object id, or zero on constructor error. Uses the retained constructor, owner, probe, remove and expand callbacks. Storage must be at least the parent size and at most 8 MiB. |
 | `"child_info",name,byteSize,flags` | The same construction with value `[childId,actualFlags]`. The second element is the signed 32-bit output written by the constructor, initially zero. Inspect the returned flags before using a requested capability. |
 | `"linked_child",name,byteSize,flags` | Like child, with an identity link from the exact child label pointer to the parent storage. A `label_parent` input passes this borrowed address as an integer during construction and through release, or zero for unknown labels. The link expires on construction failure or release of either object. Never retain or dereference an expired address. |
+| `"linked_child_deferred",name,byteSize,flags` | Same link and successful construction as `linked_child`. On failure the status remains nonzero. If the constructor installed a release method, the value is a positive cleanup id. If it installed no table, the value is zero. |
 | `"expand",input,capacity` | UTF-8 text or null. Uses the same zeroed output buffer and 1 through 8388608 byte limit as direct expansion. Invalid UTF-8 and missing terminators produce null while preserving callback status. |
 | `"remove",name,flags` | Null. Calls the retained owner callback with a temporary NUL-terminated UTF-8 name and signed 32-bit flags. |
 
-An installed release method runs on failed child construction. Each successful
+By default an installed release method runs immediately on failed construction.
+Use `linked_child_deferred` when an outer operation must finish before cleanup.
+On failure the caller must release each nonzero cleanup id exactly once,
+even when the release method itself reports an error. The only permitted
+action on that id is `["release"]`. Other actions select the export fallback
+and leave cleanup pending. Label identity survives until release, with the
+parent link expiring earlier if the parent is released. The spectrometer
+fixture checks immediate and deferred cleanup of a failed sample, missing
+methods and an unrelated successful reading after release.
+
+Each successful
 child needs its own release, even after the parent is released. Keep all native
 owners, method tables and code live until the last child is released. Unlinking
 the original record retires registration tokens while existing objects retain

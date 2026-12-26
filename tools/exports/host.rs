@@ -1716,7 +1716,7 @@ fn invoke_visitors(
                     if origin != key { return None; }
                     Some(fun)
                 };
-                let Value::Array(packet) = retained_create(create,key,input,*size,*flags,inspect,remove,expand,(integer,real),0)? else { return None };
+                let Value::Array(packet) = retained_create(create,key,input,*size,*flags,inspect,remove,expand,(integer,real),0,false)? else { return None };
                 let [rc,actual,id] = packet.as_slice() else { return None };
                 entry = &continuation;
                 inputs = vec![Value::Int(ctx), rc.clone(), Value::Array(vec![actual.clone(),id.clone()].into())];
@@ -2154,6 +2154,9 @@ struct RetainedOps {
 }
 
 struct RetainedObject {
+    // A constructor failure can install just the common release prefix.
+    // Never treat this storage as a live object or forward other actions.
+    cleanup_only: Option<Poll>,
     storage: Vec<u128>,
     _label: Vec<u8>,
     label_offset: usize,
@@ -2264,6 +2267,7 @@ fn retained_create(
     expand: Option<Expand>,
     outputs: (Option<OwnerInt>, Option<OwnerReal>),
     parent: usize,
+    defer_failure: bool,
 ) -> Option<Value> {
     use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
     static NEXT: AtomicI64 = AtomicI64::new(1);
@@ -2301,13 +2305,14 @@ fn retained_create(
     if !table.is_null() {
         // A failed constructor may install only the common release prefix.
         let release = unsafe { (*table).release }?;
-        if rc != 0 || unsafe { (*table).version } < 1 {
+        if (rc != 0 && !defer_failure) || (rc == 0 && unsafe { (*table).version } < 1) {
             unsafe { release(object) };
             if rc == 0 {
                 return None;
             }
         } else {
-            let instance = RetainedObject { storage, _label: label, label_offset, key, create, size, probe, remove, expand, outputs };
+            let cleanup_only = (rc != 0).then_some(release);
+            let instance = RetainedObject { cleanup_only, storage, _label: label, label_offset, key, create, size, probe, remove, expand, outputs };
             RETAINED_OBJECTS.with(|cell| cell.borrow_mut().insert(token, instance));
             pending.0 = 0;
             id = token;
@@ -2341,6 +2346,15 @@ fn retained_action(_ctx: i64, items: &[Value]) -> Option<Value> {
 
 fn retained_invoke(entry: &mut RetainedObject, action: &str, args: &[Value]) -> Option<Value> {
     let object = entry.storage.as_mut_ptr().cast::<std::ffi::c_void>();
+    if let Some(end) = entry.cleanup_only {
+        if action != "release" || !args.is_empty() {
+            return None;
+        }
+        // SAFETY: the caller retains the release method and label until
+        // this single dispatch. The token is absent across reentry.
+        let status = unsafe { end(object) };
+        return Some(Value::Array(vec![Value::Int(i64::from(status)), Value::Null].into()));
+    }
     // SAFETY: the successful constructor installed a live method table.
     // The plugin owns the table and guarantees each non-null signature.
     let table = unsafe { object.cast::<*const RetainedOps>().read() };
@@ -2395,12 +2409,13 @@ fn retained_invoke(entry: &mut RetainedObject, action: &str, args: &[Value]) -> 
             let sync = unsafe { (*table).sync }?;
             (unsafe { sync(object, i32::try_from(*flags).ok()?) }, Value::Null)
         }
-        ("child" | "child_info" | "linked_child", [name @ (Value::Str(_) | Value::Array(_)), Value::Int(size), Value::Int(flags)]) if *size >= entry.size => {
+        ("child" | "child_info" | "linked_child" | "linked_child_deferred", [name @ (Value::Str(_) | Value::Array(_)), Value::Int(size), Value::Int(flags)]) if *size >= entry.size => {
             // Reuse only the verified callbacks retained by this parent.
             // No live registration or new foreign address is required.
             let Value::Array(packet) = retained_create(
                 entry.create, entry.key, name, *size, *flags, entry.probe, entry.remove, entry.expand, entry.outputs,
-                if action == "linked_child" { object as usize } else { 0 },
+                if matches!(action, "linked_child" | "linked_child_deferred") { object as usize } else { 0 },
+                action == "linked_child_deferred",
             )? else { return None };
             let [status, actual, child] = packet.as_slice() else { return None };
             let value = if action == "child_info" {

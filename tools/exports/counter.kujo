@@ -775,11 +775,17 @@ export func meter_start_resume(state,n,code,answer) {
 }
 // @abi meter_output -71 dispatch i32
 export func meter_output(state,n) {
-    let actions := [["out64"],["outdouble"],["linked_child","second",16,1],["release"],["out64",1]]
+    let actions := [["out64"],["outdouble"],["linked_child","second",16,1],["release"],["out64",1],
+                    ["linked_child_deferred","dim",16,2],["linked_child","dim",16,2],
+                    ["linked_child_deferred","dark",16,3],["linked_child_deferred","second",16,1],
+                    ["release",0]]
     return [state,["retained",n,[state[len(state)-1],...actions[n]]]]
 }
 export func meter_output_resume(state,n,result) {
-    if n == 2 && result[0] == 0 { return [push(state,result[1]),0] }
+    if n == 5 && result[0] == 38 && result[1] > 0 { return [push(state,result[1]),38] }
+    if n == 6 && result == [38,0] { return [state,38] }
+    if n == 7 && result == [39,0] { return [state,39] }
+    if (n == 2 || n == 8) && result[0] == 0 { return [push(state,result[1]),0] }
     if n == 3 { return [slice(state,0,len(state)-1),result[0]] }
     if result == [0,null] { return [state,17] }
     if n == 0 && result == [0,9007199254740993] { return [state,31] }

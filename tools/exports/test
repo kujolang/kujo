@@ -666,9 +666,26 @@ static void *root_meter;
 static const char *sample_label;
 static int meter_releases, meter_counts, meter_gains;
 static int meter_release(void *item) { assert(item); ++meter_releases; return 0; }
+static int dim_releases;
+static int dim_release(void *item) {
+    const char *label=((struct tint_item*)item)->label;
+    assert(label==sample_label && !strcmp(label,"dim") && meter_parent(label)==root_meter);
+    ++dim_releases;
+    return 41;
+}
 static int meter_make(void *owner,const char *label,void *item,int flags,int *actual) {
     static const struct tint_ops ops={1,meter_release};
-    assert(owner && label && item && flags==1 && actual);
+    assert(owner && label && item && actual);
+    if(flags==3) { assert(!strcmp(label,"dark")); return 39; }
+    if(flags==2) {
+        static const struct { int version; int (*release)(void *); } prefix={0,dim_release};
+        assert(!strcmp(label,"dim") && meter_parent(label)==root_meter);
+        sample_label=label;
+        ((struct tint_item*)item)->label=label;
+        ((struct tint_item*)item)->ops=(const struct tint_ops*)&prefix;
+        return 38;
+    }
+    assert(flags==1);
     if(!strcmp(label,"sample")) { root_meter=item; assert(!meter_parent(label)); }
     else {
         sample_label=label;
@@ -707,6 +724,17 @@ static void test_meter(void) {
     assert(!meter_link(&m) && !meter_start(0) && !meter_link(NULL));
     assert(meter_output(0)==17 && meter_output(1)==17 && !meter_output(3));
     assert(meter_releases==4 && meter_counts==2 && meter_gains==3);
+    m.count=meter_count;
+    assert(!meter_link(&m) && !meter_start(0) && !meter_link(NULL));
+    assert(meter_output(6)==38 && dim_releases==1);
+    assert(meter_output(7)==39 && dim_releases==1);
+    assert(meter_output(5)==38 && dim_releases==1 && meter_parent(sample_label)==root_meter);
+    stale_label=(uintptr_t)sample_label;
+    assert(meter_output(0)==-71 && meter_output(2)==-71 && meter_output(9)==-71);
+    assert(dim_releases==1 && meter_counts==2);
+    assert(meter_output(3)==41 && dim_releases==2 && !meter_parent((const char*)stale_label));
+    assert(!meter_output(8) && meter_output(0)==31 && !meter_output(3));
+    assert(!meter_output(3) && meter_releases==6 && dim_releases==2);
 }
 extern int tint_keep(int), tint_end(int), tint_edit(int), tint_shade(int);
 extern int tint_tag(const char *);
