@@ -1202,3 +1202,22 @@ When multiple selectors exchange the same integer type, list their
 signed decimal values separated by commas. For example,
 `exchange32:0:3,5` accepts selector 3 or 5 and ignores 4. The generator
 validates each value as an i32 before emitting the match.
+
+### Synchronous visitor lifetime
+
+Use `named_predicate` and `tagged_object` after an initial handle in a
+dispatch export for callbacks valid only until the export returns.
+Persistent visitor slots have owner lifetime and would outlive caller
+storage here. Call-local tokens use the same thread-local stack and
+scope guard as provisional destructors. A null callback maps to token
+zero. No token is installed in the owner's persistent map. Nested calls
+push independent slots. Normal return, early failure and unwinding drop
+the slots in reverse order.
+
+A named predicate receives `int (*)(void *, const char *)` with payload
+`[user,label]`. The checked C string remains live through the call.
+A tagged object receives `int (*)(void *, int, void *)` with payload
+`[user,tag,object]`. The two handles are opaque and the tag must fit i32.
+Both pass the signed return value to the Kujo continuation. Callers own
+the pointed-to objects. See paint_choose and paint_expired for the two
+callback shapes, a negative result, null functions and expired tokens.

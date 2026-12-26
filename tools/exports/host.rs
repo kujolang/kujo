@@ -859,6 +859,8 @@ type Expand = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8, i32, *mut i
 type Poll = unsafe extern "C" fn(*mut std::ffi::c_void) -> i32;
 type Progress = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32;
 type Initializer = unsafe extern "C" fn(*mut std::ffi::c_void, *mut *mut i8, *const std::ffi::c_void) -> i32;
+type NamedPredicate = unsafe extern "C" fn(NativeObject, *const i8) -> i32;
+type TaggedObject = unsafe extern "C" fn(NativeObject, i32, NativeObject) -> i32;
 type TaggedEvent =
     unsafe extern "C" fn(u32, *mut std::ffi::c_void, *mut std::ffi::c_void, *mut std::ffi::c_void) -> i32;
 type TaggedNotice =
@@ -893,6 +895,8 @@ enum Registered {
     CodeNotice(CodeNotice),
     Notice(Notice),
     Initializer(Initializer, usize),
+    NamedPredicate(NamedPredicate),
+    TaggedObject(TaggedObject),
     TaggedEvent(TaggedEvent),
     TaggedNotice(TaggedNotice),
     TaggedNotice16(TaggedNotice16),
@@ -965,23 +969,23 @@ export_state! {
 // rejected payload. Never expose provisional callbacks to other threads
 // or overwrite a prior registration on a nested or failed call.
 std::thread_local! {
-    static PENDING_DROPS: RefCell<Vec<(i64, Registered)>> = const { RefCell::new(Vec::new()) };
+    static CALL_VISITORS: RefCell<Vec<(i64, Registered)>> = const { RefCell::new(Vec::new()) };
 }
-struct PendingDrop(i64);
-impl PendingDrop {
+struct CallVisitor(i64);
+impl CallVisitor {
     fn enter(token: i64, callback: Option<Registered>) -> Option<Self> {
-        if let Some(cb @ Registered::Destructor(_)) = callback {
-            PENDING_DROPS.with(|stack| stack.borrow_mut().push((token, cb)));
+        if let Some(cb @ (Registered::Destructor(_) | Registered::NamedPredicate(_) | Registered::TaggedObject(_))) = callback {
+            CALL_VISITORS.with(|stack| stack.borrow_mut().push((token, cb)));
         } else if token != 0 {
             return None;
         }
         Some(Self(token))
     }
 }
-impl Drop for PendingDrop {
+impl Drop for CallVisitor {
     fn drop(&mut self) {
         if self.0 != 0 {
-            PENDING_DROPS.with(|stack| {
+            CALL_VISITORS.with(|stack| {
                 let entry = stack.borrow_mut().pop();
                 debug_assert_eq!(entry.map(|e| e.0), Some(self.0));
             });
@@ -1377,7 +1381,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
     }
     let Value::Int(id) = action else { return None };
     let callback = VISITORS.with(|map| map.borrow().get(id).map(|entry| entry.1))
-        .or_else(|| PENDING_DROPS.with(|stack| {
+        .or_else(|| CALL_VISITORS.with(|stack| {
             stack.borrow().iter().rev().find(|e| e.0 == *id).map(|e| e.1)
         }))?;
     let callback = match callback {
@@ -1425,6 +1429,18 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
         Registered::Child(_) | Registered::Number(_) | Registered::Field(_)
         | Registered::VectorI64(_) | Registered::Batch(_) | Registered::Resolver(_) => return None,
         Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
+        Registered::NamedPredicate(test) => {
+            let [Value::Int(user), Value::Str(label)] = items else { return None };
+            let label = std::ffi::CString::new(label.as_bytes()).ok()?;
+            let rc = unsafe { test(*user as usize as *mut _, label.as_ptr()) };
+            return Some(Some(i64::from(rc)));
+        }
+        Registered::TaggedObject(test) => {
+            let [Value::Int(user), Value::Int(tag), Value::Int(object)] = items else { return None };
+            let tag = i32::try_from(*tag).ok()?;
+            let rc = unsafe { test(*user as usize as *mut _, tag, *object as usize as *mut _) };
+            return Some(Some(i64::from(rc)));
+        }
         Registered::TaggedEvent(send) => {
             let [Value::Int(tag), Value::Int(user), Value::Int(object), payload] = items else {
                 return None;

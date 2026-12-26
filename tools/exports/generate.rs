@@ -443,6 +443,16 @@ macro_rules! export_state {
                     extra = format!("{arg},ctx{i}");
                     "Option<PairCallback>"
                 }
+                "named_predicate" | "tagged_object" => {
+                    assert!(i > 0 && arguments[0] == "handle");
+                    assert_eq!(invoke, "invoke_visitors");
+                    let variant = if ty == "named_predicate" { "NamedPredicate" } else { "TaggedObject" };
+                    prelude += &format!(
+                        "let cb{i}={arg}.map(Registered::{variant});let token{i}=visitor_token(a0 as usize as i64,cb{i})?;let _scope{i}=CallVisitor::enter(token{i},cb{i})?;"
+                    );
+                    inputs.push(format!("Value::Int(token{i})"));
+                    if ty == "named_predicate" { "Option<NamedPredicate>" } else { "Option<TaggedObject>" }
+                }
                 "visitor" | "notice" | "tagged_event" | "tagged_notice" | "tagged_notice16" | "filter4" | "progress" | "pair_bytes"
                 | "measured_notice" | "paired_notice" | "range_notice" | "named_status" | "named_u32x3"
                 | "finalizer" | "destructor" | "eager_destructor" | "poll" => {
@@ -467,7 +477,7 @@ macro_rules! export_state {
                     };
                     if ty == "eager_destructor" {
                         assert!(invoke == "invoke_visitors" && kind == "i32");
-                        prelude += &format!("let _pending{i}=PendingDrop::enter(token{i}?,cb{i})?;");
+                        prelude += &format!("let _pending{i}=CallVisitor::enter(token{i}?,cb{i})?;");
                     }
                     let success = if kind == "handle" { "true" } else { "code==0" };
                     init+=&format!("let cb{i}={arg}.map(Registered::{variant});let token{i}=visitor_token(a0 as usize as i64,cb{i});");

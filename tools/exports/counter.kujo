@@ -924,3 +924,19 @@ export func paint_swatches(state,tag,count,raw,n,label,m) {
     if len(raw)!=n || (m>=0 && len(label)!=m) || raw!=bytes([1,0,3]) { return [state,7,null] }
     return [state,0,count+len(label)]
 }
+
+// @abi paint_choose -71 dispatch_status handle named_predicate tagged_object handle
+export func paint_choose(state,key,predicate,paint,ctx) {
+    if predicate==0 || paint==0 { return [state,2] }
+    return [[predicate,paint,ctx,0],[predicate,key,[ctx,"blue"]]]
+}
+export func paint_choose_resume(state,key,answer) {
+    if state[3]==1 { return [state,answer] }
+    state[3]=1
+    return [state,[state[1],key,[state[2],answer,key]]]
+}
+// @abi paint_expired -71 dispatch_status handle
+export func paint_expired(state,key) {
+    return [state,[state[0],key,[key,"blue"]]]
+}
+export func paint_expired_resume(state,key,answer) { return [state,answer] }
