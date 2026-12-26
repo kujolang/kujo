@@ -15,6 +15,8 @@ mod probe;
 mod raw_walk;
 mod scan;
 pub mod walk;
+#[cfg(target_os = "linux")]
+mod watch;
 
 pub use command::cli;
 pub use context::Context;

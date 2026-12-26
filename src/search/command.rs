@@ -399,12 +399,36 @@ fn run(
         #[cfg(target_os = "linux")]
         {
             search.cache = super::miss_cache::MissCache::open(&config, direct_inputs);
+            if let Some(cache) = &mut search.cache {
+                if !implicit_root && !stdout_is_regular(&io::stdout()) {
+                    match std::env::var_os("KUJO_GREP_WATCH").as_deref().and_then(OsStr::to_str) {
+                        Some("serve") => {
+                            search.watch = Some(super::watch::Watch::start(
+                                &config,
+                                &walk_options,
+                                &cache.dir,
+                            )?);
+                        }
+                        Some("use") => {
+                            search.candidates =
+                                super::watch::candidates(&config, &walk_options, &cache.dir);
+                        }
+                        _ => {}
+                    }
+                }
+                if search.watch.is_none() && search.candidates.is_none() {
+                    let _ = cache.load();
+                }
+            }
         }
         let totals =
             search_parallel_tree(&config, &walk_options, &search, threads, implicit_root, out)?;
         #[cfg(target_os = "linux")]
         if !totals.error && input::termination_status().is_none() {
-            if let Some(cache) = search.cache {
+            if let Some(watch) = search.watch {
+                out.flush()?;
+                watch.serve()?;
+            } else if let Some(cache) = search.cache {
                 let _ = cache.publish();
             }
         }
@@ -780,6 +804,8 @@ fn search_parallel_tree(
         threads,
         #[cfg(target_os = "linux")]
         split_directories,
+        #[cfg(target_os = "linux")]
+        search.candidates.as_deref(),
         || output.is_stopped(),
         || {
             let mut publisher = TreePublisher { sink: output, output: TreeOutput::default() };
@@ -845,6 +871,12 @@ fn search_parallel_tree(
                     });
                     match outcome {
                         Ok(report) => {
+                            #[cfg(target_os = "linux")]
+                            if report.found || report.printed {
+                                if let Some(watch) = &search.watch {
+                                    watch.include(&file.path);
+                                }
+                            }
                             let printed = report.printed;
                             publisher.report(report);
                             if printed {
@@ -1170,6 +1202,10 @@ struct SearchPlan<'a> {
     literal_listing: Option<LiteralExistence<'a>>,
     #[cfg(target_os = "linux")]
     cache: Option<super::miss_cache::MissCache>,
+    #[cfg(target_os = "linux")]
+    watch: Option<super::watch::Watch>,
+    #[cfg(target_os = "linux")]
+    candidates: Option<Vec<PathBuf>>,
     #[cfg(unix)]
     line_count: Option<ScanOptions>,
 }
@@ -1235,6 +1271,10 @@ impl<'a> SearchPlan<'a> {
             literal_listing,
             #[cfg(target_os = "linux")]
             cache: None,
+            #[cfg(target_os = "linux")]
+            watch: None,
+            #[cfg(target_os = "linux")]
+            candidates: None,
             #[cfg(unix)]
             line_count,
         }
@@ -1273,7 +1313,9 @@ impl<'a> SearchPlan<'a> {
             }
         }
         #[cfg(target_os = "linux")]
-        if let Some(cache) = &self.cache {
+        if let Some(cache) =
+            self.cache.as_ref().filter(|_| self.watch.is_none() && self.candidates.is_none())
+        {
             if !file.explicit && !file.stdin {
                 if input::termination_status().is_some() || cache.misses(&file.path) {
                     return Ok(Outcome::default());

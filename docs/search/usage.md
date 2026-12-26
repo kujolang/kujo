@@ -127,3 +127,44 @@ Reuse applies to ordinary parallel single-root directory searches with
 one default-engine pattern. Explicit files, standard input, JSON, counts,
 context, transformations, restricted byte ranges and multiline searches
 retain the normal scan. The embedded `std.search` API does not use this cache.
+
+### Watching one query on a stable Linux tree
+
+For a self-contained source distribution, a foreground watcher can keep
+the matching path list in memory. Use a dedicated cache directory as above.
+For example, in one terminal with an unpacked Linux source tree, run
+
+```sh
+export KUJO_GREP_CACHE=$(mktemp -d)
+KUJO_GREP_WATCH=serve kujo grep -n TODO linux/drivers/net >/dev/null &
+watcher=$!
+```
+
+Wait for the readiness message on stderr, then run the same query from
+the same working directory. Pipe the result when using a terminal.
+
+```sh
+KUJO_GREP_WATCH=use kujo grep -n TODO linux/drivers/net | cat
+```
+
+The server scans once and sends matching paths through a local Unix socket.
+Each client reopens the files and searches them again. It never replays
+saved lines. The first observed change, a lost watch, queue overflow or
+120 seconds without a client ends the session. Restart to warm it again.
+To stop early, run `kill "$watcher"` while the process is running. If
+interrupted, use a fresh cache directory for the next session because the
+socket file can remain. A client without a matching session falls back to
+the regular directory search with the metadata cache.
+
+Use a trusted, stable local filesystem with Linux inotify and /proc.
+Avoid mount changes, memory-mapped writers and external changes that
+inotify cannot observe. This mode is for one explicit directory with no
+links, special files, nested repositories or external ignore rules.
+It excludes Git worktrees, globs, types, extra ignore files and size
+filters. The tree is limited to 32,768 entries and the matching paths
+to 1 MiB. It requires parallel, ungrouped output to a pipe or device.
+Redirecting to a regular file keeps normal output-file exclusion.
+Ineligible commands can run as ordinary searches. An unsupported tree can
+return a diagnostic during setup. Only a readiness message confirms the
+server started. See the [Linux comparison](rawgrep-comparison.md) for
+how to measure preparation and repeated queries separately.

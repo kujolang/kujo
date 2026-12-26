@@ -609,3 +609,56 @@ fn cached_tree_queries_follow_updates_ignore_rules_and_exit_status() {
     assert_eq!(query(pattern, &["-v"]).stdout, b"tree/two:1:abc_end\n");
     assert_eq!(query("[", &[]).status.code(), Some(2));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn watched_query_expires_when_a_missed_file_becomes_a_match() {
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
+
+    let temp = tempfile::tempdir_in("/tmp").unwrap();
+    let tree = temp.path().join("tree");
+    let cache = temp.path().join("cache");
+    std::fs::create_dir(&tree).unwrap();
+    std::fs::create_dir(&cache).unwrap();
+    std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::write(tree.join("one"), "old\n").unwrap();
+    std::fs::write(tree.join("two"), "new\n").unwrap();
+    let cmd = |mode, pattern| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_kujo"));
+        c.current_dir(temp.path())
+            .env_remove("RIPGREP_CONFIG_PATH")
+            .env_remove("RIPGREP_THREADS")
+            .env("KUJO_GREP_WATCH", mode)
+            .env("KUJO_GREP_CACHE", &cache)
+            .args(["grep", "-j2", "-n", pattern, "tree"])
+            .stdin(Stdio::null());
+        c
+    };
+    let mut child =
+        cmd("serve", "old").stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stderr.take().unwrap()).read_line(&mut line).unwrap();
+    assert!(line.contains("watching until"), "{line}");
+    let before = cmd("use", "old").output().unwrap();
+    let other = cmd("use", "new").output().unwrap();
+    std::fs::write(tree.join("two"), "old\n").unwrap();
+    let after = cmd("use", "old").output().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while child.try_wait().unwrap().is_none() && Instant::now() < deadline {
+        std::thread::yield_now();
+    }
+    if child.try_wait().unwrap().is_none() {
+        child.kill().unwrap();
+    }
+    assert!(child.wait().unwrap().success());
+    assert_eq!(before.stdout, b"tree/one:1:old\n");
+    assert_eq!(other.stdout, b"tree/two:1:new\n");
+    let mut rows = after.stdout.split_inclusive(|&b| b == b'\n').collect::<Vec<_>>();
+    rows.sort();
+    assert_eq!(rows, [b"tree/one:1:old\n", b"tree/two:1:old\n"]);
+    for output in [before, other, after] {
+        assert!(output.status.success() && output.stderr.is_empty());
+    }
+}

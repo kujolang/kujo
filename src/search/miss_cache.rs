@@ -18,7 +18,7 @@ const LIMIT: usize = 64 + MAX_FILES * WIDTH;
 type Stamp = [u64; 7];
 
 pub(super) struct MissCache {
-    dir: File,
+    pub(super) dir: File,
     key: [u8; 32],
     slot: String,
     uid: u32,
@@ -94,7 +94,7 @@ impl MissCache {
         let key: [u8; 32] = hash.finalize().into();
         let slot = format!("kujo-grep-{:02x}.bin", key[0] % 8);
         let cutoff = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs() as i64;
-        let mut cache = Self {
+        Some(Self {
             dir,
             key,
             slot,
@@ -102,12 +102,10 @@ impl MissCache {
             cutoff,
             known: Default::default(),
             added: Mutex::default(),
-        };
-        let _ = cache.load();
-        Some(cache)
+        })
     }
 
-    fn load(&mut self) -> Option<()> {
+    pub(super) fn load(&mut self) -> Option<()> {
         let file = File::from(
             fs::openat(
                 &self.dir,
@@ -247,6 +245,7 @@ mod tests {
         let open = |config: &Config| {
             let mut cache = MissCache::in_dir(config, true, &dir).unwrap();
             // Model a later query without waiting for a wall-clock tick.
+            let _ = cache.load();
             cache.cutoff += 2;
             cache
         };

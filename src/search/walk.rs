@@ -328,12 +328,39 @@ pub(super) fn walk_parallel<V>(
     options: &WalkOptions,
     threads: usize,
     #[cfg(target_os = "linux")] split_directories: bool,
+    #[cfg(target_os = "linux")] candidates: Option<&[PathBuf]>,
     should_stop: impl Fn() -> bool + Sync,
     mut make_visitor: impl FnMut() -> V,
 ) -> Result<(), String>
 where
     V: FnMut(Result<TreeTask, WalkDiagnostic>) -> WalkState + Send,
 {
+    #[cfg(target_os = "linux")]
+    if let Some(files) = candidates {
+        let cursor = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..threads.min(files.len()) {
+                let mut visit = make_visitor();
+                let next = &cursor;
+                let stopped = &should_stop;
+                scope.spawn(move || {
+                    while !stopped() {
+                        let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(file) = files.get(index) else { break };
+                        if visit(Ok(TreeTask::File(SearchFile {
+                            path: file.clone(),
+                            explicit: false,
+                            stdin: false,
+                        }))) == WalkState::Quit
+                        {
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+        return Ok(());
+    }
     let (mut builder, diagnostics) = prepare_walk(roots, options)?;
     if !diagnostics.is_empty() {
         let mut visitor = make_visitor();
@@ -483,6 +510,7 @@ mod tests {
                 &options,
                 4,
                 true,
+                None,
                 || false,
                 || {
                     |result| {
@@ -519,6 +547,7 @@ mod tests {
                 &options,
                 2,
                 true,
+                None,
                 || false,
                 || {
                     |result| {
