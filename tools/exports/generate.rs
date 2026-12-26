@@ -122,6 +122,7 @@ macro_rules! export_state {
     };
     let mut lends = hooks("// @lend ");
     let mut pairs = hooks("// @lend_pair ");
+    let mut managed_pairs = hooks("// @lend_managed_pair ");
     let mut resolves = hooks("// @resolve ");
     let mut links = false;
     let mut count = 0;
@@ -267,6 +268,9 @@ macro_rules! export_state {
         let mut gather = String::new();
         let mut prelude = String::new();
         let pair = pairs.remove(name);
+        let managed = managed_pairs.remove(name);
+        assert!(pair.is_none() || managed.is_none(), "duplicate loan selector");
+        let pair = pair.or(managed);
         let lend = lends.remove(name);
         assert!(lend.is_none() || pair.is_none(), "duplicate loan selector");
         let lend = lend.or(pair);
@@ -1042,9 +1046,10 @@ macro_rules! export_state {
                     let max = if ty.starts_with("lease64:") { ty.rsplit(':').next().unwrap().parse::<i32>().unwrap() } else { i32::MAX };
                     let unit = if ty.starts_with("lease16z:") { 2 } else if ty.starts_with("leasez:") { 1 } else { 0 };
                     let prefix = pair.is_some();
+                    let managed = managed.is_some();
                     // Out-of-range u64 counts are handled by the original bounded copy path.
                     prelude += "let mut lease=lease;";
-                    inputs.push(format!("{{let input=if let Some(view)=unsafe {{loan_input(&mut lease,{selector:?},{name:?},a0 as usize as i64,i64::try_from(n1).unwrap_or(i64::MAX),{max},{unit},{prefix},{option})?}} {{view}} else {{{payload}}};Value::Array(vec![input,Value::Int((lease.needs_release()||lease.loan.is_some()) as i64){scanned}].into())}}"));
+                    inputs.push(format!("{{let input=if let Some(view)=unsafe {{loan_input(&mut lease,{selector:?},{name:?},a0 as usize as i64,i64::try_from(n1).unwrap_or(i64::MAX),{max},{unit},{prefix},{managed},{option})?}} {{view}} else {{{payload}}};Value::Array(vec![input,Value::Int((lease.needs_release()||lease.loan.is_some()) as i64){scanned}].into())}}"));
                 } else {
                     inputs.push(format!("Value::Array(vec![{payload}, Value::Int(lease.needs_release() as i64){scanned}].into())"));
                 }
@@ -1180,7 +1185,7 @@ pub unsafe extern "C" fn {exported}({}) -> {ret} {{
         );
         count += 1;
     }
-    assert!(lends.is_empty() && pairs.is_empty() && resolves.is_empty(),"unknown loan export");
+    assert!(lends.is_empty() && pairs.is_empty() && managed_pairs.is_empty() && resolves.is_empty(),"unknown loan export");
     assert!(guards.is_empty(), "unknown guarded export");
     assert!(count > 0, "no exports");
 }

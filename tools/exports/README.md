@@ -1464,3 +1464,24 @@ setter handling. Existing marker identity, retirement and materialization
 checks apply unchanged. The strip_pairs fixture tests interleaved zero
 bytes, prefix rejection, counted and terminated forms, mandatory copying
 and a subsequent read after materialization.
+
+### Holding a callback-owned pair until conversion
+
+The shared `// @lend_managed_pair selector setter` declaration additionally
+allows a slot-zero producer to retain a range with a real release callback.
+Its caller must keep the bytes immutable and readable until that callback
+runs. The selector receives the same arguments as `@lend_pair` plus a final
+boolean indicating a callback-owned range. A successful loan passes
+`[marker, scanned, callbackOwned]` as the input payload. A copy sentinel
+still forces copying. Ordinary `@lend` and `@lend_pair` never borrow an
+input carrying a release callback.
+
+Replacement or cleanup releases the slot once. A `release_slot` getter
+cannot retire an unresolved loan. To release after conversion, resolve
+the exact active marker, publish independent bytes in the resume hook,
+then request retirement with the owner in the getter result. A successful
+resume invalidates the callback-backed marker before the getter runs.
+The slot holds the callback until retirement, which runs outside the VM
+and slot locks. A second lookup of the stale marker fails even during
+reentry. The ink fixture covers early release refusal, replacement,
+destructive callback reentry and repeated conversion.

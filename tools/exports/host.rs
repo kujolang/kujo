@@ -638,9 +638,10 @@ unsafe fn loan_input(
     bound: i32,
     unit: usize,
     prefix: bool,
+    managed: bool,
     option: i64,
 ) -> Option<Option<Value>> {
-    if lease.release != 0
+    if (lease.release != 0 && !(managed && lease.needs_release()))
         || lease.data == 0
         || owner == 0
         || count > i64::from(bound)
@@ -669,6 +670,7 @@ unsafe fn loan_input(
                 unsafe { std::slice::from_raw_parts(lease.data as *const u8, 2) }.to_vec()
             } else { Vec::new() };
             args.push(Value::Bytes(Arc::new(bytes)));
+            if managed { args.push(Value::Bool(lease.needs_release())); }
         }
         let Value::Bool(enabled) = host
             .vm
@@ -708,9 +710,9 @@ unsafe fn loan_input(
         ]
         .into(),
     );
-    Some(Some(Value::Array(
-        vec![marker, Value::Bool(count < 0)].into(),
-    )))
+    let mut view = vec![marker, Value::Bool(count < 0)];
+    if managed { view.push(Value::Bool(lease.needs_release())); }
+    Some(Some(Value::Array(view.into())))
 }
 
 fn with_loan<T>(tag: &[Value], read: impl FnOnce(&Lease, usize) -> T) -> Option<T> {
@@ -764,7 +766,7 @@ fn resolve_loan(selector: &str, name: &str, args: &[Value]) -> Option<()> {
             .lock()
             .ok()?
             .get(&format!("{selector}_resume"))?;
-        let argv = vec![host.state.clone(), request, copy];
+        let argv = vec![host.state.clone(), request.clone(), copy];
         let Value::Array(answer) = host
             .vm
             .call_bytecode_function_from_interpreter(resume, argv)
@@ -775,6 +777,22 @@ fn resolve_loan(selector: &str, name: &str, args: &[Value]) -> Option<()> {
         let [state] = answer.as_slice() else {
             return None;
         };
+        // Retire only a callback-backed view after the verified resume.
+        // Its slot still owns the callback until release_slot or cleanup.
+        // Static views keep their original lifetime.
+        let [Value::Int(owner), Value::Int(serial), Value::Int(n)] = view.as_slice() else {
+            return None;
+        };
+        LEASES.with(|cell| {
+            let mut slots = cell.borrow_mut();
+            let current = slots.get_mut(&(*owner, 0))?;
+            if current.loan != Some((*serial, usize::try_from(*n).ok()?)) { return None; }
+            if current.needs_release() {
+                current.loan = None;
+                LOANS_LIVE.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            Some(())
+        })?;
         host.state = state.clone();
         Some(())
     })

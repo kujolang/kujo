@@ -1136,3 +1136,31 @@ export func strip_pairs(state,key,packet) {
 export func strip_counted_pairs(state,key,packet,option) {
     return strip_label(state,key,packet)
 }
+
+// Borrow callback-owned inks. Preserve the retired marker only to
+// verify that the host will refuse a stale lookup after conversion.
+// @lend_managed_pair ink_allowed ink_set
+export func ink_allowed(state,key,name,n,option,head,managed) {
+    return managed && len(head)==2 && head[0]==99
+}
+// @abi ink_set 0 ->void slot0 lease16z:-1
+export func ink_set(state,key,packet) {
+    if type_of(packet[0])=="array" && packet[0][2] { return [[packet[0][0],null,null],0] }
+    return [[null,packet[0],null],0]
+}
+// @abi ink_peek 0 ->loan_buffer handle i32
+export func ink_peek(state,key,stale) {
+    if stale!=0 { return [state,state[2],key,0] }
+    if state[0]!=null { return [state,state[0],key,0] }
+    return [state,state[1],key,0]
+}
+// @resolve ink_read ink_convert
+export func ink_read(state,name,args) {
+    if state[0]==null { return null }
+    return [state[0]]
+}
+export func ink_read_resume(state,request,copy) { return [[null,copy,request[0]]] }
+// @abi ink_convert 0 ->buffer release_slot handle
+export func ink_convert(state,key) { return [state,state[1],key,0,key] }
+// @abi ink_attempt -1 release_slot handle
+export func ink_attempt(state,key) { return [state,0,key] }

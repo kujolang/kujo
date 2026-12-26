@@ -37,7 +37,7 @@ for rule in 's/scan_flag slot0 leasez:/scan_flag slot0 lease:/' 's/release_slot 
     if "$d/generate" "$d/caption.kujo" >/dev/null 2>"$d/caption.err"; then exit 1; fi
     grep -Eq 'scan_flag requires|release_slot requires' "$d/caption.err"
 done
-for directive in 'lend_pair strip_pair_supported paint_single_input' 'lend lend_strip paint_total' 'resolve read_strip missing_export' 'resolve read_strip paint_single_input'; do
+for directive in 'lend_managed_pair ink_allowed paint_single_input' 'lend_pair strip_pair_supported paint_single_input' 'lend lend_strip paint_total' 'resolve read_strip missing_export' 'resolve read_strip paint_single_input'; do
     cp "$d/program.kujo" "$d/loan.kujo"
     printf '\n// @%s\n' "$directive" >>"$d/loan.kujo"
     if "$d/generate" "$d/loan.kujo" >/dev/null 2>"$d/loan.err"; then exit 1; fi
@@ -122,6 +122,23 @@ extern void strip_colors(void *,const void *,unsigned long long,void (*)(void *)
 extern const unsigned char *strip_peek(void *,int);
 extern int strip_red(void *);
 extern void strip_retire(void *);
+#include <string.h>
+extern void ink_set(void *,const void *,int,void (*)(void *));
+extern const unsigned char *ink_peek(void *,int);
+extern const unsigned char *ink_convert(void *);
+extern int ink_attempt(void *);
+static unsigned char inks[2][4]={{99,0,0,0},{99,4,0,0}};
+static void *inkkey;
+static int ink_released;
+static void dispose_ink(void *p){
+    int id=p==inks[0]?0:1;
+    assert(p==inks[id] && ink_released==id);
+    memset(p,0xdd,4);
+    ink_released++;
+    assert(!ink_peek(inkkey,1));
+    const unsigned char *current=ink_peek(inkkey,0);
+    assert(current && current[0]==99 && current[1]==4);
+}
 extern void caption_hold(void *,void *,int,void (*)(void *));
 extern const char *caption_get(void *);
 extern int caption_measure(void *);
@@ -1320,6 +1337,16 @@ int main(void) {
     assert(paint_order==21341);
     assert(!label_drop(key) && paint_order==21341);
     static const unsigned char loan_swatch[]={0x63,0x10,0,0xfe,0};
+    inkkey=key;
+    ink_set(key,inks[0],2,dispose_ink);
+    assert(ink_peek(key,0)==inks[0] && !ink_attempt(key) && !ink_released);
+    ink_set(key,inks[1],-1,dispose_ink);
+    assert(ink_released==1 && ink_peek(key,0)==inks[1]);
+    const unsigned char *resolved=ink_convert(key);
+    assert(ink_released==2 && resolved && resolved!=inks[1] && resolved[0]==99 && resolved[1]==4);
+    assert(!ink_peek(key,1) && ink_convert(key)[0]==99 && ink_released==2);
+    strip_retire(key);
+    assert(ink_released==2);
     static const unsigned char pairs[]={0,99,0,0,17,0,0};
     const unsigned char *odd=pairs+1;
     strip_pairs(key,odd,-1,NULL);
