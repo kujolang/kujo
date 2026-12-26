@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Speed up line searches for regexes with required literal suffixes. Add
+  optional Linux grep reuse for repeated queries on trusted source trees.
+  See the [search guide](docs/search/usage.md) for limits and invalidation.
 - Check optional process dictionaries in strict and editor modes, index
   diagnostic locations and API aliases, and read record batches on demand.
 - Preserve CLI option boundaries and empty values, validate pipeline controls,
