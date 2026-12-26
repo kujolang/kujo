@@ -1121,3 +1121,18 @@ export func caption_seen(state,key) {
     if state[3] { return [state,1] }
     return [state,0]
 }
+
+// Retain two-byte color values only for a known wire prefix.
+// @lend_pair strip_pair_supported strip_pairs strip_counted_pairs
+export func strip_pair_supported(state,key,name,n,option,head) {
+    return len(head)==2 && head[0]==99 && head[1]==0
+}
+// @abi strip_pairs 0 ->void scan_flag slot0 lease16z:-1
+export func strip_pairs(state,key,packet) {
+    if packet[2] && type_of(packet[0])=="array" && packet[0][0][2]!=4 { return [[null,null],0] }
+    return strip_label(state,key,packet)
+}
+// @abi strip_counted_pairs 0 ->void slot0 lease64:-1:512 u8
+export func strip_counted_pairs(state,key,packet,option) {
+    return strip_label(state,key,packet)
+}

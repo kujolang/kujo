@@ -1444,3 +1444,23 @@ boolean to its input packet. True means the caller supplied a negative
 length and requested terminator scanning. The usual two-field packet is
 unchanged for existing declarations. The palette caption fixture checks
 conversion, repeat reads, delayed release, reentry and negative cases.
+
+### Borrowing immutable paired bytes
+
+Use `// @lend_pair selector setter` for an explicitly selected shared
+`slot0 lease16z:-1` or bounded `slot0 lease64:-1:MAX` setter. The pure
+selector takes the same five inputs as `@lend` plus a byte buffer holding
+the first two bytes in wire order. A counted input shorter than two
+bytes yields an empty buffer. For a negative lease16z length the caller
+guarantees readable pairs up to and including a zero pair, so even an
+empty sequence supplies two bytes. A successful borrow counts complete
+unaligned pairs through the first zero pair and omits it from the
+recorded byte extent. Positive counts always denote bytes. The optional
+`scan_flag` applies to lease16z as well as leasez.
+
+Only immutable storage with no release callback can be borrowed. NULL,
+oversized, transient, callback-owned and declined inputs follow ordinary
+setter handling. Existing marker identity, retirement and materialization
+checks apply unchanged. The strip_pairs fixture tests interleaved zero
+bytes, prefix rejection, counted and terminated forms, mandatory copying
+and a subsequent read after materialization.

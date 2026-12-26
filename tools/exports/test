@@ -37,7 +37,7 @@ for rule in 's/scan_flag slot0 leasez:/scan_flag slot0 lease:/' 's/release_slot 
     if "$d/generate" "$d/caption.kujo" >/dev/null 2>"$d/caption.err"; then exit 1; fi
     grep -Eq 'scan_flag requires|release_slot requires' "$d/caption.err"
 done
-for directive in 'lend lend_strip paint_total' 'resolve read_strip missing_export' 'resolve read_strip paint_single_input'; do
+for directive in 'lend_pair strip_pair_supported paint_single_input' 'lend lend_strip paint_total' 'resolve read_strip missing_export' 'resolve read_strip paint_single_input'; do
     cp "$d/program.kujo" "$d/loan.kujo"
     printf '\n// @%s\n' "$directive" >>"$d/loan.kujo"
     if "$d/generate" "$d/loan.kujo" >/dev/null 2>"$d/loan.err"; then exit 1; fi
@@ -116,6 +116,8 @@ extern double scale(double);
 extern void paint_single_input(void*,const void*,int,void(*)(void*));
 extern void paint_erase(void*,int);
 extern void strip_label(void *,const void *,int,void (*)(void *));
+extern void strip_pairs(void *,const void *,int,void (*)(void *));
+extern void strip_counted_pairs(void *,const void *,uint64_t,void (*)(void *),unsigned char);
 extern void strip_colors(void *,const void *,unsigned long long,void (*)(void *),unsigned char);
 extern const unsigned char *strip_peek(void *,int);
 extern int strip_red(void *);
@@ -1318,6 +1320,21 @@ int main(void) {
     assert(paint_order==21341);
     assert(!label_drop(key) && paint_order==21341);
     static const unsigned char loan_swatch[]={0x63,0x10,0,0xfe,0};
+    static const unsigned char pairs[]={0,99,0,0,17,0,0};
+    const unsigned char *odd=pairs+1;
+    strip_pairs(key,odd,-1,NULL);
+    assert(strip_peek(key,0)==odd);
+    assert(strip_red(key)==99 && !memcmp(strip_peek(key,0),odd,4));
+    strip_pairs(key,pairs,4,NULL);
+    assert(strip_peek(key,0)!=pairs && !memcmp(strip_peek(key,0),pairs,4));
+    strip_pairs(key,odd,4,(void (*)(void *))-1);
+    assert(strip_peek(key,0)!=odd && !memcmp(strip_peek(key,0),odd,4));
+    strip_counted_pairs(key,odd,1,NULL,0);
+    assert(strip_peek(key,0)!=odd && strip_peek(key,0)[0]==99);
+    strip_counted_pairs(key,odd,4,NULL,0);
+    assert(strip_peek(key,0)==odd);
+    strip_retire(key);
+    assert(!strip_peek(key,0));
     strip_label(key,loan_swatch,-1,NULL);
     assert(strip_peek(key,0)==loan_swatch);
     assert(!strip_peek((void*)1,1) && !strip_peek(key,2) && !strip_peek(key,3));

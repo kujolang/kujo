@@ -636,14 +636,15 @@ unsafe fn loan_input(
     owner: i64,
     count: i64,
     bound: i32,
-    terminated: bool,
+    unit: usize,
+    prefix: bool,
     option: i64,
 ) -> Option<Option<Value>> {
     if lease.release != 0
         || lease.data == 0
         || owner == 0
         || count > i64::from(bound)
-        || (count < 0 && !terminated)
+        || (count < 0 && unit == 0)
     {
         return Some(None);
     }
@@ -654,13 +655,21 @@ unsafe fn loan_input(
         }
         let host = slot.as_mut()?;
         let fun = host.globals.lock().ok()?.get(selector)?;
-        let args = vec![
+        let mut args = vec![
             host.state.clone(),
             Value::Int(owner),
             Value::Str(name.to_owned().into()),
             Value::Int(count),
             Value::Int(option),
         ];
+        if prefix {
+            // A negative two-byte scan guarantees one readable unit,
+            // including the terminator of an empty sequence.
+            let bytes = if count >= 2 || (count < 0 && unit == 2) {
+                unsafe { std::slice::from_raw_parts(lease.data as *const u8, 2) }.to_vec()
+            } else { Vec::new() };
+            args.push(Value::Bytes(Arc::new(bytes)));
+        }
         let Value::Bool(enabled) = host
             .vm
             .call_bytecode_function_from_interpreter(fun, args)
@@ -673,7 +682,9 @@ unsafe fn loan_input(
     if !accept {
         return Some(None);
     }
-    let len = if count < 0 {
+    let len = if count < 0 && unit == 2 {
+        unsafe { measure_pairs(lease.data as *const u8)? }
+    } else if count < 0 {
         unsafe { std::ffi::CStr::from_ptr(lease.data as *const i8) }
             .to_bytes()
             .len()
@@ -1971,16 +1982,20 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
 
 // The caller supplies readable bytes through a complete zero code unit
 // for negative lengths. Preserve byte order and permit unaligned inputs.
+unsafe fn measure_pairs(data: *const u8) -> Option<usize> {
+    let mut offset = 0usize;
+    while unsafe { data.add(offset).cast::<u16>().read_unaligned() } != 0 {
+        offset = offset.checked_add(2)?;
+    }
+    Some(offset)
+}
+
 unsafe fn units16(data: *const u8, n: i32) -> Option<Value> {
     if data.is_null() {
         return Some(Value::Null);
     }
     let len = if n < 0 {
-        let mut offset = 0usize;
-        while unsafe { data.add(offset).cast::<u16>().read_unaligned() } != 0 {
-            offset = offset.checked_add(2)?;
-        }
-        offset
+        unsafe { measure_pairs(data)? }
     } else {
         usize::try_from(n).ok()?
     };
