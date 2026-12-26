@@ -154,11 +154,11 @@ impl CliBuffers {
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file, length) = input {
                 // Size is only a scheduling hint. Never use it to infer EOF.
-                let size = if *length > ordinary as u64 && *length <= scan.file_probe_limit() as u64
-                {
-                    // Reuse a single aligned window across siblings, including
-                    // the partial tail in the whole-file probe.
-                    scan.file_probe_limit() + BOM_PROBE
+                let probe = scan.file_probe_limit();
+                let size = if *length > ordinary as u64 && probe > BUFFER_CAPACITY {
+                    // Larger files can use the same buffer for refills even
+                    // when they cannot fit in a whole-file probe.
+                    probe + BOM_PROBE
                 } else if *length >= 1024 * 1024 {
                     scan.read_capacity() + BOM_PROBE
                 } else {
@@ -168,7 +168,7 @@ impl CliBuffers {
                 if let Some(physical) = AutoFileReader::prefix_length(file, window) {
                     // The size hint and a short read cannot prove EOF. If the
                     // probe sees more bytes, resume at the original position.
-                    if physical as u64 == *length && physical < size {
+                    if physical as u64 == *length && physical < size && physical <= probe {
                         if let Some(miss) = scan.complete_miss(&window[..physical]) {
                             if matches!(
                                 AutoFileReader::read_at(file, &mut [0], physical as u64),
@@ -182,6 +182,7 @@ impl CliBuffers {
                         file,
                         window,
                         AutoFileReader::complete_windows(physical),
+                        *length,
                         preserve_binary_probe,
                     ));
                 }
@@ -221,6 +222,7 @@ pub(super) fn scan_regular_file<T>(mut file: File, scan: impl CliScan<T>) -> io:
                 &file,
                 scan_output,
                 count,
+                0,
                 false,
             ));
         }
@@ -308,6 +310,7 @@ pub(super) struct AutoFileReader<'a, const SEQUENTIAL: bool = false> {
     end: usize,
     prefetched: usize,
     offset: u64,
+    length_hint: u64,
 }
 
 #[cfg(unix)]
@@ -315,13 +318,19 @@ impl<'a> AutoFileReader<'a> {
     #[cfg(test)]
     fn new(file: &'a File, buffer: &'a mut [u8], preserve_binary_probe: bool) -> Option<Self> {
         let count = Self::prefix_length(file, buffer)?;
-        Some(Self::from_prefix(file, buffer, Self::complete_windows(count), preserve_binary_probe))
+        Some(Self::from_prefix(
+            file,
+            buffer,
+            Self::complete_windows(count),
+            file.metadata().ok()?.len(),
+            preserve_binary_probe,
+        ))
     }
 
     // A positional read leaves byte zero available to the decoder on a BOM
     // or an incomplete encoding probe. Prepare the reader only after a hit.
     fn prefix_length(file: &File, buffer: &mut [u8]) -> Option<usize> {
-        let (_, count) = Self::window(file, buffer, 0).ok()?;
+        let (_, count) = Self::window(file, buffer, 0, 0).ok()?;
         Self::can_use_prefix(&buffer[..count]).then_some(count)
     }
 
@@ -335,25 +344,36 @@ impl<'a> AutoFileReader<'a> {
         }
     }
 
-    // Include the probe bytes in the first read. Subsequent bulk reads
-    // overlap those three bytes to keep the physical offset aligned.
-    // Expose only new bytes. A short read of just the overlap cannot
-    // prove EOF, so retry at the exact logical offset in that case.
-    fn window(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<(usize, usize)> {
+    // Match the file and destination offsets without rereading the BOM-sized
+    // overlap. Limit refills to whole logical windows when the remaining
+    // tail looks short. Even a stale zero hint still reads a full window.
+    fn window(
+        file: &File,
+        buffer: &mut [u8],
+        offset: u64,
+        length_hint: u64,
+    ) -> io::Result<(usize, usize)> {
         let first = offset == 0;
         let ordinary = BUFFER_CAPACITY + if first { BOM_PROBE } else { 0 };
         if buffer.len() >= 2 * BUFFER_CAPACITY + BOM_PROBE
             && (first || offset % BUFFER_CAPACITY as u64 == BOM_PROBE as u64)
         {
-            let skip = if first { 0 } else { BOM_PROBE };
-            match Self::read_at(file, buffer, offset - skip as u64) {
-                Ok(n) if n > skip => {
-                    let end = if first { n } else { Self::complete_windows(n) };
-                    return Ok((skip, end));
+            let start = if first { 0 } else { BOM_PROBE };
+            let end = if first {
+                buffer.len()
+            } else {
+                let remaining = length_hint.saturating_sub(offset);
+                let windows = (remaining / BUFFER_CAPACITY as u64)
+                    .clamp(1, ((buffer.len() - start) / BUFFER_CAPACITY) as u64);
+                start + windows as usize * BUFFER_CAPACITY
+            };
+            match Self::read_at(file, &mut buffer[start..end], offset) {
+                Ok(0) => return Ok((0, 0)),
+                Ok(n) => {
+                    return Ok((start, if first { n } else { Self::complete_windows(start + n) }))
                 }
-                Ok(0) if first => return Ok((0, 0)),
                 Err(error) if termination_status().is_some() => return Err(error),
-                _ => {}
+                Err(_) => {}
             }
         }
         Self::read_at(file, &mut buffer[..ordinary], offset).map(|n| (0, n))
@@ -382,6 +402,7 @@ impl<'a, const SEQUENTIAL: bool> AutoFileReader<'a, SEQUENTIAL> {
         file: &'a File,
         buffer: &'a mut [u8],
         count: usize,
+        length_hint: u64,
         preserve_binary_probe: bool,
     ) -> Self {
         // A binary chunk rejects all of its records. The decoder's short
@@ -394,7 +415,7 @@ impl<'a, const SEQUENTIAL: bool> AutoFileReader<'a, SEQUENTIAL> {
         } else {
             first
         };
-        Self { file, buffer, start: 0, end, prefetched: count, offset: count as u64 }
+        Self { file, buffer, start: 0, end, prefetched: count, offset: count as u64, length_hint }
     }
 }
 
@@ -422,7 +443,12 @@ impl<const SEQUENTIAL: bool> BufRead for AutoFileReader<'_, SEQUENTIAL> {
                 let (start, end) = if SEQUENTIAL {
                     (0, read_file(self.file, &mut self.buffer[..BUFFER_CAPACITY])?)
                 } else {
-                    let (start, end) = AutoFileReader::window(self.file, self.buffer, self.offset)?;
+                    let (start, end) = AutoFileReader::window(
+                        self.file,
+                        self.buffer,
+                        self.offset,
+                        self.length_hint,
+                    )?;
                     self.offset += (end - start) as u64;
                     (start, end)
                 };
@@ -1675,6 +1701,34 @@ mod tests {
             data.extend_from_slice(b"hit\n");
             assert!(matches == data);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bulk_refills_skip_consumed_bytes_and_tolerate_stale_lengths() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("refills");
+        let first = BULK_CAPACITY + BOM_PROBE;
+        let tail = 2 * BUFFER_CAPACITY + 13;
+        let data: Vec<_> = (0..first + tail).map(|i| b'a' + (i % 23) as u8).collect();
+        std::fs::write(&path, &data).unwrap();
+        let file = File::open(&path).unwrap();
+        let mut buffer = vec![0; first];
+        for hint in [0, first as u64, data.len() as u64, u64::MAX] {
+            let mut reader = AutoFileReader::new(&file, &mut buffer, false).unwrap();
+            reader.length_hint = hint;
+            let mut actual = Vec::new();
+            reader.read_to_end(&mut actual).unwrap();
+            assert!(actual == data, "hint {hint}");
+            assert!(reader.fill_buf().unwrap().is_empty());
+        }
+        buffer.fill(0);
+        let (start, end) =
+            AutoFileReader::window(&file, &mut buffer, first as u64, data.len() as u64).unwrap();
+        assert_eq!(start, BOM_PROBE);
+        assert_eq!(&buffer[..start], &[0; BOM_PROBE]);
+        assert_eq!(&buffer[start..end], &data[first..first + 2 * BUFFER_CAPACITY]);
+        assert_eq!(buffer[end], 0, "partial tail should wait for its own read");
     }
 
     #[cfg(unix)]
