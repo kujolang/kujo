@@ -581,6 +581,13 @@ and duplicate destinations fail. A plan with no out32 reads no pointer.
 The generated C uses va_arg with int* rather than guessing a pointer
 type. The tint_adjust fixture covers all these cases.
 
+The varargs64 profile accepts a single out64 destination of type
+`unsigned long long *`. Its Kujo argument indicates whether the pointer
+is non-null. A validated signed 64-bit result supplies the output bits
+on success. A null pointer or an error leaves storage untouched.
+The varargs32 and varargs64 profiles reject the other width's output
+tag. See the palette_mask fixture for typed null and high-bit examples.
+
 ### Immutable callback records
 
 A handle alone cannot describe a C interface containing a version,

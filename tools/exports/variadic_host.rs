@@ -19,6 +19,7 @@ unsafe fn collect_arguments(
     cursor: *mut std::ffi::c_void,
     pull: Pull,
     mut output: Option<&mut *mut i32>,
+    mut wide: Option<&mut *mut u64>,
     stateful: bool,
     allow_notice: bool,
 ) -> Option<Option<PendingCodeNotice>> {
@@ -81,11 +82,16 @@ unsafe fn collect_arguments(
             "long" => 8,
             "ulong" => 9,
             "out32" if output.is_some() => 10,
+            "out64" if wide.is_some() => 12,
             "code_notice" if allow_notice && pending.is_none() => 11,
             _ => return None,
         };
         let raw = unsafe { pull(cursor, kind) };
         let value = match kind {
+            12 => {
+                *wide.take()? = raw as *mut u64;
+                Value::Bool(raw != 0)
+            }
             11 => {
                 // The generated C cursor extracts the exact function-pointer
                 // type. Only native callers can supply this value.

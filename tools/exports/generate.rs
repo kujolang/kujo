@@ -113,7 +113,7 @@ macro_rules! export_state {
             fields.next();
         }
         if private {
-            assert!(!fields.clone().any(|s| matches!(s,"varargs"|"varargs32"|"valist"|"noticeargs")), "variadic entry");
+            assert!(!fields.clone().any(|s| matches!(s,"varargs"|"varargs32"|"varargs64"|"valist"|"noticeargs")), "variadic entry");
         }
         let (ret, convert, fallback) = match kind {
             "void" => ("()", "{let _=code; Some(())}".into(), "()".into()),
@@ -333,7 +333,7 @@ macro_rules! export_state {
                     assert!(kind == "write" && i == 1);
                     "*mut std::ffi::c_void"
                 }
-                "varargs" | "varargs32" | "valist" | "noticeargs" => {
+                "varargs" | "varargs32" | "varargs64" | "valist" | "noticeargs" => {
                     let staged = ty == "noticeargs";
                     let dispatch = invoke == "invoke_visitors";
                     let stateful = dispatch || staged;
@@ -356,13 +356,21 @@ macro_rules! export_state {
                         outputs.push("destination".to_string());
                         layout.push('o');
                         store += "if !destination.is_null() && values[0] != i64::MIN { unsafe { destination.write_unaligned(values[0] as i32); } }";
-                        "Some(&mut destination)"
+                        "Some(&mut destination),None"
+                    } else if ty == "varargs64" {
+                        assert!(outputs.is_empty() && kind == "i32");
+                        outputs.push("wide".to_string());
+                        layout.push('q');
+                        store += "if code == 0 && !wide.is_null() { unsafe { wide.write_unaligned(values[0] as u64); } }";
+                        "None,Some(&mut wide)"
                     } else {
-                        "None"
+                        "None,None"
                     };
                     gather = format!(r#"let mut args=args;
                         #[allow(unused_mut,unused_variables)]
                         let mut destination: *mut i32 = std::ptr::null_mut();
+                        #[allow(unused_mut,unused_variables)]
+                        let mut wide: *mut u64 = std::ptr::null_mut();
                         #[allow(unused_variables)]
                         let pending_notice=unsafe {{collect_arguments("{name}_types",&mut args,{arg},pull,{destination},{stateful},{staged})?}};"#);
                     "*mut std::ffi::c_void,pull:Pull"

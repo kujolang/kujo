@@ -79,3 +79,18 @@ export func mark_canvas(state,shade,values) {
     return [state,[state[0],0,[state[1],shade,values[0]]]]
 }
 export func mark_canvas_resume(state,id) { return [state,0] }
+
+// @abi palette_mask -1 i32 varargs64
+export func palette_mask_types(mode) {
+    if mode==0 { return [] }
+    if mode==3 { return ["out64","out64"] }
+    if mode==4 { return ["out32"] }
+    return ["u64","out64"]
+}
+export func palette_mask(state,mode,values) {
+    if mode==0 { return [state,0,0] }
+    if mode==2 { return [state,7,99] }
+    if mode==5 { return [state,0,"invalid"] }
+    if !values[1] { return [state,9,0] }
+    return [state,0,values[0]]
+}

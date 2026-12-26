@@ -1266,6 +1266,17 @@ int main(void){
     const char suffix[3]={'d','e','f'};
     check("RGB:",3,prefix,suffix);
     extern int tint_adjust(int,...);
+    extern int palette_mask(int,...);
+    unsigned long long mask=19;
+    assert(palette_mask(0)==0);
+    assert(palette_mask(1,1ULL,(unsigned long long*)0)==9);
+    assert(palette_mask(2,0ULL,&mask)==7 && mask==19);
+    assert(palette_mask(3,&mask,&mask)==-1 && mask==19);
+    assert(palette_mask(4)==-1 && mask==19);
+    assert(palette_mask(5,0ULL,&mask)==-1 && mask==19);
+    assert(palette_mask(1,0x8000000000000000ULL,&mask)==0 && mask==0x8000000000000000ULL);
+    assert(palette_mask(1,~0ULL,&mask)==0 && mask==~0ULL);
+    assert(palette_mask(1,0x123456789abcdef0ULL,&mask)==0 && mask==0x123456789abcdef0ULL);
     int shade=19;
     assert(tint_adjust(0)==7);
     assert(tint_adjust(2,0,&shade)==3 && shade==19);
