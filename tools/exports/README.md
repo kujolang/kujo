@@ -1106,3 +1106,18 @@ on the invocation stack without adding a foreign callback argument. As
 with `vectors`, the Kujo function receives three extra inputs. The callback
 flag is false, followed by the continuation (initially null) and visitor
 status (initially zero). See `paint_palette` in counter.kujo for an example.
+
+### Limiting caller-owned storage
+
+A shared direct integer export can put `pool_bound` before its integer
+arguments or sole `owned_bytes` descriptor. Return
+`[state, result, maximum_live_bytes]`. Previously a snapshot could observe
+usage but could not atomically admit concurrent growth. The pool now
+checks rounded live bytes under its allocation lock on every growth.
+The bound is inclusive. Zero denies all growth, -1 leaves the bound
+unchanged, and other negatives reject the call without changing state.
+A lower bound leaves existing allocations valid and permits shrinking.
+Failed growth preserves the old block. This limits logical extents of
+caller-owned blocks only. It excludes retained capacity, borrowed buffers,
+VM data, and other process memory. The paint fixture in `test` exercises
+both result widths, saturation, failed resize, release and reset.

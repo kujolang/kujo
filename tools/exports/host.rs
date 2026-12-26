@@ -252,6 +252,7 @@ export_state! {static INSTANCE:RefCell<Option<Instance>>=const{RefCell::new(None
 // Vec so resize never trusts caller-provided lengths or dereferences a
 // foreign address. Moving the Vec header does not move the backing store.
 struct OwnedPool {
+    bound: u64,
     blocks: std::collections::BTreeMap<usize, Vec<u64>>,
     bytes: usize,
     peaks: [usize; 3],
@@ -266,6 +267,7 @@ impl OwnedPool {
 }
 
 static OWNED: Mutex<OwnedPool> = Mutex::new(OwnedPool {
+    bound: u64::MAX,
     blocks: std::collections::BTreeMap::new(),
     bytes: 0,
     peaks: [0; 3],
@@ -305,6 +307,12 @@ fn owned_resize(address: usize, length: i64, initial: Option<&[u8]>) -> Option<i
         pool.remove(&address);
         return Some(0);
     }
+    // Test the growth under the same lock as the allocation. Lowering
+    // the bound never invalidates a live block or prevents a shrink.
+    let after = pool.bytes.checked_sub(before)?.checked_add(words.checked_mul(8)?)?;
+    if after > pool.bytes && u64::try_from(after).ok()? > pool.bound {
+        return None;
+    }
     let mut fresh = Vec::new();
     let data = if address == 0 { &mut fresh } else { pool.blocks.get_mut(&address)? };
     if words > data.len() {
@@ -326,7 +334,7 @@ fn owned_resize(address: usize, length: i64, initial: Option<&[u8]>) -> Option<i
         let moved = pool.blocks.remove(&address)?;
         pool.blocks.insert(key, moved);
     }
-    pool.bytes = pool.bytes - before + words * 8;
+    pool.bytes = after;
     pool.peaks[0] = pool.peaks[0].max(pool.bytes);
     pool.peaks[1] = pool.peaks[1].max(pool.blocks.len());
     pool.peaks[2] = pool.peaks[2].max(bytes);
@@ -362,6 +370,20 @@ fn invoke_once(
                 host.state = state.clone();
                 return Some((0, Vec::new()));
             }
+        }
+        if let Some(width) = kind.strip_prefix("pool_bound:") {
+            let [state, Value::Int(code), Value::Int(limit)] = result.as_slice() else {
+                return None;
+            };
+            if width == "i32" {
+                i32::try_from(*code).ok()?;
+            }
+            if *limit != -1 {
+                let bound = u64::try_from(*limit).ok()?;
+                OWNED.lock().ok()?.bound = bound;
+            }
+            host.state = state.clone();
+            return Some((*code, Vec::new()));
         }
         if kind == "owned_length" {
             let [state, payload, Value::Int(length)] = result.as_slice() else {

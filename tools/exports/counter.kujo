@@ -874,3 +874,9 @@ export func paint_checked(previous,key,enabled,resume,status) {
     if status!=0 { return [previous,status,null] }
     return [previous,0,["ready"]]
 }
+
+// @abi paint_bound -99 ->i64 pool_bound i64
+export func paint_bound(state,n) { return [state,n,n] }
+
+// @abi paint_unbound -1 pool_bound owned_bytes
+export func paint_unbound(state,live) { return [state,live,9223372036854775807] }

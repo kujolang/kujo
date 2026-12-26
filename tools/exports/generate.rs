@@ -141,6 +141,13 @@ macro_rules! export_state {
             }
             _ => panic!("unsupported result {kind}"),
         };
+        let pool_bound = fields.clone().next() == Some("pool_bound");
+        if pool_bound {
+            fields.next();
+            assert!(shared && matches!(kind, "i32" | "i64"), "pool_bound needs a shared integer export");
+            assert!(fields.clone().all(|arg| matches!(arg, "owned_bytes" | "i32" | "i64")),
+                "pool_bound accepts only scalar integers or owned_bytes");
+        }
         let mut invoke = "invoke_once";
         let force_status = fields.clone().next() == Some("dispatch_status");
         if force_status || fields.clone().next() == Some("dispatch") {
@@ -803,7 +810,10 @@ macro_rules! export_state {
             );
         }
         let typed;
-        let invoke_kind = if let Some(vector) = string_vector {
+        let invoke_kind = if pool_bound {
+            typed = format!("\"pool_bound:{kind}\"");
+            typed.as_str()
+        } else if let Some(vector) = string_vector {
             assert_eq!(kind, "i32", "outstrings requires an i32 status");
             assert!(matches!(invoke, "invoke_once" | "invoke_vectors" | "invoke_visitors"));
             let skip = layout.replace('v', "y");

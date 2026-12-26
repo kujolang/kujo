@@ -277,6 +277,8 @@ static int blue(void *user, char **message, const struct colors *api) {
 extern void *paint_resize(void *,long long);
 extern long long paint_size(const void *);
 extern long long paint_total(void);
+extern long long paint_bound(long long);
+extern int paint_unbound(void);
 extern int paint_counts(int,int*,long long*);
 extern int paint_metrics(int,long long*,long long*,long long*);
 extern void paint_release(void *);
@@ -779,6 +781,18 @@ int main(void) {
     assert(paint_metrics(2,&peak,&blocks,&request)==0);
     assert(peak==16 && blocks==2 && request==0);
     assert(paint_metrics(0,NULL,&blocks,NULL)==0 && blocks==0);
+    assert(paint_bound(16)==16);
+    char *swatch=paint_copy("violet");
+    void *pad=paint_resize(NULL,8);
+    assert(swatch && pad && paint_total()==16);
+    assert(!paint_copy("red") && !paint_resize(pad,9));
+    assert(paint_size(pad)==8 && !strcmp(swatch,"violet"));
+    assert(paint_bound(-2)==-99 && !paint_resize(NULL,1));
+    assert(paint_bound(0)==0 && paint_total()==16);
+    paint_release(swatch);
+    paint_release(pad);
+    assert(!paint_total() && !paint_resize(NULL,1));
+    assert(!paint_unbound());
     void *raw=paint_resize(NULL,19);
     assert(raw && paint_size(raw)>=19);
     int live=-19; long long total=-31;
