@@ -1,5 +1,7 @@
 # Skipping path and output work on Linux grep misses
 
+See the [file read and worker follow-up](grep-refills.md).
+
 This follows the [directory measurements](grep-streaming-directories.md).
 The baseline is perf/grep-warm 3f7b748b, the same runtime as e7a186f6.
 The change is 05cc9c1b. The rawgrep and Kujo binaries, Linux 7.3
