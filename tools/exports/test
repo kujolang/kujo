@@ -673,6 +673,11 @@ static int tint_expand(void *key,const char *name,int n,char *out){
 }
 extern int paint_choose(void*,int(*)(void*,const char*),int(*)(void*,int,void*),void*);
 extern int paint_expired(void*);
+static int accept_paint(void *ctx,const void *data,int n) {
+    int *calls=ctx;
+    assert(n==3 && !memcmp(data,(unsigned char[]){0,255,7},3));
+    return ++*calls==2 ? -37 : 0;
+}
 static int choose_label(void *ctx,const char *text){
     assert(!strcmp(text,"blue"));
     ++*(int*)ctx;
@@ -1032,6 +1037,10 @@ int main(void) {
         assert(paint_total()==before);
         extern int paint_palette_bytes(int,int*,void**);
         extern int paint_swatches(int,int*,const void*,int,const char*,int);
+        extern int paint_send(void*,int(*)(void*,const void*,int),void*);
+        int calls=0;
+        assert(paint_send(&calls,NULL,&calls)==21 && calls==0);
+        assert(paint_send(&calls,accept_paint,&calls)==-37 && calls==2);
         int visits=0;
         assert(paint_choose(&visits,choose_label,choose_tint,&visits)==39 && visits==2);
         assert(paint_expired(&visits)==-71 && visits==2);

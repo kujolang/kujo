@@ -949,3 +949,13 @@ export func paint_tint_packet(state,key,predicate) {
 export func paint_tint_packet_resume(state,key,answer) {
     return [state,answer,bytes([5,0,8]),3]
 }
+
+// @abi paint_send -71 continuations handle byte_sink handle
+export func paint_send(state,key,sink,user,unused,resume,status) {
+    if sink==0 { return [state,21] }
+    if status!=0 { return [state,status] }
+    if resume==2 { return [state,0] }
+    mut count:=1
+    if resume!=null { count=resume+1 }
+    return [state,[sink,key,[[user,bytes([0,255,7])],count]]]
+}

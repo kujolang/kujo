@@ -1231,3 +1231,11 @@ and allocates nothing. Otherwise it initializes both to zero and
 returns an owned copy for nonempty bytes. Free it using release_owned.
 The paint_tint_packet fixture checks callbacks, malformed counts,
 embedded zeroes and all four destination combinations.
+
+The scoped `byte_sink` parameter on a `continuations handle` export
+accepts an int callback with a user pointer, const void pointer and int
+byte count. Send [token, owner, [[user, bytes], cursor]]. The caller
+may read the exact binary span during the callback. The host keeps the
+bytes alive through reentry and forwards the signed status unchanged.
+The token expires on return. paint_send checks repeated delivery, embedded
+zeros, a null callback and a negative stop status.

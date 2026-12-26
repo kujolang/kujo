@@ -867,6 +867,7 @@ type Expand = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8, i32, *mut i
 type Poll = unsafe extern "C" fn(*mut std::ffi::c_void) -> i32;
 type Progress = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32;
 type Initializer = unsafe extern "C" fn(*mut std::ffi::c_void, *mut *mut i8, *const std::ffi::c_void) -> i32;
+type ByteSink = unsafe extern "C" fn(NativeObject, *const std::ffi::c_void, i32) -> i32;
 type NamedPredicate = unsafe extern "C" fn(NativeObject, *const i8) -> i32;
 type TaggedObject = unsafe extern "C" fn(NativeObject, i32, NativeObject) -> i32;
 type TaggedEvent =
@@ -903,6 +904,7 @@ enum Registered {
     CodeNotice(CodeNotice),
     Notice(Notice),
     Initializer(Initializer, usize),
+    ByteSink(ByteSink),
     NamedPredicate(NamedPredicate),
     TaggedObject(TaggedObject),
     TaggedEvent(TaggedEvent),
@@ -982,7 +984,7 @@ std::thread_local! {
 struct CallVisitor(i64);
 impl CallVisitor {
     fn enter(token: i64, callback: Option<Registered>) -> Option<Self> {
-        if let Some(cb @ (Registered::Destructor(_) | Registered::NamedPredicate(_) | Registered::TaggedObject(_))) = callback {
+        if let Some(cb @ (Registered::Destructor(_) | Registered::ByteSink(_) | Registered::NamedPredicate(_) | Registered::TaggedObject(_))) = callback {
             CALL_VISITORS.with(|stack| stack.borrow_mut().push((token, cb)));
         } else if token != 0 {
             return None;
@@ -1437,6 +1439,13 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
         Registered::Child(_) | Registered::Number(_) | Registered::Field(_)
         | Registered::VectorI64(_) | Registered::Batch(_) | Registered::Resolver(_) => return None,
         Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
+        Registered::ByteSink(send) => {
+            let [Value::Int(user), Value::Bytes(data)] = items else { return None };
+            let length = i32::try_from(data.len()).ok()?;
+            // The immutable value is held by this frame across reentry.
+            let rc = unsafe { send(*user as usize as *mut _, data.as_ptr().cast(), length) };
+            return Some(Some(i64::from(rc)));
+        }
         Registered::NamedPredicate(test) => {
             let [Value::Int(user), Value::Str(label)] = items else { return None };
             let label = std::ffi::CString::new(label.as_bytes()).ok()?;
