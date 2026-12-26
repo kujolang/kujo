@@ -1,5 +1,7 @@
 # Linux grep directory and worker measurements
 
+See the [follow-up on skipping paths for misses](grep-stream-probe.md).
+
 This follow-up to [batched reads](grep-batched-io.md) starts at e26ffc79
 and tests e7a186f6 on perf/grep-warm. The goal is at least 20% lower
 mean elapsed time than each rawgrep mode on each query, also under 46 ms.
