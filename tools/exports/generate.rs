@@ -396,6 +396,7 @@ macro_rules! export_state {
                             "child" => "Child",
                             "number" => "Number",
                             "field" => "Field",
+                            "vector_i64" => "VectorI64",
                             "batch" => "Batch",
                             "resolver" => "Resolver",
                             "frame" => "Frame",

@@ -468,6 +468,7 @@ struct palette_methods {
     int (*batch)(void *,int,const char *,int,void **);
     int (*field)(void *,void *,int);
     int (*number)(void *,int64_t *);
+    int (*mix)(void *,int,void **,int64_t *);
 };
 extern int palette_tools(void *,const struct palette_methods *);
 extern int palette_apply(void *,void *);
@@ -494,8 +495,15 @@ static int sample_number(void *p,int64_t *out){
     *out=-9007199254740993LL;
     return 8;
 }
+static int mix_colors(void *p,int n,void **v,int64_t *out){
+    assert(p==&sample && !*out && palette_size(NULL)==-2);
+    if(n==0){ assert(!v); *out=-9007199254740993LL; return 0; }
+    assert(n==3 && v[0]==&workshop && !v[1] && v[2]==p);
+    *out=INT64_MAX;
+    return 9;
+}
 static void check_methods(void){
-    struct palette_methods methods={begin_sample,sample_batch,sample_field,sample_number};
+    struct palette_methods methods={begin_sample,sample_batch,sample_field,sample_number,mix_colors};
     assert(!palette_tools(&workshop,&methods));
     assert(palette_apply(&ink,&ink)==-1);
     assert(palette_apply(&workshop,NULL)==17);

@@ -664,7 +664,7 @@ export func swatch_render_resume(state,key,result) {
     return [state[0],0]
 }
 
-// @abi palette_tools -1 handle callbacks:child@0,batch@1,field@2,number@3
+// @abi palette_tools -1 handle callbacks:child@0,batch@1,field@2,number@3,vector_i64@4
 export func palette_tools(state,owner,ops) { return [[state,ops,0],0] }
 
 // @abi palette_apply -1 dispatch_status handle handle
@@ -685,7 +685,13 @@ export func palette_apply_resume(state,owner,value) {
     if state[2] == 2 && value == 7 {
         return [[state[0],ops,3,child],[ops[4],owner,[owner,child]]]
     }
-    if state[2] == 3 && value == [8,-9007199254740993] { return [state[0],0] }
+    if state[2] == 3 && value == [8,-9007199254740993] {
+        return [[state[0],ops,4,child],[ops[5],owner,[owner,child,[owner,0,child]]]]
+    }
+    if state[2] == 4 && value == [9,9223372036854775807] {
+        return [[state[0],ops,5,child],[ops[5],owner,[owner,child,[]]]]
+    }
+    if state[2] == 5 && value == [0,-9007199254740993] { return [state[0],0] }
     return [state,-2]
 }
 

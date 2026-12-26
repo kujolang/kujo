@@ -821,6 +821,7 @@ type Number = unsafe extern "C" fn(NativeObject, *mut i64) -> i32;
 type OwnerInt = Number;
 type OwnerReal = unsafe extern "C" fn(NativeObject, *mut f64) -> i32;
 type Field = unsafe extern "C" fn(NativeObject, NativeObject, i32) -> i32;
+type VectorI64 = unsafe extern "C" fn(NativeObject, i32, *mut NativeObject, *mut i64) -> i32;
 type Batch = unsafe extern "C" fn(NativeObject, i32, *const i8, i32, *mut NativeObject) -> i32;
 type Resolver = unsafe extern "C" fn(
     NativeObject, i32, *const i8, *mut Option<Visitor>, *mut NativeObject,
@@ -883,6 +884,7 @@ enum Registered {
     Child(Child),
     Number(Number),
     Field(Field),
+    VectorI64(VectorI64),
     Batch(Batch),
     Resolver(Resolver),
     Frame(Frame),
@@ -920,6 +922,7 @@ impl Registered {
             (Self::Child(a), Self::Child(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Number(a), Self::Number(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Field(a), Self::Field(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::VectorI64(a), Self::VectorI64(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Batch(a), Self::Batch(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Resolver(a), Self::Resolver(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Frame(a), Self::Frame(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1078,6 +1081,12 @@ fn dispatch_frame(callback: Frame, owner: i64, ctx: i64, items: &[Value]) -> Opt
     }
     Some(Value::Array(vec![Value::Int(i64::from(code)),Value::Bytes(result.into())].into()))
 }
+fn object_handles(handles: &[Value]) -> Option<Vec<NativeObject>> {
+    handles.iter().map(|item| match item {
+        Value::Int(h) => Some(*h as usize as NativeObject),
+        _ => None,
+    }).collect()
+}
 // Object methods are invoked without retaining a borrow of the registry.
 // The native plugin owns each object and all of its backing storage.
 fn object_method(callback: Registered, items: &[Value]) -> Option<Value> {
@@ -1104,6 +1113,14 @@ fn object_method(callback: Registered, items: &[Value]) -> Option<Value> {
             };
             return Some(Value::Int(i64::from(status)));
         }
+        (Registered::VectorI64(send), [Value::Array(handles)]) => {
+            let n = i32::try_from(handles.len()).ok()?;
+            let mut pointers = object_handles(handles)?;
+            let ptr = if n == 0 { std::ptr::null_mut() } else { pointers.as_mut_ptr() };
+            let mut number = 0;
+            let status = unsafe { send(object, n, ptr, &mut number) };
+            (status, number)
+        }
         (Registered::Batch(send), [Value::Int(tag), label, Value::Array(handles)]) => {
             let text = match label {
                 Value::Null => None,
@@ -1111,10 +1128,7 @@ fn object_method(callback: Registered, items: &[Value]) -> Option<Value> {
                 _ => return None,
             };
             let name = text.as_ref().map_or(std::ptr::null(), |s| s.as_ptr().cast());
-            let mut pointers = handles.iter().map(|item| match item {
-                Value::Int(h) => Some(*h as usize as NativeObject),
-                _ => None,
-            }).collect::<Option<Vec<_>>>()?;
+            let mut pointers = object_handles(handles)?;
             let n = i32::try_from(pointers.len()).ok()?;
             let ptr = if n == 0 { std::ptr::null_mut() } else { pointers.as_mut_ptr() };
             let status = unsafe { send(object, i32::try_from(*tag).ok()?, name, n, ptr) };
@@ -1164,7 +1178,7 @@ fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>
             return Some(Some(resolve_visitor(*token, *owner, lookup, args)?));
         }
         if let Some((key, method @ (Registered::Child(_) | Registered::Number(_)
-            | Registered::Field(_) | Registered::Batch(_)))) = cb {
+            | Registered::Field(_) | Registered::VectorI64(_) | Registered::Batch(_)))) = cb {
             if key != *owner { return None; }
             return Some(Some(object_method(method,args)?));
         }
@@ -1393,7 +1407,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             })));
         }
         Registered::Child(_) | Registered::Number(_) | Registered::Field(_)
-        | Registered::Batch(_) | Registered::Resolver(_) => return None,
+        | Registered::VectorI64(_) | Registered::Batch(_) | Registered::Resolver(_) => return None,
         Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::TaggedEvent(send) => {
             let [Value::Int(tag), Value::Int(user), Value::Int(object), payload] = items else {
