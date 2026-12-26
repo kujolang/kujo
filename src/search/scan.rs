@@ -414,6 +414,11 @@ impl Matcher {
         matches!(&self.engine, Engine::Literals { .. } | Engine::Regex { candidates: Some(_), .. })
     }
 
+    #[cfg(unix)]
+    pub(super) fn excludes_file(&self, bytes: &[u8]) -> bool {
+        self.has_prefilter() && !self.multiline && self.candidate_start(bytes).is_none()
+    }
+
     fn candidate_start(&self, input: &[u8]) -> Option<usize> {
         match &self.engine {
             Engine::Literals { matcher, .. } => matcher.first(input).map(|span| span.start),

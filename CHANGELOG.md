@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Stream ordinary Linux grep searches on wide directory trees and skip
+  line counting for numbered searches when a complete file lacks a
+  required literal. Both optimizations work without a cache or watcher.
 - Speed up line searches for regexes with required literal suffixes. Add
   optional Linux grep reuse for repeated queries on trusted source trees.
   See the [search guide](docs/search/usage.md) for limits and invalidation.

@@ -1540,6 +1540,23 @@ fn search_file(
     search_source(file, config, format, matcher, out, source, mapped_layout, start)
 }
 
+struct OutputScan<'a, F>(Option<&'a Matcher>, F);
+
+impl<F: FnOnce(&mut dyn io::BufRead) -> io::Result<ScanStats>> input::CliScan<ScanStats>
+    for OutputScan<'_, F>
+{
+    #[cfg(unix)]
+    fn complete_miss(&self, prefix: &[u8]) -> Option<ScanStats> {
+        self.0?
+            .excludes_file(prefix)
+            .then(|| ScanStats { bytes: prefix.len() as u64, ..ScanStats::default() })
+    }
+
+    fn scan(self, reader: impl io::BufRead) -> io::Result<ScanStats> {
+        input::CliScan::scan(input::DynamicScan(self.1), reader)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn search_source(
     file: &SearchFile,
@@ -1727,12 +1744,19 @@ fn search_source(
             },
         )
     } else {
+        let filter = (plain_output
+            && format.lines
+            && !file.explicit
+            && !config.invert
+            && !config.stats
+            && !convert_binary)
+            .then_some(matcher);
         input::with_cli_reader(
             &mut source,
             config.encoding.as_deref(),
             config.max_bytes,
             convert_binary,
-            input::DynamicScan(|reader: &mut dyn io::BufRead| {
+            OutputScan(filter, |reader: &mut dyn io::BufRead| {
                 let reader = input::BinaryReader::new(reader, binary_records, &binary_offset);
                 if plain_output {
                     use std::ops::ControlFlow::{Break, Continue};

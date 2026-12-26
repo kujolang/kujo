@@ -86,6 +86,12 @@ impl CliBuffers {
 }
 
 pub(super) trait CliScan<T> {
+    /// A result valid only if this untranscoded prefix is the entire file.
+    #[cfg(unix)]
+    fn complete_miss(&self, _prefix: &[u8]) -> Option<T> {
+        None
+    }
+
     // Count-only scans revisit less data between refills than formatters.
     #[cfg(unix)]
     fn read_capacity(&self) -> usize {
@@ -137,6 +143,19 @@ pub(super) fn with_cli_reader<T>(
                 };
                 let (window, _) = buffers.window(size);
                 if let Some(reader) = AutoFileReader::new(file, window, preserve_binary_probe) {
+                    // The size hint and a short read cannot prove EOF. If the
+                    // probe sees more bytes, resume at the original position.
+                    if reader.offset == *length && reader.prefetched < ordinary {
+                        if let Some(miss) = scan.complete_miss(&reader.buffer[..reader.prefetched])
+                        {
+                            if matches!(
+                                AutoFileReader::read_at(file, &mut [0], reader.offset),
+                                Ok(0)
+                            ) {
+                                return Ok(miss);
+                            }
+                        }
+                    }
                     return scan.scan(reader);
                 }
             }
