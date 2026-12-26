@@ -794,3 +794,22 @@ export func transfer_paints(state,source,destination) {
     if destination == 0 { return [state,7] }
     return [state,0]
 }
+
+// @abi paint_palette -71 continuations i32 outstrings out32 outowned
+export func paint_palette(state,mode,callback,cursor,status) {
+    if callback || cursor != null || status != 0 { return [state,-2,null,0,null] }
+    if mode == 1 { return [state,0,[],0,null] }
+    if mode == 2 { return [state,3,null,0,"unknown palette"] }
+    if mode == 3 { return [state,0,["red",17],2,null] }
+    if mode == 4 { return [state,0,["red"],2147483648,null] }
+    if mode == 5 { return [state,0,["red"],1,"conflict"] }
+    return [state,0,["blue",null,"",bytes([255,0,66]),"π"],5,null]
+}
+
+// @abi paint_checked -1 continuations handle outstrings
+export func paint_checked(previous,key,enabled,resume,status) {
+    if resume == null { return [previous,[previous[0],key,[[previous[1]],"resumed"]]] }
+    if enabled || resume!="resumed" { return [previous,-1,null] }
+    if status!=0 { return [previous,status,null] }
+    return [previous,0,["ready"]]
+}

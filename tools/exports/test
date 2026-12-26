@@ -816,6 +816,12 @@ int main(void) {
     int checks=0;
     on_paint_cancel(owner,cancel_paint,&checks);
     assert(poll_paint(owner)==0 && poll_paint(owner)==-71 && checks==2);
+    extern int paint_checked(void *,char ***);
+    char **checked=NULL;
+    checks=0;
+    assert(!paint_checked(owner,&checked) && checked && !strcmp(checked[0],"ready"));
+    paint_release(checked);
+    assert(paint_checked(owner,&checked)==-71 && !checked && checks==2);
     on_paint_cancel(owner,NULL,NULL);
     assert(!poll_paint(owner) && checks==2 && !release_brush(owner));
     assert(!on_progress(owner,progress) && percentage(owner)==4);
@@ -861,6 +867,28 @@ int main(void) {
         extern int paint_caption(int,char**,int*);
         extern int paint_report(int(*)(void*,int,char**,char**),void*,char**);
         long long before=paint_total();
+        extern int paint_palette(int,char***,int*,char**);
+        char **v=NULL,**w=NULL,*failure=NULL;
+        int count=-1;
+        assert(!paint_palette(0,&v,&count,&failure) && count==5 && v && !failure);
+        assert(!strcmp(v[0],"blue") && !v[1] && !*v[2] && !strcmp(v[4],"π") && !v[5]);
+        assert((unsigned char)v[3][0]==255 && !v[3][1] && v[3][2]=='B' && !v[3][3]);
+        v[0][0]='B';
+        assert(!paint_palette(1,&w,NULL,NULL) && w && !w[0] && !strcmp(v[0],"Blue"));
+        paint_release(w);
+        assert(paint_palette(2,&w,&count,&failure)==3 && !w && !count);
+        assert(!strcmp(failure,"unknown palette"));
+        paint_release(failure);
+        assert(!paint_palette(0,NULL,&count,NULL) && count==5);
+        assert(paint_palette(2,NULL,NULL,NULL)==3);
+        for(int i=3;i<=5;i++){
+            w=(char**)1;
+            assert(paint_palette(i,&w,&count,&failure)==-71 && !w && !count && !failure);
+        }
+        assert(paint_palette(3,NULL,NULL,NULL)==-71);
+        assert(paint_total()==before+paint_size(v));
+        paint_release(v);
+        assert(paint_total()==before);
         char *a=(char*)1,*b=NULL;
         int number=-1;
         assert(!paint_caption(1,&a,&number) && !a && number==10);

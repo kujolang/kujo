@@ -407,8 +407,9 @@ fn invoke_once(
         };
         if let Some(layout) = kind.strip_prefix("outputs:") {
             i32::try_from(code).ok()?;
-            let values = typed_outputs(layout, &result[2..])?;
-            host.state = result[0].clone();
+            let values = typed_outputs(layout, &result[2..], || {
+                host.state = result[0].clone();
+            })?;
             return Some((code, values));
         }
         let values = result[2..]
@@ -537,18 +538,67 @@ fn edited_bytes(owner: i64) -> Value {
     })
 }
 // Check the entire tuple before replacing any previously returned address.
-fn typed_outputs(layout: &str, fields: &[Value]) -> Option<Vec<i64>> {
+fn string_cell(item: &Value) -> Option<Option<&[u8]>> {
+    match item {
+        Value::Null => Some(None),
+        Value::Str(s) => Some(Some(s.as_bytes())),
+        Value::Bytes(b) => Some(Some(b.as_slice())),
+        _ => None,
+    }
+}
+
+// One allocation holds an aligned, NULL-terminated pointer array followed
+// by the writable string payloads. Null cells occupy only a pointer slot.
+fn owned_strings(items: &[Value], discard: bool) -> Option<i64> {
+    let head = items.len().checked_add(1)?.checked_mul(std::mem::size_of::<usize>())?;
+    let mut size = head;
+    for item in items {
+        if let Some(bytes) = string_cell(item)? {
+            size = size.checked_add(bytes.len())?.checked_add(1)?;
+        }
+    }
+    if discard { return Some(0); }
+    let address = owned_resize(0, i64::try_from(size).ok()?, None)?;
+    let base = address as usize as *mut u8;
+    let mut offset = head;
+    for (i, item) in items.iter().enumerate() {
+        if let Some(bytes) = string_cell(item)? {
+            // SAFETY: the newly allocated zeroed block is private until
+            // return. The checked first pass reserves all pointer slots,
+            // each payload and terminator. No foreign memory is read.
+            unsafe {
+                let cell = base.add(offset);
+                base.cast::<*mut u8>().add(i).write_unaligned(cell);
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), cell, bytes.len());
+            }
+            offset += bytes.len() + 1;
+        }
+    }
+    Some(address)
+}
+
+fn typed_outputs(layout: &str, fields: &[Value], commit: impl FnOnce()) -> Option<Vec<i64>> {
     if layout.len() != fields.len() {
         return None;
     }
     let mut keys = std::collections::BTreeSet::new();
     let mut values = Vec::with_capacity(fields.len());
+    let mut vector = None;
+    let mut string_present = false;
     let mut owned = None;
     for (tag, field) in layout.bytes().zip(fields) {
         let value = match (tag, field) {
-            (b'a' | b'x', Value::Null | Value::Int(0)) | (b'x', Value::Str(_)) => 0,
+            (b'a' | b'x', Value::Null | Value::Int(0)) => 0,
+            (b'x', Value::Str(_)) => { string_present = true; 0 }
             (b'a', Value::Str(text)) => {
+                string_present = true;
                 owned = Some((values.len(), text.as_bytes()));
+                0
+            }
+            (b'v' | b'y', Value::Null) => 0,
+            (b'v' | b'y', Value::Array(items)) => {
+                for item in items.iter() { string_cell(item)?; }
+                vector = Some((values.len(), items.as_slice(), tag == b'y'));
                 0
             }
             (b'd', Value::Float(n)) => n.to_bits() as i64,
@@ -569,13 +619,19 @@ fn typed_outputs(layout: &str, fields: &[Value]) -> Option<Vec<i64>> {
         };
         values.push(value);
     }
-    // Reserve only after validating the complete result, and before
-    // changing retained slots. The generator permits one owned string.
+    // A valid completed operation may have invoked external callbacks.
+    // Retain its state even if the output allocation subsequently fails.
+    if vector.is_some() && string_present { return None; }
+    commit();
+    if let Some((index, items, discard)) = vector {
+        values[index] = owned_strings(items, discard)?;
+    }
     if let Some((index, bytes)) = owned {
         let size = i64::try_from(bytes.len()).ok()?.checked_add(1)?;
         values[index] = owned_resize(0, size, Some(bytes))?;
     }
-    for (value, field) in values.iter_mut().zip(fields) {
+    for ((value, field), tag) in values.iter_mut().zip(fields).zip(layout.bytes()) {
+        if tag != b'b' { continue; }
         if let Value::Array(item) = field {
             *value = pin_data(&item[0], &item[1], &item[2], true)?;
         }

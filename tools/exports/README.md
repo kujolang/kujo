@@ -1021,3 +1021,24 @@ the original record retires registration tokens while existing objects retain
 their callbacks. Other missing methods, stale ids and invalid arguments select the
 export fallback. The tint fixture in `tools/exports/test` covers these lifetimes,
 binary data, large offsets, nested release and callback status propagation.
+
+### Writable string vectors
+
+An i32 status export can use one `outstrings` argument for a nullable
+`char ***`. Return a Kujo array of strings, bytes and nulls in its
+corresponding output field. Each string or byte payload gains a final zero.
+The vector has a trailing null pointer. Supply a separate count when
+interior null cells are possible. An empty array transfers a non-null
+vector of length zero, and null transfers no allocation. A null destination
+checks the complete array without allocating. Optional `outowned` can
+report an error instead of a vector. Supply at most one non-null payload.
+
+Release the original vector once using a `release_owned` export. The
+strings and slots share its lifetime and must never be resized or freed
+separately. The bridge validates sizes and field types before transfer.
+
+Place `continuations` before the inputs to resume registered visitor events
+on the invocation stack without adding a foreign callback argument. As
+with `vectors`, the Kujo function receives three extra inputs. The callback
+flag is false, followed by the continuation (initially null) and visitor
+status (initially zero). See `paint_palette` in counter.kujo for an example.

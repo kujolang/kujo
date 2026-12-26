@@ -161,6 +161,12 @@ macro_rules! export_state {
             invoke = "invoke_synchronized";
         }
         let mut extra = if force_status { "Some(())" } else { "None" }.to_string();
+        if fields.clone().next() == Some("continuations") {
+            fields.next();
+            assert_eq!(invoke, "invoke_once");
+            invoke = "invoke_vectors";
+            extra = "None,std::ptr::null_mut()".to_string();
+        }
         let mut slot = None;
         let mut span_index = None;
         let mut lease = None;
@@ -168,6 +174,7 @@ macro_rules! export_state {
         let mut inputs = Vec::new();
         let mut outputs = Vec::new();
         let mut layout = String::new();
+        let mut string_vector = None;
         let mut owned_output = None;
         let mut init = String::new();
         let mut store = String::new();
@@ -665,6 +672,20 @@ macro_rules! export_state {
                     );
                     "*mut std::ffi::c_void"
                 }
+                "outstrings" => {
+                    assert!(string_vector.is_none(), "one outstrings per export");
+                    string_vector = Some(arg.clone());
+                    let index = outputs.len();
+                    outputs.push(arg.clone());
+                    layout.push('v');
+                    init += &format!(
+                        "if !{arg}.is_null() {{unsafe {{ {arg}.write(std::ptr::null_mut()); }} }}"
+                    );
+                    store += &format!(
+                        "if !{arg}.is_null() {{unsafe {{ {arg}.write(values[{index}] as usize as *mut *mut i8); }} }}"
+                    );
+                    "*mut *mut *mut i8"
+                }
                 "outowned" => {
                     assert!(owned_output.is_none(), "one outowned per export");
                     owned_output = Some(arg.clone());
@@ -748,7 +769,22 @@ macro_rules! export_state {
             );
         }
         let typed;
-        let invoke_kind = if let Some(arg) = owned_output {
+        let invoke_kind = if let Some(vector) = string_vector {
+            assert_eq!(kind, "i32", "outstrings requires an i32 status");
+            assert!(matches!(invoke, "invoke_once" | "invoke_vectors" | "invoke_visitors"));
+            let skip = layout.replace('v', "y");
+            typed = if let Some(text) = owned_output {
+                let both = skip.replace('a', "x");
+                let vector_only = layout.replace('a', "x");
+                format!(r#"match ({vector}.is_null(),{text}.is_null()) {{
+                    (true,true)=>"outputs:{both}",(false,true)=>"outputs:{vector_only}",
+                    (true,false)=>"outputs:{skip}",(false,false)=>"outputs:{layout}"
+                }}"#)
+            } else {
+                format!(r#"if {vector}.is_null() {{"outputs:{skip}"}} else {{"outputs:{layout}"}}"#)
+            };
+            typed.as_str()
+        } else if let Some(arg) = owned_output {
             assert_eq!(kind, "i32", "outowned requires an i32 status");
             assert!(matches!(invoke, "invoke_once" | "invoke_vectors" | "invoke_visitors"));
             // Select a static layout per destination. A discarded string
