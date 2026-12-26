@@ -580,7 +580,7 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn streaming_probe_forwards_only_candidates_and_preserves_the_reader() {
+    fn streaming_probe_rejects_only_complete_misses_and_preserves_the_reader() {
         use crate::search::{Matcher, PatternOptions};
         use std::io::Read;
 
@@ -588,7 +588,10 @@ mod tests {
         let root = tmp.path();
         fixture(root, "nested/miss", "a long enough miss").unwrap();
         fixture(root, "nested/hit", "first\nneedle\n").unwrap();
-        fs::write(root.join("nested/medium"), vec![b'x'; 60_000]).unwrap();
+        let window = super::super::input::BUFFER_CAPACITY + super::super::input::BOM_PROBE;
+        fs::write(root.join("nested/medium"), vec![b'x'; window - 1]).unwrap();
+        let beyond = vec![b'x'; window + 1];
+        fs::write(root.join("nested/beyond"), &beyond).unwrap();
         let mut late = vec![b'x'; 100_000];
         late.extend_from_slice(b"needle");
         fs::write(root.join("nested/late"), &late).unwrap();
@@ -619,6 +622,7 @@ mod tests {
         assert_eq!(
             files,
             [
+                (root.join("nested/beyond"), beyond),
                 (root.join("nested/bom"), b"needle".to_vec()),
                 (root.join("nested/hit"), b"first\nneedle\n".to_vec()),
                 (root.join("nested/late"), late)
