@@ -1295,3 +1295,27 @@ input returns -1, dispose the rejected input and then retire the old lease.
 Other nonzero statuses keep the old lease and dispose the rejected input. The caller sees
 a void return. See paint_single_input and paint_erase for replacement, refusal
 and conditional release. Dispose the owner before unloading callback code.
+
+### Private reservations and owned string handoff
+
+For direct shared exports, `pool_reserve` after `->handle`, `->void` or
+`->i64` uses a Kujo result of
+`[state, code, key, byte_count, error_state, error_code, retire]`.
+Nonzero signed keys address private, unexposed storage in one namespace
+per library. The caller must use unique keys and explicitly retire them.
+Zero length releases storage, including on an absent key. Key zero
+is allowed only for zero length. A nonzero `retire` also releases a
+different slot, on either success or allocation failure. Growth checks the
+shared owned-pool bound before any retirement. Failure destroys the old
+reservation and commits the supplied error state and code. Count, bytes
+and peak samples include reservations. The actual C allocator addresses
+are never accepted as private identifiers by the release/resize APIs.
+
+`->owned pool_take` accepts `[state, text_or_bytes_or_null, key, retire]`.
+The payload plus one trailing zero must fit the reserved eight-byte-rounded
+extent. Oversize or absent storage fails without publishing the new state or
+retiring storage. A null payload discards the reservation and returns NULL.
+Success moves an already charged block into ordinary caller ownership,
+even under a subsequently lowered bound. The optional sibling slot is
+retired on success. There is no growth or request for a new block on
+handoff. Neither effect bounds VM temporaries or host metadata.

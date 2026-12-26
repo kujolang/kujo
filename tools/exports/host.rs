@@ -253,12 +253,23 @@ export_state! {static INSTANCE:RefCell<Option<Instance>>=const{RefCell::new(None
 // foreign address. Moving the Vec header does not move the backing store.
 struct OwnedPool {
     bound: u64,
+    private: std::collections::BTreeMap<i64, Vec<u64>>,
     blocks: std::collections::BTreeMap<usize, Vec<u64>>,
     bytes: usize,
     peaks: [usize; 3],
 }
 
 impl OwnedPool {
+    fn retire(&mut self, key: i64) {
+        if let Some(data) = self.private.remove(&key) {
+            self.bytes -= data.len() * 8;
+        }
+    }
+    fn record_peak(&mut self, bytes: usize) {
+        self.peaks[0] = self.peaks[0].max(self.bytes);
+        self.peaks[1] = self.peaks[1].max(self.blocks.len() + self.private.len());
+        self.peaks[2] = self.peaks[2].max(bytes);
+    }
     fn remove(&mut self, key: &usize) -> Option<Vec<u64>> {
         let data = self.blocks.remove(key)?;
         self.bytes -= data.len() * 8;
@@ -268,6 +279,7 @@ impl OwnedPool {
 
 static OWNED: Mutex<OwnedPool> = Mutex::new(OwnedPool {
     bound: u64::MAX,
+    private: std::collections::BTreeMap::new(),
     blocks: std::collections::BTreeMap::new(),
     bytes: 0,
     peaks: [0; 3],
@@ -282,7 +294,7 @@ fn owned_bytes() -> Option<Value> {
 fn owned_sample(mask: i64) -> Option<Value> {
     if !(0..=7).contains(&mask) { return None; }
     let mut pool = OWNED.lock().ok()?;
-    let current = [pool.bytes, pool.blocks.len(), 0];
+    let current = [pool.bytes, pool.blocks.len() + pool.private.len(), 0];
     let mut sample = Vec::with_capacity(6);
     for (i, n) in current.into_iter().enumerate() {
         sample.push(Value::Int(i64::try_from(n).ok()?));
@@ -335,10 +347,64 @@ fn owned_resize(address: usize, length: i64, initial: Option<&[u8]>) -> Option<i
         pool.blocks.insert(key, moved);
     }
     pool.bytes = after;
-    pool.peaks[0] = pool.peaks[0].max(pool.bytes);
-    pool.peaks[1] = pool.peaks[1].max(pool.blocks.len());
-    pool.peaks[2] = pool.peaks[2].max(bytes);
+    pool.record_peak(bytes);
     Some(key as i64)
+}
+
+// Private capacity shares the owned allocation budget, but remains
+// unreachable by address until the producer publishes a completed value.
+fn reserve_private(key: i64, n: i64, retire: i64) -> Option<bool> {
+    let bytes = usize::try_from(n).ok()?;
+    let words = bytes.checked_add(7)? / 8;
+    if (key == 0 && words > 0) || (retire != 0 && retire == key) {
+        return None;
+    }
+    let mut pool = OWNED.lock().ok()?;
+    let before = pool.private.get(&key).map_or(0, |v| v.len() * 8);
+    let after = pool.bytes.checked_sub(before)?.checked_add(words.checked_mul(8)?)?;
+    let mut data = pool.private.remove(&key).unwrap_or_default();
+    pool.bytes -= before;
+    pool.retire(retire);
+    if words > data.len()
+        && (u64::try_from(after).ok()? > pool.bound
+            || data.try_reserve_exact(words - data.len()).is_err())
+    {
+        // Destructive growth failure. Publish the producer's error state.
+        return Some(false);
+    }
+    if words != 0 {
+        data.resize(words, 0);
+        pool.private.insert(key, data);
+        pool.bytes += words * 8;
+        pool.record_peak(bytes);
+    }
+    Some(true)
+}
+
+fn take_private(key: i64, payload: &Value, retire: i64) -> Option<i64> {
+    if retire != 0 && retire == key { return None; }
+    let mut pool = OWNED.lock().ok()?;
+    let src: &[u8] = match payload {
+        Value::Null => {
+            pool.retire(key);
+            pool.retire(retire);
+            return Some(0);
+        }
+        Value::Bytes(b) => b,
+        Value::Str(s) => s.as_bytes(),
+        _ => return None,
+    };
+    if src.len() >= pool.private.get(&key)?.len() * 8 { return None; }
+    let mut data = pool.private.remove(&key)?;
+    // Capacity has already been charged. Never resize during handoff.
+    let ptr = data.as_mut_ptr().cast::<u8>();
+    unsafe {
+        std::ptr::copy_nonoverlapping(src.as_ptr(), ptr, src.len());
+        ptr.add(src.len()).write(0);
+    }
+    pool.retire(retire);
+    pool.blocks.insert(ptr as usize, data);
+    Some(ptr as usize as i64)
 }
 
 fn invoke_once(
@@ -384,6 +450,21 @@ fn invoke_once(
             }
             host.state = state.clone();
             return Some((*code, Vec::new()));
+        }
+        if kind == "pool_reserve" {
+            let [state, Value::Int(code), Value::Int(key), Value::Int(n),
+                 failure, Value::Int(error), Value::Int(retire)] = result.as_slice()
+            else { return None; };
+            let ok = reserve_private(*key, *n, *retire)?;
+            host.state = if ok { state } else { failure }.clone();
+            return Some((if ok { *code } else { *error }, Vec::new()));
+        }
+        if kind == "pool_take" {
+            let [state, value, Value::Int(key), Value::Int(retire)] = result.as_slice()
+            else { return None; };
+            let ptr = take_private(*key, value, *retire)?;
+            host.state = state.clone();
+            return Some((ptr, Vec::new()));
         }
         if kind == "owned_length" {
             let [state, payload, Value::Int(length)] = result.as_slice() else {

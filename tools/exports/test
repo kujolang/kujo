@@ -300,6 +300,8 @@ static int blue(void *user, char **message, const struct colors *api) {
     assert(api->total()>0);
     return 37;
 }
+extern long long swatch_reserve(long long,long long);
+extern char *swatch_take(long long,const char *,long long);
 extern void *paint_resize(void *,long long);
 extern long long paint_size(const void *);
 extern long long paint_total(void);
@@ -856,6 +858,18 @@ int main(void) {
     assert(peak==16 && blocks==2 && request==0);
     assert(paint_metrics(0,NULL,&blocks,NULL)==0 && blocks==0);
     assert(paint_bound(16)==16);
+    assert(swatch_reserve(41,8)==1 && swatch_reserve(42,1)==1);
+    assert(paint_total()==16 && !paint_copy("red"));
+    assert(!swatch_take(41,"overflow",42) && paint_total()==16);
+    assert(paint_bound(0)==0);
+    assert(!swatch_reserve(43,1) && swatch_reserve(42,8)==1);
+    char *saved=swatch_take(41,"blue",42);
+    assert(saved && !strcmp(saved,"blue") && paint_size(saved)==8 && paint_total()==8);
+    assert(!swatch_take(41,"red",0) && !swatch_take(42,"red",0));
+    paint_release(saved);
+    assert(!paint_total() && paint_bound(16)==16);
+    assert(swatch_reserve(41,1)==1 && !swatch_reserve(41,17));
+    assert(!paint_total() && !swatch_take(41,"x",0));
     char *swatch=paint_copy("violet");
     void *pad=paint_resize(NULL,8);
     assert(swatch && pad && paint_total()==16);

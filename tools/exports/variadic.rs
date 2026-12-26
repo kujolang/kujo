@@ -64,6 +64,7 @@ pub fn emit(source: &str) {
             println!("    case 12: return (uintptr_t)va_arg(*ap,unsigned long long *);");
             println!("    default: return 0;\n  }}\n}}");
         }
+        if args.first() == Some(&"pool_reserve") { args.remove(0); }
         let mut params = Vec::new();
         let mut names = Vec::new();
         for (i, t) in args.iter().enumerate() {

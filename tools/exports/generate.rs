@@ -141,6 +141,17 @@ macro_rules! export_state {
             }
             _ => panic!("unsupported result {kind}"),
         };
+        let mut pool_effect = None;
+        if let Some(effect @ ("pool_reserve" | "pool_take")) = fields.clone().next() {
+            fields.next();
+            assert!(shared);
+            if effect == "pool_take" {
+                assert_eq!(kind, "owned");
+            } else {
+                assert!(matches!(kind, "void" | "handle" | "i64"));
+            }
+            pool_effect = Some(effect);
+        }
         let pool_bound = fields.clone().next() == Some("pool_bound");
         if pool_bound {
             fields.next();
@@ -977,7 +988,11 @@ macro_rules! export_state {
             }
         }
         let typed;
-        let invoke_kind = if pool_bound {
+        let invoke_kind = if let Some(effect) = pool_effect {
+            assert!(!pool_bound && invoke == "invoke_once" && outputs.is_empty());
+            typed = format!("{effect:?}");
+            typed.as_str()
+        } else if pool_bound {
             typed = format!("\"pool_bound:{kind}\"");
             typed.as_str()
         } else if layout == "ro" {

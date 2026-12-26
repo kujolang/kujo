@@ -1036,3 +1036,8 @@ export func paint_single_input(state,owner,packet) {
 
 // @abi paint_erase 0 ->void slot0 i32
 export func paint_erase(state,owner,keep) { return [state,keep] }
+
+// @abi swatch_reserve -99 ->i64 pool_reserve i64 i64
+export func swatch_reserve(state,key,n) { return [state,1,key,n,state,0,0] }
+// @abi swatch_take 0 ->owned pool_take i64 utf8 i64
+export func swatch_take(state,key,text,other) { return [state,text,key,other] }
