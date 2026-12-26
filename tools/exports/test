@@ -1018,6 +1018,22 @@ int main(void) {
         assert(paint_total()==before+paint_size(v));
         paint_release(v);
         assert(paint_total()==before);
+        extern int paint_palette_bytes(int,int*,void**);
+        void *packet=NULL;
+        int length=-1;
+        assert(!paint_palette_bytes(0,&length,&packet) && length==4 && packet);
+        assert(!memcmp(packet,(unsigned char[]){0,255,0,128},4));
+        ((unsigned char*)packet)[1]=17;
+        assert(!paint_palette_bytes(0,&length,NULL) && length==4);
+        assert(((unsigned char*)packet)[1]==17);
+        paint_release(packet);
+        for(int i=1;i<=5;i++){
+            packet=(void*)1;length=99;
+            assert(paint_palette_bytes(i,&length,&packet)==(i==1?0:i==4?17:-71));
+            assert(!packet && !length);
+        }
+        assert(paint_palette_bytes(2,NULL,NULL)==-71);
+        assert(paint_total()==before);
         char *a=(char*)1,*b=NULL;
         int number=-1;
         assert(!paint_caption(1,&a,&number) && !a && number==10);

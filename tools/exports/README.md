@@ -1165,3 +1165,17 @@ receives state before the fixed arguments. It can return an empty plan
 to consume nothing. Dispatch a registered token with context pointer,
 integer and text. The NUL-terminated string lasts for that callback.
 See the marker examples in variadic.kujo and the Darwin C fixture in test.
+
+### Owned binary output with status
+
+For a direct i32 export, declare the output pair `out32 outpacket`
+to receive an `int *` byte count and a `void **` destination. The Kujo
+result is `[state,status,count,bytes]`. The count must exactly match the
+byte payload, including embedded zeroes. Zero length permits null and
+produces a null pointer. A null destination still validates the pair but
+does not allocate. A mismatch or allocation failure leaves both outputs
+cleared and returns the declaration fallback. For nonempty data the
+caller owns a writable copy until release through `release_owned`.
+No terminator is appended. Use distinct writable output slots. This
+pair cannot be combined with additional outputs or continuations.
+See paint_palette_bytes in counter.kujo and the dynamic client in test.

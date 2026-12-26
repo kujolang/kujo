@@ -771,6 +771,19 @@ macro_rules! export_state {
                     );
                     "*mut *mut *mut i8"
                 }
+                "outpacket" => {
+                    assert!(owned_output.is_none() && layout == "i", "outpacket requires one preceding out32");
+                    owned_output = Some(arg.clone());
+                    outputs.push(arg.clone());
+                    layout.push('r');
+                    init += &format!(
+                        "if !{arg}.is_null() {{unsafe {{ {arg}.write(std::ptr::null_mut()); }} }}"
+                    );
+                    store += &format!(
+                        "if !{arg}.is_null() {{unsafe {{ {arg}.write(values[1] as usize as *mut std::ffi::c_void); }} }}"
+                    );
+                    "*mut *mut std::ffi::c_void"
+                }
                 "outowned" => {
                     assert!(owned_output.is_none(), "one outowned per export");
                     owned_output = Some(arg.clone());
@@ -856,6 +869,13 @@ macro_rules! export_state {
         let typed;
         let invoke_kind = if pool_bound {
             typed = format!("\"pool_bound:{kind}\"");
+            typed.as_str()
+        } else if layout.contains('r') {
+            assert_eq!(kind, "i32", "packet status");
+            assert_eq!(layout, "ir", "packet length and address only");
+            assert_eq!(invoke, "invoke_once", "packet requires a direct call");
+            let arg = owned_output.expect("packet destination");
+            typed = format!(r#"if {arg}.is_null() {{"outputs:iz"}} else {{"outputs:ir"}}"#);
             typed.as_str()
         } else if let Some(vector) = string_vector {
             assert_eq!(kind, "i32", "outstrings requires an i32 status");

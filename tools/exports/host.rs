@@ -625,6 +625,22 @@ fn owned_strings(items: &[Value], discard: bool) -> Option<i64> {
 }
 
 fn typed_outputs(layout: &str, fields: &[Value], commit: impl FnOnce()) -> Option<Vec<i64>> {
+    // A packet reports a signed byte count, plus a separately owned
+    // binary allocation. Validate both fields even for discarded outputs.
+    if layout == "ir" || layout == "iz" {
+        let [Value::Int(n), data] = fields else { return None };
+        let count = usize::try_from(i32::try_from(*n).ok()?).ok()?;
+        let payload: &[u8] = match data {
+            Value::Null if count == 0 => &[],
+            Value::Bytes(bytes) if bytes.len() == count => bytes,
+            _ => return None,
+        };
+        let ptr = if layout == "ir" && count != 0 {
+            owned_resize(0, *n, Some(payload))?
+        } else { 0 };
+        commit();
+        return Some(vec![*n, ptr]);
+    }
     if layout.len() != fields.len() {
         return None;
     }

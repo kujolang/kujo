@@ -906,3 +906,13 @@ export func paint_unbound(state,live) { return [state,live,9223372036854775807] 
 
 // @abi meter_parent 0 ->handle label_parent
 export func meter_parent(state,parent) { return [state,parent] }
+
+// @abi paint_palette_bytes -71 i32 out32 outpacket
+export func paint_palette_bytes(state,mode) {
+    if mode==1 { return [state,0,0,null] }
+    if mode==2 { return [state,0,3,bytes([1])] }
+    if mode==3 { return [state,0,2,"xy"] }
+    if mode==4 { return [state,17,0,bytes([])] }
+    if mode==5 { return [state,0,-1,null] }
+    return [state,0,4,bytes([0,255,0,128])]
+}
