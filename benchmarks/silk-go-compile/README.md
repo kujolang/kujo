@@ -5,6 +5,31 @@ executable after a one-line edit? This measures local wall time through
 linking, including process startup. Source generation, compiler installation,
 building Kujo itself, Docker and program execution are outside the timer.
 
+## Results on December 26, 2026
+
+Median milliseconds from [54 measured builds](samples.csv), with observed
+minimum and maximum in parentheses. All 63 output checks passed including
+the nine warm-ups.
+
+| Helpers | Kujo experimental | Go | Silk direct |
+| ---: | ---: | ---: | ---: |
+| 0 | 48.5 (45–49) | 487.1 (441–585) | 1,415.1 (1,300–1,531) |
+| 16 | 51.6 (48–55) | 532.5 (488–552) | 1,375.7 (1,362–1,557) |
+| 256 | 105.8 (91–131) | 607.3 (572–658) | 1,555.3 (1,440–1,916) |
+
+Kujo finished first in every round. At 256 helpers, Go took 5.7 times
+as long and Silk took 14.7 times as long by median. Kujo's own median
+more than doubled from the baseline. Most of the absolute gap was already
+present when printing one number. The baseline executables were 430 bytes
+for Kujo, 2,346,657 for Go and 857,040 for Silk. These toolchains package
+very different amounts of runtime support.
+
+The workstation was busy and load varied. The small difference between
+Silk's first two medians falls within the observed variation. These small
+constant-input programs allow folding and inlining. They cannot establish
+compiler throughput on large projects, standard-library parity or runtime
+performance.
+
 ## Workloads
 
 Each program prints a signed integer and a newline. The baseline prints
