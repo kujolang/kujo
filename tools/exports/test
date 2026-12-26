@@ -673,6 +673,12 @@ static int tint_expand(void *key,const char *name,int n,char *out){
 }
 extern int paint_choose(void*,int(*)(void*,const char*),int(*)(void*,int,void*),void*);
 extern int paint_expired(void*);
+static int provide_paint(void *ctx,void *data,int *n) {
+    assert(*n==4 && !memcmp(data,(unsigned char[]){0,0,0,0},4));
+    memcpy(data,(unsigned char[]){5,0,255},3);
+    *n=*(int*)ctx;
+    return *n==2 ? -26 : 0;
+}
 static int accept_paint(void *ctx,const void *data,int n) {
     int *calls=ctx;
     assert(n==3 && !memcmp(data,(unsigned char[]){0,255,7},3));
@@ -1047,6 +1053,13 @@ int main(void) {
         assert(paint_send(&calls,NULL,&calls)==21 && calls==0);
         assert(paint_send(&calls,accept_paint,&calls)==-37 && calls==2);
         extern int paint_brush(void*,int(*)(void*,void*),void*);
+        extern int paint_read(int(*)(void*,void*,int*),void*);
+        int nbytes=3;
+        assert(!paint_read(provide_paint,&nbytes));
+        nbytes=0;assert(paint_read(provide_paint,&nbytes)==10);
+        nbytes=2;assert(paint_read(provide_paint,&nbytes)==-26);
+        nbytes=-1;assert(paint_read(provide_paint,&nbytes)==-71);
+        nbytes=5;assert(paint_read(provide_paint,&nbytes)==-71);
         int brushes=0;
         assert(paint_brush(&calls,NULL,&brushes)==21);
         assert(paint_brush(&calls,choose_brush,&brushes)==-44 && brushes==1);

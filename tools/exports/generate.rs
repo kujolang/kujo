@@ -443,21 +443,25 @@ macro_rules! export_state {
                     extra = format!("{arg},ctx{i}");
                     "Option<PairCallback>"
                 }
-                "named_predicate" | "tagged_object" | "object_predicate" | "byte_sink" => {
-                    assert!(i > 0 && arguments[0] == "handle");
-                    if ty == "byte_sink" {
+                "named_predicate" | "tagged_object" | "object_predicate" | "byte_sink" | "byte_source" => {
+                    let owner = if matches!(ty, "byte_sink" | "byte_source") {
                         assert_eq!(invoke, "invoke_vectors");
+                        // Scoped binary callbacks need no persistent registration.
+                        "0"
                     } else {
+                        assert!(i > 0 && arguments[0] == "handle");
                         assert_eq!(invoke, "invoke_visitors");
-                    }
+                        "a0 as usize as i64"
+                    };
                     let (variant, native) = match ty {
                         "named_predicate" => ("NamedPredicate", "Option<NamedPredicate>"),
                         "object_predicate" => ("ObjectPredicate", "Option<ObjectPredicate>"),
+                        "byte_source" => ("ByteSource", "Option<ByteSource>"),
                         "byte_sink" => ("ByteSink", "Option<ByteSink>"),
                         _ => ("TaggedObject", "Option<TaggedObject>"),
                     };
                     prelude += &format!(
-                        "let cb{i}={arg}.map(Registered::{variant});let token{i}=visitor_token(a0 as usize as i64,cb{i})?;let _scope{i}=CallVisitor::enter(token{i},cb{i})?;"
+                        "let cb{i}={arg}.map(Registered::{variant});let token{i}=visitor_token({owner},cb{i})?;let _scope{i}=CallVisitor::enter(token{i},cb{i})?;"
                     );
                     inputs.push(format!("Value::Int(token{i})"));
                     native

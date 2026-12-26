@@ -867,6 +867,7 @@ type Expand = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8, i32, *mut i
 type Poll = unsafe extern "C" fn(*mut std::ffi::c_void) -> i32;
 type Progress = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32;
 type Initializer = unsafe extern "C" fn(*mut std::ffi::c_void, *mut *mut i8, *const std::ffi::c_void) -> i32;
+type ByteSource = unsafe extern "C" fn(NativeObject, NativeObject, *mut i32) -> i32;
 type ByteSink = unsafe extern "C" fn(NativeObject, *const std::ffi::c_void, i32) -> i32;
 type ObjectPredicate = unsafe extern "C" fn(NativeObject, NativeObject) -> i32;
 type NamedPredicate = unsafe extern "C" fn(NativeObject, *const i8) -> i32;
@@ -905,6 +906,7 @@ enum Registered {
     CodeNotice(CodeNotice),
     Notice(Notice),
     Initializer(Initializer, usize),
+    ByteSource(ByteSource),
     ByteSink(ByteSink),
     ObjectPredicate(ObjectPredicate),
     NamedPredicate(NamedPredicate),
@@ -986,7 +988,7 @@ std::thread_local! {
 struct CallVisitor(i64);
 impl CallVisitor {
     fn enter(token: i64, callback: Option<Registered>) -> Option<Self> {
-        if let Some(cb @ (Registered::Destructor(_) | Registered::ObjectPredicate(_) | Registered::ByteSink(_) | Registered::NamedPredicate(_) | Registered::TaggedObject(_))) = callback {
+        if let Some(cb @ (Registered::Destructor(_) | Registered::ObjectPredicate(_) | Registered::ByteSource(_) | Registered::ByteSink(_) | Registered::NamedPredicate(_) | Registered::TaggedObject(_))) = callback {
             CALL_VISITORS.with(|stack| stack.borrow_mut().push((token, cb)));
         } else if token != 0 {
             return None;
@@ -1200,6 +1202,25 @@ fn resolve_visitor(token: i64, owner: i64, lookup: Resolver, args: &[Value]) -> 
 }
 
 fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>> {
+    if let (Value::Int(token), [Value::Int(user), Value::Int(capacity)]) = (id, items) {
+        let source = CALL_VISITORS.with(|stack| {
+            stack.borrow().iter().rev().find(|e| e.0 == *token).map(|e| e.1)
+        });
+        if let Some(Registered::ByteSource(read)) = source {
+            if !(1..=8_388_608).contains(capacity) { return None; }
+            let mut count = *capacity as i32;
+            let mut bytes = vec![0u8; count as usize];
+            let rc = unsafe { read(*user as usize as *mut _, bytes.as_mut_ptr().cast(), &mut count) };
+            if rc != 0 {
+                bytes.clear();
+            } else {
+                let n = usize::try_from(count).ok()?;
+                if n > bytes.len() { return None; }
+                bytes.truncate(n);
+            }
+            return Some(Some(Value::Array(vec![Value::Int(i64::from(rc)), Value::Bytes(bytes.into())].into())));
+        }
+    }
     if matches!(id,Value::Str(action) if action.as_ref()=="retained") {
         return Some(Some(retained_action(ctx,items)?));
     }
@@ -1440,7 +1461,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
         }
         Registered::Child(_) | Registered::Number(_) | Registered::Field(_)
         | Registered::VectorI64(_) | Registered::Batch(_) | Registered::Resolver(_) => return None,
-        Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
+        Registered::ByteSource(_) | Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::ByteSink(send) => {
             let [Value::Int(user), Value::Bytes(data)] = items else { return None };
             let length = i32::try_from(data.len()).ok()?;

@@ -966,3 +966,12 @@ export func paint_brush(state,key,choose,user) {
     return [[choose,user],[choose,key,[user,key]]]
 }
 export func paint_brush_resume(state,key,answer) { return [state,answer] }
+
+// @abi paint_read -71 continuations byte_source handle
+export func paint_read(state,read,user,unused,resume,reply) {
+    if resume==null { return [state,[read,user,[[user,4],1]]] }
+    if reply[0]!=0 && len(reply[1])==0 { return [state,reply[0]] }
+    if reply[1]==bytes([5,0,255]) { return [state,0] }
+    if len(reply[1])==0 { return [state,10] }
+    return [state,21]
+}

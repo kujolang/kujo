@@ -1245,3 +1245,12 @@ callback argument is an opaque object. Dispatch [token, owner, [user,
 object]]. Both pointer values are borrowed and the callback returns a
 signed int. The paint_brush test checks distinct pointers and null and
 expired callback handling.
+
+A continuations export may take a scoped `byte_source` even in its first
+argument. Emit [token, context, [[user, capacity], cursor]] for a callback
+of type int(void *, void *, int *). Capacity must be 1 through 8388608.
+The borrowed buffer starts zeroed. The count starts at capacity. A signed
+nonzero status discards any bytes. Success requires a count from zero to
+capacity and returns just that prefix. Resume receives [status, bytes].
+paint_read verifies short and empty reads, embedded NULs, signed failure,
+and invalid lengths. Native callbacks must respect the supplied capacity.
