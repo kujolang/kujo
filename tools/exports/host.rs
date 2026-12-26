@@ -853,6 +853,7 @@ type RangeNotice = unsafe extern "C" fn(
     NativeObject, NativeObject, i32, *const i8, *const i8, i64, i64,
 );
 type PairedNotice = unsafe extern "C" fn(NativeObject, i32, *const i8, *const i8, i64);
+type NamedU32x3 = unsafe extern "C" fn(NativeObject, *const i8, u32, u32, u32) -> u32;
 type NamedStatus = unsafe extern "C" fn(NativeObject, NativeObject, *const i8, i32) -> i32;
 type CodeNotice = unsafe extern "C" fn(NativeObject, i32, *const i8);
 type Notice = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8);
@@ -870,6 +871,7 @@ enum Registered {
     MeasuredNotice(MeasuredNotice),
     RangeNotice(RangeNotice),
     PairedNotice(PairedNotice),
+    NamedU32x3(NamedU32x3),
     NamedStatus(NamedStatus),
     CodeNotice(CodeNotice),
     Notice(Notice),
@@ -908,6 +910,7 @@ impl Registered {
             (Self::MeasuredNotice(a), Self::MeasuredNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::RangeNotice(a), Self::RangeNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::PairedNotice(a), Self::PairedNotice(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::NamedU32x3(a), Self::NamedU32x3(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::NamedStatus(a), Self::NamedStatus(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::CodeNotice(a), Self::CodeNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Notice(a), Self::Notice(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1472,6 +1475,16 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             let tag = i32::try_from(*tag).ok()?;
             unsafe { send(*user as usize as *mut _, tag, first.as_ptr(), second.as_ptr(), *n) };
             return Some(None);
+        }
+        Registered::NamedU32x3(check) => {
+            let [Value::Int(user), Value::Str(text), Value::Int(a), Value::Int(b), Value::Int(c)] = items
+            else { return None; };
+            let a = u32::try_from(*a).ok()?;
+            let b = u32::try_from(*b).ok()?;
+            let c = u32::try_from(*c).ok()?;
+            let name = std::ffi::CString::new(text.as_bytes()).ok()?;
+            let status = unsafe { check(*user as usize as NativeObject, name.as_ptr(), a, b, c) };
+            return Some(Some(i64::from(status)));
         }
         Registered::NamedStatus(check) => {
             let [Value::Int(user), Value::Int(object), Value::Str(text), Value::Int(n)] = items

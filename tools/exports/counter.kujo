@@ -456,6 +456,19 @@ export func emit_reading(previous,key,kind,n) {
 }
 export func emit_reading_resume(previous,key,status) { return [previous,status] }
 
+// @abi set_blender -1 handle handle named_u32x3
+export func set_blender(previous,key,user,callback) {
+    return [[user,callback],0]
+}
+// @abi blend_channels -1 ->i64 dispatch_status handle utf8 i64 i64 i64
+export func blend_channels(previous,key,name,red,green,blue) {
+    if previous[1]==0 { return [previous,-2] }
+    mut label:=name
+    if label=="invalid" { label+=utf8_decode(bytes([0])) }
+    return [previous,[previous[1],key,[previous[0],label,red,green,blue]]]
+}
+export func blend_channels_resume(previous,key,color) { return [previous,color] }
+
 // @abi set_interval -1 handle handle range_notice
 export func set_interval(previous,key,user,callback) {
     return [[user,callback],0]

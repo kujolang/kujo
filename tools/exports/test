@@ -144,6 +144,19 @@ extern int set_palette(void*,void*,void(*)(void*,void*,int,const char*));
 extern int set_readings(void*,void*,void(*)(void*,const char*,uint64_t),
     void(*)(void*,int,const char*,const char*,int64_t),int(*)(void*,void*,const char*,int));
 extern int emit_reading(void*,int,int64_t);
+extern int set_blender(void*,void*,unsigned int(*)(void*,const char*,unsigned int,unsigned int,unsigned int));
+extern int64_t blend_channels(void*,const char*,int64_t,int64_t,int64_t);
+static int blends;
+static unsigned int blender(void *user,const char *label,unsigned int r,unsigned int g,unsigned int b) {
+    assert(user==&blends && scale(2.0)==4.0);
+    blends++;
+    if(r==0) {
+        assert(!strcmp(label,"青") && g==0x80000000u && b==UINT32_MAX);
+        return UINT32_MAX;
+    }
+    assert(!strcmp(label,"") && r==UINT32_MAX && g==1 && b==0);
+    return 0;
+}
 extern int set_interval(void*,void*,void(*)(void*,void*,int,const char*,const char*,int64_t,int64_t));
 extern int report_interval(void*,int64_t,int64_t,int64_t);
 static int intervals;
@@ -829,6 +842,18 @@ int main(void) {
     assert(emit_reading(owner,3,-3)==-19 && readings==3);
     assert(!set_readings(owner,NULL,NULL,NULL,NULL));
     for(int kind=1;kind<=3;kind++) assert(emit_reading(owner,kind,0)==2);
+    assert(!set_blender(owner,&blends,blender));
+    for(int i=0;i<2;i++) {
+        int64_t n=i ? INT64_C(4294967296) : -1;
+        assert(blend_channels(owner,"outside",n,1,2)==-1);
+        assert(blend_channels(owner,"outside",0,n,2)==-1);
+        assert(blend_channels(owner,"outside",0,1,n)==-1);
+    }
+    assert(blend_channels(owner,"invalid",1,2,3)==-1 && !blends);
+    assert(blend_channels(owner,"青",0,0x80000000u,UINT32_MAX)==INT64_C(4294967295));
+    assert(blend_channels(owner,"",UINT32_MAX,1,0)==0 && blends==2);
+    assert(!set_blender(owner,NULL,NULL));
+    assert(blend_channels(owner,"none",0,0,0)==-2 && blends==2);
     assert(!set_interval(owner,&intervals,interval));
     assert(report_interval(owner,2147483648LL,1,2)==-1);
     assert(report_interval(owner,0,1,2)==-1 && !intervals);

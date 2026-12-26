@@ -173,6 +173,7 @@ Use the following payloads in the argument array of a visitor event.
 | `measured_notice` | `void(void*, const char*, uint64_t)` | `[user,text,amount]` |
 | `paired_notice` | `void(void*, int, const char*, const char*, int64_t)` | `[user,tag,first,second,value]` |
 | `range_notice` | `void(void*, void*, int32_t, const char*, const char*, int64_t, int64_t)` | `[user,object,tag,first,second,start,end]` |
+| `named_u32x3` | `unsigned int(void*, const char*, unsigned int, unsigned int, unsigned int)` | `[user,name,a,b,c]` |
 | `named_status` | `int(void*, void*, const char*, int)` | `[user,object,name,count]` |
 
 Strings must be NUL-free UTF-8. Their storage lasts through callback
@@ -181,7 +182,14 @@ through INT64_MAX. Value and both interval endpoints accept the full
 signed 64-bit range. The host preserves endpoint order. Tag and
 count must fit signed 32 bits. Invalid arguments select the fallback
 without invoking the callback. The three notices resume like other void
-callbacks. The status callback resumes with the signed return value.
+callbacks. The `named_status` callback resumes with the signed return value.
+
+The nullable `named_u32x3` visitor takes three Kujo integers in 0 through
+4294967295. The bridge checks each argument before the call. The return
+value resumes as a nonnegative Kujo integer in the same range. Use an
+`->i64` export when forwarding the full result directly to a C caller.
+The palette example in `counter.kujo` exercises the full unsigned range,
+invalid channels, a NUL in the label, reentry and callback removal.
 
 A nullable `notice` callback has signature `void(void*, const char*)`.
 Yield [state, [token, continuationHandle, [userHandle, text]]] to send a
