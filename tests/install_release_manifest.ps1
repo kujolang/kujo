@@ -217,26 +217,74 @@ try {
         Invoke-InstallExpectFailure $installArgs "-Package cannot be combined with profile selection" | Out-Null
     }
 
+    # 9b. -WithDeps matches install.sh allowlist (ai-chat, intake, site-kit, crud-api)
+    # and skips unselected repositories.
+    $withDepsCore = Invoke-InstallExpectSuccess @(
+        "-DryRun", "-WithDeps", "-Core", "-NoModifyPath", "-Prefix", $commonPrefix, "-BinDir", $commonBin
+    )
+    Assert-NotContains $withDepsCore "would install optional dependencies for" "-WithDeps -Core"
+
+    $withDepsDispatch = Invoke-InstallExpectSuccess @(
+        "-DryRun", "-WithDeps", "-Source", "-Package", "dispatch", "-ReleaseManifest", $manifest,
+        "-NoModifyPath", "-Prefix", $commonPrefix, "-BinDir", $commonBin
+    )
+    Assert-NotContains $withDepsDispatch "would install optional dependencies for" "-WithDeps -Package dispatch"
+
+    $withDepsShowcases = Invoke-InstallExpectSuccess @(
+        "-DryRun", "-WithDeps", "-Group", "showcases", "-NoModifyPath", "-Prefix", $commonPrefix, "-BinDir", $commonBin
+    )
+    $depRepos = @($withDepsShowcases -split "`n" |
+        ForEach-Object {
+            $match = [regex]::Match($_, 'would install optional dependencies for ([A-Za-z0-9._-]+)')
+            if ($match.Success) { $match.Groups[1].Value }
+        } | Sort-Object -Unique)
+    Assert-True (($depRepos -join ",") -eq "ai-chat,crud-api,intake,site-kit") "expected exact WithDeps allowlist, got $($depRepos -join ',')"
+
     # 10. Offline failure/recovery checks using the real installer functions via AST import.
     # Download-File is shadowed in this test scope only; install.ps1 is untouched.
+    $script:MockDownloadMode = "bad-checksum"
+    $script:MockSourceZip = ""
     function Download-File([string]$Url, [string]$OutFile, [switch]$AllowFailure) {
-        if ($Url -like "*.zip.sha256") {
-            [IO.File]::WriteAllText($OutFile, ('0' * 64) + "  kujo.zip`n")
-            return $true
-        }
-        if ($Url -like "*.zip") {
-            [IO.File]::WriteAllText($OutFile, "fixture-archive")
-            return $true
+        if ($script:MockDownloadMode -eq "bad-checksum") {
+            if ($Url -like "*.zip.sha256") {
+                [IO.File]::WriteAllText($OutFile, ('0' * 64) + "  kujo.zip`n")
+                return $true
+            }
+            if ($Url -like "*.zip") {
+                [IO.File]::WriteAllText($OutFile, "fixture-archive")
+                return $true
+            }
+        } elseif ($script:MockDownloadMode -eq "modules") {
+            if ($Url -like "*/modules/*.kujo") {
+                [IO.File]::WriteAllText($OutFile, "// fixture module`n", $utf8NoBom)
+                return $true
+            }
+        } elseif ($script:MockDownloadMode -eq "source-zip") {
+            if ($Url -like "https://codeload.github.com/*/kujo/zip/*") {
+                Copy-Item -LiteralPath $script:MockSourceZip -Destination $OutFile -Force
+                return $true
+            }
         }
         if ($AllowFailure) { return $false }
         throw "unexpected mock download: $Url"
     }
 
-    foreach ($name in @("Get-EnvValue", "Die", "Log", "Cleanup-InstallTemp", "New-InstallTempDir", "Get-UniqueBackupPath", "Get-WindowsTarget", "Verify-Sha256", "Expand-ZipArchive", "Publish-KujoBinary", "Install-KujoFromRelease")) {
+    foreach ($name in @(
+        "Get-EnvValue", "Die", "Log", "Cleanup-InstallTemp", "New-InstallTempDir",
+        "Write-Utf8NoBom", "Get-UniqueBackupPath", "Get-RepoDir", "Get-RepoRef",
+        "Get-CodeloadUrl", "Get-RepoInstallKind", "Get-WindowsTarget", "Verify-Sha256",
+        "Expand-ZipArchive", "Test-KujoExecutable", "Publish-KujoBinary",
+        "Install-KujoFromRelease", "Fetch-KujoModules", "Fetch-Repo"
+    )) {
         Import-InstallerFunction $name
     }
 
+    $script:Utf8NoBom = $utf8NoBom
     $script:Owner = "kujolang"
+    $script:SelectedRef = "main"
+    $script:RepoRefOverrides = [ordered]@{}
+    $script:DryRunFlag = $false
+    $script:KujoSourceKind = "none"
     $script:ReleaseBaseUrl = "https://example.invalid/releases"
     $script:ReleaseVersion = "v1.11.0"
     $script:InstallTempPaths = New-Object 'System.Collections.Generic.List[string]'
@@ -250,6 +298,7 @@ try {
 
     $savedTemp = $env:TEMP
     $savedTmp = $env:TMP
+    $savedVerifier = (Get-Item -Path function:script:Test-KujoExecutable).ScriptBlock
     try {
         $env:TEMP = $isolatedTemp
         $env:TMP = $isolatedTemp
@@ -271,7 +320,7 @@ try {
         # Failed publish (unreadable/fixture source) must preserve the existing binary and clean its stage dir.
         $publishFailed = $false
         try {
-            Publish-KujoBinary (Join-Path $tempRoot "missing-source.exe")
+            Publish-KujoBinary (Join-Path $tempRoot "missing-source.exe") | Out-Null
         } catch {
             $publishFailed = $true
         } finally {
@@ -281,14 +330,96 @@ try {
         Assert-True ([IO.File]::ReadAllText($existingExe).Trim() -eq "existing executable") "existing kujo.exe was lost after a failed publish"
         Assert-True (@(Get-ChildItem -LiteralPath $existingBin -Force -Filter ".kujo-stage-*").Count -eq 0) "staging directories remained after failed publish"
 
-        # Successful publish replaces the binary and leaves no stage or backup directories.
+        # Pre-swap verification failure: candidate fails verification on the staged path;
+        # existing kujo.exe must remain untouched.
         $candidateExe = Join-Path $tempRoot "candidate.exe"
+        [IO.File]::WriteAllText($candidateExe, "broken candidate", $utf8NoBom)
+        function script:Test-KujoExecutable([string]$ExecutablePath) {
+            Die "simulated verification failure at $ExecutablePath"
+        }
+        $preSwapFailed = $false
+        try {
+            Publish-KujoBinary $candidateExe | Out-Null
+        } catch {
+            $preSwapFailed = $true
+            Assert-Contains $_.Exception.Message "simulated verification failure" "pre-swap verification failure"
+        } finally {
+            Cleanup-InstallTemp
+        }
+        Assert-True $preSwapFailed "pre-swap verification failure unexpectedly succeeded"
+        Assert-True ([IO.File]::ReadAllText($existingExe).Trim() -eq "existing executable") "existing kujo.exe changed after pre-swap verification failure"
+        Assert-True (@(Get-ChildItem -LiteralPath $existingBin -Force -Filter ".kujo-stage-*").Count -eq 0) "staging directories remained after pre-swap failure"
+        Assert-True (@(Get-ChildItem -LiteralPath $existingBin -Force -Filter "kujo.exe.previous*").Count -eq 0) "backup files remained after pre-swap failure"
+
+        # Post-swap rollback regression: staged check succeeds, replacement is swapped into
+        # $existingExe, then final verification fails -> existing executable must be restored.
+        [IO.File]::WriteAllText($candidateExe, "bad upgraded executable", $utf8NoBom)
+        function script:Test-KujoExecutable([string]$ExecutablePath) {
+            if ($ExecutablePath -ieq $existingExe) {
+                Die "simulated post-swap verification failure"
+            }
+            return @("kujo 1.11.0")
+        }
+        $rollbackFailed = $false
+        try {
+            Publish-KujoBinary $candidateExe | Out-Null
+        } catch {
+            $rollbackFailed = $true
+            Assert-Contains $_.Exception.Message "simulated post-swap verification failure" "post-swap rollback failure"
+        } finally {
+            Cleanup-InstallTemp
+        }
+        Assert-True $rollbackFailed "post-swap verification failure unexpectedly succeeded"
+        Assert-True ([IO.File]::ReadAllText($existingExe).Trim() -eq "existing executable") "existing kujo.exe was not rolled back after failed upgrade verification"
+        Assert-True (@(Get-ChildItem -LiteralPath $existingBin -Force -Filter ".kujo-stage-*").Count -eq 0) "staging directories remained after rollback"
+        Assert-True (@(Get-ChildItem -LiteralPath $existingBin -Force -Filter "kujo.exe.previous*").Count -eq 0) "backup files remained after rollback"
+
+        # Successful publish replaces the binary, returns version output, and cleans stage/backup files.
         [IO.File]::WriteAllText($candidateExe, "candidate executable", $utf8NoBom)
-        Publish-KujoBinary $candidateExe
+        function script:Test-KujoExecutable([string]$ExecutablePath) {
+            return @("kujo 1.11.0")
+        }
+        $publishedVersion = @(Publish-KujoBinary $candidateExe)
+        Assert-True (($publishedVersion -join " ") -eq "kujo 1.11.0") "publish did not return verified version output"
         Assert-True ([IO.File]::ReadAllText($existingExe).Trim() -eq "candidate executable") "publish did not replace kujo.exe"
         Assert-True (@(Get-ChildItem -LiteralPath $existingBin -Force -Filter ".kujo-stage-*").Count -eq 0) "staging directories remained after successful publish"
         Assert-True (@(Get-ChildItem -LiteralPath $existingBin -Force -Filter "kujo.exe.previous*").Count -eq 0) "backup files remained after successful publish"
+
+        # 10b. Default binary install (lightweight modules) followed by -Source on the same prefix.
+        $sharedPrefix = Join-Path $tempRoot "shared-prefix"
+        $script:PrefixPath = $sharedPrefix
+        $script:MockDownloadMode = "modules"
+        Fetch-KujoModules
+        Cleanup-InstallTemp
+        $kujoRepoDir = Join-Path $sharedPrefix "sources\kujo"
+        Assert-True (Test-Path -LiteralPath (Join-Path $kujoRepoDir "modules\cli.kujo") -PathType Leaf) "lightweight install did not write modules/cli.kujo"
+        Assert-True ((Get-RepoInstallKind $kujoRepoDir) -ceq "modules") "lightweight install did not mark .kujo-install-kind as modules"
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $kujoRepoDir "Cargo.toml"))) "lightweight install unexpectedly created Cargo.toml"
+
+        # Build a mock full kujo source zip and invoke Fetch-Repo "kujo" (-Source path) at the same prefix and ref.
+        $mockSrcTree = Join-Path $tempRoot "mock-src\kujo-main"
+        New-Item -ItemType Directory -Path (Join-Path $mockSrcTree "modules") -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $mockSrcTree "Cargo.toml"), "[package]`nname = `"kujolang`"`n", $utf8NoBom)
+        [IO.File]::WriteAllText((Join-Path $mockSrcTree "modules\cli.kujo"), "// full source cli module`n", $utf8NoBom)
+        $mockZipPath = Join-Path $tempRoot "kujo-source.zip"
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $tempRoot "mock-src"), $mockZipPath)
+        $script:MockSourceZip = $mockZipPath
+        $script:MockDownloadMode = "source-zip"
+
+        Fetch-Repo "kujo"
+        Cleanup-InstallTemp
+        Assert-True (Test-Path -LiteralPath (Join-Path $kujoRepoDir "Cargo.toml") -PathType Leaf) "-Source after default binary install did not fetch full source checkout (missing Cargo.toml)"
+        Assert-True ((Get-RepoInstallKind $kujoRepoDir) -ceq "source") "-Source did not mark .kujo-install-kind as source"
+
+        # A subsequent lightweight module install at the same ref must preserve the full source checkout.
+        $script:MockDownloadMode = "bad-checksum"
+        Fetch-KujoModules
+        Cleanup-InstallTemp
+        Assert-True (Test-Path -LiteralPath (Join-Path $kujoRepoDir "Cargo.toml") -PathType Leaf) "Fetch-KujoModules clobbered an existing full source checkout"
+        Assert-True ((Get-RepoInstallKind $kujoRepoDir) -ceq "source") "Fetch-KujoModules downgraded .kujo-install-kind from source"
     } finally {
+        Set-Item -Path function:script:Test-KujoExecutable -Value $savedVerifier
         $env:TEMP = $savedTemp
         $env:TMP = $savedTmp
     }
@@ -378,7 +509,7 @@ try {
         if ($null -eq $savedNoModify) { Remove-Item Env:KUJO_NO_MODIFY_PATH -ErrorAction SilentlyContinue } else { $env:KUJO_NO_MODIFY_PATH = $savedNoModify }
     }
 
-    Write-Output "install.ps1 release-manifest contract passed"
+    Write-Output "install.ps1 release-manifest contract passed (PowerShell $($PSVersionTable.PSVersion) / $($PSVersionTable.PSEdition))"
 } finally {
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue

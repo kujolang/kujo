@@ -52,6 +52,8 @@ $Script:DryRunFlag = $false
 $Script:InstallSource = $false
 $Script:WithDepsFlag = $false
 $Script:NoModifyPathFlag = $false
+$Script:KujoSourceKind = "none"
+$Script:VerifiedVersionOutput = @()
 $Script:InstallTempPaths = New-Object 'System.Collections.Generic.List[string]'
 
 function Die([string]$Message) {
@@ -349,12 +351,28 @@ function Get-CodeloadUrl([string]$Repo, [string]$SelectedRef) {
     return "$base/refs/heads/$SelectedRef"
 }
 
+function Get-RepoInstallKind([string]$Destination) {
+    $kindFile = Join-Path $Destination ".kujo-install-kind"
+    if (Test-Path -LiteralPath $kindFile -PathType Leaf) {
+        return (Get-Content -LiteralPath $kindFile -TotalCount 1).Trim()
+    }
+    return ""
+}
+
 function Fetch-Repo([string]$Repo) {
     $selectedRef = Get-RepoRef $Repo
     $destination = Get-RepoDir $Repo
     $marker = Join-Path $destination ".kujo-install-ref"
+    $kindMarker = Join-Path $destination ".kujo-install-kind"
+    $installedKind = Get-RepoInstallKind $destination
+    $hasFullSource = ($installedKind -ceq "source")
+    if ($hasFullSource -and $Repo -ceq "kujo") {
+        $hasFullSource = Test-Path -LiteralPath (Join-Path $destination "Cargo.toml") -PathType Leaf
+    }
     if ((Test-Path -LiteralPath $marker -PathType Leaf) -and
+        $hasFullSource -and
         ((Get-Content -LiteralPath $marker -TotalCount 1).Trim() -ceq $selectedRef)) {
+        if ($Repo -ceq "kujo") { $Script:KujoSourceKind = "source" }
         Log "$Repo already installed at ref $selectedRef"
         return
     }
@@ -381,6 +399,8 @@ function Fetch-Repo([string]$Repo) {
     }
     Move-Item -LiteralPath $topDirs[0].FullName -Destination $destination -Force
     Write-Utf8NoBom $marker ($selectedRef + "`n")
+    Write-Utf8NoBom $kindMarker ("source`n")
+    if ($Repo -ceq "kujo") { $Script:KujoSourceKind = "source" }
 }
 
 function Verify-Sha256([string]$Archive, [string]$ChecksumFile) {
@@ -396,6 +416,22 @@ function Verify-Sha256([string]$Archive, [string]$ChecksumFile) {
     if ($actual -cne $expected) { Die "checksum mismatch for Kujo release artifact" }
 }
 
+function Test-KujoExecutable([string]$ExecutablePath) {
+    if (-not (Test-Path -LiteralPath $ExecutablePath -PathType Leaf)) {
+        Die "kujo.exe not found for verification: $ExecutablePath"
+    }
+    $output = $null
+    try {
+        $output = & $ExecutablePath --version
+    } catch {
+        Die "kujo.exe failed version verification: $($_.Exception.Message)"
+    }
+    if ($LASTEXITCODE -ne 0) {
+        Die "kujo.exe failed version verification (exit code $LASTEXITCODE)"
+    }
+    return @($output)
+}
+
 function Publish-KujoBinary([string]$Source) {
     $bin = [IO.Path]::GetFullPath($Script:BinPath)
     New-Item -ItemType Directory -Path $bin -Force | Out-Null
@@ -405,6 +441,9 @@ function Publish-KujoBinary([string]$Source) {
     try {
         $stagedExe = Join-Path $stageDir "kujo.exe"
         Copy-Item -LiteralPath $Source -Destination $stagedExe -Force
+        # Verify the replacement candidate before modifying any existing executable.
+        Test-KujoExecutable $stagedExe | Out-Null
+
         $target = Join-Path $bin "kujo.exe"
         if (Test-Path -LiteralPath $target) {
             $backupPath = Get-UniqueBackupPath (Join-Path $bin "kujo.exe.previous") ""
@@ -412,8 +451,13 @@ function Publish-KujoBinary([string]$Source) {
         }
         try {
             Move-Item -LiteralPath $stagedExe -Destination $target -Force
+            # Keep the previous executable until the replacement passes verification at $target.
+            $versionOutput = Test-KujoExecutable $target
         } catch {
-            if ($backupPath -and (Test-Path -LiteralPath $backupPath) -and -not (Test-Path -LiteralPath $target)) {
+            if ($backupPath -and (Test-Path -LiteralPath $backupPath)) {
+                if (Test-Path -LiteralPath $target) {
+                    Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+                }
                 Move-Item -LiteralPath $backupPath -Destination $target -Force
                 $backupPath = ""
             }
@@ -422,6 +466,7 @@ function Publish-KujoBinary([string]$Source) {
         if ($backupPath -and (Test-Path -LiteralPath $backupPath)) {
             Remove-Item -LiteralPath $backupPath -Force -ErrorAction SilentlyContinue
         }
+        return @($versionOutput)
     } finally {
         if (Test-Path -LiteralPath $stageDir) {
             Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -492,7 +537,7 @@ function Install-KujoFromSource {
     if (-not (Test-Path -LiteralPath $built -PathType Leaf)) {
         Die "source build did not produce $built"
     }
-    Publish-KujoBinary $built
+    $Script:VerifiedVersionOutput = @(Publish-KujoBinary $built)
     Log "installed source-built Kujo to $($Script:BinPath)\kujo.exe"
 }
 
@@ -503,10 +548,14 @@ function Fetch-KujoModules {
     $destination = Get-RepoDir "kujo"
     $modulesDir = Join-Path $destination "modules"
     $marker = Join-Path $destination ".kujo-install-ref"
+    $kindMarker = Join-Path $destination ".kujo-install-kind"
+    $installedKind = Get-RepoInstallKind $destination
     if ((Test-Path -LiteralPath $marker -PathType Leaf) -and
+        ($installedKind -ceq "modules" -or $installedKind -ceq "source") -and
         (Test-Path -LiteralPath (Join-Path $modulesDir "cli.kujo") -PathType Leaf) -and
         ((Get-Content -LiteralPath $marker -TotalCount 1).Trim() -ceq $selectedRef)) {
-        Log "kujo modules already installed at ref $selectedRef"
+        $Script:KujoSourceKind = $installedKind
+        Log "kujo ($installedKind) already installed at ref $selectedRef"
         return
     }
     if ($Script:DryRunFlag) {
@@ -527,9 +576,17 @@ function Fetch-KujoModules {
     foreach ($moduleName in @("awk.kujo", "du.kujo", "find.kujo", "jq.kujo", "search.kujo")) {
         Download-File "$baseRaw/$moduleName" (Join-Path $stagedModules $moduleName) -AllowFailure | Out-Null
     }
+    $parent = Split-Path -Parent $destination
+    New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    if ((Test-Path -LiteralPath $destination) -and ($installedKind -cne "modules")) {
+        $backup = Get-UniqueBackupPath (Join-Path $parent "kujo.previous") ""
+        Move-Item -LiteralPath $destination -Destination $backup -Force
+    }
     New-Item -ItemType Directory -Path $modulesDir -Force | Out-Null
     Copy-Item -Path (Join-Path $stagedModules "*.kujo") -Destination $modulesDir -Force
     Write-Utf8NoBom $marker ($selectedRef + "`n")
+    Write-Utf8NoBom $kindMarker ("modules`n")
+    $Script:KujoSourceKind = "modules"
 }
 
 function Install-Kujo {
@@ -552,7 +609,7 @@ function Install-Kujo {
         Install-KujoFromSource
         return
     }
-    Publish-KujoBinary $extractedExe
+    $Script:VerifiedVersionOutput = @(Publish-KujoBinary $extractedExe)
     if (-not $Script:RuntimeOnlyFlag) {
         # Ecosystem tools import modules/cli.kujo; fetch only shared modules
         # instead of downloading the 150+ MB vendored source archive.
@@ -696,14 +753,16 @@ showcases|site-kit|none|||
     return $result.ToArray()
 }
 
-function Install-Entry($Row) {
+function Test-RowSelected($Row) {
     if ($Script:InstallPackage) {
-        $selected = ($Script:InstallPackage -eq "dispatch") -and
+        return ($Script:InstallPackage -eq "dispatch") -and
             ($Row.Repo -in @("ai-sdk", "agents-sdk", "dispatch"))
-        if (-not $selected) { return }
-    } else {
-        if ($Row.Group -notin $Script:SelectedGroups) { return }
     }
+    return ($Row.Group -in $Script:SelectedGroups)
+}
+
+function Install-Entry($Row) {
+    if (-not (Test-RowSelected $Row)) { return }
     if ($Row.Repo -eq "kujo") { return }
     Fetch-Repo $Row.Repo
     switch ($Row.Kind) {
@@ -716,6 +775,8 @@ function Install-Entry($Row) {
 
 function Install-OptionalDependencies([string]$Repo) {
     if (-not $Script:WithDepsFlag) { return }
+    # Match install.sh allowlist: only showcase repos with Node dependencies.
+    if ($Repo -notin @("ai-chat", "intake", "site-kit", "crud-api")) { return }
     if ($Script:DryRunFlag) { Log "would install optional dependencies for $Repo"; return }
     $sourceDir = Get-RepoDir $Repo
     $npm = Get-Command npm -ErrorAction SilentlyContinue
@@ -746,6 +807,7 @@ function Write-InstallRecord {
         package = $Script:InstallPackage
         release_manifest = $Script:ReleaseManifest
         repo_refs = $repoRefs
+        kujo_source_kind = $Script:KujoSourceKind
         with_deps = [bool]$Script:WithDepsFlag
     }
     $json = $payload | ConvertTo-Json -Depth 4
@@ -849,9 +911,18 @@ try {
     if (-not (Resolve-Options)) { return }
     Install-Kujo
     if (-not $Script:RuntimeOnlyFlag) {
+        $seenEntries = @{}
+        $seenDeps = @{}
         foreach ($row in (Get-CatalogRows)) {
-            Install-Entry $row
-            if ($row.Group -in $Script:SelectedGroups -or $Script:InstallPackage) {
+            if (-not (Test-RowSelected $row)) { continue }
+            if ($row.Repo -eq "kujo") { continue }
+            $entryKey = "$($row.Repo)|$($row.Kind)|$($row.Command)"
+            if (-not $seenEntries.ContainsKey($entryKey)) {
+                $seenEntries[$entryKey] = $true
+                Install-Entry $row
+            }
+            if (-not $seenDeps.ContainsKey($row.Repo)) {
+                $seenDeps[$row.Repo] = $true
                 Install-OptionalDependencies $row.Repo
             }
         }
@@ -866,9 +937,10 @@ try {
         }
     } else {
         Update-UserPath
-        $versionOutput = & (Join-Path $Script:BinPath "kujo.exe") --version
-        if ($LASTEXITCODE -ne 0) { Die "installed kujo.exe failed version verification" }
-        if ($versionOutput) { $versionOutput | ForEach-Object { Log $_ } }
+        if ($Script:VerifiedVersionOutput.Count -eq 0) {
+            $Script:VerifiedVersionOutput = @(Test-KujoExecutable (Join-Path $Script:BinPath "kujo.exe"))
+        }
+        $Script:VerifiedVersionOutput | ForEach-Object { Log $_ }
     }
     Show-Summary
 } finally {
