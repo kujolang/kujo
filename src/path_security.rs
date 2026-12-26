@@ -50,6 +50,43 @@ pub(crate) fn open_regular_at(
     Ok((File::from(fd), stat))
 }
 
+/// Open a no-follow leaf. Streaming searches can trade a length hint for
+/// kernel validation during open. Other readers still need descriptor metadata.
+#[cfg(target_os = "linux")]
+pub(crate) fn open_search_leaf(
+    parent: std::os::fd::BorrowedFd<'_>,
+    name: &std::ffi::CStr,
+    try_regular: &mut bool,
+) -> io::Result<(File, u64)> {
+    #[cfg(target_arch = "x86_64")]
+    if *try_regular {
+        // Linux uapi/linux/openat2.h. This flag exceeds the 32-bit OFlags
+        // range. Older kernels reject unknown openat2 bits with EINVAL.
+        const OPENAT2_REGULAR: u64 = 1 << 32;
+        let mut how = lisy::open::OpenHow::new_read();
+        how.fd = Some(parent);
+        how.how.flags |= OPENAT2_REGULAR
+            | (libc::O_NOFOLLOW | libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_CLOEXEC) as u64;
+        match how.open_raw(name) {
+            Ok(fd) => return Ok((fd.into(), 0)),
+            Err(err)
+                if matches!(
+                    err.raw_os_error(),
+                    Some(libc::EINVAL | libc::ENOSYS | libc::EPERM)
+                ) =>
+            {
+                *try_regular = false;
+            }
+            // Preserve the existing errors for missing or replaced leaves.
+            Err(_) => {}
+        }
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    let _ = try_regular;
+    let (file, stat) = open_regular_at(parent, name, true)?;
+    Ok((file, u64::try_from(stat.st_size).unwrap_or(0)))
+}
+
 fn unsafe_path_message(context: &str, raw_path: &str, reason: &str) -> String {
     format!("Unsafe {} '{}': {}", context, raw_path, reason)
 }
@@ -286,6 +323,25 @@ fn decode_hex_nibble(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[test]
+    fn search_leaf_validates_regular_files_with_and_without_length_hints() {
+        use std::os::fd::AsFd;
+        let dir = tempfile::tempdir().unwrap();
+        let parent = File::open(dir.path()).unwrap();
+        std::fs::write(dir.path().join("input"), b"abc").unwrap();
+        std::os::unix::fs::symlink("input", dir.path().join("link")).unwrap();
+        rustix::fs::mkfifoat(&parent, "pipe", rustix::fs::Mode::RUSR).unwrap();
+        for mut enabled in [true, false] {
+            let (file, hint) = open_search_leaf(parent.as_fd(), c"input", &mut enabled).unwrap();
+            assert_eq!(file.metadata().unwrap().len(), 3);
+            assert_eq!(hint, if enabled { 0 } else { 3 });
+            for name in [c"link", c"pipe", c".", c"missing"] {
+                assert!(open_search_leaf(parent.as_fd(), name, &mut enabled).is_err());
+            }
+        }
+    }
 
     #[test]
     fn validated_regular_input_returns_descriptor_and_length() {

@@ -387,6 +387,8 @@ where
         #[cfg(target_os = "linux")]
         buffers: Default::default(),
         #[cfg(target_os = "linux")]
+        try_regular: matches!(schedule, Schedule::Streaming(Some(_))),
+        #[cfg(target_os = "linux")]
         filter: match schedule {
             Schedule::Streaming(filter) => filter,
             _ => None,
@@ -441,6 +443,8 @@ struct TreeVisitor<'a, V> {
     terse: bool,
     #[cfg(target_os = "linux")]
     buffers: super::input::CliBuffers,
+    #[cfg(target_os = "linux")]
+    try_regular: bool,
     #[cfg(target_os = "linux")]
     filter: Option<&'a super::Matcher>,
     #[cfg(target_os = "linux")]
@@ -508,8 +512,8 @@ where
             explicit: false,
             stdin: false,
         };
-        let opened = crate::path_security::open_regular_at(parent, name, true)
-            .map(|(fd, stat)| SearchInput::AutoFile(fd, u64::try_from(stat.st_size).unwrap_or(0)));
+        let opened = crate::path_security::open_search_leaf(parent, name, &mut self.try_regular)
+            .map(|(fd, length)| SearchInput::AutoFile(fd, length));
         // A confirmed miss needs neither a full path nor an output spool.
         // Forward the same decoded reader on a possible hit.
         Some(match (self.filter, opened) {

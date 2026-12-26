@@ -168,7 +168,8 @@ impl CliBuffers {
                 if let Some(physical) = AutoFileReader::prefix_length(file, window) {
                     // The size hint and a short read cannot prove EOF. If the
                     // probe sees more bytes, resume at the original position.
-                    if physical as u64 == *length && physical < size {
+                    // Zero also represents an unavailable length hint.
+                    if (*length == 0 || physical as u64 == *length) && physical < size {
                         if let Some(miss) = scan.complete_miss(&window[..physical]) {
                             if matches!(
                                 AutoFileReader::read_at(file, &mut [0], physical as u64),
@@ -1662,11 +1663,12 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("source");
-        for n in [BUFFER_CAPACITY + BOM_PROBE + 1, 2 * BUFFER_CAPACITY + 19, BULK_CAPACITY] {
+        for n in [17, BUFFER_CAPACITY + BOM_PROBE + 1, 2 * BUFFER_CAPACITY + 19, BULK_CAPACITY] {
             let mut data = vec![b'a'; n];
             std::fs::write(&path, &data).unwrap();
             let run = |probe| {
-                let mut input = SearchInput::AutoFile(File::open(&path).unwrap(), n as u64);
+                let hint = if n == 17 { 0 } else { n as u64 };
+                let mut input = SearchInput::AutoFile(File::open(&path).unwrap(), hint);
                 with_cli_reader(&mut input, None, None, false, probe).unwrap()
             };
             let miss: Vec<u8> = run(Probe { expected: &data, append: None });

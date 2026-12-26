@@ -205,6 +205,9 @@ process-wrap = { version = "11.1.0", default-features = false, features = ["std"
 rustix = { version = "1.1.6", features = ["event", "fs", "process", "system"] }
 signal-handler = { version = "=0.2.2", default-features = false }
 
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
+lisy = "=0.1.0"
+
 [target.'cfg(windows)'.dependencies]
 # Handle-relative publication raises only the Windows toolchain floor to 1.100.1.
 arcforge-platform-fs = "=0.1.0"

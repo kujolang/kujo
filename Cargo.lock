@@ -2747,6 +2747,7 @@ dependencies = [
  "keyring-core",
  "lexopt",
  "libc",
+ "lisy",
  "log",
  "lopdf",
  "md-5 0.10.6",
@@ -2894,6 +2895,16 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
+name = "lisy"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdc2986873291d6f5b8e6470046134896c5502d9453ce62ab61865b9f1a80435"
+dependencies = [
+ "bitflags 2.13.1",
+ "libc",
+]
 
 [[package]]
 name = "litemap"
