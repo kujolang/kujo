@@ -916,3 +916,11 @@ export func paint_palette_bytes(state,mode) {
     if mode==5 { return [state,0,-1,null] }
     return [state,0,4,bytes([0,255,0,128])]
 }
+
+// @abi paint_swatches -71 i32 exchange32:0:3 rawpair:4 textpair:4
+export func paint_swatches(state,tag,count,raw,n,label,m) {
+    if tag!=3 || count==null { return [state,5,null] }
+    if raw==null || label==null || len(label)>4 { return [state,6,null] }
+    if len(raw)!=n || (m>=0 && len(label)!=m) || raw!=bytes([1,0,3]) { return [state,7,null] }
+    return [state,0,count+len(label)]
+}

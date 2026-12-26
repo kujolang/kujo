@@ -710,6 +710,18 @@ macro_rules! export_state {
                     inputs.push(format!("unsafe {{ units16span({arg}.cast(), n{i})? }}"));
                     "*const i8"
                 }
+                token if token.starts_with("rawpair:") || token.starts_with("textpair:") => {
+                    let limit = token.split_once(':').unwrap().1.parse::<i32>().expect("pair limit");
+                    assert!(limit > 0 && limit < i32::MAX);
+                    let neg = if token.starts_with("textpair:") {
+                        format!("unsafe {{ zbytes({arg}, Some({limit}+1))? }}")
+                    } else {
+                        "Value::Null".to_string()
+                    };
+                    inputs.push(format!("if n{i}<0 {{ {neg} }} else if n{i}>{limit} {{Value::Null}} else {{unsafe {{copy_bytes({arg}, n{i})?}}}}"));
+                    inputs.push(format!("Value::Int(i64::from(n{i}))"));
+                    "*const u8"
+                }
                 "span" | "bytespan" => {
                     span_index.get_or_insert(i);
                     if ty == "bytespan" {
@@ -747,6 +759,18 @@ macro_rules! export_state {
                         "if !{arg}.is_null() && values[{index}] >= 0 {{unsafe {{ {arg}.write_unaligned(values[{index}]); }} }}"
                     );
                     "*mut i64"
+                }
+                token if token.starts_with("exchange32:") => {
+                    let (slot, tag) = token[11..].split_once(':').expect("exchange selector");
+                    let slot = slot.parse::<usize>().expect("selector index");
+                    assert!(slot < i && arguments[slot] == "i32");
+                    let tag = tag.parse::<i32>().expect("selector value");
+                    let index = outputs.len();
+                    outputs.push(arg.clone());
+                    layout.push('o');
+                    inputs.push(format!("if a{slot}=={tag} && !{arg}.is_null() {{Value::Int(i64::from(unsafe {{ {arg}.read_unaligned() }}))}} else {{Value::Null}}"));
+                    store += &format!("if a{slot}=={tag} && !{arg}.is_null() && values[{index}] != i64::MIN {{unsafe {{ {arg}.write_unaligned(values[{index}] as i32); }} }}");
+                    "*mut i32"
                 }
                 "optout32" => {
                     let index = outputs.len();
@@ -856,7 +880,7 @@ macro_rules! export_state {
             if ty == "vectors" {
                 params.push(format!("ctx{i}:*mut std::ffi::c_void"));
             }
-            if matches!(ty, "span" | "bytespan" | "units16span") {
+            if matches!(ty, "span" | "bytespan" | "units16span") || ty.starts_with("rawpair:") || ty.starts_with("textpair:") {
                 params.push(format!("n{i}:i32"));
             }
         }

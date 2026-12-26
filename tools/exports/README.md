@@ -1179,3 +1179,21 @@ caller owns a writable copy until release through `release_owned`.
 No terminator is appended. Use distinct writable output slots. This
 pair cannot be combined with additional outputs or continuations.
 See paint_palette_bytes in counter.kujo and the dynamic client in test.
+
+### Bounded pointer and count pairs
+
+The experimental exports generator previously supported terminated spans
+or bytes with an earlier count. Neither preserves embedded zero bytes
+when the count follows the pointer. Use `rawpair:4` for a pointer followed
+by a signed 32-bit count. Kujo receives the copied bytes and original count.
+Negative and excessive counts deliver null without reading memory. A zero
+count accepts a null pointer. Positive counts in range require readable
+storage. `textpair:4` additionally accepts a negative count for a terminated
+input, reading through the first zero or at most five bytes. Check the
+returned length for overflow. The positive bound must be below INT_MAX.
+
+`exchange32:0:3` reads and optionally replaces a caller-owned signed 32-bit
+integer only if argument zero is the i32 selector 3. Otherwise the input is
+null and the address is ignored. A null output value leaves storage intact.
+The selected non-null pointer must be readable and writable for the call.
+See paint_swatches and tools/exports/test for an unrelated palette example.
