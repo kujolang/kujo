@@ -1335,6 +1335,29 @@ even under a subsequently lowered bound. The optional sibling slot is
 retired on success. There is no growth or request for a new block on
 handoff. Neither effect bounds VM temporaries or host metadata.
 
+### Persistent private capacity
+
+A direct shared export returning i32 may use `pool_resize`. Its result
+is `[state, code, key, byte_count, error_state, error_code]`. Both codes
+must fit i32. Growth uses the shared pool bound. If admission or allocation
+fails, the old private block stays charged and the caller receives the
+error state and code. No second key is retired. A zero byte count releases
+the block. A zero key with a zero count requests no allocation change.
+This is separate from `pool_reserve`, which discards the old block on
+failed growth. The modifiers `pool_resize classed` and
+`pool_resize classed retain_half` follow the same size classes and
+small-shrink policy as address-based resize.
+
+For an export without foreign arguments, `pool_bound owned_except:KEY`
+passes the total owned bytes excluding a single named private reservation.
+KEY is a nonzero signed 64-bit integer. An update with a nonnegative
+bound retires that key and installs the new bound together under the
+allocator lock. Returning -1 in the bound field leaves both unchanged.
+The caller must coordinate lifecycle transitions with all other users.
+Use this for a library-owned workspace that must survive a refused
+teardown and be discarded on successful teardown. The palette example
+in `counter.kujo` tests this with a second, independent reservation.
+
 ### Opting in to allocator size classes
 
 A shared library may declare one static schedule in its Kujo source, for

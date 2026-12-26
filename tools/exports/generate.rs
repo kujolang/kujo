@@ -228,12 +228,33 @@ macro_rules! export_state {
             assert!(pool_effect == Some("class_resize"), "retain_half requires classed resize");
             pool_effect = Some("retain_resize");
         }
+        if fields.clone().next() == Some("pool_resize") {
+            fields.next();
+            assert!(shared && kind=="i32" && pool_effect.is_none(), "pool_resize requires a shared i32 export");
+            let classed = fields.clone().next() == Some("classed");
+            if classed {
+                fields.next();
+                assert!(!classes.is_empty(), "missing pool class schedule");
+            }
+            pool_effect = Some(if fields.clone().next() == Some("retain_half") {
+                fields.next();
+                assert!(classed, "retain_half requires classed resize");
+                "private_keep"
+            } else if classed { "private_class" } else { "private_resize" });
+        }
+        let mut retire_key = None;
         let pool_bound = fields.clone().next() == Some("pool_bound");
         if pool_bound {
             fields.next();
             assert!(shared && matches!(kind, "i32" | "i64"), "pool_bound needs a shared integer export");
-            assert!(fields.clone().all(|arg| matches!(arg, "owned_bytes" | "i32" | "i64")),
-                "pool_bound accepts only scalar integers or owned_bytes");
+            if let Some(slot) = fields.clone().next().and_then(|t| t.strip_prefix("owned_except:")) {
+                let key = slot.parse::<i64>().expect("invalid owned_except key");
+                assert!(key != 0 && fields.clone().count() == 1, "owned_except needs one nonzero key");
+                retire_key = Some(key);
+            } else {
+                assert!(fields.clone().all(|arg| matches!(arg, "owned_bytes" | "i32" | "i64")),
+                    "pool_bound accepts only scalar integers or owned_bytes");
+            }
         }
         let mut invoke = "invoke_once";
         let force_status = fields.clone().next() == Some("dispatch_status");
@@ -771,6 +792,11 @@ macro_rules! export_state {
                         args.push(owned_sample(mask)?);"#);
                     continue;
                 }
+                token if token.starts_with("owned_except:") => {
+                    let key = retire_key.expect("owned_except requires pool_bound");
+                    inputs.push(format!("owned_except({key})?"));
+                    continue;
+                }
                 "owned_bytes" => {
                     assert_eq!(arguments.len(), 1, "owned_bytes takes no foreign arguments");
                     inputs.push("owned_bytes()?".to_string());
@@ -1118,7 +1144,10 @@ macro_rules! export_state {
             typed = format!("{effect:?}");
             typed.as_str()
         } else if pool_bound {
-            typed = format!("\"pool_bound:{kind}\"");
+            typed = match retire_key {
+                Some(key) => format!("\"pool_bound:{kind}:{key}\""),
+                None => format!("\"pool_bound:{kind}\""),
+            };
             typed.as_str()
         } else if layout == "ro" {
             assert_eq!(kind, "i32", "packet status");

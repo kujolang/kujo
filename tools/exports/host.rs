@@ -287,6 +287,12 @@ static OWNED: Mutex<OwnedPool> = Mutex::new(OwnedPool {
     peaks: [0; 3],
 });
 
+fn owned_except(key: i64) -> Option<Value> {
+    let pool = OWNED.lock().ok()?;
+    let omitted = pool.private.get(&key).map_or(0, |data| data.len()*8);
+    Some(Value::Int(i64::try_from(pool.bytes.checked_sub(omitted)?).ok()?))
+}
+
 fn owned_bytes() -> Option<Value> {
     Some(Value::Int(i64::try_from(OWNED.lock().ok()?.bytes).ok()?))
 }
@@ -386,6 +392,10 @@ fn resize_block(
 // Private capacity shares the owned allocation budget, but remains
 // unreachable by address until the producer publishes a completed value.
 fn reserve_private(key: i64, n: i64, retire: i64, classed: bool) -> Option<bool> {
+    resize_private(key, n, retire, classed, false, false)
+}
+
+fn resize_private(key: i64, n: i64, retire: i64, classed: bool, preserve: bool, retain_half: bool) -> Option<bool> {
     let bytes = usize::try_from(n).ok()?;
     let (request, words) = allocation_shape(bytes, classed)?;
     if (key == 0 && words > 0) || (retire != 0 && retire == key) {
@@ -396,6 +406,13 @@ fn reserve_private(key: i64, n: i64, retire: i64, classed: bool) -> Option<bool>
     let remaining = pool.bytes.checked_sub(before)?;
     let admission = remaining.checked_add(request)?;
     remaining.checked_add(words.checked_mul(8)?)?;
+    if retain_half && request <= before
+        && POOL_CLASSES.last().is_some_and(|c| before <= c.0)
+        && words*8 > before/2
+    {
+        if request != before { pool.record_peak(bytes); }
+        return Some(true);
+    }
     let mut data = pool.private.remove(&key).unwrap_or_default();
     pool.bytes -= before;
     pool.retire(retire);
@@ -403,7 +420,12 @@ fn reserve_private(key: i64, n: i64, retire: i64, classed: bool) -> Option<bool>
         && (u64::try_from(admission).ok()? > pool.bound
             || data.try_reserve_exact(words - data.len()).is_err())
     {
-        // Destructive growth failure. Publish the producer's error state.
+        // Legacy reservations are destructive. Resize can instead roll
+        // back both the private extent and the producer's state.
+        if preserve && before != 0 {
+            pool.private.insert(key, data);
+            pool.bytes += before;
+        }
         return Some(false);
     }
     if words != 0 {
@@ -480,7 +502,11 @@ fn invoke_once(
                 return Some((0, Vec::new()));
             }
         }
-        if let Some(width) = kind.strip_prefix("pool_bound:") {
+        if let Some(spec) = kind.strip_prefix("pool_bound:") {
+            let (width, key) = match spec.split_once(':') {
+                Some((width, slot)) => (width, slot.parse::<i64>().ok()?),
+                None => (spec, 0),
+            };
             let [state, Value::Int(code), Value::Int(limit)] = result.as_slice() else {
                 return None;
             };
@@ -489,10 +515,22 @@ fn invoke_once(
             }
             if *limit != -1 {
                 let bound = u64::try_from(*limit).ok()?;
-                OWNED.lock().ok()?.bound = bound;
+                let mut pool = OWNED.lock().ok()?;
+                if key != 0 { pool.retire(key); }
+                pool.bound = bound;
             }
             host.state = state.clone();
             return Some((*code, Vec::new()));
+        }
+        if matches!(kind, "private_resize" | "private_class" | "private_keep") {
+            let [state, Value::Int(code), Value::Int(key), Value::Int(n),
+                 failure, Value::Int(error)] = result.as_slice()
+            else { return None; };
+            i32::try_from(*code).ok()?;
+            i32::try_from(*error).ok()?;
+            let ok = resize_private(*key, *n, 0, kind != "private_resize", true, kind == "private_keep")?;
+            host.state = if ok { state } else { failure }.clone();
+            return Some((if ok { *code } else { *error }, Vec::new()));
         }
         if matches!(kind, "pool_reserve" | "class_reserve") {
             let [state, Value::Int(code), Value::Int(key), Value::Int(n),

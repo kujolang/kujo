@@ -71,6 +71,14 @@ for descriptor in "->i32 dispose_retained" "->void dispose_retained i32"; do
     if "$d/generate" "$d/bad-dispose.kujo" >/dev/null 2>"$d/bad-dispose.err"; then exit 1; fi
     grep -Fq 'dispose_retained requires' "$d/bad-dispose.err"
 done
+for descriptor in "pool_bound owned_except:0" "pool_bound owned_except:7 i32" "owned_except:7";do
+    sed "s/pool_bound owned_except:-71/$descriptor/" "$d/program.kujo" >"$d/invalid.kujo"
+    if "$d/generate" "$d/invalid.kujo" >/dev/null 2>"$d/invalid.err";then exit 1;fi
+    grep -Fq 'owned_except' "$d/invalid.err"
+done
+sed 's/pool_resize classed/->void pool_resize classed/' "$d/program.kujo" >"$d/invalid.kujo"
+if "$d/generate" "$d/invalid.kujo" >/dev/null 2>"$d/invalid.err";then exit 1;fi
+grep -Fq 'pool_resize' "$d/invalid.err"
 # Waiting on a thread-local instance cannot provide shared state. Reject
 # the configuration at generation time instead of emitting a broken ABI.
 sed '/^\/\/ @shared$/d' "$d/program.kujo" >"$d/local.kujo"
@@ -357,6 +365,8 @@ static int blue(void *user, char **message, const struct colors *api) {
 extern void *swatch_keep(void *,long long);
 extern void *swatch_alloc(void *,long long);
 extern long long swatch_hold(long long,long long);
+extern int palette_resize(long long);
+extern int palette_finish(void);
 extern long long swatch_reserve(long long,long long);
 extern char *swatch_take(long long,const char *,long long);
 extern void *paint_resize(void *,long long);
@@ -936,6 +946,19 @@ int main(void) {
     assert(paint_bound(16)==16);
     assert(paint_bound(8)==8);
     assert(!swatch_alloc(NULL,9) && !swatch_hold(50,9));
+    assert(palette_resize(1)==1 && paint_total()==32);
+    assert(!palette_resize(65) && paint_total()==32);
+    assert(paint_bound(200)==200 && palette_resize(129)==1 && paint_total()==192);
+    assert(palette_resize(65)==1 && paint_total()==192);
+    assert(palette_resize(64)==1 && paint_total()==64);
+    assert(swatch_reserve(71,9) && paint_total()==80);
+    assert(paint_bound(0)==0);
+    assert(!palette_finish() && paint_total()==80 && !palette_resize(65));
+    assert(swatch_reserve(71,0) && paint_total()==64);
+    assert(palette_finish() && !paint_total());
+    assert(palette_resize(65)==1 && paint_total()==128);
+    assert(palette_resize(0)==1 && !paint_total() && palette_finish());
+    assert(paint_bound(8)==8);
     char *classed=swatch_alloc(NULL,1);
     assert(classed && paint_size(classed)==32 && paint_total()==32);
     classed[0]='Z';

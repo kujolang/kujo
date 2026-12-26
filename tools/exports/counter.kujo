@@ -1179,3 +1179,13 @@ export func ink_read_resume(state,request,copy) { return [[null,copy,request[0]]
 export func ink_convert(state,key) { return [state,state[1],key,0,key] }
 // @abi ink_attempt -1 release_slot handle
 export func ink_attempt(state,key) { return [state,0,key] }
+
+// Keep a private palette through a failed resize. Finish only if no
+// other owner needs this shared heap, then restore the default bound.
+// @abi palette_resize -1 pool_resize classed retain_half i64
+export func palette_resize(state,n) { return [state,1,-71,n,state,0] }
+// @abi palette_finish -1 pool_bound owned_except:-71
+export func palette_finish(state,other) {
+    if other!=0 { return [state,0,-1] }
+    return [state,1,9223372036854775807]
+}
