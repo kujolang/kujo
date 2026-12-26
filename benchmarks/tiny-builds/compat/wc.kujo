@@ -1,0 +1,451 @@
+func output(text, code) {
+    let err := native_try_write(text)
+    if err == 0 { return }
+    mut message := "wc: write error\n"
+    native_warn(message)
+    native_exit(code)
+}
+
+// Represent the high half of uint64 by negative two's-complement values.
+func add_count(n, amount) {
+    if n < 0 {
+        if n > -1 - amount { return -1 }
+    } else {
+        if n > 9223372036854775807 - amount {
+            return (n - 9223372036854775807 - 1) + (amount - 9223372036854775807 - 1)
+        }
+    }
+    return n + amount
+}
+
+func append(row, at, s) {
+    native_copy_into(row, at, s)
+    return at + native_size(s)
+}
+
+func filename(row, offset, path) {
+    if native_find(path, 0, "\n") < 0 { return append(row, offset, path) }
+    mut pos := offset
+    mut quoted := false
+    mut i := 0
+    while i < native_size(path) {
+        let c := native_byte(path, i)
+        if c == 10 {
+            if quoted { pos = append(row, pos, "'") quoted = false }
+            pos = append(row, pos, "$'\\n'")
+        } else {
+            if !quoted { pos = append(row, pos, "'") quoted = true }
+            if c == 39 { pos = append(row, pos, "'\\''") }
+            else { native_set(row, pos, c) pos = pos + 1 }
+        }
+        i = i + 1
+    }
+    if quoted { pos = append(row, pos, "'") }
+    return pos
+}
+
+// Two passes over operands. Determine padding before printing any counts.
+func is_option(s) {
+    if native_size(s) < 2 { return false }
+    return native_byte(s, 0) == 45
+}
+func space(c) {
+    if c == 32 { return true }
+    if c >= 9 { if c <= 13 { return true } }
+    if c == 160 { return true }
+    if c == 5760 { return true }
+    if c >= 8192 { if c <= 8202 { return true } }
+    if c == 8232 { return true }
+    if c == 8233 { return true }
+    if c == 8239 { return true }
+    if c == 8287 { return true }
+    if c == 8288 { return true }
+    return c == 12288
+}
+func columns(c) {
+    if c < 32 { return 0 }
+    if c >= 127 { if c < 160 { return 0 } }
+    if c >= 768 { if c < 880 { return 0 } }
+    if c >= 8203 { if c <= 8207 { return 0 } }
+    if c >= 8288 { if c <= 8292 { return 0 } }
+    if c >= 8294 { if c <= 8303 { return 0 } }
+    if c >= 11904 { if c <= 42191 { return 2 } }
+    if c >= 44032 { if c <= 55203 { return 2 } }
+    if c >= 65281 { if c <= 65376 { return 2 } }
+    if c >= 65024 { if c <= 65039 { return 0 } }
+    if c >= 131072 { if c <= 262141 { return 2 } }
+    if c >= 127744 { if c < 129792 { return 2 } }
+    return 1
+}
+mut flags := 0
+mut total := "auto"
+mut stop := native_argc() + 1
+mut list := ""
+mut streamed := false
+mut from_stdin := false
+mut from_list := false
+mut a := 1
+mut files := 0
+mut first_path := ""
+mut list_name := ""
+mut total_index := 0
+while a <= native_argc() {
+    mut s := native_arg(a)
+    if s == "--version" { output("wc (Kujo Tiny Builds) experimental\n", 1) native_exit(0) }
+    if s == "--help" {
+        output("Usage: wc [-clmwL] [FILE]...\n", 1)
+        output("Count lines, words, characters, bytes and maximum display width.\n", 1)
+        native_exit(0)
+    }
+    if s == "--" {
+        stop = a
+        if files == 0 { first_path = native_arg(a + 1) }
+        files = files + native_argc() - a
+        break
+    }
+    a = a + 1
+    if !is_option(s) { if files == 0 { first_path = s } files = files + 1 continue }
+    if s == "--bytes" { s = "-c" }
+    if s == "--words" { s = "-w" }
+    if s == "--lines" { s = "-l" }
+    if s == "--chars" { s = "-m" }
+    if s == "--max-line-length" { s = "-L" }
+    mut list_option := native_find(s, 0, "--files0-from=") == 0
+    if s == "--files0-from" { list_option = true }
+    if list_option {
+        mut name := ""
+        if s == "--files0-from" {
+            if a > native_argc() { native_exit(1) }
+            name = native_arg(a)
+            a = a + 1
+        } else { name = native_span(s, 14, native_size(s)) }
+        list_name = name
+        from_stdin = name == "-"
+        from_list = true
+        let source := native_open_path(name)
+        if from_stdin { streamed = native_length(source) < 0 }
+        if native_error(source) == 21 {
+            native_warn("wc: ")
+            native_warn(name)
+            native_warn(": Is a directory\n")
+            native_exit(1)
+        }
+        if native_error(source) != 0 {
+            native_warn("wc: cannot open '")
+            native_warn(name)
+            native_warn("' for reading: No such file or directory\n")
+            native_exit(1)
+        }
+        list = native_collect(source)
+        native_close(source)
+        continue
+    }
+    mut total_option := native_find(s, 0, "--total=") == 0
+    if s == "--total" { total_option = true }
+    if total_option {
+        if s == "--total" {
+            total_index = a
+            total = native_arg(a)
+            a = a + 1
+        } else { total = native_span(s, 8, native_size(s)) }
+        if total == "auto" { continue }
+        if total == "always" { continue }
+        if total == "never" { continue }
+        if total == "only" { continue }
+        if native_utf8() {
+            native_warn("wc: invalid argument ‘")
+            native_warn(total)
+            native_warn("’ for ‘--total’\nValid arguments are:\n  - ‘auto’\n  - ‘always’\n  - ‘only’\n  - ‘never’\nTry 'wc --help' for more information.\n")
+            native_exit(1)
+        }
+        native_warn("wc: invalid argument '")
+        native_warn(total)
+        native_warn("' for '--total'\nValid arguments are:\n  - 'auto'\n  - 'always'\n  - 'only'\n  - 'never'\nTry 'wc --help' for more information.\n")
+        native_exit(1)
+    }
+    mut j := 1
+    while j < native_size(s) {
+        let c := native_byte(s, j)
+        j = j + 1
+        if c == 108 { flags = native_or(flags, 1) continue }
+        if c == 119 { flags = native_or(flags, 2) continue }
+        if c == 109 { flags = native_or(flags, 4) continue }
+        if c == 99 { flags = native_or(flags, 8) continue }
+        if c == 76 { flags = native_or(flags, 16) continue }
+        if c == 45 {
+            native_warn("wc: unrecognized option '")
+            native_warn(s)
+        } else {
+            native_warn("wc: invalid option -- '")
+            native_warn(native_span(s, j - 1, j))
+        }
+        native_warn("'\nTry 'wc --help' for more information.\n")
+        native_exit(1)
+    }
+}
+if from_list {
+    if files > 0 {
+        native_warn("wc: extra operand '")
+        native_warn(first_path)
+        native_warn("'\nfile operands cannot be combined with --files0-from\nTry 'wc --help' for more information.\n")
+        native_exit(1)
+    }
+}
+if flags == 0 { flags = 11 }
+let utf := native_utf8()
+mut sum_lines := 0
+mut sum_words := 0
+mut sum_chars := 0
+let row := native_bytes(32768)
+mut overflow := false
+mut sum_bytes := 0
+mut widest := 0
+mut width := 1
+mut size := 0
+mut status := 0
+mut pass := 0
+while pass < 2 {
+    a = 0
+    mut cursor := 0
+    while true {
+        a = a + 1
+        mut path := "-"
+        mut label := true
+        mut last := false
+        if from_list {
+            if cursor == native_size(list) { last = true } else {
+                let first := cursor
+                while cursor < native_size(list) {
+                    if native_byte(list, cursor) == 0 { break }
+                    cursor = cursor + 1
+                }
+                path = native_span(list, first, cursor)
+                if cursor < native_size(list) { cursor = cursor + 1 }
+                if pass == 0 { files = files + 1 }
+                if pass > 0 {
+                    if path == "" {
+                        status = 1
+                        native_warn("wc: ")
+                        native_warn(list_name)
+                        native_warn(":")
+                        native_warn(native_number(a, 1))
+                        native_warn(": invalid zero-length file name\n")
+                        continue
+                    }
+                    if from_stdin {
+                        if path == "-" {
+                            status = 1
+                            native_warn("wc: when reading file names from stdin, no file name of '-' allowed\n")
+                            continue
+                        }
+                    }
+                }
+            }
+        } else {
+            if files == 0 {
+                label = false
+                if a > 1 { last = true }
+            } else {
+                if a > native_argc() { last = true } else {
+                    if a == stop { continue }
+                    if a == total_index { continue }
+                    path = native_arg(a)
+                    if a < stop { if is_option(path) { continue } }
+                }
+            }
+        }
+        mut lines := 0
+        mut words := 0
+        mut chars := 0
+        mut bytes := 0
+        mut longest := 0
+        if last {
+            if pass == 0 { break }
+            if total == "never" { break }
+            if total == "auto" { if files <= 1 { break } }
+            label = true
+            path = "total"
+            lines = sum_lines
+            words = sum_words
+            chars = sum_chars
+            if overflow {
+                native_warn("wc: total bytes: Value too large for defined data type\n")
+                status = 1
+            }
+            bytes = sum_bytes
+            longest = widest
+            if total == "only" { label = false width = 1 }
+        } else {
+            let input := native_open_path(path)
+            let error := native_error(input)
+            if pass == 0 {
+                if error == 0 {
+                    let len_bytes := native_length(input)
+                    if len_bytes < 0 { width = 7 } else { size = add_count(size, len_bytes) }
+                }
+                if error == 21 { width = 7 }
+                native_close(input)
+                continue
+            }
+            if error != 0 {
+                status = 1
+                if path == "" {
+                    native_warn("wc: invalid zero-length file name\n")
+                    native_close(input)
+                    continue
+                }
+                native_warn("wc: ")
+                let quote := native_find(path, 0, " ") >= 0
+                if quote { native_warn("'") }
+                native_warn(path)
+                if quote { native_warn("'") }
+                mut msg := ": No such file or directory\n"
+                if error == 21 { msg = ": Is a directory\n" }
+                if error == 20 { msg = ": Not a directory\n" }
+                if error == 13 { msg = ": Permission denied\n" }
+                native_warn(msg)
+                native_close(input)
+                if error != 21 { continue }
+            }
+            mut word := false
+            mut col := 0
+            mut left := 0
+            mut point := 0
+            mut min := 0
+            if flags == 8 {
+                if path != "-" {
+                    let file_size := native_length(input)
+                    if file_size > 0 { bytes = file_size }
+                }
+            }
+            mut mapped := ""
+            if bytes == 0 {
+                // For newline counting, reuse a cache-sized read buffer.
+                if error == 0 { if native_and(flags, 22) != 0 { mapped = native_map(input) } }
+            }
+            let scan := bytes == 0
+            while error == 0 {
+                if !scan { break }
+                mut block := mapped
+                if native_size(mapped) == 0 {
+                    block = native_read(input)
+                } else { if bytes > 0 { break } }
+                let n := native_size(block)
+                if n == 0 { break }
+                bytes = bytes + n
+                if flags == 8 { continue }
+                mut i := 0
+                if native_and(flags, 22) == 0 {
+                    lines = lines + native_tally(block, 10)
+                    continue
+                }
+                // In the C locale, two 32-bit masks distinguish word-start
+                // bytes from separators. Other bytes preserve the previous state.
+                if !utf {
+                    if native_and(flags, 16) == 0 {
+                        chars = chars + n
+                        mut prev := 1
+                        if word { prev = 0 }
+                        while i + 32 <= n {
+                            let controls := native_gt32(block, i, 8) - native_gt32(block, i, 13)
+                            let spaces := native_or(controls, native_mask32(block, i, 32))
+                            let printable := native_gt32(block, i, 32) - native_mask32(block, i, 127)
+                            let starts := 4294967295 - printable + spaces + prev
+                            words = words + native_popcount(native_and(starts, printable))
+                            lines = lines + native_popcount(native_mask32(block, i, 10))
+                            prev = 0
+                            if starts >= 4294967296 { prev = 1 }
+                            i = i + 32
+                        }
+                        word = prev == 0
+                        chars = chars - (n - i)
+                    }
+                }
+                while i < n {
+                    mut c := native_byte(block, i)
+                    i = i + 1
+                    if utf {
+                        if left > 0 {
+                            if native_and(c, 192) == 128 {
+                                point = point * 64 + native_and(c, 63)
+                                left = left - 1
+                                if left > 0 { continue }
+                                if point < min { continue }
+                                if point > 1114111 { continue }
+                                if point >= 55296 { if point <= 57343 { continue } }
+                                c = point
+                            } else {
+                                left = 0
+                                i = i - 1
+                                continue
+                            }
+                        } else {
+                            if c >= 128 {
+                                if c < 194 { continue }
+                                if c > 244 { continue }
+                                left = 1
+                                min = 128
+                                point = native_and(c, 31)
+                                if c >= 224 { left = 2 min = 2048 point = native_and(c, 15) }
+                                if c >= 240 { left = 3 min = 65536 point = native_and(c, 7) }
+                                continue
+                            }
+                        }
+                    } else {
+                        if c >= 128 { chars = chars + 1 continue }
+                    }
+                    chars = chars + 1
+                    if c == 10 { lines = lines + 1 }
+                    let wide := columns(c)
+                    if space(c) { word = false } else {
+                        if wide > 0 {
+                            if !word { words = words + 1 }
+                            word = true
+                        }
+                    }
+                    if c == 9 { col = col + 8 - native_and(col, 7) }
+                    if c == 10 { col = 0 }
+                    if c == 12 { col = 0 }
+                    if c == 13 { col = 0 }
+                    col = col + wide
+                    if col > longest { longest = col }
+                }
+            }
+            if error == 0 { native_close(input) }
+            sum_lines = sum_lines + lines
+            sum_words = sum_words + words
+            sum_chars = sum_chars + chars
+            if sum_bytes < 0 { if sum_bytes > -1 - bytes { overflow = true } }
+            sum_bytes = add_count(sum_bytes, bytes)
+            if longest > widest { widest = longest }
+            if total == "only" { continue }
+        }
+        mut field := 1
+        mut used := 0
+        while field <= 16 {
+            if native_and(flags, field) != 0 {
+                mut count := lines
+                if field == 2 { count = words }
+                if field == 4 { count = chars }
+                if field == 8 { count = bytes }
+                if field == 16 { count = longest }
+                if used > 0 { used = append(row, used, " ") }
+                used = append(row, used, native_number(count, width))
+            }
+            field = field + field
+        }
+        if label {
+            used = append(row, used, " ")
+            used = filename(row, used, path)
+        }
+        native_set(row, used, 10)
+        output(native_view(row, used + 1), 1)
+        if last { break }
+    }
+    let digits := native_size(native_number(size, 1))
+    if digits > width { width = digits }
+    if files <= 1 { if native_popcount(flags) == 1 { width = 1 } }
+    if streamed { width = 1 }
+    pass = pass + 1
+}
+native_exit(status)

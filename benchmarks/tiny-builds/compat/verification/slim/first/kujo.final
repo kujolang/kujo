@@ -1,0 +1,19 @@
+make: Entering directory '/tmp/lab/grep-3.11/tests'
+make[1]: Entering directory '/tmp/lab/grep-3.11/tests'
+PASS: big-hole
+PASS: sjis-mb
+PASS: false-match-mb-non-utf8
+PASS: many-regex-performance
+============================================================================
+Testsuite summary for GNU grep 3.11
+============================================================================
+# TOTAL: 4
+# PASS:  4
+# SKIP:  0
+# XFAIL: 0
+# FAIL:  0
+# XPASS: 0
+# ERROR: 0
+============================================================================
+make[1]: Leaving directory '/tmp/lab/grep-3.11/tests'
+make: Leaving directory '/tmp/lab/grep-3.11/tests'

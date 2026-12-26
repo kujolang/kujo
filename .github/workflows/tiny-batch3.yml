@@ -1,0 +1,85 @@
+name: Tiny Builds batch 3
+on:
+  workflow_dispatch:
+  push:
+    branches: [bench/tiny-builds-batch-3]
+    paths:
+      - .github/workflows/tiny-batch3.yml
+      - benchmarks/tiny-builds/batch3/*.kujo
+      - benchmarks/tiny-builds/batch3/*.py
+      - benchmarks/tiny-builds/batch3/tests/*.py
+      - benchmarks/tiny-builds/compiler/**
+      - benchmarks/tiny-builds/batch3/*.sh
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+      OPENSSL_NO_VENDOR: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Compile twice with identical bytes
+        run: |
+          cargo build --locked --target-dir target --manifest-path benchmarks/tiny-builds/compiler/Cargo.toml
+          cargo test --locked --target-dir target --manifest-path benchmarks/tiny-builds/compiler/Cargo.toml
+          benchmarks/tiny-builds/batch3/build.sh
+      - name: Exercise boundaries and multi-batch inputs
+        run: |
+          cd target/batch3
+          set -o pipefail
+          python3 ../../benchmarks/tiny-builds/batch3/tests/stress.py | tee stress.log
+      - name: Inventory GNU command suites
+        if: always() && hashFiles('target/batch3/xargs') != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dejagnu patch
+          cd target/batch3
+          set -o pipefail
+          bash ../../benchmarks/tiny-builds/batch3/full.sh | tee full.log
+      - name: Verify bounded walks, argument handling and large diff reconstruction
+        run: |
+          cd target/batch3
+          set -o pipefail
+          python3 ../../benchmarks/tiny-builds/batch3/tests/hardening.py | tee hardening.log
+      - name: Run selected upstream scripts
+        if: always() && hashFiles('target/batch3/xargs') != ''
+        run: |
+          cd target/batch3
+          set -o pipefail
+          bash ../../benchmarks/tiny-builds/batch3/upstream.sh | tee suites.log
+      - name: Check and measure seven native tools
+        run: |
+          cd target/batch3
+          python3 ../../benchmarks/tiny-builds/batch3/verify.py
+          sed 's/^/REPORT /' report.json
+          cp report.json primary.json
+          python3 ../../benchmarks/tiny-builds/batch3/verify.py
+          sed 's/^/REPEAT /' report.json
+          mv report.json repeat.json
+          mv primary.json report.json
+      - name: Flag unresolved GNU results
+        if: always()
+        run: |
+          cd target/batch3
+          for t in cut tr tail du diff find xargs; do
+            grep -q "^GNU control $t " full.log && grep -q "^GNU kujo $t " full.log || exit 1
+          done
+          if grep -Eq ' (ERROR|FAIL|UNRESOLVED|TIMEOUT|XPASS)$' full.log; then
+            echo "::warning::GNU compatibility is incomplete. See the full.log and ledger artifacts."
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: batch3-ledger
+          path: |
+            target/batch3/ledger
+            target/batch3/report.json
+            target/batch3/repeat.json
+            target/batch3/*.log
+            target/batch3/*.log.stock

@@ -1,0 +1,370 @@
+func badcount(s,bytes,utf) {
+    if bytes { native_warn("tail: invalid number of bytes: ") }
+    else { native_warn("tail: invalid number of lines: ") }
+    if utf { native_warn("‘") native_warn(s) native_warn("’\n") }
+    else { native_warn("'") native_warn(s) native_warn("'\n") }
+    native_exit(1)
+}
+func count(s,bytes) {
+    let utf := native_utf8()
+    mut i := 0
+    let end := native_size(s)
+    if end > 0 { if native_byte(s,0) == 43 { i = 1 } }
+    if i == end { badcount(s,bytes,utf) }
+    mut n := 0
+    while i < end {
+        let c := native_byte(s,i)
+        if c < 48 { badcount(s,bytes,utf) }
+        if c > 57 {
+            if i + 1 == end {
+                if c == 107 { return n * 1024 }
+                if c == 109 { return n * 1048576 }
+                if c == 75 { return n * 1024 }
+                if c == 77 { return n * 1048576 }
+                if c == 98 { return n * 512 }
+            }
+            badcount(s,bytes,utf)
+        }
+        if n > 922337203685477580 { badcount(s,bytes,utf) }
+        if n == 922337203685477580 { if c > 55 { badcount(s,bytes,utf) } }
+        n = n * 10 + (c - 48)
+        i = i + 1
+    }
+    return n
+}
+func output(s) {
+    let e := native_try_write(s)
+    if e != 0 {
+        if e == 28 { native_warn("tail: error writing 'standard output': No space left on device\n") }
+        else { native_warn("tail: write error\n") }
+        native_exit(1)
+    }
+}
+// Search regular files from the end. For streams retain the input until EOF.
+func suffix(data,count,bytes,sep) {
+    let n := native_size(data)
+    if count == 0 { return n }
+    if bytes { if n < count { return -1 } return n - count }
+    mut p := n
+    if p > 0 { if native_byte(data,p - 1) == sep { p = p - 1 } }
+    mut left := count
+    while p > 0 {
+        p = p - 1
+        if native_byte(data,p) == sep {
+            left = left - 1
+            if left == 0 { return p + 1 }
+        }
+    }
+    return -1
+}
+func show(fd,count,bytes,plus,sep,stdin) {
+    mut length := native_length(fd)
+    if stdin { length = -1 }
+    if !plus { if length > 4096 {
+        mut start := length - 65536
+        if bytes { start = length - count }
+        if start < 0 { start = 0 }
+        if native_seek(fd,start) == start {
+            if bytes {
+                while true {
+                    let chunk := native_read(fd)
+                    if native_size(chunk) == 0 { break }
+                    output(chunk)
+                }
+                return
+            }
+            let end := native_read(fd)
+            let pos := suffix(end,count,false,sep)
+            if pos >= 0 { output(native_span(end,pos,native_size(end))) return }
+            if start == 0 { output(end) return }
+            native_seek(fd,0)
+        }
+    } }
+    let data := native_collect(fd)
+    let n := native_size(data)
+    mut p := 0
+    if plus {
+        if bytes { p = count - 1 } else {
+            mut i := 1
+            while i < count {
+                let j := native_find_byte(data,p,sep)
+                if j < 0 { return }
+                p = j + 1 i = i + 1
+            }
+        }
+    } else { p = suffix(data,count,bytes,sep) }
+    if p < 0 { p = 0 }
+    if p < n { output(native_span(data,p,n)) }
+}
+func interval(s) {
+    mut p := 0 mut scale := 1000 mut ms := 0 mut fraction := false
+    while p < native_size(s) {
+        let c := native_byte(s,p) p = p + 1
+        if c == 46 { if !fraction { fraction = true continue } }
+        if c < 48 { badcount(s,false,false) }
+        if c > 57 { badcount(s,false,false) }
+        if fraction {
+            if scale == 1 { continue }
+            if scale == 10 { scale = 1 } else { if scale == 100 { scale = 10 } else { scale = 100 } }
+        } else { ms = ms * 10 }
+        ms = ms + (c - 48) * scale
+    }
+    return ms
+}
+func note(name,msg) { native_warn("tail: '") native_warn(name) native_warn("'") native_warn(msg) }
+func caption(name,prior) {
+    if prior { output("\n") }
+    output("==> ") output(name) output(" <==\n")
+}
+func updates(fd,name,header) {
+    mut emitted := false
+    while true {
+        let chunk := native_read(fd)
+        if native_size(chunk) == 0 { break }
+        if !emitted { if header { caption(name,true) } }
+        output(chunk) emitted = true
+    }
+    return emitted
+}
+mut notify := true
+mut retry := false mut byname := false mut pid := 0 mut ms := 1000
+mut limit := 10 mut bytes := false mut plus := false mut follow := false
+mut mode := 0 mut sep := 10 mut i := 1
+while i <= native_argc() {
+    let s := native_arg(i)
+    let n := native_size(s)
+    if n < 2 { break }
+    let sign := native_byte(s,0)
+    if sign != 45 { if sign != 43 { break } }
+    if i == 1 {
+        mut j := 1
+        while j < n {
+            let d := native_byte(s,j)
+            if d < 48 { break }
+            if d > 57 { break }
+            j = j + 1
+        }
+        mut legacy := j == n
+        mut unit := 108
+        if j + 1 == n {
+            unit = native_byte(s,j)
+            if unit == 108 { legacy = true }
+            if unit == 98 { legacy = true }
+            if unit == 99 { if sign == 43 { legacy = true } if j > 1 { legacy = true } }
+        }
+        if legacy {
+            plus = sign == 43 bytes = unit != 108
+            if j > 1 { limit = count(native_span(s,1,j),bytes) }
+            if unit == 98 { limit = limit * 512 }
+            i = i + 1 continue
+        }
+        if sign == 45 { if j > 1 {
+            native_warn("tail: option used in invalid context -- ") native_warn(native_span(s,1,2)) native_warn("\n") native_exit(1)
+        } }
+    }
+    if sign != 45 { break }
+    i = i + 1
+    if s == "--" { break }
+    if s == "--help" { output("Usage: tail [-f] [-qv] [-z] [-c N|-n N] [FILE]...\n") native_exit(0) }
+    if s == "--version" { output("tail (Kujo Tiny Builds) experimental\n") native_exit(0) }
+    if s == "-qF" { mode = 1 follow = true byname = true retry = true continue }
+    if s == "-F" { follow = true byname = true retry = true continue }
+    if s == "--retry" { retry = true continue }
+    if s == "--follow=name" { follow = true byname = true continue }
+    if s == "--follow=descriptor" { follow = true byname = false continue }
+    if native_find(s,0,"---dis") == 0 { notify = false continue }
+    if native_find(s,0,"--sleep=") == 0 { ms = interval(native_span(s,8,n)) continue }
+    if native_find(s,0,"--max-unchanged-stats=") == 0 { count(native_span(s,22,n),false) continue }
+    if native_find(s,0,"--pid=") == 0 { pid = count(native_span(s,6,n),false) continue }
+    if native_find(s,0,"--sleep-interval=") == 0 { ms = interval(native_span(s,17,n)) continue }
+    if native_byte(s,1) == 115 {
+        if n == 2 { ms = interval(native_arg(i)) i = i + 1 } else { ms = interval(native_span(s,2,n)) }
+        continue
+    }
+    if s == "-f" { follow = true continue }
+    if s == "--follow" { follow = true continue }
+    if s == "-q" { mode = 1 continue }
+    if s == "-v" { mode = 2 continue }
+    if s == "-z" { sep = 0 continue }
+    if s == "--zero-terminated" { sep = 0 continue }
+    mut p := 2
+    let key := native_byte(s,1)
+    bytes = key == 99
+    if key == 45 {
+        let eq := native_find_byte(s,2,61)
+        mut name := s
+        if eq >= 0 { name = native_span(s,0,eq) p = eq + 1 } else { p = n }
+        bytes = name == "--bytes"
+        if !bytes { if name != "--lines" { native_warn("tail: unsupported option\n") native_exit(1) } }
+    } else { if !bytes { if key != 110 { p = 1 } } }
+    mut a := native_span(s,p,n)
+    if p == n { a = native_arg(i) i = i + 1 }
+    plus = false
+    if native_size(a) > 0 {
+        plus = native_byte(a,0) == 43
+        if native_byte(a,0) == 45 { a = native_span(a,1,native_size(a)) }
+    }
+    limit = count(a,bytes)
+}
+mut last := native_argc()
+if i > last { last = i }
+let many := i < last
+if retry { if !follow { native_warn("tail: warning: --retry ignored; --retry is useful only when following\n") retry = false } }
+if retry { if !byname { native_warn("tail: warning: --retry only effective for the initial open\n") } }
+if !follow { if limit == 0 { if !plus { native_exit(0) } } }
+if follow { if native_output_closed() { native_exit(1) } }
+let start := i
+let slots := native_alloc((last + 1) * 32)
+let st := native_alloc(144)
+mut header := many
+if mode == 1 { header = false }
+if mode == 2 { header = true }
+let watches := native_alloc((last + 1) * 8)
+mut previous := 0 mut result := 0 mut active := 0
+while i <= last {
+    let fd := native_open(i)
+    mut name := native_arg(i)
+    mut stdin := i > native_argc()
+    if name == "-" { stdin = true }
+    if stdin { name = "standard input" }
+    if stdin { if native_fstat(fd,st) != 0 {
+        native_warn("tail: cannot fstat 'standard input': Bad file descriptor\ntail: error reading 'standard input': Bad file descriptor\n")
+        if follow { native_warn("tail: no files remaining\n") }
+        native_warn("tail: -: Bad file descriptor\n") native_exit(1)
+    } }
+    let err := native_error(fd)
+    if err != 0 {
+        if err == 21 { native_warn("tail: error reading '") native_warn(name) native_warn("': Is a directory\n") }
+        else {
+            native_warn("tail: cannot open '") native_warn(name) native_warn("' for reading: ")
+            if err == 13 { native_warn("Permission denied\n") } else { native_warn("No such file or directory\n") }
+        }
+        if err == 21 { if follow { native_warn("tail: cannot follow '") native_warn(name) native_warn("': Is a directory\n") } }
+        result = 1
+        if retry { active = active + 1 native_put_word(slots,i * 4,1) if err == 21 { native_put_word(slots,i * 4,3) } }
+    } else {
+        if header { caption(name,previous != 0) }
+        previous = i
+        show(fd,limit,bytes,plus,sep,stdin)
+        if follow {
+            mut size := native_length(fd)
+            if size < 0 { if stdin { native_close(fd) i = i + 1 continue } }
+            if follow {
+                if !many { if !byname {
+                    while true {
+                        let next := native_length(fd)
+                        if next < size { native_seek(fd,0) note(name,": file truncated\n") }
+                        size = next
+                        updates(fd,name,false)
+                        if pid > 0 { if !native_alive(pid) { native_exit(result) } }
+                        if native_output_closed() { native_exit(1) }
+                        native_pause_ms(ms)
+                    }
+                } }
+                active = active + 1
+                native_fstat(fd,st)
+                native_put_word(slots,i * 4,2)
+                native_put_word(slots,i * 4 + 1,native_get_word(st,0))
+                native_put_word(slots,i * 4 + 2,native_get_word(st,1))
+                native_put_word(slots,i * 4 + 3,size)
+            }
+        }
+    }
+    native_close(fd) i = i + 1
+}
+if !follow { native_exit(result) }
+if active == 0 { if result == 0 { native_exit(0) } }
+let queue := native_notifications()
+if native_error(queue) != 0 { notify = false }
+if notify {
+    i = start
+    while i <= last {
+        if native_get_word(slots,i * 4) == 2 {
+            let wd := native_watch(queue,native_arg(i))
+            if wd >= 0 { native_put_word(watches,i,wd + 1) }
+        }
+        i = i + 1
+    }
+}
+while follow {
+    if active == 0 { native_warn("tail: no files remaining\n") native_exit(1) }
+    if pid > 0 { if !native_alive(pid) { break } }
+    if native_output_closed() { native_exit(1) }
+    if notify {
+        if native_wait_event(queue,ms) > 0 { native_read(queue) }
+    } else { native_pause_ms(ms) }
+    i = start
+    while i <= last {
+        let idx := i * 4
+        let state := native_get_word(slots,idx)
+        let name := native_arg(i)
+        i = i + 1
+        if state == 0 { continue }
+        let fd := native_open(i - 1)
+        let err := native_error(fd)
+        if err != 0 {
+            native_close(fd)
+            if err == 21 {
+                if state != 3 { note(name," has been replaced with an untailable file\n") }
+                native_put_word(slots,idx,3)
+            } else {
+                if state == 2 { note(name," has become inaccessible: No such file or directory\n") }
+                native_put_word(slots,idx,1)
+            }
+            if notify { if native_get_word(watches,i - 1) > 0 {
+                native_unwatch(queue,native_get_word(watches,i - 1) - 1)
+                native_put_word(watches,i - 1,0)
+            } }
+            if notify { if state != 3 {
+                mut slash := native_size(name)
+                while slash > 0 { if native_byte(name,slash - 1) == 47 { break } slash = slash - 1 }
+                if slash > 1 { if native_stat(native_span(name,0,slash - 1),st) == -2 {
+                    native_warn("tail: directory containing watched file was removed\ntail: inotify cannot be used, reverting to polling\n")
+                    notify = false
+                } }
+            } }
+            mut stop := !retry
+            if byname { if many { stop = false } }
+            if !byname { if err == 21 { stop = true } }
+            if stop { native_put_word(slots,idx,0) active = active - 1 }
+            continue
+        }
+        native_fstat(fd,st)
+        let dev := native_get_word(st,0)
+        let ino := native_get_word(st,1)
+        let size := native_get_word(st,6)
+        mut pos := native_get_word(slots,idx + 3)
+        mut changed := dev != native_get_word(slots,idx + 1)
+        if ino != native_get_word(slots,idx + 2) { changed = true }
+        if state != 2 { note(name," has appeared;  following new file\n") pos = 0 }
+        else {
+            if changed { note(name," has been replaced;  following new file\n") pos = 0 }
+            else { if size < pos { note(name,": file truncated\n") pos = 0 } }
+        }
+        if notify {
+            if changed { if native_get_word(watches,i - 1) > 0 {
+                native_unwatch(queue,native_get_word(watches,i - 1) - 1)
+                native_put_word(watches,i - 1,0)
+            } }
+            if native_get_word(watches,i - 1) == 0 {
+                let wd := native_watch(queue,name)
+                if wd >= 0 { native_put_word(watches,i - 1,wd + 1) }
+            }
+        }
+        if size > pos {
+            native_seek(fd,pos)
+            mut switch := header
+            if previous == i - 1 { switch = false }
+            if updates(fd,name,switch) { previous = i - 1 }
+        }
+        native_put_word(slots,idx,2)
+        native_put_word(slots,idx + 1,dev)
+        native_put_word(slots,idx + 2,ino)
+        mut actual := pos
+        if size > pos { actual = native_tell(fd) }
+        if actual < 0 { actual = size }
+        native_put_word(slots,idx + 3,actual)
+        native_close(fd)
+    }
+}
+native_exit(result)

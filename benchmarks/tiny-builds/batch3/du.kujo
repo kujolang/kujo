@@ -1,0 +1,389 @@
+func fail() { native_warn("du: invalid option\n") native_exit(1) }
+func number(s) {
+    if native_size(s) == 0 { fail() }
+    mut v := 0 mut i := 0
+    while i < native_size(s) {
+        let d := native_byte(s,i) - 48
+        if d < 0 { fail() }
+        if d > 9 { fail() }
+        if v > 100000000 { fail() }
+        v = v * 10 + d i = i + 1
+    }
+    return v
+}
+// Hard links are charged once across the whole invocation.
+func duplicate(seen,dev,ino) {
+    mut p := native_and(ino,65535) * 2
+    mut checked := 0
+    while checked < 65536 {
+        if native_get_word(seen,p + 1) == 0 {
+            native_put_word(seen,p,dev) native_put_word(seen,p + 1,ino)
+            return false
+        }
+        if native_get_word(seen,p + 1) == ino { if native_get_word(seen,p) == dev { return true } }
+        p = native_and(p + 2,131071) checked = checked + 1
+    }
+    native_warn("du: hard link table exhausted\n") native_exit(1)
+    return true
+}
+func ceildiv(value,unit) {
+    if unit == 1 { return value }
+    if unit == 1024 { return native_shr(value + 1023,10) }
+    if unit == 512 { return native_shr(value + 511,9) }
+    mut acc := value mut div := unit mut bit := 1 mut q := 0
+    while div <= native_shr(value,1) { div = div * 2 bit = bit * 2 }
+    while bit > 0 {
+        if acc >= div { acc = acc - div q = q + bit }
+        div = native_shr(div,1) bit = native_shr(bit,1)
+    }
+    if acc > 0 { q = q + 1 }
+    return q
+}
+func report(path,total,opts) {
+    let limit := native_get_word(opts,8)
+    if limit > 0 { if total < limit { return } }
+    if limit < 0 { if total > 0 - limit { return } }
+    let radix := native_get_word(opts,12)
+    if radix > 0 {
+        mut k := 0 mut unit := 1 mut labels := " KMGTPE"
+        if radix == 1000 { labels = " kMGTPE" }
+        while k < 6 {
+            if total < unit * radix { break }
+            unit = unit * radix k = k + 1
+        }
+        mut digits := false
+        if k > 0 { if total < unit * 10 {
+            let tenths := ceildiv(total * 10,unit)
+            if tenths < 100 {
+                let val := native_number(tenths,0)
+                native_write(native_span(val,0,1),1) native_write(".",1) native_write(native_span(val,1,2),1)
+                digits = true
+            }
+        } }
+        if !digits { native_write(native_number(ceildiv(total,unit),0),1) }
+        if k > 0 { native_write(native_span(labels,k,k + 1),1) }
+    } else { native_write(native_number(ceildiv(total,native_get_word(opts,1)),0),1) }
+    native_write("\t",1) native_write(path,1)
+    if native_get_word(opts,5) == 1 { native_write(native_hex("00"),1) } else { native_write("\n",1) }
+}
+func scale(s,opt) {
+    mut j := 0 mut v := 0 mut neg := false mut valid := false
+    if native_size(s) > 0 { if native_byte(s,0) == 45 { neg = true j = 1 } }
+    while j < native_size(s) {
+        let d := native_byte(s,j) - 48
+        if d < 0 { break }
+        if d > 9 { break }
+        v = v * 10 + d j = j + 1 valid = true
+    }
+    if j + 1 == native_size(s) {
+        let c := native_byte(s,j)
+        if c == 75 { v = v * 1024 j = j + 1 }
+        if c == 77 { v = v * 1048576 j = j + 1 }
+        if c == 71 { v = v * 1073741824 j = j + 1 }
+    }
+    if j != native_size(s) { valid = false }
+    if !valid { native_warn("du: invalid ") native_warn(opt) native_warn(" argument '") native_warn(s) native_warn("'\n") native_exit(1) }
+    if neg {
+        if v == 0 { native_warn("du: invalid --threshold argument '-0'\n") native_exit(1) }
+        return 0 - v
+    }
+    return v
+}
+func glob(text,pat) {
+    mut i := 0 mut p := 0 mut star := -1 mut resume := 0
+    while i < native_size(text) {
+        if p < native_size(pat) {
+            let c := native_byte(pat,p) let b := native_byte(text,i)
+            if c == 42 { star = p p = p + 1 resume = i continue }
+            mut ok := c == b
+            if c == 63 { ok = true }
+            if c == 91 {
+                let close := native_find_byte(pat,p + 1,93)
+                if close > p + 1 {
+                    mut j := p + 1 mut invert := native_byte(pat,j) == 94
+                    if native_byte(pat,j) == 33 { invert = true }
+                    if invert { j = j + 1 }
+                    ok = native_find_byte(native_span(pat,j,close),0,b) >= 0
+                    if invert { ok = !ok } p = close
+                }
+            }
+            if ok { i = i + 1 p = p + 1 continue }
+        }
+        if star < 0 { return false }
+        resume = resume + 1 i = resume p = star + 1
+    }
+    while p < native_size(pat) { if native_byte(pat,p) != 42 { return false } p = p + 1 }
+    return true
+}
+func excluded(path,name,list) {
+    mut j := 0
+    while j < native_size(list) {
+        mut end := native_find_byte(list,j,10)
+        if end < 0 { end = native_size(list) }
+        let pat := native_span(list,j,end)
+        if glob(path,pat) { return true }
+        if glob(name,pat) { return true }
+        j = end + 1
+    }
+    return false
+}
+// Explicit depth-first stack. getdents64 returns a reusable batch, so
+// retain only the batches on the current path, reclaiming them on ascent.
+func walk(root,opts,pattern,seen,names,frames,batches,stats,ancestors) {
+    if native_size(root) > 4095 { native_warn("path too long\n") return 1 }
+    native_copy_into(names,0,root)
+    mut depth := 0 mut len := native_size(root) mut base := 0
+    mut j := 0
+    while j + 1 < len { if native_byte(root,j) == 47 { base = j + 1 } j = j + 1 }
+    mut entering := true mut status := 0 mut hint := 0
+    while true {
+        let path := native_view(names,len)
+        let f := depth * 6
+        if entering {
+            entering = false
+            native_put_word(frames,f,len)
+            native_put_word(frames,f + 1,0)
+            native_put_word(frames,f + 2,0)
+            native_put_word(frames,f + 3,0)
+            native_put_word(frames,f + 4,0)
+            native_put_word(frames,f + 5,base)
+            mut descend := false
+            let policy := native_get_word(opts,10)
+            mut follow := policy == 2
+            if policy == 1 { if depth == 0 { follow = true } }
+            mut err := 0
+            if excluded(path,native_span(path,base,len),pattern) { err = 1 }
+            else {
+                if follow { err = native_stat(path,stats) } else { err = native_lstat(path,stats) }
+            }
+            if err == 1 { }
+            else { if err != 0 {
+                native_warn("du: cannot access '") native_warn(path)
+                if err == -40 { native_warn("': Too many levels of symbolic links\n") }
+                else { if err == -13 { native_warn("': Permission denied\n") }
+                else { native_warn("': No such file or directory\n") } }
+                status = 1
+            } else {
+                let kind := native_and(native_get_word(stats,3),61440)
+                descend = kind == 16384
+                mut charge := true
+                let dev := native_get_word(stats,0)
+                let ino := native_get_word(stats,1)
+                if descend {
+                    if depth > 0 { if native_get_word(opts,11) != 0 { if dev != native_get_word(ancestors,0) { charge = false } } }
+                    if follow {
+                        mut k := 0
+                        while k < depth {
+                            if dev == native_get_word(ancestors,k * 2) { if ino == native_get_word(ancestors,k * 2 + 1) { charge = false break } }
+                            k = k + 1
+                        }
+                    }
+                    native_put_word(ancestors,depth * 2,dev) native_put_word(ancestors,depth * 2 + 1,ino)
+                }
+                if native_get_word(opts,4) == 0 {
+                    mut dedup := native_get_word(opts,13) == 1
+                    if follow { dedup = true }
+                    if !descend { if native_get_word(stats,2) > 1 { dedup = true } }
+                    if dedup { if duplicate(seen,dev,ino) { charge = false } }
+                }
+                if !charge { descend = false }
+                if charge {
+                    mut size := native_get_word(stats,8) * 512
+                    if native_get_word(opts,2) == 1 { size = 0 if kind == 32768 { size = native_get_word(stats,6) } if kind == 40960 { size = native_get_word(stats,6) } }
+                    if native_get_word(opts,2) == 2 { size = 1 }
+                    native_put_word(frames,f + 3,size)
+                    if descend { native_put_word(frames,f + 4,2) }
+                    else { if depth == 0 { native_put_word(frames,f + 4,1) } else { native_put_word(frames,f + 4,native_get_word(opts,3)) } }
+                }
+            }
+            }
+            if descend {
+                mut dir := native_dir(path)
+                if follow { native_close(dir) dir = native_follow_dir(path) }
+                if native_error(dir) == 21 {
+                    // Drain the directory before visiting children. Its records
+                    // remain valid while the shared syscall buffer is reused.
+                    mut pos := 0
+                    if f > 0 { pos = native_get_word(frames,f - 4) }
+                    let start := pos
+                    while true {
+                        let chunk := native_entries(dir)
+                        if native_size(chunk) == 0 { break }
+                        if pos + native_size(chunk) > 16785408 { native_warn("directory stack exhausted\n") native_exit(1) }
+                        native_copy_into(batches,pos,chunk) pos = pos + native_size(chunk)
+                    }
+                    native_put_word(frames,f + 1,start)
+                    native_put_word(frames,f + 2,pos)
+                } else { native_warn("du: cannot read directory '") native_warn(path) native_warn("': Permission denied\n") status = 1 }
+                native_close(dir)
+            }
+        }
+        let cur := native_get_word(frames,f + 1)
+        let stop := native_get_word(frames,f + 2)
+        if cur < stop {
+            let batch := native_view(batches,stop)
+            let next := cur + native_byte(batch,cur + 16) + native_byte(batch,cur + 17) * 256
+            native_put_word(frames,f + 1,next)
+            let name := native_span(batch,cur + 19,native_find_byte(batch,cur + 19,0))
+            if name == "." { continue }
+            if name == ".." { continue }
+            if len + native_size(name) + 1 > 4095 { native_warn("path too long\n") status = 1 continue }
+            if len > 0 { if native_byte(path,len - 1) != 47 { native_set(names,len,47) len = len + 1 } }
+            base = len
+            native_copy_into(names,len,name) len = len + native_size(name)
+            hint = native_byte(batch,cur + 18)
+            depth = depth + 1 entering = true continue
+        }
+        let total := native_get_word(frames,f + 3)
+        if depth <= native_get_word(opts,0) {
+            if native_get_word(frames,f + 4) != 0 { report(path,total,opts) }
+        }
+        if depth > 0 {
+            mut add := true
+            if native_get_word(opts,9) != 0 { if native_get_word(frames,f + 4) == 2 { add = false } }
+            if add { native_put_word(frames,f - 3,native_get_word(frames,f - 3) + total) }
+            else { native_put_word(opts,7,native_get_word(opts,7) + total) }
+        }
+        else { native_put_word(opts,7,native_get_word(opts,7) + total) }
+        if depth == 0 { break }
+        depth = depth - 1
+        len = native_get_word(frames,depth * 6)
+        base = native_get_word(frames,depth * 6 + 5)
+    }
+    return status
+}
+let opts := native_alloc(112)
+let seen := native_alloc(1048576)
+native_put_word(opts,0,2147483647) native_put_word(opts,1,1024)
+mut i := 1 mut files := "" mut inodes := false
+let list := native_alloc(1048576) mut used := 0
+while i <= native_argc() {
+    let s := native_arg(i) let n := native_size(s)
+    if n < 2 { break }
+    if native_byte(s,0) != 45 { break }
+    i = i + 1
+    if s == "--" { break }
+    if s == "--version" { native_write("du (Kujo Tiny Builds) experimental\n",1) native_exit(0) }
+    if s == "--help" { native_write("Usage: du [-abcklms0] [-d N] --inodes [PATH]...\n",1) native_exit(0) }
+    if s == "--apparent-size" { native_put_word(opts,2,1) continue }
+    if s == "--inodes" { inodes = true  native_put_word(opts,2,2) native_put_word(opts,1,1) continue }
+    if s == "--all" { native_put_word(opts,3,1) continue }
+    if s == "--count-links" { native_put_word(opts,4,1) continue }
+    if s == "--summarize" { native_put_word(opts,0,0) continue }
+    if s == "--total" { native_put_word(opts,6,1) continue }
+    if s == "--bytes" { native_put_word(opts,2,1) native_put_word(opts,1,1) continue }
+    if native_find(s,0,"--max-depth=") == 0 { native_put_word(opts,0,number(native_span(s,12,n))) continue }
+    if s == "--si" { native_put_word(opts,12,1000) continue }
+    if s == "--separate-dirs" { native_put_word(opts,9,1) continue }
+    if s == "--one-file-system" { native_put_word(opts,11,1) continue }
+    if s == "--dereference" { native_put_word(opts,10,2) continue }
+    if s == "--no-dereference" { native_put_word(opts,10,0) continue }
+    if native_find(s,0,"--files0-from=") == 0 { files = native_span(s,14,n) continue }
+    if native_find(s,0,"--th=") == 0 { native_put_word(opts,8,scale(native_span(s,5,n),"--threshold")) continue }
+    if native_find(s,0,"--threshold=") == 0 { native_put_word(opts,8,scale(native_span(s,12,n),"--threshold")) continue }
+    if s == "--threshold" {
+        if i > native_argc() { native_warn("du: option '--threshold' requires an argument\nTry 'du --help' for more information.\n") native_exit(1) }
+        native_put_word(opts,8,scale(native_arg(i),"--threshold")) i = i + 1 continue
+    }
+    if native_find(s,0,"--block-size=") == 0 { native_put_word(opts,1,scale(native_span(s,13,n),"--block-size")) continue }
+    if native_find(s,0,"--exclude") == 0 {
+        mut part := ""
+        if native_find(s,0,"--exclude=") == 0 { part = native_span(s,10,n) }
+        else {
+            if native_find(s,0,"--exclude-from=") != 0 { fail() }
+            let fd := native_open_path(native_span(s,15,n))
+            if native_error(fd) != 0 { fail() }
+            part = native_collect(fd) native_close(fd)
+        }
+        if used + native_size(part) >= 1048576 { fail() }
+        native_copy_into(list,used,part) used = used + native_size(part)
+        native_set(list,used,10) used = used + 1 continue
+    }
+    mut j := 1
+    while j < n {
+        let c := native_byte(s,j) j = j + 1
+        if c == 115 { native_put_word(opts,0,0) continue }
+        if c == 97 { native_put_word(opts,3,1) continue }
+        if c == 108 { native_put_word(opts,4,1) continue }
+        if c == 48 { native_put_word(opts,5,1) continue }
+        if c == 99 { native_put_word(opts,6,1) continue }
+        if c == 107 { native_put_word(opts,1,1024) continue }
+        if c == 109 { native_put_word(opts,1,1048576) continue }
+        if c == 98 { native_put_word(opts,2,1) native_put_word(opts,1,1) continue }
+        if c == 104 { native_put_word(opts,12,1024) continue }
+        if c == 83 { native_put_word(opts,9,1) continue }
+        if c == 76 { native_put_word(opts,10,2) continue }
+        if c == 72 { native_put_word(opts,10,1) continue }
+        if c == 68 { native_put_word(opts,10,1) continue }
+        if c == 80 { native_put_word(opts,10,0) continue }
+        if c == 120 { native_put_word(opts,11,1) continue }
+        if c == 66 {
+            mut arg := native_span(s,j,n)
+            if j == n { arg = native_arg(i) i = i + 1 }
+            native_put_word(opts,1,scale(arg,"-B")) break
+        }
+        if c == 116 {
+            mut arg := native_span(s,j,n)
+            if j == n { arg = native_arg(i) i = i + 1 }
+            native_put_word(opts,8,scale(arg,"-t")) break
+        }
+        if c == 100 {
+            mut arg := native_span(s,j,n)
+            if j == n { arg = native_arg(i) i = i + 1 }
+            native_put_word(opts,0,number(arg)) break
+        }
+        fail()
+    }
+}
+mut status := 0
+if inodes {
+    if native_get_word(opts,2) == 1 { native_warn("du: warning: options --apparent-size and -b are ineffective with --inodes\n") }
+    native_put_word(opts,1,1) native_put_word(opts,2,2)
+}
+if native_get_word(opts,1) <= 0 { fail() }
+let exclusions := native_view(list,used)
+if i < native_argc() { native_put_word(opts,13,1) }
+mut paths := ""
+if files != "" {
+    if i <= native_argc() {
+        native_warn("du: extra operand '") native_warn(native_arg(i))
+        native_warn("'\nfile operands cannot be combined with --files0-from\nTry 'du --help' for more information.\n") native_exit(1)
+    }
+    native_put_word(opts,13,1)
+    let fd := native_open_path(files)
+    if native_error(fd) == 21 { native_warn("du: ") native_warn(files) native_warn(": Is a directory\n") native_exit(1) }
+    if native_error(fd) != 0 { native_warn("du: cannot open '") native_warn(files) native_warn("' for reading: No such file or directory\n") native_exit(1) }
+    paths = native_collect(fd) native_close(fd)
+}
+// One traversal workspace per invocation. Entering a directory resets its frame.
+let names := native_alloc(4096)
+let frames := native_alloc(2049 * 48)
+let batches := native_alloc(2049 * 8192)
+let stats := native_alloc(144)
+let ancestors := native_alloc(32784)
+mut p := 0 mut idx := 0
+let first := i
+while true {
+    mut root := "."
+    if files != "" {
+        if p >= native_size(paths) { break }
+        mut end := native_find_byte(paths,p,0)
+        if end < 0 { end = native_size(paths) }
+        let name := native_span(paths,p,end)
+        p = end + 1 idx = idx + 1
+        if name == "" {
+            native_warn("du: ") native_warn(files) native_warn(":") native_warn(native_number(idx,0))
+            native_warn(": invalid zero-length file name\n") status = 1 continue
+        }
+        if name == "-" { if files == "-" {
+            native_warn("du: when reading file names from stdin, no file name of '-' allowed\n") status = 1 continue
+        } }
+        root = name
+    } else {
+        if i <= native_argc() { root = native_arg(i) } else { if i != first { break } }
+        i = i + 1
+    }
+    if walk(root,opts,exclusions,seen,names,frames,batches,stats,ancestors) != 0 { status = 1 }
+}
+if native_get_word(opts,6) == 1 { native_put_word(opts,8,0) report("total",native_get_word(opts,7),opts) }
+native_exit(status)

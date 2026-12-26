@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kujo Tiny Builds · Native benchmarks</title>
+<meta name="description" content="Inspect the executable sizes, run times and compatibility tests for three experimental Kujo utilities against GNU.">
+<link rel="icon" href="k.svg">
+<link rel="preload" href="DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap nav">
+<a class="brand" href="https://kujolang.ai"><img src="k.svg" width="34" height="34" alt="">Kujo</a><span class="slash">/</span><span class="section">Benchmarks</span>
+<nav><a href="#share">Charts</a><a href="#method">Method</a><a class="source" href="https://github.com/kujolang/kujo/tree/c2356f8ed2bbf0764ea72c794682e6dddeace49e/benchmarks/tiny-builds/compat/verification/slim"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Source ↗</a></nav>
+</div></header>
+<main class="wrap">
+<section class="hero"><div class="intro">
+<div class="label"><i></i>Experimental <b>/</b> Batch 01</div>
+<h1>Tiny Builds<span>.</span></h1>
+<p>Compare three experimental native Kujo tools with GNU on two Linux hosts.</p>
+<div class="spec"><span>x86-64 ELF</span><span>No libc</span><span>No runtime</span></div>
+</div><div class="chip" aria-hidden="true"></div></section>
+<div class="datasets"><a href="/showcase">All 17 tools</a><a href="/" aria-current="page">GNU tools</a><a href="/phase-5">Phase 5 · Native vs VM</a><a href="/batch-2">Batch 2</a><a href="/batch-3">Batch 3</a></div>
+<section class="panel" aria-label="Benchmark explorer">
+<div class="switch" role="group" aria-label="Metric">
+<button data-view="size" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m12 3 9 5v9l-9 5-9-5V8zM3 8l9 5 9-5m-9 5v9M8 5l9 5"/></svg>Binary size</button>
+<button data-view="time"><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M12 6V2m-3 0h6m4 6 2-2m-9 8 3-4"/></svg>Run time</button>
+<button data-view="checks"><svg viewBox="0 0 24 24"><path d="M20 11v9H4V4h12M8 11l4 4L22 5"/></svg>CLI checks</button>
+<button data-view="suites" aria-pressed="false">GNU suites</button>
+</div>
+<div class="inside">
+<div id="filter">
+<label>Run <select id="machine"><option value="catHosted">GitHub · Cat lab</option><option value="catLocal">Lima · Cat lab</option><option value="repeatHosted">GitHub · Prior rerun</option><option value="repeatLocal">Lima · Prior rerun</option><option value="hosted">GitHub · Suite build</option><option value="local">Lima · Suite build</option><option value="previousHosted">GitHub · Prior 128 KiB</option><option value="previousLocal">Colima · Prior 128 KiB</option><option value="smallHosted">GitHub · 8 KiB</option><option value="smallLocal">Colima · 8 KiB</option><option value="mappedHosted">GitHub · First rerun</option><option value="mappedLocal">Colima · First rerun</option><option value="published">Original run</option></select></label>
+<label>Kujo build <select id="revision"><option value="1">Updated</option><option value="0">Original</option></select></label>
+<span id="wins"></span>
+</div>
+<div class="title"><div><h2 id="heading">Executable size</h2><p id="subtitle">Full file, including headers and data</p></div>
+<div class="actions"><div class="legend"><span>Kujo</span><span>GNU</span></div><div id="controls" role="group" aria-label="Chart options"></div></div></div>
+<div id="chart" aria-live="polite">Loading measurements…</div>
+<div class="note" id="note"></div>
+</div>
+</section>
+<section class="method" id="share"><h2>Share the charts</h2>
+<p><a class="accent" href="/phase-5#share">Phase 5 graphics for X →</a></p>
+<p>1080 × 1350 PNGs. The overview compares Kujo with GNU on GitHub Actions using file input and 54 trials per command. The grep size chart also compares the previous Kujo build. Bars scale separately for each pair. Sizes exclude shared libraries.</p>
+<div class="cards"><div><a href="share/grep-size.png"><img src="share/grep-size.png" loading="lazy" alt="Previous and current Kujo grep sizes compared with GNU"></a><div class="links"><a href="share/grep-size.png" download>Smaller grep ↓</a></div></div><div><a href="share/combined.png"><img src="share/combined.png" loading="lazy" alt="Speed + size comparison of Kujo and GNU tools"></a><div class="links"><a href="share/combined.png" download>Speed + size ↓</a></div></div><div><a href="share/speed.png"><img src="share/speed.png" loading="lazy" alt="Run time comparison of Kujo and GNU tools"></a><div class="links"><a href="share/speed.png" download>Run time ↓</a></div></div><div><a href="share/size.png"><img src="share/size.png" loading="lazy" alt="Binary size comparison of Kujo and GNU tools"></a><div class="links"><a href="share/size.png" download>Binary size ↓</a></div></div></div>
+<h3>Individual tools</h3><p>Each tool chart pools 54 trials per command. Percentages show time saved relative to the slower median.</p>
+<div class="links"><a href="share/kujo-charts.zip" download>Download all 12 PNGs ↓</a></div><div class="cards"><div><a href="share/flags-hosted.png"><img loading="lazy" src="share/flags-hosted.png" alt="Cat transformations on GitHub Actions"></a><div class="links"><a href="share/flags-hosted.png" download>GitHub ↓</a><a href="share/flags-local.png" download>Lima ↓</a></div></div><div><a href="share/cat-hosted.png"><img loading="lazy" src="share/cat-hosted.png" alt="cat median run times on GitHub Actions"></a><div class="links"><a href="share/cat-hosted.png" download>GitHub ↓</a><a href="share/cat-local.png" download>Lima ↓</a></div></div><div><a href="share/wc-hosted.png"><img loading="lazy" src="share/wc-hosted.png" alt="wc median run times on GitHub Actions"></a><div class="links"><a href="share/wc-hosted.png" download>GitHub ↓</a><a href="share/wc-local.png" download>Lima ↓</a></div></div><div><a href="share/grep-hosted.png"><img loading="lazy" src="share/grep-hosted.png" alt="grep median run times on GitHub Actions"></a><div class="links"><a href="share/grep-hosted.png" download>GitHub ↓</a><a href="share/grep-local.png" download>Lima ↓</a></div></div></div></section>
+<section class="method" id="method"><h2>How we measured</h2>
+<details><summary>Build and test environment</summary><p>Kujo’s experimental compiler emits x86-64 ELF directly. Builds were repeated with an empty executable search path and compared byte for byte. The local run used Ubuntu 24.04.5 in a Lima VM with two virtual CPUs, 3 GiB RAM and an Intel Core i7-9750H host. These builds target AVX2 and POPCNT. The local GNU references are coreutils 9.4 and grep 3.11.</p></details>
+<details><summary>How grep got smaller</summary><p>The native compiler shares repeated helper functions. The executable stores Unicode transitions in two bytes per change and case and accent mappings in three bytes each. An independent check compared the compiled lookups for every Unicode code point with Unicode 14.0.0. Open Binary size to compare the previous Kujo grep with the compact build on the same inputs.</p></details>
+<details><summary>Why grep varies by CPU</summary><p>In earlier trials with the same AVX2 scanner on both paths, mapping the input reduced median time by 10–14% on the two Intel runners and increased it by 26–30% on AMD. Kujo now uses bounded mappings for eligible regular files on Intel processors with AVX-512F. It uses a wider scan when AVX-512BW and operating system support are available. Other processors use the AVX2 loop. The three new jobs and three local runs are reported independently. A score counts lower medians, not every trial.</p></details>
+<details><summary>Ten-workload benchmark</summary><p>Each trial starts a new process. We time launch through exit using the same 16 MiB ASCII log, a warm memory filesystem and full output to a regular file. We check exit codes and hash every output outside the timer. File passes a path. Stdin redirects a regular file. The first rerun tested the mapped candidate. The next two runs tested 8 KiB and 128 KiB grep buffers. The latest run uses a 128 KiB reader and tests four 32-byte vectors per search loop. Earlier local runs used Colima. Original selects the archived Kujo binary in the same trial. Updated selects that run’s candidate. The original chart used ten alternating pairs after one warmup. The replications use 18 trials per command after a warmup, rotating all six execution orders three times. The runner pins processes to one virtual CPU and times POSIX spawn through exit. The GitHub runner rebuilt both revisions from source on Ubuntu 24.04. Compare builds within the same run, since host and launch method affect absolute times. Each time chart scales a pair from zero to the slower median. The percentage shows time saved relative to that median. Compare bars within a command and use the numeric times across commands. Shared host load can affect results.</p></details>
+<details><summary>Compatibility and limitations</summary><p>Identical arguments, input, stdout, stderr and exit status are checked in C and C.utf8. The regex data comes from the active Spencer BRE and ERE rows in GNU grep 3.11. Kujo help and version have their own tests, with the original GNU output available in the CLI checks tab. Passing these cases does not establish full drop-in compatibility. Locale coverage, Perl regex syntax, resource limits and option combinations remain experimental.</p></details>
+<details><summary>Upstream test scope</summary><p>We ran the default make check targets as an unprivileged user in a disposable Ubuntu VM and on GitHub Actions. Each GNU source build ran first as a control. We replaced only cat and wc in coreutils and grep in the grep package for the second pass. The counts include supporting libraries and unrelated utilities. Each pair used the same filesystem on its runner. The grep pattern-size performance test ran with a 256 MiB file limit. The supplemental replay appears separately above. The full suites include checks that depend on GNU identity text.</p></details>
+<details><summary>Cat lab and skipped tests</summary><p>The cat lab compares 5e40da84 and de182097 with GNU on warm memory-backed files. Stdin uses redirection. Each 1 MiB transformation test checks output against GNU. Tabs and extra newlines are sparse. Plain 16 MiB copies use the same Linux kernel fast path in both tools. The prior ten-row rerun retains the original workload. Its four hosted grep losses use the same grep binaries as the earlier wins. The current size, CLI and GNU suite views cover the repeated build. The earlier 210-skip replay remains available for comparison.</p></details>
+<div class="links"><a href="https://github.com/kujolang/kujo/actions/runs/51500408796">Latest hosted jobs ↗</a><a href="verification/repeated.json" download>All current trials and checks ↓</a><a href="verification/cat/hosted.json" download>Earlier cat GitHub ↓</a><a href="verification/cat/local.json" download>Earlier cat Lima ↓</a><a href="verification/cat/original-hosted.json" download>Prior GitHub ↓</a><a href="verification/cat/original-local.json" download>Prior Lima ↓</a><a href="verification/coverage.json" download>Skip replay ↓</a></div>
+<h3>Historical results</h3><div class="links"><a href="verification/hosted.json" download>GitHub trials ↓</a><a href="verification/local.json" download>Local trials ↓</a><a href="verification/suites.json" download>Suite outcomes ↓</a><a href="verification/new.jsonl" download>CLI checks ↓</a><a href="verification/regex.jsonl" download>Regex checks ↓</a></div>
+<div class="links"><a href="verification/mapped-hosted.json" download>First GitHub rerun ↓</a><a href="verification/mapped-local.json" download>First local rerun ↓</a><a href="verification/small-hosted.json" download>8 KiB GitHub ↓</a><a href="verification/small-local.json" download>8 KiB local ↓</a><a href="https://github.com/kujolang/kujo/actions/runs/51486986955">Earlier suite build ↗</a><a href="https://github.com/kujolang/kujo/actions/runs/51480777386">First rerun ↗</a></div>
+<div class="links"><a href="verification/references.json" download>Latest GNU file hashes ↓</a><a href="verification/previous-suites.json" download>Prior suite outcomes ↓</a><a href="references.json" download>Original GNU hashes ↓</a><a href="strict.jsonl" download>Original CLI ↓</a><a href="sp.jsonl" download>Original regex ↓</a><a href="sample.jsonl" download>Original timing ↓</a></div>
+</section>
+</main>
+<footer class="wrap"><span>Kujo / Tiny Builds</span><a href="https://kujolang.ai">kujolang.ai ↗</a></footer>
+</body></html>

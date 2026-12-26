@@ -1,0 +1,25 @@
+SCRIPT control cut/cut-huge-range.sh 0
+SCRIPT control tr/tr-case-class.sh 0
+SCRIPT control tail/tail-c.sh 0
+SCRIPT control tail/start-middle.sh 0
+SCRIPT control du/apparent.sh 0
+SCRIPT control du/max-depth.sh 0
+SCRIPT control du/two-args.sh 0
+SCRIPT control diff/binary 0
+PROBE control diff/brief-vs-stat-zero-kernel-lies stock SKIP /proc/cmdline nonzero
+SCRIPT control diff/brief-vs-stat-zero-kernel-lies 0
+SCRIPT control find/name-lbracket-literal.sh 0
+SCRIPT control xargs/verbose-quote.sh 0
+PROBE kujo cut/cut-huge-range.sh stock SKIP
+SCRIPT kujo cut/cut-huge-range.sh 0
+SCRIPT kujo tr/tr-case-class.sh 0
+SCRIPT kujo tail/tail-c.sh 0
+SCRIPT kujo tail/start-middle.sh 0
+SCRIPT kujo du/apparent.sh 0
+SCRIPT kujo du/max-depth.sh 0
+SCRIPT kujo du/two-args.sh 0
+SCRIPT kujo diff/binary 0
+PROBE kujo diff/brief-vs-stat-zero-kernel-lies stock SKIP /proc/cmdline nonzero
+SCRIPT kujo diff/brief-vs-stat-zero-kernel-lies 0
+SCRIPT kujo find/name-lbracket-literal.sh 0
+SCRIPT kujo xargs/verbose-quote.sh 0

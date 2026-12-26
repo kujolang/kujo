@@ -1,0 +1,357 @@
+func out(s) { native_write(s,2) }
+func fail() { native_warn("diff: expected two files and supported options\n") native_exit(2) }
+func readFile(i,missing) {
+    let fd := native_open(i)
+    if native_error(fd) != 0 {
+        if missing { if native_error(fd) == 2 { return "" } }
+        native_warn("diff: ") native_warn(native_arg(i)) native_warn(": No such file or directory\n") native_exit(2)
+    }
+    mut data := native_map(fd)
+    if native_size(data) == 0 { data = native_collect(fd) }
+    native_close(fd) return data
+}
+func lines(data,offsets) {
+    mut p := 0 mut n := 0
+    native_put_word(offsets,0,0)
+    while p < native_size(data) {
+        let j := native_find_byte(data,p,10)
+        if j < 0 { p = native_size(data) } else { p = j + 1 }
+        n = n + 1 native_put_word(offsets,n,p)
+    }
+    return n
+}
+func row(data,offsets,i) {
+    return native_span(data,native_get_word(offsets,i),native_get_word(offsets,i + 1))
+}
+func equal(a,b,ignore) {
+    if a == b { return true }
+    if !ignore { return false }
+    if native_size(a) != native_size(b) { return false }
+    mut p := 0
+    while p < native_size(a) {
+        mut c := native_byte(a,p) mut d := native_byte(b,p)
+        if c >= 65 { if c <= 90 { c = c + 32 } }
+        if d >= 65 { if d <= 90 { d = d + 32 } }
+        if c != d { return false }
+        p = p + 1
+    }
+    return true
+}
+func span(a,b) {
+    if a == b { out(native_number(a,0)) return }
+    out(native_number(a + 1,0))
+    if b > a + 1 { out(",") out(native_number(b,0)) }
+}
+func block(data,offsets,start,end,marker) {
+    mut i := start
+    while i < end {
+        let line := row(data,offsets,i)
+        out(marker) out(line)
+        if native_byte(line,native_size(line) - 1) != 10 { out("\n\\ No newline at end of file\n") }
+        i = i + 1
+    }
+}
+func quantity(s) {
+    mut i := 0 mut val := 0
+    while i < native_size(s) {
+        let d := native_byte(s,i) - 48
+        if d < 0 { fail() } if d > 9 { fail() }
+        if val < 100000000 { val = val * 10 + d }
+        i = i + 1
+    }
+    return val
+}
+func range(first,last) {
+    if first == last { out(native_number(first,0)) } else { out(native_number(first + 1,0)) }
+    if last - first != 1 { out(",") out(native_number(last - first,0)) }
+}
+func context(data,index,first,last,suppress) {
+    mut i := first
+    while i < last {
+        let line := row(data,index,i)
+        if suppress { if line == "\n" { out(line) i = i + 1 continue } }
+        block(data,index,i,i + 1," ") i = i + 1
+    }
+}
+func ignorable(data,index,first,last,blank,matchLine) {
+    mut i := first
+    while i < last {
+        let line := row(data,index,i) i = i + 1
+        if blank { if line == "\n" { continue } }
+        if matchLine != "" { if native_find(line,0,matchLine) >= 0 { continue } }
+        return false
+    }
+    return true
+}
+func functionLine(data,index,pos) {
+    mut i := pos
+    while i > 0 {
+        i = i - 1
+        let line := row(data,index,i)
+        let c := native_byte(line,0)
+        if c < 65 { continue }
+        if c > 122 { continue }
+        if c > 90 { if c < 97 { if c != 95 { continue } } }
+        mut n := native_size(line)
+        if native_byte(line,n - 1) == 10 { n = n - 1 }
+        if n > 40 { n = 40 }
+        out(" ") out(native_span(line,0,n)) break
+    }
+}
+func stripCR(data) {
+    let n := native_size(data)
+    if n == 0 { return data }
+    let buf := native_alloc(n)
+    mut i := 0 mut used := 0
+    while i < n {
+        let c := native_byte(data,i) i = i + 1
+        if c == 13 { if i < n { if native_byte(data,i) == 10 { continue } } }
+        native_set(buf,used,c) used = used + 1
+    }
+    return native_view(buf,used)
+}
+mut format := 0 mut radius := 3 mut suppress := false mut blank := false mut funcs := false
+mut missing := false mut uni := false mut nofollow := false mut cr := false
+mut label1 := "" mut label2 := "" mut symbol := "" mut matchLine := ""
+mut brief := false mut same := false mut text := false mut ignore := false mut i := 1
+while i <= native_argc() {
+    let s := native_arg(i)
+    if native_size(s) < 2 { break }
+    if native_byte(s,0) != 45 { break }
+    i = i + 1
+    if s == "--" { break }
+    if s == "--version" { out("diff (Kujo Tiny Builds) experimental\n") native_exit(0) }
+    if s == "--help" { out("Usage: diff [-aqsi] FILE1 FILE2\n") native_exit(0) }
+    if s == "--brief" { brief = true continue }
+    if s == "--text" { text = true continue }
+    if s == "--report-identical-files" { same = true continue }
+    if s == "--ignore-case" { ignore = true continue }
+    if s == "--strip-trailing-cr" { cr = true continue }
+    if s == "--new-file" { missing = true continue }
+    if s == "--unidirectional-new-file" { uni = true continue }
+    if s == "--no-dereference" { nofollow = true continue }
+    if s == "--suppress-blank-empty" { suppress = true continue }
+    if s == "--unified" { format = 1 continue }
+    if s == "--context" { format = 2 continue }
+    if s == "--ignore-blank-lines" { blank = true continue }
+    if s == "--ignore-matching-lines" { matchLine = native_arg(i) i = i + 1 continue }
+    if s == "--label" { if label1 == "" { label1 = native_arg(i) } else { label2 = native_arg(i) } i = i + 1 continue }
+    mut j := 1
+    while j < native_size(s) {
+        let c := native_byte(s,j) j = j + 1
+        if c == 78 { missing = true continue }
+        if c == 66 { blank = true continue }
+        if c == 112 { funcs = true if format == 0 { format = 2 } continue }
+        if c == 117 { format = 1 continue }
+        if c == 99 { format = 2 continue }
+        if c >= 48 { if c <= 57 { radius = quantity(native_span(s,j - 1,native_size(s))) break } }
+        if c == 113 { brief = true continue }
+        if c == 115 { same = true continue }
+        if c == 97 { text = true continue }
+        if c == 105 { ignore = true continue }
+        mut arg := native_span(s,j,native_size(s))
+        if arg == "" { if i > native_argc() { fail() } arg = native_arg(i) i = i + 1 }
+        if c == 85 { format = 1 radius = quantity(arg) break }
+        if c == 67 { format = 2 radius = quantity(arg) break }
+        if c == 68 { symbol = arg break }
+        if c == 73 {
+            if native_size(arg) > 0 { if native_byte(arg,native_size(arg) - 1) == 92 {
+                native_warn("diff: ") native_warn(arg) native_warn(": Trailing backslash\n") native_exit(2)
+            } }
+            matchLine = arg break
+        }
+        if c == 76 { if label1 == "" { label1 = arg } else { label2 = arg } break }
+        fail()
+    }
+}
+if i + 1 != native_argc() { fail() }
+let left := native_arg(i) let right := native_arg(i + 1)
+if nofollow {
+    let l := native_link(left) let r := native_link(right)
+    if l != "" {
+        if r == "" { out("File ") out(left) out(" is a symbolic link while file ") out(right) out(" is a regular file\n") native_exit(1) }
+        if l == r { native_exit(0) }
+        out("Symbolic links ") out(left) out(" and ") out(right) out(" differ\n") native_exit(1)
+    }
+    if r != "" { out("File ") out(left) out(" is a regular file while file ") out(right) out(" is a symbolic link\n") native_exit(1) }
+}
+mut absent := missing if uni { absent = true }
+mut a := readFile(i,absent) mut b := readFile(i + 1,missing)
+if cr { a = stripCR(a) b = stripCR(b) }
+if equal(a,b,ignore) {
+    if symbol != "" { out(a) }
+    if same { out("Files ") out(left) out(" and ") out(right) out(" are identical\n") }
+    native_exit(0)
+}
+mut binary := false
+if !text {
+    if native_find_byte(a,0,0) >= 0 { binary = true }
+    if native_find_byte(b,0,0) >= 0 { binary = true }
+}
+if !blank { if matchLine == "" { if brief { binary = true } } }
+if binary {
+    if brief { out("Files ") } else { out("Binary files ") }
+    out(left) out(" and ") out(right) out(" differ\n") native_exit(1)
+}
+let x := native_alloc((native_tally(a,10) + 2) * 8)
+let y := native_alloc((native_tally(b,10) + 2) * 8)
+mut n := lines(a,x) mut m := lines(b,y)
+let full := n
+mut start := 0
+while start < n {
+    if start == m { break }
+    if !equal(row(a,x,start),row(b,y,start),ignore) { break }
+    start = start + 1
+}
+while n > start {
+    if m == start { break }
+    if !equal(row(a,x,n - 1),row(b,y,m - 1),ignore) { break }
+    n = n - 1 m = m - 1
+}
+// Keep one row along the shorter axis. Each mismatched cell needs only
+// one bit during reconstruction. Preserve deletion on ties even if transposed.
+let flipped := m > n
+mut across := b mut down := a mut cols := y mut rows := x
+mut height := n - start mut width := m - start
+if flipped {
+    across = a down = b cols = x rows = y
+    height = m - start width = n - start
+}
+let cells := height * width
+if cells > 67108864 { native_warn("diff: change exceeds 67108864 cells\n") native_exit(2) }
+let dp := native_alloc((width + 1) * 8)
+let flags := native_alloc(native_shr(cells + 7,3) + 1)
+let masks := native_hex("0102040810204080")
+mut packed := 0
+mut pos := cells
+i = height
+while i > 0 {
+    i = i - 1
+    let line := row(down,rows,i + start)
+    mut diagonal := 0 mut rightScore := 0 mut j := width
+    while j > 0 {
+        j = j - 1 pos = pos - 1
+        let below := native_get_word(dp,j)
+        mut best := below
+        if equal(line,row(across,cols,j + start),ignore) { best = diagonal + 1 }
+        else {
+            if rightScore > below { best = rightScore }
+            mut drop := below >= rightScore
+            if flipped { drop = rightScore >= below }
+            if drop { packed = native_or(packed,native_byte(masks,native_and(pos,7))) }
+        }
+        if native_and(pos,7) == 0 {
+            native_set(flags,native_shr(pos,3),packed) packed = 0
+        }
+        native_put_word(dp,j,best)
+        diagonal = below rightScore = best
+    }
+}
+let choices := native_view(flags,native_shr(cells + 7,3))
+// Distinct change groups are separated by at least one matched line.
+let changes := native_alloc((width + 1) * 40)
+mut used := 0 mut different := false
+i = start mut j := start
+while true {
+    let u := i let v := j
+    while true {
+        if i == n { j = m break }
+        if j == m { i = n break }
+        if equal(row(a,x,i),row(b,y,j),ignore) { break }
+        mut cell := (i - start) * width + (j - start)
+        if flipped { cell = (j - start) * width + (i - start) }
+        let bits := native_byte(choices,native_shr(cell,3))
+        if native_and(bits,native_byte(masks,native_and(cell,7))) != 0 { i = i + 1 } else { j = j + 1 }
+    }
+    if i + j > u + v {
+        mut omit := false
+        if ignorable(a,x,u,i,blank,matchLine) { omit = ignorable(b,y,v,j,blank,matchLine) }
+        if !omit { different = true native_put_word(changes,used + 4,1) }
+        native_put_word(changes,used,u) native_put_word(changes,used + 1,i)
+        native_put_word(changes,used + 2,v) native_put_word(changes,used + 3,j)
+        used = used + 5
+    }
+    if i == n { break }
+    if j == m { break }
+    i = i + 1 j = j + 1
+}
+if !different { native_exit(0) }
+if brief { out("Files ") out(left) out(" and ") out(right) out(" differ\n") native_exit(1) }
+if format != 0 {
+    if label1 == "" { label1 = left }
+    if label2 == "" { label2 = right }
+    if format == 1 { out("--- ") out(label1) out("\n+++ ") }
+    else { out("*** ") out(label1) out("\n--- ") }
+    out(label2) out("\n")
+}
+mut k := 0 mut previous := 0
+while k < used {
+    let u := native_get_word(changes,k) let v := native_get_word(changes,k + 2)
+    i = native_get_word(changes,k + 1) j = native_get_word(changes,k + 3)
+    if native_get_word(changes,k + 4) == 0 { k = k + 5 continue }
+    if symbol != "" {
+        out(native_span(a,native_get_word(x,previous),native_get_word(x,u)))
+        if j == v { out("#ifndef ") } else { if i == u { out("#ifdef ") } else { out("#ifndef ") } }
+        out(symbol) out("\n")
+        out(native_span(a,native_get_word(x,u),native_get_word(x,i)))
+        if i > u { if j > v { out("#else /* ") out(symbol) out(" */\n") } }
+        out(native_span(b,native_get_word(y,v),native_get_word(y,j)))
+        out("#endif /* ") if j == v { out("! ") } out(symbol) out(" */\n")
+        previous = i k = k + 5 continue
+    }
+    if format == 0 {
+        span(u,i)
+        if i == u { out("a") } else { if j == v { out("d") } else { out("c") } }
+        span(v,j) out("\n")
+        block(a,x,u,i,"< ")
+        if i > u { if j > v { out("---\n") } }
+        block(b,y,v,j,"> ")
+        k = k + 5 continue
+    }
+    mut before := radius if u < before { before = u } if v < before { before = v }
+    mut stop := k + 5
+    while stop < used {
+        if native_get_word(changes,stop) - i > radius * 2 { break }
+        i = native_get_word(changes,stop + 1) j = native_get_word(changes,stop + 3)
+        stop = stop + 5
+    }
+    mut after := radius if i + after > full { after = full - i }
+    if format == 1 {
+        out("@@ -") range(u - before,i + after) out(" +") range(v - before,j + after) out(" @@")
+        if funcs { functionLine(a,x,u - before) }
+        out("\n")
+        mut pos := u - before
+        while k < stop {
+            context(a,x,pos,native_get_word(changes,k),suppress)
+            pos = native_get_word(changes,k + 1)
+            block(a,x,native_get_word(changes,k),pos,"-")
+            block(b,y,native_get_word(changes,k + 2),native_get_word(changes,k + 3),"+")
+            k = k + 5
+        }
+        context(a,x,i,i + after,suppress)
+    } else {
+        out("***************\n*** ") span(u - before,i + after) out(" ****\n")
+        mut side := 0
+        while side <= 2 {
+            mut data := a mut offsets := x mut pos := u - before mut end := i + after mut mark := "- "
+            if side == 2 {
+                out("--- ") span(v - before,j + after) out(" ----\n")
+                data = b offsets = y pos = v - before end = j + after mark = "+ "
+            }
+            mut q := k
+            while q < stop {
+                let lower := native_get_word(changes,q + side)
+                let upper := native_get_word(changes,q + side + 1)
+                block(data,offsets,pos,lower,"  ")
+                mut tag := mark
+                if native_get_word(changes,q + 2 - side) != native_get_word(changes,q + 3 - side) { tag = "! " }
+                block(data,offsets,lower,upper,tag)
+                pos = upper q = q + 5
+            }
+            block(data,offsets,pos,end,"  ") side = side + 2
+        }
+        k = stop
+    }
+}
+if symbol != "" { out(native_span(a,native_get_word(x,previous),native_size(a))) }
+native_exit(1)

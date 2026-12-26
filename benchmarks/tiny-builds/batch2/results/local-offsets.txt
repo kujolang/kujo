@@ -1,0 +1,2 @@
+/tmp/kujo-b2/reference/head offset, 16 MiB virtual limit and readable kernel files passed
+/tmp/kujo-b2/head offset, 16 MiB virtual limit and readable kernel files passed

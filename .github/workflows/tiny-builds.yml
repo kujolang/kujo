@@ -1,0 +1,33 @@
+name: Tiny Builds reproduction
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/tiny-builds.yml
+      - benchmarks/http-pong/**
+      - benchmarks/tiny-builds/**
+      - src/ast.rs
+      - src/lexer.rs
+      - src/parser.rs
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/tiny-builds.yml
+      - benchmarks/http-pong/**
+      - benchmarks/tiny-builds/**
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+      OPENSSL_NO_VENDOR: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: bash benchmarks/tiny-builds/check-builds.sh
+      - run: node benchmarks/tiny-builds/site/prepare.mjs

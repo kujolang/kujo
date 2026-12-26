@@ -1,0 +1,32 @@
+WEBVTT
+
+00:00.000 --> 00:03.500
+Price a text message in just 902 bytes?
+
+00:03.500 --> 00:07.500
+Kujo compiles straight to machine code.
+Experimental Linux x86-64 build.
+
+00:07.500 --> 00:10.500
+A 321-character text takes three blocks.
+The first costs 5¢, the next two cost 6¢ total.
+
+00:10.500 --> 00:13.500
+Native and the Kujo VM both return 11¢.
+
+00:13.500 --> 00:15.500
+902 bytes. No libc or Kujo runtime.
+
+00:15.500 --> 00:17.500
+Message pricing ran 75.2× as many
+warm launches per second as the VM.
+
+00:17.500 --> 00:19.500
+Text filter — 73× VM launch rate, 1,079 bytes.
+
+00:19.500 --> 00:21.500
+Register pressure — 69.3× VM launch rate, 3,738 bytes.
+
+00:21.500 --> 00:25.500
+Kujo Tiny Builds. Three builds. Three wins.
+kujolang.ai

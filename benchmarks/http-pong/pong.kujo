@@ -1,0 +1,7 @@
+func pong(request) {
+    return http_response(200, "pong")
+}
+
+mut server := http_listen("127.0.0.1", 8080)
+server = server.route("GET", "/", pong)
+server.listen()

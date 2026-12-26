@@ -1,0 +1,76 @@
+// LC_ALL=C. Each bit represents one byte. A word starts just after whitespace.
+let flag := native_arg(1)
+mut arg := 1
+mut mode := 0
+if flag == "-l" { mode = 1 }
+if flag == "-w" { mode = 2 }
+if flag == "-c" { mode = 3 }
+if mode != 0 { arg = 2 }
+if native_argc() > arg { native_exit(1) }
+let input := native_input(arg, 1)
+let directory := native_is_directory(input)
+mut lines := 0
+mut words := 0
+mut bytes := 0
+mut prev := 1
+while !directory {
+    let block := native_read(input)
+    let n := native_size(block)
+    if n == 0 { break }
+    bytes = bytes + n
+    if mode == 3 { continue }
+    mut i := 0
+    while i + 16 <= n {
+        lines = lines + native_popcount(native_mask(block, i, 10))
+        if mode != 1 {
+            let controls := native_gt(block, i, 8) - native_gt(block, i, 13)
+            let spaces := native_or(controls, native_mask(block, i, 32))
+            // Spaces generate a carry, nonprinting bytes propagate it, and
+            // printable nonspaces consume it. Only those consumers start words.
+            let printable := native_gt(block, i, 32) - native_mask(block, i, 127)
+            let starts := 65535 - printable + spaces + prev
+            words = words + native_popcount(native_and(starts, printable))
+            prev = 0
+            if starts >= 65536 { prev = 1 }
+        }
+        i = i + 16
+    }
+    while i < n {
+        let c := native_byte(block, i)
+        if c == 10 { lines = lines + 1 }
+        mut space := c == 32
+        if c >= 9 { if c <= 13 { space = true } }
+        if space { prev = 1 }
+        if c > 32 {
+            if c < 127 {
+                words = words + prev
+                prev = 0
+            }
+        }
+        i = i + 1
+    }
+}
+mut width := 1
+if mode == 0 { width = native_width(input) }
+// Format each field once, including the optional file label.
+mut field := 1
+if mode != 0 { field = mode }
+while true {
+    mut text := "\n"
+    if field <= 3 {
+        mut count := lines
+        if field == 2 { count = words }
+        if field == 3 { count = bytes }
+        text = native_number(count, width)
+    }
+    if field == 4 { text = native_arg(arg) }
+    native_write(text, 1)
+    if field == 5 { break }
+    if field < 3 { if mode != 0 { field = 3 } }
+    field = field + 1
+    if field == 4 {
+        if native_argc() < arg { field = 5 }
+    }
+    if field < 5 { native_write(" ", 1) }
+}
+if directory { native_io_error(1) }

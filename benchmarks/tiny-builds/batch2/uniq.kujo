@@ -1,0 +1,261 @@
+func fail() {
+    native_warn("'\nTry 'uniq --help' for more information.\n")
+    native_exit(1)
+}
+func output(s) {
+    if native_try_write(s) != 0 { native_warn("uniq: write error: No space left on device\n") native_exit(1) }
+}
+func number(s) {
+    mut n := 0 mut p := 0
+    while p < native_size(s) {
+        let c := native_byte(s,p)
+        if c < 48 { native_exit(1) }
+        if c > 57 { native_exit(1) }
+        if n < 2147483648 { n = n * 10 + (c - 48) }
+        p = p + 1
+    }
+    if p == 0 { native_exit(1) }
+    return n
+}
+func blank(c) {
+    if c == 32 { return true }
+    return c == 9
+}
+func key(line,fields,chars,width) {
+    mut p := 0
+    let n := native_size(line)
+    mut f := 0
+    while f < fields {
+        if p == n { break }
+        while p < n { if !blank(native_byte(line,p)) { break } p = p + 1 }
+        while p < n { if blank(native_byte(line,p)) { break } p = p + 1 }
+        f = f + 1
+    }
+    p = p + chars
+    if p > n { p = n }
+    mut end := p + width
+    if end > n { end = n }
+    return native_span(line,p,end)
+}
+func folded(c) {
+    if c >= 65 { if c <= 90 { return c + 32 } }
+    return c
+}
+func same(a,b,ignore) {
+    if !ignore { return a == b }
+    if native_size(a) != native_size(b) { return false }
+    mut p := 0
+    while p < native_size(a) {
+        if folded(native_byte(a,p)) != folded(native_byte(b,p)) { return false }
+        p = p + 1
+    }
+    return true
+}
+func emit(line,sep,count,counts,only,unique,all,out,offset) {
+    if count == 0 { return offset }
+    if all { return offset }
+    if only { if count == 1 { return offset } }
+    if unique { if count > 1 { return offset } }
+    mut used := offset
+    if used + native_size(line) + 22 > 65536 {
+        output(native_view(out,used)) used = 0
+    }
+    if counts {
+        let prefix := native_number(count,7)
+        native_copy_into(out,used,prefix) used = used + native_size(prefix)
+        native_set(out,used,32) used = used + 1
+    }
+    if used + native_size(line) + 1 > 65536 {
+        output(native_view(out,used)) output(line) output(sep)
+        return 0
+    }
+    native_copy_into(out,used,line) used = used + native_size(line)
+    native_set(out,used,native_byte(sep,0))
+    return used + 1
+}
+func groupError(arg,group) {
+    native_warn("uniq: invalid argument '") native_warn(arg)
+    if group { native_warn("' for '--group'\nValid arguments are:\n  - 'prepend'\n  - 'append'\n  - 'separate'\n  - 'both'\n") }
+    else { native_warn("' for '--all-repeated'\nValid arguments are:\n  - 'none'\n  - 'prepend'\n  - 'separate'\n") }
+    native_warn("Try 'uniq --help' for more information.\n") native_exit(1)
+}
+let old := native_old_options()
+mut group := false mut before := false mut after := false mut separate := false
+mut counts := false mut only := false mut unique := false mut ignore := false mut all := false
+mut sep := "\n" mut width := 922337203685477580 mut fields := 0 mut chars := 0
+mut destination := "" mut file := native_argc() + 1 mut i := 1 mut flags := true
+while i <= native_argc() {
+    mut s := native_arg(i)
+    i = i + 1
+    mut option := false
+    if flags { if native_size(s) > 1 { option = native_byte(s,0) == 45 } }
+    if flags { if native_size(s) > 1 {
+        if old { if native_byte(s,0) == 43 { chars = number(native_span(s,1,native_size(s))) continue } }
+        if option { if native_find_byte("0123456789",0,native_byte(s,1)) >= 0 {
+            fields = number(native_span(s,1,native_size(s))) continue
+        } }
+    } }
+    if !option {
+        if file <= native_argc() { if destination != "" { native_warn("uniq: extra operand '") native_warn(s) fail() } destination = s continue }
+        file = i - 1 continue
+    }
+    if s == "--" { flags = false continue }
+    if s == "--version" { output("uniq (Kujo Tiny Builds) experimental\n") native_exit(0) }
+    if s == "--help" { output("Usage: uniq [-cdiuDz] [-f N] [-s N] [-w N] [INPUT [OUTPUT]]\nFilter adjacent matching records.\n") native_exit(0) }
+    if s == "--count" { s = "-c" }
+    if s == "--repeated" { s = "-d" }
+    if s == "--all-repeated" { s = "-D" }
+    if s == "--unique" { s = "-u" }
+    if s == "--ignore-case" { s = "-i" }
+    if s == "--zero-terminated" { s = "-z" }
+    if native_byte(s,1) == 45 {
+        let eq := native_find_byte(s,2,61)
+        mut name := s
+        if eq >= 0 { name = native_span(s,0,eq) }
+        mut arg := ""
+        if eq >= 0 { arg = native_span(s,eq + 1,native_size(s)) } else { arg = native_arg(i) i = i + 1 }
+        if name == "--group" {
+            group = true
+            if eq < 0 { i = i - 1 arg = "separate" }
+            before = arg == "prepend" after = arg == "append"
+            if arg == "both" { before = true after = true }
+            if !before { if !after { if arg != "separate" { groupError(arg,true) } } }
+            continue
+        }
+        if name == "--all-repeated" {
+            all = true before = arg == "prepend" separate = arg == "separate"
+            if !before { if !separate { if arg != "none" { groupError(arg,false) } } }
+            continue
+        }
+        if name == "--skip-fields" { fields = number(arg) continue }
+        if name == "--skip-chars" { chars = number(arg) continue }
+        if name == "--check-chars" { width = number(arg) continue }
+        native_warn("uniq: unrecognized option '") native_warn(s) fail()
+    }
+    mut j := 1
+    while j < native_size(s) {
+        let c := native_byte(s,j)
+        j = j + 1
+        if c == 99 { counts = true continue }
+        if c == 100 { only = true continue }
+        if c == 68 { all = true continue }
+        if c == 117 { unique = true continue }
+        if c == 105 { ignore = true continue }
+        if c == 122 { sep = native_hex("00") continue }
+        if native_find_byte("fsw",0,c) >= 0 {
+            mut arg := native_span(s,j,native_size(s))
+            if arg == "" { arg = native_arg(i) i = i + 1 }
+            let n := number(arg)
+            if c == 102 { fields = n }
+            if c == 115 { chars = n }
+            if c == 119 { width = n }
+            break
+        }
+        native_warn("uniq: invalid option -- '") native_warn(native_span(s,j - 1,j)) fail()
+    }
+}
+if group {
+    mut conflict := all
+    if counts { conflict = true }
+    if only { conflict = true }
+    if unique { conflict = true }
+    if conflict {
+        native_warn("uniq: --group is mutually exclusive with -c/-d/-D/-u\nTry 'uniq --help' for more information.\n")
+        native_exit(1)
+    }
+    all = true
+}
+mut printed := false
+if all { if counts {
+    native_warn("uniq: printing all duplicated lines and repeat counts is meaningless\nTry 'uniq --help' for more information.\n")
+    native_exit(1)
+} }
+let input := native_open(file)
+if native_error(input) != 0 {
+    native_warn("uniq: ") native_warn(native_arg(file)) native_warn(": No such file or directory\n") native_exit(1)
+}
+if destination != "" { if destination != "-" {
+    if native_redirect(destination) != 0 {
+        native_warn("uniq: ") native_warn(destination) native_warn(": cannot create output\n") native_exit(1)
+    }
+} }
+let reader := native_reader(input)
+let out := native_alloc(65536)
+mut used := 0
+mut previous := ""
+mut previousKey := ""
+mut count := 0
+mut cap := 4096
+mut saved := native_alloc(cap)
+mut plain := true
+if counts { plain = false }
+if only { plain = false }
+if unique { plain = false }
+if all { plain = false }
+if ignore { plain = false }
+if fields != 0 { plain = false }
+if chars != 0 { plain = false }
+if width != 922337203685477580 { plain = false }
+let delimiter := native_byte(sep,0)
+while true {
+    let block := native_next(reader,sep)
+    if native_size(block) == 0 { break }
+    mut p := 0
+    while p < native_size(block) {
+        mut end := native_find_byte(block,p,native_byte(sep,0))
+        if end < 0 { end = native_size(block) }
+        let line := native_span(block,p,end)
+        // With no grouping or key options, emit each new record on
+        // arrival. Copy its delimiter in the same operation when present.
+        if plain {
+            if count == 0 {
+                previous = line count = 1
+            } else {
+                if previous == line { p = end + 1 continue }
+                previous = line
+            }
+            let size := end - p + 1
+            if used + size > 65536 { output(native_view(out,used)) used = 0 }
+            if size > 65536 { output(line) output(sep) }
+            else {
+                if end == native_size(block) {
+                    native_copy_into(out,used,line)
+                    native_set(out,used + size - 1,delimiter)
+                } else { native_copy_into(out,used,native_span(block,p,end + 1)) }
+                used = used + size
+            }
+            p = end + 1 continue
+        }
+        let k := key(line,fields,chars,width)
+        if same(previousKey,k,ignore) {
+            if count > 0 {
+                if all {
+                    if count == 1 { if !group {
+                        mut gap := before
+                        if separate { if printed { gap = true } }
+                        if gap { output(sep) }
+                        output(previous) output(sep) printed = true
+                    } }
+                    output(line) output(sep)
+                }
+                count = count + 1 p = end + 1 continue
+            }
+        }
+        used = emit(previous,sep,count,counts,only,unique,all,out,used)
+        if group {
+            if printed { output(sep) } else { if before { output(sep) } }
+            output(line) output(sep) printed = true
+        }
+        previous = line previousKey = k count = 1
+        p = end + 1
+    }
+    // Retain the last record before the reader reuses its backing buffer.
+    if native_size(previous) > cap { cap = native_size(previous) * 2 saved = native_alloc(cap) }
+    native_copy_into(saved,0,previous)
+    previous = native_view(saved,native_size(previous))
+    if !plain { previousKey = key(previous,fields,chars,width) }
+}
+if !plain { used = emit(previous,sep,count,counts,only,unique,all,out,used) }
+output(native_view(out,used))
+
+if after { if printed { output(sep) } }

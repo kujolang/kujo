@@ -1,0 +1,12 @@
+{
+  "commit": "511a6539a12f6ca7a648f72c8ea5ac010ddc3629",
+  "run": 51500408796,
+  "cpus": {
+    "hosted1": "AMD EPYC 9V45 96-Core Processor",
+    "local1": "Intel Core i7-9750H",
+    "hosted2": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "local2": "Intel Core i7-9750H",
+    "hosted3": "Intel(R) Xeon(R) 6975P-C",
+    "local3": "Intel Core i7-9750H"
+  }
+}
