@@ -1,0 +1,121 @@
+{
+    "cat": [
+        "Files",
+        "Join files or print their contents.",
+        "Print two lines from standard input.",
+        "printf 'one\\ntwo\\n' | ./cat",
+        "one\ntwo"
+    ],
+    "wc": [
+        "Text",
+        "Count lines, words and bytes.",
+        "Count newline characters in a two-line stream.",
+        "printf 'red fox\\nblue jay\\n' | ./wc -l",
+        "2"
+    ],
+    "grep": [
+        "Text",
+        "Find lines that match a pattern.",
+        "Use a fixed string to pick out errors in a log.",
+        "printf 'OK\\nERROR timeout\\n' | ./grep -F ERROR",
+        "ERROR timeout"
+    ],
+    "echo": [
+        "Streams",
+        "Print arguments as a line of text.",
+        "Pass two words to the executable directly.",
+        "./echo hello kujo",
+        "hello kujo"
+    ],
+    "yes": [
+        "Streams",
+        "Repeat a line until the reader stops.",
+        "Limit the stream to three lines with head.",
+        "./yes go | head -n 3",
+        "go\ngo\ngo"
+    ],
+    "head": [
+        "Streams",
+        "Read the beginning of a stream.",
+        "Keep only the first two lines.",
+        "printf 'a\\nb\\nc\\n' | ./head -n 2",
+        "a\nb"
+    ],
+    "tail": [
+        "Streams",
+        "Read the end of a stream.",
+        "Keep the last two log entries.",
+        "printf 'open\\nwrite\\nclose\\n' | ./tail -n 2",
+        "write\nclose"
+    ],
+    "sort": [
+        "Text",
+        "Put lines in order.",
+        "Sort the names in the C locale.",
+        "printf 'zinc\\nash\\n' | LC_ALL=C ./sort",
+        "ash\nzinc"
+    ],
+    "uniq": [
+        "Text",
+        "Collapse adjacent duplicate lines.",
+        "Keep one copy of each consecutive run. The final red remains.",
+        "printf 'red\\nred\\nblue\\nred\\n' | ./uniq",
+        "red\nblue\nred"
+    ],
+    "base64": [
+        "Bytes",
+        "Encode or decode Base64 data.",
+        "Encode four bytes without a trailing newline in the input.",
+        "printf kujo | ./base64",
+        "a3Vqbw=="
+    ],
+    "hexdump": [
+        "Bytes",
+        "Inspect the bytes behind a file.",
+        "Show two ASCII letters in hexadecimal and printable form.",
+        "printf AB | ./hexdump -C",
+        "00000000  41 42                                             |AB|\n00000002"
+    ],
+    "cut": [
+        "Text",
+        "Extract fields from delimited lines.",
+        "Take the second field after splitting on a colon.",
+        "printf 'id:42\\n' | ./cut -d: -f2",
+        "42"
+    ],
+    "tr": [
+        "Text",
+        "Translate or delete characters.",
+        "Map lowercase ASCII letters to uppercase.",
+        "printf 'kujo\\n' | ./tr a-z A-Z",
+        "KUJO"
+    ],
+    "diff": [
+        "Files",
+        "Compare two files line by line.",
+        "Compare two one-line files that contain red and blue respectively.",
+        "./diff before.txt after.txt",
+        "1c1\n< red\n---\n> blue"
+    ],
+    "find": [
+        "Files",
+        "Locate paths that match a condition.",
+        "List regular files in a directory containing one file and an empty subdirectory.",
+        "./find notes -type f",
+        "notes/todo.txt"
+    ],
+    "du": [
+        "Files",
+        "Measure space used by files and directories.",
+        "Report the apparent byte count of a file containing exactly the four bytes kujo.",
+        "./du -b note.txt",
+        "4\tnote.txt"
+    ],
+    "xargs": [
+        "Streams",
+        "Turn input into command arguments.",
+        "Send two arguments at a time to echo.",
+        "printf 'a b c d\\n' | ./xargs -n2 echo",
+        "a b\nc d"
+    ]
+}
