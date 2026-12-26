@@ -1,5 +1,7 @@
 # Can batched Linux reads close the rawgrep gap?
 
+See the [streaming directory follow-up](grep-streaming-directories.md) for the eight-vCPU run and directory lookup change.
+
 **No tested batch cleared the target.** The fastest mean for reading
 all 6,255 files was more than twice the goal in both series, even when
 the probe started with the names and open parent directories and did
