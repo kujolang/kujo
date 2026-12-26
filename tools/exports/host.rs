@@ -854,6 +854,7 @@ type RangeNotice = unsafe extern "C" fn(
 );
 type PairedNotice = unsafe extern "C" fn(NativeObject, i32, *const i8, *const i8, i64);
 type NamedStatus = unsafe extern "C" fn(NativeObject, NativeObject, *const i8, i32) -> i32;
+type CodeNotice = unsafe extern "C" fn(NativeObject, i32, *const i8);
 type Notice = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8);
 type Filter4 = unsafe extern "C" fn(
     *mut std::ffi::c_void,
@@ -870,6 +871,7 @@ enum Registered {
     RangeNotice(RangeNotice),
     PairedNotice(PairedNotice),
     NamedStatus(NamedStatus),
+    CodeNotice(CodeNotice),
     Notice(Notice),
     Initializer(Initializer, usize),
     TaggedEvent(TaggedEvent),
@@ -907,6 +909,7 @@ impl Registered {
             (Self::RangeNotice(a), Self::RangeNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::PairedNotice(a), Self::PairedNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::NamedStatus(a), Self::NamedStatus(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::CodeNotice(a), Self::CodeNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Notice(a), Self::Notice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::PairBytes(a), Self::PairBytes(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Destructor(a), Self::Destructor(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1479,6 +1482,12 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
                 check(*user as usize as *mut _, *object as usize as *mut _, name.as_ptr(), count)
             };
             return Some(Some(i64::from(status)));
+        }
+        Registered::CodeNotice(send) => {
+            let [Value::Int(user), Value::Int(code), Value::Str(text)] = items else { return None };
+            let message = std::ffi::CString::new(text.as_bytes()).ok()?;
+            unsafe { send(*user as usize as NativeObject, i32::try_from(*code).ok()?, message.as_ptr()) };
+            return Some(None);
         }
         Registered::Notice(send) => {
             let [Value::Int(user), Value::Str(text)] = items else { return None };

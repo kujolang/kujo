@@ -61,3 +61,21 @@ export func tint_adjust(state,mode,values) {
     if !values[1] { return [state,9,null] }
     return [state,0,values[0]+2]
 }
+
+// @abi choose_marker -1 i32 noticeargs
+export func choose_marker_types(state,mode) { return ["code_notice","ptr"] }
+export func choose_marker(state,mode,values) {
+    if mode!=0 { return [state,5] }
+    if values[0]==0 { return [null,0] }
+    return [values,0]
+}
+// @abi mark_canvas 0 ->void dispatch i32 varargs
+export func mark_canvas_types(state,shade) {
+    if state==null || state[0]==0 { return [] }
+    return ["utf8"]
+}
+export func mark_canvas(state,shade,values) {
+    if len(values)==0 { return [state,0] }
+    return [state,[state[0],0,[state[1],shade,values[0]]]]
+}
+export func mark_canvas_resume(state,id) { return [state,0] }

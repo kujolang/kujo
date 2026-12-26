@@ -1147,6 +1147,19 @@ cat >"$d/var.c" <<'C'
 #include <stdarg.h>
 #include <string.h>
 extern long long tally(int,...);
+extern int choose_marker(int,...);
+extern void mark_canvas(int,...);
+typedef void (*marker)(void*,int,const char*);
+static int changes;
+static void draw(void *ctx,int code,const char *text) {
+    assert(ctx==&changes && code==9 && !strcmp(text,"gold"));
+    changes++;
+}
+static void erase(void *ctx,int code,const char *text) {
+    assert(ctx==&changes && code==-3 && !strcmp(text,"green"));
+    changes+=5;
+}
+
 extern int tile_length(void*);
 extern unsigned char *tile_pixels(void*);
 extern void paint_tile(void*,int,...);
@@ -1191,6 +1204,16 @@ static void check(const char *label,...) {
 }
 int main(void){
     assert(tally(0)==-1);
+    assert(!choose_marker(0,draw,(void*)&changes));
+    mark_canvas(9,"gold");
+    assert(choose_marker(1,erase,(void*)&changes)==5);
+    mark_canvas(9,"gold");
+    assert(!choose_marker(0,erase,(void*)&changes));
+    mark_canvas(-3,"green");
+    assert(!choose_marker(0,(marker)0,(void*)0));
+    mark_canvas(8);
+    assert(changes==7);
+
     unsigned short mark=1;
     assert(byte_position(37,37)==*(unsigned char*)&mark);
     assert(tally(10,-3,~0u,0.125,9007199254740993LL,1,2,3,4,5,6)==9007199254741011LL);

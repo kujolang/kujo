@@ -113,7 +113,7 @@ macro_rules! export_state {
             fields.next();
         }
         if private {
-            assert!(!fields.clone().any(|s| matches!(s,"varargs"|"varargs32"|"valist")), "variadic entry");
+            assert!(!fields.clone().any(|s| matches!(s,"varargs"|"varargs32"|"valist"|"noticeargs")), "variadic entry");
         }
         let (ret, convert, fallback) = match kind {
             "void" => ("()", "{let _=code; Some(())}".into(), "()".into()),
@@ -333,8 +333,16 @@ macro_rules! export_state {
                     assert!(kind == "write" && i == 1);
                     "*mut std::ffi::c_void"
                 }
-                "varargs" | "varargs32" | "valist" => {
-                    assert!(i > 0 && i + 1 == arguments.len() && invoke == "invoke_once");
+                "varargs" | "varargs32" | "valist" | "noticeargs" => {
+                    let staged = ty == "noticeargs";
+                    let dispatch = invoke == "invoke_visitors";
+                    let stateful = dispatch || staged;
+                    assert!(i > 0 && i + 1 == arguments.len());
+                    assert!(invoke == "invoke_once" || (dispatch && ty == "varargs" && kind == "void"));
+                    if staged {
+                        assert!(shared && !dispatch && kind == "i32");
+                        store += "if code == 0 { publish_code_notice(pending_notice); }";
+                    }
                     assert!(source
                         .lines()
                         .any(|s| s.starts_with(&format!("export func {name}_types("))));
@@ -355,7 +363,8 @@ macro_rules! export_state {
                     gather = format!(r#"let mut args=args;
                         #[allow(unused_mut,unused_variables)]
                         let mut destination: *mut i32 = std::ptr::null_mut();
-                        unsafe {{collect_arguments("{name}_types",&mut args,{arg},pull,{destination})?;}}"#);
+                        #[allow(unused_variables)]
+                        let pending_notice=unsafe {{collect_arguments("{name}_types",&mut args,{arg},pull,{destination},{stateful},{staged})?}};"#);
                     "*mut std::ffi::c_void,pull:Pull"
                 }
                 "u8" => {

@@ -7,7 +7,7 @@ pub fn emit(source: &str) {
         let name = words.next().unwrap();
         let _failure = words.next().unwrap();
         let mut args = words.collect::<Vec<_>>();
-        let Some(last @ ("varargs" | "varargs32" | "valist")) = args.pop() else { continue };
+        let Some(last @ ("varargs" | "varargs32" | "valist" | "noticeargs")) = args.pop() else { continue };
         assert!(
             name.starts_with(|c: char| c.is_ascii_alphabetic())
                 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
@@ -31,6 +31,7 @@ pub fn emit(source: &str) {
             }
             _ => "int",
         };
+        if args.first() == Some(&"dispatch") { args.remove(0); }
         assert!(!args.is_empty());
         if first {
             first = false;
@@ -59,6 +60,7 @@ pub fn emit(source: &str) {
                 };
                 println!("    case {i}: {{ {ty} value = va_arg(*ap,{ty}); {convert} }}");
             }
+            println!("    case 11: {{ typedef void (*notice)(void *,int,const char *); notice cb = va_arg(*ap,notice); return (uintptr_t)cb; }}");
             println!("    default: return 0;\n  }}\n}}");
         }
         let mut params = Vec::new();

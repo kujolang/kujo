@@ -1128,3 +1128,20 @@ Failed growth preserves the old block. This limits logical extents of
 caller-owned blocks only. It excludes retained capacity, borrowed buffers,
 VM data, and other process memory. The paint fixture in `test` exercises
 both result widths, saturation, failed resize, release and reset.
+
+### Variadic notification slots
+
+A shared integer export ending in `noticeargs` may request one
+`code_notice` in its type plan. It consumes a C callback of type
+`void (*)(void *, int, const char *)`. The Kujo handler receives a token.
+A zero return installs the callback for that declaration, replacing the
+old slot. A typed null clears it. Other status codes preserve the old
+slot. The caller must keep code and context live until replacement and
+until outstanding calls finish. Only use trusted ABI declarations and
+callers with the declared argument types.
+
+For `noticeargs` and `->void dispatch ... varargs`, the type planner
+receives state before the fixed arguments. It can return an empty plan
+to consume nothing. Dispatch a registered token with context pointer,
+integer and text. The NUL-terminated string lasts for that callback.
+See the marker examples in variadic.kujo and the Darwin C fixture in test.

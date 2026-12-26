@@ -39,7 +39,7 @@ pub fn emit(source: &str) -> BTreeSet<&str> {
     // Variadic symbols are defined by the generated C object. The record
     // takes the public address, never the internal Rust va_list adapter.
     for line in source.lines().filter_map(|s| s.strip_prefix("// @abi ")) {
-        if matches!(line.split_whitespace().last(), Some("varargs" | "varargs32" | "valist")) {
+        if matches!(line.split_whitespace().last(), Some("varargs" | "varargs32" | "valist" | "noticeargs")) {
             let name = line.split_whitespace().next().unwrap();
             assert!(identifier(name));
             if !source.lines().filter_map(|s| s.strip_prefix("// @record "))

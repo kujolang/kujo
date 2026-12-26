@@ -5,6 +5,7 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Shared variadic exports can install typed notification callbacks and dispatch formatted events.
 - Shared exports can restore a retained record list using `relink:` without a caller pointer.
 - Add io_try_open_read and io_try_open_update on macOS and Linux for retained handles and numeric file-open errors.
 - Native exports can move retained input leases between two owners on a successful call with `handle takeleases`.

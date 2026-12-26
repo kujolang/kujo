@@ -1,12 +1,28 @@
 type Pull = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> u64;
 
+type PendingCodeNotice = (i64, i64, Option<Registered>);
+
+// A declaration owns one slot. Commit only after the Kujo handler succeeds.
+fn publish_code_notice(pending: Option<PendingCodeNotice>) {
+    if let Some((owner, token, callback)) = pending {
+        VISITORS.with(|map| {
+            let mut entries = map.borrow_mut();
+            entries.retain(|_, (key, cb)| *key != owner || !matches!(cb, Registered::CodeNotice(_)));
+            if let Some(cb) = callback { entries.insert(token, (owner, cb)); }
+        });
+    }
+}
+
 unsafe fn collect_arguments(
     name: &str,
     fixed: &mut Vec<Value>,
     cursor: *mut std::ffi::c_void,
     pull: Pull,
     mut output: Option<&mut *mut i32>,
-) -> Option<()> {
+    stateful: bool,
+    allow_notice: bool,
+) -> Option<Option<PendingCodeNotice>> {
+    let mut pending = None;
     let plan = INSTANCE.with(|cell| {
         let mut slot = cell.try_borrow_mut().ok()?;
         if slot.is_none() {
@@ -14,7 +30,9 @@ unsafe fn collect_arguments(
         }
         let host = slot.as_mut()?;
         let function = host.globals.lock().ok()?.get(name)?;
-        host.vm.call_bytecode_function_from_interpreter(function, fixed.clone()).ok()
+        let mut inputs = fixed.clone();
+        if stateful { inputs.insert(0, host.state.clone()); }
+        host.vm.call_bytecode_function_from_interpreter(function, inputs).ok()
     })?;
     let Value::Array(types) = plan else { return None };
     if types.len() > 4096 {
@@ -63,10 +81,23 @@ unsafe fn collect_arguments(
             "long" => 8,
             "ulong" => 9,
             "out32" if output.is_some() => 10,
+            "code_notice" if allow_notice && pending.is_none() => 11,
             _ => return None,
         };
         let raw = unsafe { pull(cursor, kind) };
         let value = match kind {
+            11 => {
+                // The generated C cursor extracts the exact function-pointer
+                // type. Only native callers can supply this value.
+                let owner = name.as_ptr() as usize as i64;
+                let callback = if raw == 0 { None } else {
+                    let f = unsafe { std::mem::transmute::<usize, CodeNotice>(raw as usize) };
+                    Some(Registered::CodeNotice(f))
+                };
+                let token = visitor_token(owner, callback)?;
+                pending = Some((owner, token, callback));
+                Value::Int(token)
+            }
             10 => {
                 *output.take()? = raw as *mut i32;
                 Value::Bool(raw != 0)
@@ -120,7 +151,7 @@ unsafe fn collect_arguments(
         values.push(value);
     }
     fixed.push(Value::Array(Arc::new(values)));
-    Some(())
+    Some(pending)
 }
 
 unsafe fn write_result(
