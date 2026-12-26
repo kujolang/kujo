@@ -1,6 +1,6 @@
 # Kujo Tiny Builds
 
-[All 17 tools and charts](https://kujo-tiny-builds.devio-digital.workers.dev/showcase) · [Pong](../http-pong/) · [Batch 1](compat/) · [Batch 2](batch2/) · [Batch 3](batch3/) · [Dashboard source](site/)
+[All 17 tools and charts](https://tiny.kujolang.ai/dashboard/) · [Pong](../http-pong/) · [Batch 1](compat/) · [Batch 2](batch2/) · [Batch 3](batch3/) · [Dashboard source](portal/)
 
 The kujo-tiny benchmark driver shares the repository’s lexer, parser and AST. Its backend is separate from the installed Kujo CLI and needs no feature switch. Run the build commands below from the repository root, then follow each batch guide in a disposable Linux x86-64 guest. These tools cover selected workloads. Keep system utilities installed. See the [compatibility audit](../../docs/audits/tiny-builds-hardening.md) for outstanding differences.
 
