@@ -1805,11 +1805,12 @@ unsafe fn invoke_fill(
     name: &str,
     mut args: Vec<Value>,
     _: usize,
-    _: &str,
+    kind: &str,
     dest: *mut u8,
     capacity: i32,
 ) -> Option<(i64, Vec<i64>)> {
-    let capacity = usize::try_from(capacity).ok()?;
+    let terminated = kind == "write_z";
+    let capacity = if terminated { capacity.max(0) as usize } else { usize::try_from(capacity).ok()? };
     if capacity != 0 && dest.is_null() { return None; }
     INSTANCE.with(|cell| {
         let mut slot = cell.try_borrow_mut().ok()?;
@@ -1820,6 +1821,25 @@ unsafe fn invoke_fill(
         let Value::Array(result) =
             host.vm.call_bytecode_function_from_interpreter(function, args).ok()?
         else { return None; };
+        if terminated {
+            let [state, payload] = result.as_slice() else { return None; };
+            let bytes: &[u8] = match payload {
+                Value::Bytes(b) => b,
+                Value::Str(s) => s.as_bytes(),
+                _ => return None,
+            };
+            if capacity > 0 {
+                let n = bytes.len().min(capacity - 1);
+                // All foreign inputs are snapshotted. Output is a borrowed
+                // native destination, never an exposed VM allocation.
+                unsafe {
+                    std::ptr::copy_nonoverlapping(bytes.as_ptr(), dest, n);
+                    dest.add(n).write(0);
+                }
+            }
+            host.state = state.clone();
+            return Some((dest as usize as i64, Vec::new()));
+        }
         let [state, Value::Int(code), Value::Bytes(bytes)] = result.as_slice()
             else { return None; };
         i32::try_from(*code).ok()?;

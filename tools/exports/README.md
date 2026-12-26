@@ -1351,3 +1351,22 @@ old extent remains charged. Exact half shrinks to the destination class.
 An unchanged word request equal to the old extent returns immediately,
 without recording a new peak request. Zero releases, growth, failures,
 and ordinary classed or strict exports keep their usual behavior.
+
+### Bounded direct destinations
+
+Use `->write_z i32 destination utf8 varargs` or the equivalent `valist`
+form for a direct call returning a borrowed, zero-terminated destination.
+The handler gets the capacity, input string and collected arguments after
+the state. The destination pointer never enters Kujo. On a successful
+`[state,text]` or `[state,bytes]` result, the bridge copies at most
+capacity minus one bytes (including interior zeros), appends a final zero
+and returns the original pointer. Truncation is byte-based. A nonpositive
+capacity performs no write. For positive capacity the pointer must be
+writable for that many bytes. A null destination with positive capacity
+or invalid result returns null and does not commit state. Variadic inputs
+are collected before result handling, including any ownership transfers.
+
+This form uses no owned pool block and can still write when that pool is
+full. It does not limit the VM's own allocation of argument or result
+values. Existing `->write` retains its temporary block and first-zero
+truncation semantics. See label_direct and label_list in variadic.kujo.

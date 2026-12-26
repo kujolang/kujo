@@ -1463,6 +1463,26 @@ static void check_edits(void) {
 }
 extern int byte_position(int,...);
 extern char *swatches(int,char *,const char *,va_list);
+extern char *label_direct(int,char *,const char *,...);
+extern char *label_list(int,char *,const char *,va_list);
+extern long long paint_bound(long long);
+extern long long paint_total(void);
+static void direct(const char *label,...) {
+    va_list ap;
+    va_start(ap,label);
+    char buf[9]="XXXXXXXX";
+    assert(!paint_total() && paint_bound(0)==0);
+    assert(label_list(4,buf,label,ap)==buf && !memcmp(buf,"RGB\0X",5));
+    assert(va_arg(ap,int)==0);
+    va_end(ap);
+    assert(label_direct(-1,buf,label,1)==buf && !memcmp(buf,"RGB\0X",5));
+    assert(label_direct(0,buf,label,1)==buf && !memcmp(buf,"RGB\0X",5));
+    assert(label_direct(1,buf,label,1)==buf && !memcmp(buf,"\0GB\0X",5));
+    assert(label_direct(6,buf,label,1)==buf && !memcmp(buf,"A\0B\0XX",6));
+    assert(!label_direct(4,buf,label,2) && !memcmp(buf,"A\0B\0XX",6));
+    assert(!label_direct(4,NULL,label,0));
+    assert(!paint_total() && paint_bound(1000000)==1000000);
+}
 static void check(const char *label,...) {
     va_list args;
     va_start(args,label);
@@ -1491,6 +1511,7 @@ int main(void){
     const char prefix[3]={'a','b','c'};
     const char suffix[3]={'d','e','f'};
     check("RGB:",3,prefix,suffix);
+    direct("RGB:",0);
     extern int tint_adjust(int,...);
     extern int palette_mask(int,...);
     unsigned long long mask=19;

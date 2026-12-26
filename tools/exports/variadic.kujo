@@ -94,3 +94,14 @@ export func palette_mask(state,mode,values) {
     if !values[1] { return [state,9,0] }
     return [state,0,values[0]]
 }
+
+// @abi label_direct 0 ->write_z i32 destination utf8 varargs
+export func label_direct_types(size,label) { return ["i32"] }
+export func label_direct(state,size,label,items) {
+    if items[0]==1 { return [state,bytes([65,0,66])] }
+    if items[0]!=0 { return [state,null] }
+    return [state,label]
+}
+// @abi label_list 0 ->write_z i32 destination utf8 valist
+export func label_list_types(size,label) { return ["i32"] }
+export func label_list(state,size,label,items) { return label_direct(state,size,label,items) }

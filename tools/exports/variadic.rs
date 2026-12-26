@@ -17,7 +17,7 @@ pub fn emit(source: &str) {
                 args.remove(0);
                 "void"
             }
-            Some(&"->owned") | Some(&"->write") => {
+            Some(&"->owned") | Some(&"->write") | Some(&"->write_z") => {
                 args.remove(0);
                 "char *"
             }

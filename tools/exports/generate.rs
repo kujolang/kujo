@@ -146,7 +146,7 @@ macro_rules! export_state {
                     "std::ptr::null_mut()".into(),
                 )
             }
-            "workspace" | "handle" | "owned" | "resize" => {
+            "workspace" | "handle" | "owned" | "resize" | "write_z" => {
                 assert_eq!(failure, 0);
                 (
                     "*mut std::ffi::c_void",
@@ -252,6 +252,11 @@ macro_rules! export_state {
             }
         }
         let mut unpin = String::new();
+        if kind == "write_z" {
+            assert!(invoke == "invoke_once" && matches!(arguments.as_slice(),
+                ["i32", "destination", "utf8", "varargs" | "valist"]),
+                "write_z requires a direct variadic destination");
+        }
         if kind == "write" {
             assert!(arguments.starts_with(&["i32", "destination"]));
         }
@@ -376,7 +381,7 @@ macro_rules! export_state {
                     "Option<Initializer>"
                 }
                 "destination" => {
-                    assert!(kind == "write" && i == 1);
+                    assert!(matches!(kind, "write" | "write_z") && i == 1);
                     "*mut std::ffi::c_void"
                 }
                 "varargs" | "varargs32" | "varargs64" | "valist" | "noticeargs" => {
@@ -1074,6 +1079,11 @@ macro_rules! export_state {
             assert_eq!(invoke, "invoke_once", "typed outputs require a direct call");
             typed = format!(r#""outputs:{layout}""#);
             typed.as_str()
+        } else if kind == "write_z" {
+            assert!(!gather.is_empty() && invoke == "invoke_once" && outputs.is_empty());
+            invoke = "invoke_fill";
+            extra = "a1.cast::<u8>(),a0".to_string();
+            r#""write_z""#
         } else if kind == "write" {
             assert!(!gather.is_empty());
             r#""owned""#
