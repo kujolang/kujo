@@ -37,6 +37,11 @@ for descriptor in bytes:2 bytes:0:3 bytes:2:-1 fill:2:2147483648; do
     if "$d/generate" "$d/bad-size.kujo" >/dev/null 2>"$d/bad-size.err"; then exit 1; fi
     grep -Eq 'buffer (limit|count)' "$d/bad-size.err"
 done
+for descriptor in utf8v:1:2:2 utf8v:0:0:2 utf8v:0:2:-1 utf8v:0:1 utf8v:0:1:2:3 utf8v:0:18446744073709551615:2; do
+    sed "s/utf8v:0:2:2/$descriptor/" "$d/program.kujo" >"$d/bad-vector.kujo"
+    if "$d/generate" "$d/bad-vector.kujo" >/dev/null 2>"$d/bad-vector.err"; then exit 1; fi
+    grep -Fq 'utf8v' "$d/bad-vector.err"
+done
 # Waiting on a thread-local instance cannot provide shared state. Reject
 # the configuration at generation time instead of emitting a broken ABI.
 sed '/^\/\/ @shared$/d' "$d/program.kujo" >"$d/local.kujo"
@@ -72,6 +77,7 @@ cc -pthread -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
 #include <stdint.h>
 extern int accumulate(int);
 extern int palette_size(const char *const *);
+extern int palette_swatches(int,const char *const *);
 extern long long distance(int);
 extern long long echo_offset(long long);
 extern int label_set(void*,int,const void*,int,void(*)(void*));
@@ -984,6 +990,16 @@ int main(void) {
     assert(pages!=MAP_FAILED);
     unsigned char *end=pages+page_size;
     assert(!mprotect(end,page_size,PROT_NONE));
+    // The array ends at the last readable pointer, without a sentinel.
+    const char **swatches=(const char **)end-4;
+    swatches[0]="red";swatches[1]="赤";swatches[2]="blue";swatches[3]="";
+    assert(palette_swatches(2,swatches)==42);
+    assert(palette_swatches(1,swatches)==2);
+    assert(palette_swatches(0,NULL)==0 && palette_swatches(0,swatches+4)==0);
+    assert(palette_swatches(-1,swatches+4)==-71 && palette_swatches(3,swatches+4)==-71);
+    assert(palette_swatches(1,NULL)==-71 && palette_swatches(1,invalid)==-71);
+    swatches[3]=NULL;
+    assert(palette_swatches(2,swatches)==-71);
     memcpy(end-4,"AB\0\0",4);
     assert(next_glyph(end-4,100000,&glyph_tail)=='B' && glyph_tail==end-2);
     assert(next_glyph(end-3,3,&glyph_tail)==0 && glyph_tail==end);

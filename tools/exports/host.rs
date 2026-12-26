@@ -67,6 +67,31 @@ unsafe fn text_vector(p: *const *const i8) -> Option<Value> {
     }
 }
 
+// The caller supplies count*width readable, aligned pointer slots and
+// complete C strings. There is no sentinel after the final slot.
+unsafe fn counted_text_vector(
+    p: *const *const i8,
+    count: i32,
+    width: usize,
+    max: i32,
+) -> Option<Value> {
+    if !(0..=max).contains(&count) || (count != 0 && p.is_null()) {
+        return None;
+    }
+    let len = usize::try_from(count).ok()?.checked_mul(width)?;
+    std::alloc::Layout::array::<*const i8>(len).ok()?;
+    let mut entries = Vec::new();
+    entries.try_reserve_exact(len).ok()?;
+    for i in 0..len {
+        let item = unsafe { p.add(i).read() };
+        if item.is_null() {
+            return None;
+        }
+        entries.push(unsafe { text(item, -1)? });
+    }
+    Some(Value::Array(entries.into()))
+}
+
 // Only a generated foreign entry may introduce a retained native address.
 // Kujo sees a snapshot and a non-reused token. Publication and borrowing
 // validate the owner, live token and range before touching native storage.

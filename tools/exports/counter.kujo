@@ -554,6 +554,12 @@ export func link_ink(state,item,label,base,mode,white) {
 // @abi restore_ink -71 node:INK:2
 export func restore_ink(state,item,label,base) { return [state,0,[base,state]] }
 
+// @abi palette_swatches -71 i32 utf8v:0:2:2
+export func palette_swatches(state,n,swatches) {
+    if n == 2 && swatches == ["red","赤","blue",""] { return [state,42] }
+    return [state,len(swatches)]
+}
+
 // @abi palette_size -1 utf8v
 export func palette_size(state,names) {
     if names == null { return [state,-2] }

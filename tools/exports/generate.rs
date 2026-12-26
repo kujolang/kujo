@@ -613,6 +613,18 @@ macro_rules! export_state {
                     inputs.push(format!("frame_key({arg} as usize)"));
                     "*const std::ffi::c_void"
                 }
+                token if token.starts_with("utf8v:") => {
+                    let mut parts = token[6..].split(':');
+                    let index = parts.next().unwrap().parse::<usize>().expect("utf8v count index");
+                    assert_eq!(arguments.get(index), Some(&"i32"), "utf8v count must be i32");
+                    let width = parts.next().and_then(|s| s.parse::<usize>().ok()).expect("utf8v width");
+                    let max = parts.next().and_then(|s| s.parse::<i32>().ok()).expect("utf8v maximum");
+                    assert!(width > 0 && max >= 0 && parts.next().is_none(), "invalid utf8v dimensions");
+                    let slots = width.checked_mul(max as usize).expect("utf8v slot overflow");
+                    std::alloc::Layout::array::<*const i8>(slots).expect("utf8v pointer size overflow");
+                    inputs.push(format!("unsafe {{ counted_text_vector({arg}, a{index}, {width}, {max})? }}"));
+                    "*const *const i8"
+                }
                 "utf8v" => {
                     inputs.push(format!("unsafe {{ text_vector({arg})? }}"));
                     "*const *const i8"

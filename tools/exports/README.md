@@ -611,6 +611,23 @@ buffer and return an application error with empty output for invalid
 sizes. Nonempty output at zero capacity selects the fallback.
 See sample_pixels and bounded_pixels in counter.kujo.
 
+### Counted UTF-8 vectors
+
+Use `utf8v:N:WIDTH:MAX` for a `const char *const *` with a separate i32
+row count at zero-based descriptor index N. WIDTH is a positive number
+of strings per row. MAX is a nonnegative i32 row limit. Kujo receives
+the original count and a flat array of copied strings in input order.
+For example, `i32 utf8v:0:2:2` accepts up to two pairs.
+
+The caller supplies exactly count × WIDTH readable, aligned pointer
+slots. Each must point to a complete NUL-terminated UTF-8 string.
+The bridge reads no trailing pointer. Zero rows yield an empty array
+even when the pointer is null. A negative or oversized count selects
+the declared fallback before reading the vector. A missing nonempty
+vector, null entry or invalid UTF-8 also selects the fallback. Plain
+`utf8v` still reads a null-terminated vector. See `palette_swatches`
+in counter.kujo and its guard-page test.
+
 ### Caller-owned byte and floating-point outputs
 
 Use `fill:N` once in a direct i32 or void export, where N is the
