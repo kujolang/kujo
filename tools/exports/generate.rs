@@ -181,6 +181,11 @@ macro_rules! export_state {
                 _ => panic!("classed requires resize or pool_reserve"),
             });
         }
+        if fields.clone().next() == Some("retain_half") {
+            fields.next();
+            assert!(pool_effect == Some("class_resize"), "retain_half requires classed resize");
+            pool_effect = Some("retain_resize");
+        }
         let pool_bound = fields.clone().next() == Some("pool_bound");
         if pool_bound {
             fields.next();

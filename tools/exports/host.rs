@@ -311,7 +311,7 @@ fn owned_extent(address: usize) -> Option<Value> {
 }
 
 fn owned_resize(address: usize, length: i64, initial: Option<&[u8]>) -> Option<i64> {
-    resize_block(address, length, initial, false)
+    resize_block(address, length, initial, false, false)
 }
 
 // The strict default admits exactly the charged word count. Classed calls
@@ -328,7 +328,9 @@ fn allocation_shape(bytes: usize, classed: bool) -> Option<(usize, usize)> {
     Some((request, extent / 8))
 }
 
-fn resize_block(address: usize, length: i64, initial: Option<&[u8]>, classed: bool) -> Option<i64> {
+fn resize_block(
+    address: usize, length: i64, initial: Option<&[u8]>, classed: bool, retain_half: bool,
+) -> Option<i64> {
     let bytes = usize::try_from(length).ok()?;
     let (request, words) = allocation_shape(bytes, classed)?;
     let mut pool = OWNED.lock().ok()?;
@@ -336,6 +338,15 @@ fn resize_block(address: usize, length: i64, initial: Option<&[u8]>, classed: bo
     if words == 0 {
         pool.remove(&address);
         return Some(0);
+    }
+    // Optional small-shrink retention. Never turn previously charged space
+    // into new capacity, change a foreign block or suppress a release.
+    if retain_half && request <= before
+        && POOL_CLASSES.last().is_some_and(|c| before <= c.0)
+        && words.checked_mul(8)? > before / 2
+    {
+        if request != before { pool.record_peak(bytes); }
+        return Some(address as i64);
     }
     // Test the growth under the same lock as the allocation. Lowering
     // the bound never invalidates a live block or prevents a shrink.
@@ -505,7 +516,7 @@ fn invoke_once(
             host.state = state.clone();
             return Some((ptr, vec![*length]));
         }
-        if matches!(kind, "owned" | "resize" | "class_resize") {
+        if matches!(kind, "owned" | "resize" | "class_resize" | "retain_resize") {
             if outputs != 0 {
                 return None;
             }
@@ -519,8 +530,8 @@ fn invoke_once(
                     };
                     owned_resize(0, i64::try_from(src.len()).ok()?.checked_add(1)?, Some(src))?
                 }
-                ("resize" | "class_resize", [_, Value::Int(address), Value::Int(length)]) => {
-                    resize_block(*address as usize, *length, None, kind == "class_resize")?
+                ("resize" | "class_resize" | "retain_resize", [_, Value::Int(address), Value::Int(length)]) => {
+                    resize_block(*address as usize, *length, None, kind != "resize", kind == "retain_resize")?
                 }
                 _ => return None,
             };

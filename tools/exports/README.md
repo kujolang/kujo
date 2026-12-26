@@ -1341,3 +1341,13 @@ policy is for interoperability with allocators whose usable sizes exceed
 their admission sizes. Use the default strict policy when that overshoot
 is unacceptable. No caller supplies a runtime class, credit or exemption.
 Unmarked calls keep their original eight-byte sizing and bound check.
+
+For a shared resize export, the optional spelling
+`->resize classed retain_half` keeps an existing block on small shrinks.
+When the old extent is within the declared schedule, the word-rounded
+request fits the old extent, and its destination class is strictly
+larger than half the old extent, no storage is released. The entire
+old extent remains charged. Exact half shrinks to the destination class.
+An unchanged word request equal to the old extent returns immediately,
+without recording a new peak request. Zero releases, growth, failures,
+and ordinary classed or strict exports keep their usual behavior.

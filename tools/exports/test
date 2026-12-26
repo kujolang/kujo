@@ -32,6 +32,9 @@ else
     if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
     ./build "$d/program.kujo" "$d"
 fi
+sed 's/->resize classed retain_half/->resize retain_half/' "$d/program.kujo" >"$d/retain.kujo"
+if "$d/generate" "$d/retain.kujo" >/dev/null 2>"$d/retain.err"; then exit 1; fi
+grep -q 'retain_half requires classed resize' "$d/retain.err"
 for schedule in 64:24 64:8192 64:0 64:128 '64:32 32:16'; do
     sed "s/^\/\/ @pool_classes .*/\/\/ @pool_classes $schedule/" "$d/program.kujo" >"$d/class.kujo"
     if "$d/generate" "$d/class.kujo" >/dev/null 2>"$d/class.err"; then exit 1; fi
@@ -305,6 +308,7 @@ static int blue(void *user, char **message, const struct colors *api) {
     assert(api->total()>0);
     return 37;
 }
+extern void *swatch_keep(void *,long long);
 extern void *swatch_alloc(void *,long long);
 extern long long swatch_hold(long long,long long);
 extern long long swatch_reserve(long long,long long);
@@ -876,6 +880,26 @@ int main(void) {
     classed=swatch_alloc(classed,65);
     assert(classed && classed[0]=='Z' && paint_total()==128);
     paint_release(classed);
+    assert(paint_bound(320)==320);
+    char *stripe=swatch_keep(NULL,129);
+    assert(stripe && paint_size(stripe)==192);
+    stripe[0]='Q';
+    assert(paint_bound(0)==0);
+    stripe=swatch_keep(stripe,65);
+    assert(stripe && stripe[0]=='Q' && paint_total()==192);
+    assert(!swatch_keep(stripe,193) && paint_total()==192);
+    stripe=swatch_alloc(stripe,65);
+    assert(stripe && stripe[0]=='Q' && paint_total()==128);
+    stripe=swatch_keep(stripe,64);
+    assert(stripe && stripe[0]=='Q' && paint_total()==64);
+    assert(!swatch_keep(stripe,0) && !paint_total());
+    assert(paint_bound(320)==320);
+    stripe=swatch_keep(NULL,320);
+    assert(stripe && paint_total()==320);
+    stripe=swatch_keep(stripe,192);
+    assert(stripe && paint_total()==192);
+    paint_release(stripe);
+    assert(paint_bound(72)==72);
     assert(swatch_hold(53,65)==1 && !swatch_reserve(54,1) && paint_total()==128);
     assert(paint_bound(0)==0);
     char *held=swatch_take(53,"purple",0);
