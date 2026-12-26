@@ -1,5 +1,9 @@
 # Worker-owned deferred EOF reads
 
+This report describes the historical build below. On perf/grep-warm at 1a6b8fd3,
+the optional worker loop issues scalar positional refills. See the
+[separate kernel batching measurements](grep-batched-io.md).
+
 [CI run 49394973749](https://github.com/kujolang/kujo/actions/runs/49394973749) compared
 release build `c6d6d0eb088fc6ba461dec3d5f6c0fc4586b8278` with ordinary-reader baseline
 `b1e11bd5e267bd6de41ca0d6c5305a1058c07883` on one Linux x64 runner (AMD EPYC 7763 64-Core Processor).

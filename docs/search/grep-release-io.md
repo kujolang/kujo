@@ -1,5 +1,7 @@
 # Linux grep release I/O comparison
 
+See the [batch experiments and 75-round release rerun](grep-batched-io.md) for subsequent measurements.
+
 This follows the [uncached search experiment](uncached-linux.md).
 The targets are mean times below 46 ms and below both rawgrep modes on
 each query, without a Kujo cache, watcher or index.
