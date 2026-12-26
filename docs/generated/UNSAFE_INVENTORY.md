@@ -1,6 +1,6 @@
 # Unsafe Inventory
 
-Generated: 2026-12-25
+Generated: 2026-12-26
 Command: bash scripts/generate_unsafe_inventory.sh
 
 ## Summary
@@ -44,30 +44,30 @@ Executable matches include declarations and attributes. See UNSAFE_INVENTORY.jso
 | src/upgrade.rs | 504 | non_executable | src_comment_or_string |         return Err("unsafe upgrade lock path".into()); |
 | src/upgrade/tests.rs | 499 | non_executable | src_comment_or_string |     archive.extend(tar_bytes(&[("../unsafe", b"evil", b'0')])); |
 | tests/benchmark_publication_policy_contract.rs | 58 | non_executable | tests_comment_or_string |             "retired launch-unsafe artifact should stay removed: {path}" |
-| tests/generated_artifact_freshness_contract.rs | 150 | non_executable | tests_comment_or_string |     let output_md = temp_dir.join("unsafe.md"); |
-| tests/generated_artifact_freshness_contract.rs | 151 | non_executable | tests_comment_or_string |     let output_csv = temp_dir.join("unsafe.csv"); |
-| tests/jit_safety_contract_checker.rs | 18 | non_executable | tests_comment_or_string | const MALFORMED_CONTRACT: &str = r#"pub unsafe extern "C" fn jit_ffi(ptr: *mut i64) -> i64 { |
-| tests/jit_safety_contract_checker.rs | 21 | non_executable | tests_comment_or_string |     unsafe { *ptr } |
-| tests/jit_safety_contract_checker.rs | 25 | non_executable | tests_comment_or_string | const MISSING_CONTRACT: &str = r#"pub unsafe extern "C" fn jit_ffi(ptr: *mut i64) -> i64 { |
-| tests/jit_safety_contract_checker.rs | 26 | non_executable | tests_comment_or_string |     unsafe { *ptr } |
-| tests/jit_safety_contract_checker.rs | 30 | non_executable | tests_comment_or_string | const TYPE_ALIAS_ONLY: &str = r#"pub type CompiledFn = unsafe extern "C" fn(*mut i64) -> i64; |
-| tests/jit_safety_contract_checker.rs | 38 | non_executable | tests_comment_or_string | pub unsafe extern "C" fn jit_ffi(ptr: *mut i64) -> i64 { |
-| tests/jit_safety_contract_checker.rs | 42 | non_executable | tests_comment_or_string |     unsafe { *ptr } |
-| tests/jit_safety_contract_checker.rs | 49 | non_executable | tests_comment_or_string |     unsafe { *raw } |
-| tests/jit_safety_contract_checker.rs | 53 | non_executable | tests_comment_or_string | const WRONG_HEADINGS: &str = r#"pub unsafe extern "C" fn jit_ffi(ptr: *mut i64) -> i64 { |
-| tests/jit_safety_contract_checker.rs | 57 | non_executable | tests_comment_or_string |     unsafe { *ptr } |
-| tests/jit_safety_contract_checker.rs | 178 | non_executable | tests_comment_or_string |     assert!(stdout.contains("Checked 0 executable unsafe boundaries")); |
+| tests/generated_artifact_freshness_contract.rs | 152 | non_executable | tests_comment_or_string |     let output_md = temp_dir.join("unsafe.md"); |
+| tests/generated_artifact_freshness_contract.rs | 153 | non_executable | tests_comment_or_string |     let output_csv = temp_dir.join("unsafe.csv"); |
+| tests/jit_safety_contract_checker.rs | 20 | non_executable | tests_comment_or_string | const MALFORMED_CONTRACT: &str = r#"pub unsafe extern "C" fn jit_ffi(ptr: *mut i64) -> i64 { |
+| tests/jit_safety_contract_checker.rs | 23 | non_executable | tests_comment_or_string |     unsafe { *ptr } |
+| tests/jit_safety_contract_checker.rs | 27 | non_executable | tests_comment_or_string | const MISSING_CONTRACT: &str = r#"pub unsafe extern "C" fn jit_ffi(ptr: *mut i64) -> i64 { |
+| tests/jit_safety_contract_checker.rs | 28 | non_executable | tests_comment_or_string |     unsafe { *ptr } |
+| tests/jit_safety_contract_checker.rs | 32 | non_executable | tests_comment_or_string | const TYPE_ALIAS_ONLY: &str = r#"pub type CompiledFn = unsafe extern "C" fn(*mut i64) -> i64; |
+| tests/jit_safety_contract_checker.rs | 40 | non_executable | tests_comment_or_string | pub unsafe extern "C" fn jit_ffi(ptr: *mut i64) -> i64 { |
+| tests/jit_safety_contract_checker.rs | 44 | non_executable | tests_comment_or_string |     unsafe { *ptr } |
+| tests/jit_safety_contract_checker.rs | 51 | non_executable | tests_comment_or_string |     unsafe { *raw } |
+| tests/jit_safety_contract_checker.rs | 55 | non_executable | tests_comment_or_string | const WRONG_HEADINGS: &str = r#"pub unsafe extern "C" fn jit_ffi(ptr: *mut i64) -> i64 { |
+| tests/jit_safety_contract_checker.rs | 59 | non_executable | tests_comment_or_string |     unsafe { *ptr } |
+| tests/jit_safety_contract_checker.rs | 180 | non_executable | tests_comment_or_string |     assert!(stdout.contains("Checked 0 executable unsafe boundaries")); |
 | tests/runtime_security.rs | 323 | non_executable | tests_comment_or_string |         "expected unsafe traversal error, got: {}", |
-| tests/unsafe_inventory_contract.rs | 35 | non_executable | tests_comment_or_string |         .expect("failed to execute unsafe inventory script"); |
-| tests/unsafe_inventory_contract.rs | 39 | non_executable | tests_comment_or_string |         "unsafe inventory script should succeed: stdout={} stderr={}", |
-| tests/unsafe_inventory_contract.rs | 44 | non_executable | tests_comment_or_string |     let markdown = fs::read_to_string(&output_md).expect("unsafe inventory markdown should exist"); |
-| tests/unsafe_inventory_contract.rs | 49 | non_executable | tests_comment_or_string |     let csv = fs::read_to_string(&output_csv).expect("unsafe inventory csv should exist"); |
-| tests/unsafe_inventory_contract.rs | 73 | non_executable | tests_comment_or_string |             .expect("failed to execute unsafe inventory script"); |
-| tests/unsafe_inventory_contract.rs | 77 | non_executable | tests_comment_or_string |             "unsafe inventory script should succeed: stdout={} stderr={}", |
-| tests/unsafe_inventory_contract.rs | 110 | non_executable | tests_comment_or_string |         .expect("failed to execute unsafe inventory script"); |
-| tests/unsafe_inventory_contract.rs | 114 | non_executable | tests_comment_or_string |         "unsafe inventory script should succeed: stdout={} stderr={}", |
-| tests/unsafe_inventory_contract.rs | 128 | non_executable | tests_comment_or_string |     assert!(counts.is_empty(), "unexpected unsafe sites: {counts:?}"); |
-| tests/unsafe_safety_gate_contract.rs | 14 | non_executable | tests_comment_or_string |         .expect("failed to run unsafe safety gate help"); |
-| tests/unsafe_safety_gate_contract.rs | 29 | non_executable | tests_comment_or_string |         .expect("failed to run unsafe safety gate dry-run"); |
-| tests/unsafe_safety_gate_contract.rs | 41 | non_executable | tests_comment_or_string |         "[dry-run] cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --check", |
-| tests/unsafe_safety_gate_contract.rs | 57 | non_executable | tests_comment_or_string |         .expect("failed to run unsafe safety gate unknown-arg check"); |
+| tests/unsafe_inventory_contract.rs | 37 | non_executable | tests_comment_or_string |         .expect("failed to execute unsafe inventory script"); |
+| tests/unsafe_inventory_contract.rs | 41 | non_executable | tests_comment_or_string |         "unsafe inventory script should succeed: stdout={} stderr={}", |
+| tests/unsafe_inventory_contract.rs | 46 | non_executable | tests_comment_or_string |     let markdown = fs::read_to_string(&output_md).expect("unsafe inventory markdown should exist"); |
+| tests/unsafe_inventory_contract.rs | 51 | non_executable | tests_comment_or_string |     let csv = fs::read_to_string(&output_csv).expect("unsafe inventory csv should exist"); |
+| tests/unsafe_inventory_contract.rs | 75 | non_executable | tests_comment_or_string |             .expect("failed to execute unsafe inventory script"); |
+| tests/unsafe_inventory_contract.rs | 79 | non_executable | tests_comment_or_string |             "unsafe inventory script should succeed: stdout={} stderr={}", |
+| tests/unsafe_inventory_contract.rs | 112 | non_executable | tests_comment_or_string |         .expect("failed to execute unsafe inventory script"); |
+| tests/unsafe_inventory_contract.rs | 116 | non_executable | tests_comment_or_string |         "unsafe inventory script should succeed: stdout={} stderr={}", |
+| tests/unsafe_inventory_contract.rs | 130 | non_executable | tests_comment_or_string |     assert!(counts.is_empty(), "unexpected unsafe sites: {counts:?}"); |
+| tests/unsafe_safety_gate_contract.rs | 16 | non_executable | tests_comment_or_string |         .expect("failed to run unsafe safety gate help"); |
+| tests/unsafe_safety_gate_contract.rs | 31 | non_executable | tests_comment_or_string |         .expect("failed to run unsafe safety gate dry-run"); |
+| tests/unsafe_safety_gate_contract.rs | 43 | non_executable | tests_comment_or_string |         "[dry-run] cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --check", |
+| tests/unsafe_safety_gate_contract.rs | 59 | non_executable | tests_comment_or_string |         .expect("failed to run unsafe safety gate unknown-arg check"); |
