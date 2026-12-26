@@ -381,7 +381,7 @@ receives a signed integer equal to the sum of `extent` values for all
 live owned blocks in the library, across threads. The snapshot holds the
 ownership mutex to read the maintained total, then releases it before VM
 dispatch. Shrinking a block changes its reported logical size even when
-its backing Vec keeps extra capacity. VM heap, borrowed buffers, workspace
+its backing Vec keeps extra capacity. VM heap, borrowed buffers, unmetered workspaces
 and allocator metadata are outside this counter. See `paint_total` in
 `counter.kujo` and `tools/exports/test`.
 
@@ -1323,8 +1323,8 @@ handoff. Neither effect bounds VM temporaries or host metadata.
 ### Opting in to allocator size classes
 
 A shared library may declare one static schedule in its Kujo source, for
-example `// @pool_classes 64:32 256:64`. Only declarations marked
-`->resize classed` or `pool_reserve classed` use it. Limits are increasing,
+example `// @pool_classes 64:32 256:64`. Opt in with `->resize classed`,
+`pool_reserve classed`, `->workspace classed` or a `class_reserve` visitor. Limits are increasing,
 inclusive byte counts. Each step must be a power of two from 8 through
 4096 and divide both endpoints of its interval. The last interval ends
 at the final limit. Larger requests use the regular eight-byte step.
@@ -1370,3 +1370,25 @@ This form uses no owned pool block and can still write when that pool is
 full. It does not limit the VM's own allocation of argument or result
 values. Existing `->write` retains its temporary block and first-zero
 truncation semantics. See label_direct and label_list in variadic.kujo.
+
+### Resumable reservations and metered callback storage
+
+A visitor may emit `["class_reserve", context, [key, size]]` with a
+declared pool class schedule. Its continuation receives the context and
+1 on success or 0 on allocation failure. Key and size follow the private
+pool rules, including destructive growth failure and release on zero.
+The key namespace is shared with direct reservations. The producer owns
+the key and must retire it on every applicable exit. The reservation
+ends before resuming the VM on release. No pool lock spans a callback.
+
+A shared `->workspace classed` export returns
+`[state, owner, byteCount, metered, failureState]`. The boolean controls
+accounting on the first positive request. Unmetered allocations retain
+ordinary workspace behavior. Metered allocations consume the shared pool
+under the class admission rule with final storage rounded to a multiple
+of 16 for alignment. A positive request returning NULL selects failureState.
+Lookup with zero bytes leaves state unchanged by failure. A live workspace
+keeps its address, size and charging policy through subsequent lookups
+until its finalizer returns. The existing 8 MiB maximum remains in force.
+The palette test exercises a denied strip, mixed live charges, lookup
+under a lowered limit and cleanup by both continuation and finalizer.

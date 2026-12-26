@@ -318,6 +318,13 @@ extern long long paint_size(const void *);
 extern long long paint_total(void);
 extern long long paint_bound(long long);
 extern int paint_unbound(void);
+extern int strip_size(void *,int);
+extern void *strip_buffer(void *,int,int);
+extern int strip_failed(void);
+static void strip_done(void *owner){
+    unsigned char *b=strip_buffer(owner,0,0);
+    assert(b && b[64]==81 && paint_total()==160);
+}
 extern int paint_counts(int,int*,long long*);
 extern int paint_metrics(int,long long*,long long*,long long*);
 extern void paint_release(void *);
@@ -1047,6 +1054,18 @@ int main(void) {
     assert(!reset_ink() && black->next==white && !white->next);
     assert(!reset_ink() && black->next==white && !white->next);
     assert(!paint_memory(owner,0) && !release_brush(owner));
+    assert(!paint_total() && paint_bound(16)==16);
+    assert(!strip_size(owner,17) && !paint_total());
+    assert(strip_size(owner,16)==1 && paint_total()==32);
+    assert(!strip_buffer(owner,65,1) && strip_failed()==1 && paint_total()==32);
+    assert(paint_bound(104)==104 && !brush_end(owner,strip_done));
+    unsigned char *strip=strip_buffer(owner,65,1);
+    assert(strip && !strip[0] && !strip[64] && paint_total()==160);
+    strip[64]=81;
+    assert(paint_bound(0)==0 && strip_buffer(owner,512,1)==strip);
+    assert(!finish_canvas(owner) && !strip_buffer(owner,0,1) && paint_total()==32);
+    assert(strip_size(owner,0)==1 && !paint_total());
+    assert(paint_unbound()==0);
     int checks=0;
     on_paint_cancel(owner,cancel_paint,&checks);
     assert(poll_paint(owner)==0 && poll_paint(owner)==-71 && checks==2);

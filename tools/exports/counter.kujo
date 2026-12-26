@@ -1049,3 +1049,16 @@ export func swatch_alloc(state,p,n) { return [state,p,n] }
 export func swatch_hold(state,key,n) { return [state,1,key,n,state,0,0] }
 // @abi swatch_keep 0 ->resize classed retain_half handle i64
 export func swatch_keep(state,p,n) { return [state,p,n] }
+
+// Allocate a palette strip via a resumable visitor, then use a separate
+// paint canvas from the same budget until the brush's final callback.
+// @abi strip_size -1 dispatch handle i32
+export func strip_size(state,key,n) { return [state,["class_reserve",key,[71,n]]] }
+export func strip_size_resume(state,key,ok) { return [state,ok] }
+// @abi strip_buffer 0 ->workspace classed handle i32 i32
+export func strip_buffer(state,key,n,charged) { return [state,key,n,charged!=0,-404] }
+// @abi strip_failed -1
+export func strip_failed(state) {
+    if state == -404 { return [state,1] }
+    return [state,0]
+}

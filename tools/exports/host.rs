@@ -256,6 +256,7 @@ struct OwnedPool {
     private: std::collections::BTreeMap<i64, Vec<u64>>,
     blocks: std::collections::BTreeMap<usize, Vec<u64>>,
     bytes: usize,
+    workspaces: usize,
     peaks: [usize; 3],
 }
 
@@ -267,7 +268,7 @@ impl OwnedPool {
     }
     fn record_peak(&mut self, bytes: usize) {
         self.peaks[0] = self.peaks[0].max(self.bytes);
-        self.peaks[1] = self.peaks[1].max(self.blocks.len() + self.private.len());
+        self.peaks[1] = self.peaks[1].max(self.blocks.len() + self.private.len() + self.workspaces);
         self.peaks[2] = self.peaks[2].max(bytes);
     }
     fn remove(&mut self, key: &usize) -> Option<Vec<u64>> {
@@ -282,6 +283,7 @@ static OWNED: Mutex<OwnedPool> = Mutex::new(OwnedPool {
     private: std::collections::BTreeMap::new(),
     blocks: std::collections::BTreeMap::new(),
     bytes: 0,
+    workspaces: 0,
     peaks: [0; 3],
 });
 
@@ -294,7 +296,7 @@ fn owned_bytes() -> Option<Value> {
 fn owned_sample(mask: i64) -> Option<Value> {
     if !(0..=7).contains(&mask) { return None; }
     let mut pool = OWNED.lock().ok()?;
-    let current = [pool.bytes, pool.blocks.len() + pool.private.len(), 0];
+    let current = [pool.bytes, pool.blocks.len() + pool.private.len() + pool.workspaces, 0];
     let mut sample = Vec::with_capacity(6);
     for (i, n) in current.into_iter().enumerate() {
         sample.push(Value::Int(i64::try_from(n).ok()?));
@@ -538,15 +540,18 @@ fn invoke_once(
             host.state = result[0].clone();
             return Some((ptr, Vec::new()));
         }
-        if kind == "workspace" {
-            let [state, Value::Int(owner), Value::Int(length)] = result.as_slice() else {
+        if matches!(kind, "workspace" | "class_workspace") {
+            if outputs != 0 { return None; }
+            let [state, Value::Int(owner), Value::Int(length), tail @ ..] = result.as_slice() else {
                 return None;
             };
-            if outputs != 0 {
-                return None;
-            }
-            let ptr = workspace(*owner, *length);
-            host.state = state.clone();
+            let (metered, failure) = match (kind, tail) {
+                ("workspace", []) => (false, state),
+                ("class_workspace", [Value::Bool(metered), error]) => (*metered, error),
+                _ => return None,
+            };
+            let ptr = workspace(*owner, *length, metered);
+            host.state = if ptr == 0 && *length > 0 { failure } else { state }.clone();
             return Some((ptr, Vec::new()));
         }
         if kind == "buffer" || kind == "retained" {
@@ -928,28 +933,42 @@ type PairBytes = unsafe extern "C" fn(
 ) -> i32;
 type Finalizer = unsafe extern "C" fn(*mut std::ffi::c_void);
 export_state! {
-    static WORKSPACES: RefCell<std::collections::BTreeMap<i64,Vec<u128>>> = const {RefCell::new(std::collections::BTreeMap::new())};
+    static WORKSPACES: RefCell<std::collections::BTreeMap<i64,(Vec<u128>,usize)>> = const {RefCell::new(std::collections::BTreeMap::new())};
 }
-fn workspace(owner: i64, bytes: i64) -> i64 {
+fn workspace(owner: i64, bytes: i64, metered: bool) -> i64 {
     if owner == 0 {
         return 0;
     }
     WORKSPACES.with(|store| {
         let mut blocks = store.borrow_mut();
-        if let Some(block) = blocks.get_mut(&owner) {
+        if let Some((block, _)) = blocks.get_mut(&owner) {
             return block.as_mut_ptr() as usize as i64;
         }
         if !(1..=8388608).contains(&bytes) {
             return 0;
         }
-        let words = (bytes as usize).div_ceil(16);
+        let Some((request, extent)) = allocation_shape(bytes as usize, metered) else { return 0 };
+        // Keep the original alignment even where the schedule ends at 8.
+        let words = extent.div_ceil(2);
+        let charge = if metered { words * 16 } else { 0 };
+        let mut guard = if metered {
+            let Ok(pool) = OWNED.lock() else { return 0 };
+            if pool.bytes.checked_add(request).is_none_or(|n| n as u64 > pool.bound)
+                || pool.bytes.checked_add(charge).is_none() { return 0; }
+            Some(pool)
+        } else { None };
         let mut block = Vec::new();
         if block.try_reserve_exact(words).is_err() {
             return 0;
         }
         block.resize(words, 0u128);
         let pointer = block.as_mut_ptr() as usize as i64;
-        blocks.insert(owner, block);
+        blocks.insert(owner, (block, charge));
+        if let Some(ref mut pool) = guard {
+            pool.bytes += charge;
+            pool.workspaces += 1;
+            pool.record_peak(bytes as usize);
+        }
         pointer
     })
 }
@@ -1512,6 +1531,11 @@ fn invoke_visitors(
 
 fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>> {
     if let Value::Str(name) = action {
+        if name.as_ref() == "class_reserve" {
+            let [Value::Int(key), Value::Int(size)] = items else { return None };
+            if POOL_CLASSES.is_empty() { return None; }
+            return Some(Some(i64::from(reserve_private(*key, *size, 0, true)?)));
+        }
         if name.starts_with("region_") {return region_command(name,ctx,items)}
     }
     // A transient owner can end inside a continuation, with no later
@@ -1563,7 +1587,13 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             }
             // The callback may re-enter the library to access its storage.
             unsafe { end(ctx as usize as *mut _) };
-            WORKSPACES.with(|store| store.borrow_mut().remove(&ctx));
+            if let Some((_, charge)) = WORKSPACES.with(|store| store.borrow_mut().remove(&ctx)) {
+                if charge > 0 {
+                    let mut pool = OWNED.lock().ok()?;
+                    pool.bytes -= charge;
+                    pool.workspaces -= 1;
+                }
+            }
             return Some(None);
         }
         Registered::Poll(check) => {

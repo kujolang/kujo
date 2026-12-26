@@ -177,8 +177,9 @@ macro_rules! export_state {
             assert!(shared && !classes.is_empty(), "missing pool class schedule");
             pool_effect = Some(match (pool_effect, kind) {
                 (None, "resize") => "class_resize",
+                (None, "workspace") => "class_workspace",
                 (Some("pool_reserve"), _) => "class_reserve",
-                _ => panic!("classed requires resize or pool_reserve"),
+                _ => panic!("classed requires resize, workspace or pool_reserve"),
             });
         }
         if fields.clone().next() == Some("retain_half") {
