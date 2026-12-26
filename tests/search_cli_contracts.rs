@@ -580,3 +580,32 @@ fn literal_regular_output_matches_streaming_output() {
         assert_eq!(std::fs::read(&path).unwrap(), expected.stdout);
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn cached_tree_queries_follow_updates_ignore_rules_and_exit_status() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path();
+    let cache = path.join("cache");
+    let tree = path.join("tree");
+    std::fs::create_dir(&cache).unwrap();
+    std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::create_dir(&tree).unwrap();
+    let query = |pattern: &str, extra: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kujo"));
+        command.arg("grep").env("KUJO_GREP_CACHE", &cache).args(extra);
+        run(command, path, &["-j2", "-n", pattern, "tree"], None)
+    };
+    let pattern = "[A-Z]+_end";
+    std::fs::write(tree.join("one"), "123_end\n").unwrap();
+    assert_eq!(query(pattern, &[]).status.code(), Some(1));
+    std::fs::write(tree.join("one"), "ABC_end\n").unwrap();
+    assert_eq!(query(pattern, &[]).stdout, b"tree/one:1:ABC_end\n");
+    std::fs::write(tree.join(".ignore"), "one\n").unwrap();
+    std::fs::write(tree.join("two"), "abc_end\n").unwrap();
+    assert_eq!(query(pattern, &[]).status.code(), Some(1));
+    assert_eq!(query(pattern, &["-i"]).stdout, b"tree/two:1:abc_end\n");
+    assert_eq!(query(pattern, &["-v"]).stdout, b"tree/two:1:abc_end\n");
+    assert_eq!(query("[", &[]).status.code(), Some(2));
+}

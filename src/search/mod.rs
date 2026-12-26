@@ -7,6 +7,8 @@ mod generate;
 mod input;
 #[cfg(target_os = "linux")]
 mod literal_file;
+#[cfg(target_os = "linux")]
+mod miss_cache;
 mod presentation;
 mod probe;
 #[cfg(target_os = "linux")]

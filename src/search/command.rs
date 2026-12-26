@@ -394,8 +394,20 @@ fn run(
     {
         let threads = tree_workers(&config, threads).min(rayon::max_num_threads());
         log::debug!("searching {:?} with {threads} worker(s)", config.roots);
+        #[cfg(target_os = "linux")]
+        let mut search = search;
+        #[cfg(target_os = "linux")]
+        {
+            search.cache = super::miss_cache::MissCache::open(&config, direct_inputs);
+        }
         let totals =
             search_parallel_tree(&config, &walk_options, &search, threads, implicit_root, out)?;
+        #[cfg(target_os = "linux")]
+        if !totals.error && input::termination_status().is_none() {
+            if let Some(cache) = search.cache {
+                let _ = cache.publish();
+            }
+        }
         return finish_run(&config, totals, start, out);
     }
 
@@ -1156,6 +1168,8 @@ struct SearchPlan<'a> {
     matcher: &'a Matcher,
     #[cfg(unix)]
     literal_listing: Option<LiteralExistence<'a>>,
+    #[cfg(target_os = "linux")]
+    cache: Option<super::miss_cache::MissCache>,
     #[cfg(unix)]
     line_count: Option<ScanOptions>,
 }
@@ -1219,6 +1233,8 @@ impl<'a> SearchPlan<'a> {
             matcher,
             #[cfg(unix)]
             literal_listing,
+            #[cfg(target_os = "linux")]
+            cache: None,
             #[cfg(unix)]
             line_count,
         }
@@ -1254,6 +1270,35 @@ impl<'a> SearchPlan<'a> {
                 }
                 let (input, _) = crate::path_security::open_regular_file_with_len(&file.path)?;
                 return self.scan_open_file(file, input, out);
+            }
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(cache) = &self.cache {
+            if !file.explicit && !file.stdin {
+                if input::termination_status().is_some() || cache.misses(&file.path) {
+                    return Ok(Outcome::default());
+                }
+                let (source, mapped) = self.inputs.open(&file.path, true)?;
+                let stamp = match &source {
+                    input::SearchInput::AutoFile(handle, _) => cache.before(handle),
+                    _ => None,
+                };
+                let report = search_source(
+                    file,
+                    self.config,
+                    self.format,
+                    self.matcher,
+                    out,
+                    source,
+                    mapped,
+                    None,
+                )?;
+                if !report.found && !report.error && !report.printed {
+                    if let Some(stamp) = stamp {
+                        cache.remember(&file.path, stamp);
+                    }
+                }
+                return Ok(report);
             }
         }
         search_file(file, self.config, self.inputs, self.format, self.matcher, out)

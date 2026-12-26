@@ -94,3 +94,36 @@ an experimental compatibility profile. Keep upstream ripgrep available for
 consumers requiring particular flags, version formats, terminal behavior or
 error text. See the [16.0.0 flag inventory](compatibility.json) and
 [verification report](verification.md).
+
+## Repeating a search on Linux
+
+For repeated queries on a trusted local source tree, set `KUJO_GREP_CACHE`
+to a dedicated, private directory outside the tree. For example, from a
+checkout with a separate temporary directory, run the following commands.
+
+```sh
+cache=$(mktemp -d)
+KUJO_GREP_CACHE="$cache" kujo grep -n TODO src
+KUJO_GREP_CACHE="$cache" kujo grep -n TODO src
+```
+
+The first search records files without matches. Repeating the query still
+walks the tree, checks ignore rules and reads matching files. A changed file
+identity, size, modification time or change time forces a new scan. Files
+owned by other users, hard links, empty files and files changed in the
+current second always get scanned. An unavailable or damaged cache falls
+back to scanning. Leave the variable unset to disable reuse.
+
+Use this option only where metadata reliably tracks writes and access
+remains stable. Avoid it on network or virtual filesystems, with concurrent
+memory-mapped writers, or when checking for read errors on every file.
+Use a trusted location with mode 0700 owned by the caller. Kujo reserves
+the `kujo-grep-*` cache names there. It stores file metadata and a digest
+of the query and settings, which can reveal information about a search.
+No matching lines or source contents are stored. Eight slots hold up to
+32,768 file stamps each. Remove the dedicated directory to clear the cache.
+
+Reuse applies to ordinary parallel single-root directory searches with
+one default-engine pattern. Explicit files, standard input, JSON, counts,
+context, transformations, restricted byte ranges and multiline searches
+retain the normal scan. The embedded `std.search` API does not use this cache.
