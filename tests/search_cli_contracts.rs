@@ -526,6 +526,9 @@ fn uncached_numbered_tree_matches_serial_across_boundaries_and_ignores() {
         let mut bytes = b"abc\n".repeat(16384);
         bytes.extend_from_slice(b"X_tail\nno\nX_tail");
         write(dir.join("split"), bytes).unwrap();
+        let mut large = b"abc\n".repeat(65537);
+        large.extend_from_slice(b"X_tail\n");
+        write(dir.join("late"), large).unwrap();
         symlink("split", dir.join("link")).unwrap();
     }
     for pattern in ["X_tail", "[A-Z]+_tail"] {
@@ -540,9 +543,27 @@ fn uncached_numbered_tree_matches_serial_across_boundaries_and_ignores() {
             rows
         };
         let expected = collect("-j1");
-        assert_eq!(expected.len(), 36);
+        assert_eq!(expected.len(), 48);
         assert_eq!(collect("-j4"), expected);
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn inverted_streaming_search_keeps_files_without_the_literal() {
+    let tmp = tempfile::tempdir().unwrap();
+    for i in 0..12 {
+        let dir = tmp.path().join(i.to_string());
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("miss"), "keep this line\n").unwrap();
+    }
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_kujo"));
+    cmd.arg("grep").env_remove("KUJO_GREP_CACHE").env_remove("KUJO_GREP_WATCH");
+    let out = run(cmd, tmp.path(), &["-j4", "-n", "-v", "needle", "."], None);
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text.lines().count(), 12);
+    assert!(text.lines().all(|line| line.ends_with("/miss:1:keep this line")));
 }
 
 #[cfg(unix)]

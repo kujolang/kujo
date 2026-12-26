@@ -317,10 +317,9 @@ fn single_explicit_entry(
     None
 }
 
-pub(super) enum TreeTask {
+pub(super) enum TreeTask<'a> {
     File(SearchFile),
-    #[cfg(target_os = "linux")]
-    Opened(SearchFile, std::io::Result<(std::fs::File, u64)>),
+    Opened(SearchFile, std::io::Result<super::input::SearchInput<'a>>),
     #[cfg(target_os = "linux")]
     Subtree(SearchFile, ignore::DirectoryRules),
 }
@@ -329,7 +328,7 @@ pub(super) enum TreeTask {
 pub(super) enum Schedule<'a> {
     Files,
     Subtrees,
-    Streaming,
+    Streaming(Option<&'a super::Matcher>),
     Candidates(&'a [PathBuf]),
 }
 
@@ -386,11 +385,18 @@ where
         stopped: &should_stop,
         terse: options.terse_io_errors,
         #[cfg(target_os = "linux")]
+        buffers: Default::default(),
+        #[cfg(target_os = "linux")]
+        filter: match schedule {
+            Schedule::Streaming(filter) => filter,
+            _ => None,
+        },
+        #[cfg(target_os = "linux")]
         policy: matches!(schedule, Schedule::Subtrees).then_some((&split, threads, options.hidden)),
     });
     builder.threads(threads);
     #[cfg(target_os = "linux")]
-    if matches!(schedule, Schedule::Streaming) {
+    if matches!(schedule, Schedule::Streaming(_)) {
         let mut walk = builder.parallel_streaming(true).build_parallel();
         walk.filter_linux_leaf_types([rustix::fs::FileType::RegularFile]);
         walk.linux_leaf_parts();
@@ -413,10 +419,31 @@ where
     }
 }
 
+#[cfg(target_os = "linux")]
+struct LeafProbe<'a, F>(&'a super::Matcher, F);
+#[cfg(target_os = "linux")]
+impl<F: FnOnce(&mut dyn std::io::BufRead) -> WalkState> super::input::CliScan<WalkState>
+    for LeafProbe<'_, F>
+{
+    fn file_probe_limit(&self) -> usize {
+        super::input::BULK_CAPACITY
+    }
+    fn complete_miss(&self, bytes: &[u8]) -> Option<WalkState> {
+        self.0.excludes_file(bytes).then_some(WalkState::Continue)
+    }
+    fn scan(self, mut reader: impl std::io::BufRead) -> std::io::Result<WalkState> {
+        Ok((self.1)(&mut reader))
+    }
+}
+
 struct TreeVisitor<'a, V> {
     callback: V,
     stopped: &'a (dyn Fn() -> bool + Sync),
     terse: bool,
+    #[cfg(target_os = "linux")]
+    buffers: super::input::CliBuffers,
+    #[cfg(target_os = "linux")]
+    filter: Option<&'a super::Matcher>,
     #[cfg(target_os = "linux")]
     policy: Option<(&'a std::sync::atomic::AtomicBool, usize, bool)>,
 }
@@ -467,6 +494,7 @@ where
         _depth: usize,
         parent: rustix::fd::BorrowedFd<'_>,
     ) -> Option<WalkState> {
+        use super::input::SearchInput;
         use std::os::unix::ffi::OsStringExt;
         if (self.stopped)() {
             return Some(WalkState::Quit);
@@ -476,11 +504,29 @@ where
         {
             return None;
         }
-        let path = std::ffi::OsString::from_vec([prefix, name.to_bytes()].concat()).into();
-        let file = SearchFile { path, explicit: false, stdin: false };
+        let file = || SearchFile {
+            path: std::ffi::OsString::from_vec([prefix, name.to_bytes()].concat()).into(),
+            explicit: false,
+            stdin: false,
+        };
         let opened = crate::path_security::open_regular_at(parent, name, true)
-            .map(|(fd, stat)| (fd, u64::try_from(stat.st_size).unwrap_or(0)));
-        Some((self.callback)(Ok(TreeTask::Opened(file, opened))))
+            .map(|(fd, stat)| SearchInput::AutoFile(fd, u64::try_from(stat.st_size).unwrap_or(0)));
+        // A confirmed miss needs neither a full path nor an output spool.
+        // Forward the same decoded reader on a possible hit.
+        Some(match (self.filter, opened) {
+            (Some(filter), Ok(mut source)) => {
+                let scan = LeafProbe(filter, |reader: &mut dyn std::io::BufRead| {
+                    (self.callback)(Ok(TreeTask::Opened(
+                        file(),
+                        Ok(SearchInput::Positioned(reader)),
+                    )))
+                });
+                self.buffers
+                    .scan_input(&mut source, None, None, false, scan)
+                    .unwrap_or_else(|err| (self.callback)(Ok(TreeTask::Opened(file(), Err(err)))))
+            }
+            (_, source) => (self.callback)(Ok(TreeTask::Opened(file(), source))),
+        })
     }
 
     #[cfg(target_os = "linux")]
@@ -535,6 +581,50 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    fn streaming_probe_forwards_only_candidates_and_preserves_the_reader() {
+        use crate::search::{Matcher, PatternOptions};
+        use std::io::Read;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fixture(root, "nested/miss", "a long enough miss").unwrap();
+        fixture(root, "nested/hit", "first\nneedle\n").unwrap();
+        fs::write(root.join("nested/medium"), vec![b'x'; 100_000]).unwrap();
+        fs::write(root.join("nested/bom"), b"\xff\xfen\0e\0e\0d\0l\0e\0").unwrap();
+        let matcher = Matcher::compile(&["needle".into()], &PatternOptions::default()).unwrap();
+        let files = std::sync::Mutex::new(Vec::new());
+        walk_parallel(
+            &[root.to_owned()],
+            &WalkOptions { ignore_parent: false, ..Default::default() },
+            2,
+            Schedule::Streaming(Some(&matcher)),
+            || false,
+            || {
+                |item| {
+                    let TreeTask::Opened(file, source) = item.unwrap() else {
+                        panic!("expected a streamed leaf")
+                    };
+                    let mut bytes = Vec::new();
+                    source.unwrap().read_to_end(&mut bytes).unwrap();
+                    files.lock().unwrap().push((file.path, bytes));
+                    WalkState::Continue
+                }
+            },
+        )
+        .unwrap();
+        let mut files = files.into_inner().unwrap();
+        files.sort();
+        assert_eq!(
+            files,
+            [
+                (root.join("nested/bom"), b"needle".to_vec()),
+                (root.join("nested/hit"), b"first\nneedle\n".to_vec())
+            ]
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn streaming_directories_preserve_ignore_errors_and_selected_descendants() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
@@ -548,13 +638,16 @@ mod tests {
             &[root.to_owned()],
             &options,
             2,
-            Schedule::Streaming,
+            Schedule::Streaming(None),
             || false,
             || {
                 |item| {
                     match item {
                         Ok(TreeTask::Opened(file, opened)) => {
-                            assert_eq!(opened.unwrap().1, 5);
+                            assert!(matches!(
+                                opened.unwrap(),
+                                super::super::input::SearchInput::AutoFile(_, 5)
+                            ));
                             files.lock().unwrap().push(file.path);
                         }
                         Ok(_) => panic!("expected a streamed leaf"),

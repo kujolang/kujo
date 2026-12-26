@@ -18,7 +18,7 @@ use ignore::overrides::{Override, OverrideBuilder};
 
 pub(super) const BUFFER_CAPACITY: usize = 64 * 1024;
 #[cfg(unix)]
-const BULK_CAPACITY: usize = 4 * BUFFER_CAPACITY;
+pub(super) const BULK_CAPACITY: usize = 4 * BUFFER_CAPACITY;
 const SMALL_FILE_READ_AHEAD: usize = 8 * 1024;
 pub(super) const BOM_PROBE: usize = 3;
 #[cfg(unix)]
@@ -54,7 +54,8 @@ thread_local! {
     }) };
 }
 
-struct CliBuffers {
+#[derive(Default)]
+pub(super) struct CliBuffers {
     scan_output: Vec<u8>,
     decoder_input: Vec<u8>,
 }
@@ -125,17 +126,29 @@ pub(super) fn with_cli_reader<T>(
     preserve_binary_probe: bool,
     scan: impl CliScan<T>,
 ) -> io::Result<T> {
-    #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
+    #[cfg(target_os = "linux")]
     if let SearchInput::Positioned(reader) = input {
         return scan.scan(reader);
     }
     if let Some(bytes) = input.verified_text(encoding, max_bytes) {
         return scan.scan(bytes);
     }
-    #[cfg(not(unix))]
-    let _ = preserve_binary_probe;
     CLI_BUFFERS.with(|buffers| {
-        let mut buffers = buffers.borrow_mut();
+        buffers.borrow_mut().scan_input(input, encoding, max_bytes, preserve_binary_probe, scan)
+    })
+}
+
+impl CliBuffers {
+    pub(super) fn scan_input<T>(
+        &mut self,
+        input: &mut SearchInput<'_>,
+        encoding: Option<&str>,
+        max_bytes: Option<u64>,
+        preserve_binary_probe: bool,
+        scan: impl CliScan<T>,
+    ) -> io::Result<T> {
+        #[cfg(not(unix))]
+        let _ = preserve_binary_probe;
         let ordinary = BUFFER_CAPACITY + BOM_PROBE;
         #[cfg(unix)]
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
@@ -151,14 +164,12 @@ pub(super) fn with_cli_reader<T>(
                 } else {
                     ordinary
                 };
-                let (window, _) = buffers.window(size);
-                if let Some((reader, physical)) =
-                    AutoFileReader::open(file, window, preserve_binary_probe)
-                {
+                let (window, _) = self.window(size);
+                if let Some(physical) = AutoFileReader::prefix_length(file, window) {
                     // The size hint and a short read cannot prove EOF. If the
                     // probe sees more bytes, resume at the original position.
                     if physical as u64 == *length && physical < size {
-                        if let Some(miss) = scan.complete_miss(&reader.buffer[..physical]) {
+                        if let Some(miss) = scan.complete_miss(&window[..physical]) {
                             if matches!(
                                 AutoFileReader::read_at(file, &mut [0], physical as u64),
                                 Ok(0)
@@ -167,11 +178,16 @@ pub(super) fn with_cli_reader<T>(
                             }
                         }
                     }
-                    return scan.scan(reader);
+                    return scan.scan(AutoFileReader::<false>::from_prefix(
+                        file,
+                        window,
+                        AutoFileReader::complete_windows(physical),
+                        preserve_binary_probe,
+                    ));
                 }
             }
         }
-        let (scan_output, decoder_input) = buffers.window(ordinary);
+        let (scan_output, decoder_input) = self.window(ordinary);
         decoder_input.resize(8 * 1024, 0);
         let builder = decoder_builder(encoding)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
@@ -184,7 +200,7 @@ pub(super) fn with_cli_reader<T>(
             end: 0,
         };
         scan.scan(reader)
-    })
+    }
 }
 
 #[cfg(unix)]
@@ -298,21 +314,15 @@ pub(super) struct AutoFileReader<'a, const SEQUENTIAL: bool = false> {
 impl<'a> AutoFileReader<'a> {
     #[cfg(test)]
     fn new(file: &'a File, buffer: &'a mut [u8], preserve_binary_probe: bool) -> Option<Self> {
-        Self::open(file, buffer, preserve_binary_probe).map(|(reader, _)| reader)
+        let count = Self::prefix_length(file, buffer)?;
+        Some(Self::from_prefix(file, buffer, Self::complete_windows(count), preserve_binary_probe))
     }
 
-    fn open(
-        file: &'a File,
-        buffer: &'a mut [u8],
-        preserve_binary_probe: bool,
-    ) -> Option<(Self, usize)> {
-        // A positional read lets the existing transcoder start from byte zero
-        // on a BOM or a short initial read that cannot settle the encoding.
+    // A positional read leaves byte zero available to the decoder on a BOM
+    // or an incomplete encoding probe. Prepare the reader only after a hit.
+    fn prefix_length(file: &File, buffer: &mut [u8]) -> Option<usize> {
         let (_, count) = Self::window(file, buffer, 0).ok()?;
-        Self::can_use_prefix(&buffer[..count]).then(|| {
-            let end = Self::complete_windows(count);
-            (Self::from_prefix(file, buffer, end, preserve_binary_probe), count)
-        })
+        Self::can_use_prefix(&buffer[..count]).then_some(count)
     }
 
     // Re-read a partial future window when requested so an append can
@@ -1097,7 +1107,7 @@ pub(super) fn resolve_program(program: &OsStr) -> io::Result<std::path::PathBuf>
 /// Preserve an explicit completion boundary through decoding and search.
 pub(super) enum SearchInput<'a> {
     Plain(Box<dyn Read + 'a>),
-    #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
+    #[cfg(target_os = "linux")]
     Positioned(&'a mut dyn BufRead),
     #[cfg(unix)]
     Decoded(DecodedFile),
@@ -1193,7 +1203,7 @@ impl SearchInput<'_> {
             | Self::ReadAhead(_) => Ok(()),
             #[cfg(unix)]
             Self::Decoded(_) => Ok(()),
-            #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
+            #[cfg(target_os = "linux")]
             Self::Positioned(_) => Ok(()),
             Self::Transform(process) => process.close(false),
         }
@@ -1217,7 +1227,7 @@ impl Read for SearchInput<'_> {
         }
         match self {
             Self::Plain(reader) => reader.read(output),
-            #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
+            #[cfg(target_os = "linux")]
             Self::Positioned(reader) => reader.read(output),
             #[cfg(unix)]
             Self::Decoded(decoded) => decoded.0.read(output),

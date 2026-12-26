@@ -803,7 +803,19 @@ fn search_parallel_tree(
         } else if walk_options.globs.is_empty() && search.directory_reader(walk_options) {
             Schedule::Subtrees
         } else if search.stream_directory(walk_options, threads) {
-            Schedule::Streaming
+            let filter = (search.format.lines
+                && !config.stats
+                && !config.invert
+                && !config.binary
+                && search.matcher.has_prefilter()
+                && plain_records(
+                    config,
+                    search.format,
+                    search.matcher,
+                    needs_match_spans(config, search.format),
+                ))
+            .then_some(search.matcher);
+            Schedule::Streaming(filter)
         } else {
             Schedule::Files
         }
@@ -823,11 +835,9 @@ fn search_parallel_tree(
             #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
             let mut eof = batch_eof.then(|| worker_eof::Batch::new(search, output, memory_limit));
             move |result| {
-                #[cfg(target_os = "linux")]
                 let mut opened = None;
                 let mut file = match result {
                     Ok(TreeTask::File(file)) => file,
-                    #[cfg(target_os = "linux")]
                     Ok(TreeTask::Opened(file, input)) => {
                         opened = Some(input);
                         file
@@ -883,16 +893,14 @@ fn search_parallel_tree(
                 }
                 if config.action == Action::Search && config.output == Output::Normal {
                     let scan = |spool: &mut FileOutput| {
-                        #[cfg(target_os = "linux")]
                         if let Some(input) = opened {
-                            let (handle, len) = input?;
                             return search_source(
                                 &file,
                                 config,
                                 search.format,
                                 search.matcher,
                                 spool,
-                                input::SearchInput::AutoFile(handle, len),
+                                input?,
                                 false,
                                 None,
                             );
@@ -1540,6 +1548,22 @@ fn search_file(
     search_source(file, config, format, matcher, out, source, mapped_layout, start)
 }
 
+fn plain_records(config: &Config, format: Format, matcher: &Matcher, needs_matches: bool) -> bool {
+    config.output == Output::Normal
+        && !needs_matches
+        && !config.quiet
+        && !config.multiline
+        && !matcher.may_match_across_records()
+        && !config.passthru
+        && !config.stop_on_nonmatch
+        && config.max_count.is_none()
+        && config.before == 0
+        && config.after == 0
+        && !config.trim
+        && !format.heading
+        && !format.line_buffered
+}
+
 struct OutputScan<'a, F>(Option<&'a Matcher>, F);
 
 impl<F: FnOnce(&mut dyn io::BufRead) -> io::Result<ScanStats>> input::CliScan<ScanStats>
@@ -1548,7 +1572,7 @@ impl<F: FnOnce(&mut dyn io::BufRead) -> io::Result<ScanStats>> input::CliScan<Sc
     #[cfg(unix)]
     fn file_probe_limit(&self) -> usize {
         if self.0.is_some() {
-            4 * input::BUFFER_CAPACITY
+            input::BULK_CAPACITY
         } else {
             0
         }
@@ -1701,19 +1725,7 @@ fn search_source(
     let mut seen_selected = false;
     // This output only needs the selected record, not its match spans or
     // context. Keep the generic visitor for modes that report either.
-    let plain_output = config.output == Output::Normal
-        && !needs_matches
-        && !config.quiet
-        && !config.multiline
-        && !matcher.may_match_across_records()
-        && !config.passthru
-        && !config.stop_on_nonmatch
-        && config.max_count.is_none()
-        && config.before == 0
-        && config.after == 0
-        && !config.trim
-        && !format.heading
-        && !format.line_buffered;
+    let plain_output = plain_records(config, format, matcher, needs_matches);
     let count_only = !needs_matches
         && config.output == Output::Count
         && !config.quiet
