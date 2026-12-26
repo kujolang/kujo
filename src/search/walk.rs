@@ -445,6 +445,20 @@ where
     }
 
     #[cfg(target_os = "linux")]
+    fn visit_borrowed_linux_directory(&mut self, entry: &DirEntry) -> Option<WalkState> {
+        // The streaming walker has already classified this directory. Asking
+        // for std::fs::FileType here would stat its path again. Borrowing also
+        // lets the walker recycle the path as the prefix for its children.
+        if (self.stopped)() {
+            return Some(WalkState::Quit);
+        }
+        Some(match entry.error() {
+            Some(error) => (self.callback)(Err(WalkDiagnostic::new(error.clone(), true))),
+            None => WalkState::Continue,
+        })
+    }
+
+    #[cfg(target_os = "linux")]
     fn visit_linux_leaf_parts(
         &mut self,
         prefix: &[u8],
@@ -517,6 +531,44 @@ mod tests {
         let path = root.join(name);
         fs::create_dir_all(path.parent().unwrap())?;
         fs::write(path, data)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn streaming_directories_preserve_ignore_errors_and_selected_descendants() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fixture(root, "nested/kept", "hello").unwrap();
+        fixture(root, "nested/dropped", "hello").unwrap();
+        fs::write(root.join("nested/.ignore"), b"dropped\n\xff\n").unwrap();
+        let options = WalkOptions { ignore_parent: false, ..Default::default() };
+        let files = std::sync::Mutex::new(Vec::new());
+        let errors = std::sync::Mutex::new(Vec::new());
+        walk_parallel(
+            &[root.to_owned()],
+            &options,
+            2,
+            Schedule::Streaming,
+            || false,
+            || {
+                |item| {
+                    match item {
+                        Ok(TreeTask::Opened(file, opened)) => {
+                            assert_eq!(opened.unwrap().1, 5);
+                            files.lock().unwrap().push(file.path);
+                        }
+                        Ok(_) => panic!("expected a streamed leaf"),
+                        Err(error) => errors.lock().unwrap().push(error),
+                    }
+                    WalkState::Continue
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(files.into_inner().unwrap(), [root.join("nested/kept")]);
+        let errors = errors.into_inner().unwrap();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].ignore && errors[0].message.contains("line 2:"), "{errors:?}");
     }
 
     #[cfg(target_os = "linux")]
