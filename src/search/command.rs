@@ -1546,6 +1546,15 @@ impl<F: FnOnce(&mut dyn io::BufRead) -> io::Result<ScanStats>> input::CliScan<Sc
     for OutputScan<'_, F>
 {
     #[cfg(unix)]
+    fn file_probe_limit(&self) -> usize {
+        if self.0.is_some() {
+            4 * input::BUFFER_CAPACITY
+        } else {
+            0
+        }
+    }
+
+    #[cfg(unix)]
     fn complete_miss(&self, prefix: &[u8]) -> Option<ScanStats> {
         self.0?
             .excludes_file(prefix)
@@ -1671,25 +1680,6 @@ fn search_source(
         },
         ..ScanOptions::default()
     };
-    let plain_prefix = if config.output == Output::Normal
-        && format.show_path
-        && !format.heading
-        && !format.color
-    {
-        let path = path_bytes(file, config);
-        let delimiter = config.field_match_separator.as_deref().unwrap_or(b":");
-        let delimiter_reserve = delimiter.len().min(64);
-        let path_end = if config.null { 1 } else { delimiter_reserve };
-        let counters = usize::from(format.lines) + usize::from(config.byte_offset);
-        // Size the usual path and counters together. Large custom separators
-        // grow the prefix as needed, avoiding large speculative allocations.
-        let mut prefix =
-            Vec::with_capacity(path.len() + path_end + counters * (20 + delimiter_reserve));
-        prefix.extend_from_slice(&path);
-        prefix
-    } else {
-        Vec::new()
-    };
     let mut printer = Printer {
         out: Counter { out, bytes: 0 },
         file,
@@ -1697,8 +1687,8 @@ fn search_source(
         format,
         matcher,
         options: &options,
-        plain_path_len: plain_prefix.len(),
-        plain_prefix,
+        plain_path_len: 0,
+        plain_prefix: Vec::new(),
         last_line: None,
     };
     let mut context = Context::new(config.before, config.after, config.max_count.map(|n| n as u64))
@@ -1746,6 +1736,7 @@ fn search_source(
     } else {
         let filter = (plain_output
             && format.lines
+            && matcher.has_prefilter()
             && !file.explicit
             && !config.invert
             && !config.stats
@@ -1757,6 +1748,24 @@ fn search_source(
             config.max_bytes,
             convert_binary,
             OutputScan(filter, |reader: &mut dyn io::BufRead| {
+                // Whole-file misses never reach the scanner. Defer path
+                // conversion and prefix allocation until after that probe.
+                if config.output == Output::Normal
+                    && format.show_path
+                    && !format.heading
+                    && !format.color
+                {
+                    let path = path_bytes(file, config);
+                    let delimiter = config.field_match_separator.as_deref().unwrap_or(b":");
+                    let delimiter_reserve = delimiter.len().min(64);
+                    let path_end = if config.null { 1 } else { delimiter_reserve };
+                    let counters = usize::from(format.lines) + usize::from(config.byte_offset);
+                    printer
+                        .plain_prefix
+                        .reserve_exact(path.len() + path_end + counters * (20 + delimiter_reserve));
+                    printer.plain_prefix.extend_from_slice(&path);
+                    printer.plain_path_len = path.len();
+                }
                 let reader = input::BinaryReader::new(reader, binary_records, &binary_offset);
                 if plain_output {
                     use std::ops::ControlFlow::{Break, Continue};

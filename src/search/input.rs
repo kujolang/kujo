@@ -86,6 +86,11 @@ impl CliBuffers {
 }
 
 pub(super) trait CliScan<T> {
+    #[cfg(unix)]
+    fn file_probe_limit(&self) -> usize {
+        0
+    }
+
     /// A result valid only if this untranscoded prefix is the entire file.
     #[cfg(unix)]
     fn complete_miss(&self, _prefix: &[u8]) -> Option<T> {
@@ -136,20 +141,26 @@ pub(super) fn with_cli_reader<T>(
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file, length) = input {
                 // Size is only a scheduling hint. Never use it to infer EOF.
-                let size = if *length >= 1024 * 1024 {
+                let size = if *length > ordinary as u64 && *length <= scan.file_probe_limit() as u64
+                {
+                    // Reuse a single aligned window across siblings, including
+                    // the partial tail in the whole-file probe.
+                    scan.file_probe_limit() + BOM_PROBE
+                } else if *length >= 1024 * 1024 {
                     scan.read_capacity() + BOM_PROBE
                 } else {
                     ordinary
                 };
                 let (window, _) = buffers.window(size);
-                if let Some(reader) = AutoFileReader::new(file, window, preserve_binary_probe) {
+                if let Some((reader, physical)) =
+                    AutoFileReader::open(file, window, preserve_binary_probe)
+                {
                     // The size hint and a short read cannot prove EOF. If the
                     // probe sees more bytes, resume at the original position.
-                    if reader.offset == *length && reader.prefetched < ordinary {
-                        if let Some(miss) = scan.complete_miss(&reader.buffer[..reader.prefetched])
-                        {
+                    if physical as u64 == *length && physical < size {
+                        if let Some(miss) = scan.complete_miss(&reader.buffer[..physical]) {
                             if matches!(
-                                AutoFileReader::read_at(file, &mut [0], reader.offset),
+                                AutoFileReader::read_at(file, &mut [0], physical as u64),
                                 Ok(0)
                             ) {
                                 return Ok(miss);
@@ -285,12 +296,33 @@ pub(super) struct AutoFileReader<'a, const SEQUENTIAL: bool = false> {
 
 #[cfg(unix)]
 impl<'a> AutoFileReader<'a> {
+    #[cfg(test)]
     fn new(file: &'a File, buffer: &'a mut [u8], preserve_binary_probe: bool) -> Option<Self> {
+        Self::open(file, buffer, preserve_binary_probe).map(|(reader, _)| reader)
+    }
+
+    fn open(
+        file: &'a File,
+        buffer: &'a mut [u8],
+        preserve_binary_probe: bool,
+    ) -> Option<(Self, usize)> {
         // A positional read lets the existing transcoder start from byte zero
         // on a BOM or a short initial read that cannot settle the encoding.
         let (_, count) = Self::window(file, buffer, 0).ok()?;
-        Self::can_use_prefix(&buffer[..count])
-            .then(|| Self::from_prefix(file, buffer, count, preserve_binary_probe))
+        Self::can_use_prefix(&buffer[..count]).then(|| {
+            let end = Self::complete_windows(count);
+            (Self::from_prefix(file, buffer, end, preserve_binary_probe), count)
+        })
+    }
+
+    // Re-read a partial future window when requested so an append can
+    // still join it, including a binary marker.
+    fn complete_windows(count: usize) -> usize {
+        if count > BUFFER_CAPACITY + BOM_PROBE {
+            count - (count - BOM_PROBE) % BUFFER_CAPACITY
+        } else {
+            count
+        }
     }
 
     // Include the probe bytes in the first read. Subsequent bulk reads
@@ -306,13 +338,7 @@ impl<'a> AutoFileReader<'a> {
             let skip = if first { 0 } else { BOM_PROBE };
             match Self::read_at(file, buffer, offset - skip as u64) {
                 Ok(n) if n > skip => {
-                    // Re-read a partial future window when requested so
-                    // an append can still join it, including a binary marker.
-                    let end = if n > BUFFER_CAPACITY + BOM_PROBE {
-                        n - (n - BOM_PROBE) % BUFFER_CAPACITY
-                    } else {
-                        n
-                    };
+                    let end = if first { n } else { Self::complete_windows(n) };
                     return Ok((skip, end));
                 }
                 Ok(0) if first => return Ok((0, 0)),
@@ -1588,6 +1614,56 @@ mod tests {
                 data.extend_from_slice(b"end\n");
                 assert!(actual == &data[if bom { 3 } else { 0 }..], "{size} {bom}");
             }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn whole_file_probe_checks_live_eof_and_includes_partial_tail() {
+        use std::io::Write;
+        struct Probe<'a> {
+            expected: &'a [u8],
+            append: Option<&'a Path>,
+        }
+        impl CliScan<Vec<u8>> for Probe<'_> {
+            fn file_probe_limit(&self) -> usize {
+                BULK_CAPACITY
+            }
+
+            fn complete_miss(&self, prefix: &[u8]) -> Option<Vec<u8>> {
+                assert!(prefix == self.expected);
+                if let Some(path) = self.append {
+                    std::fs::OpenOptions::new()
+                        .append(true)
+                        .open(path)
+                        .unwrap()
+                        .write_all(b"hit\n")
+                        .unwrap();
+                }
+                Some(Vec::new())
+            }
+
+            fn scan(self, mut reader: impl BufRead) -> io::Result<Vec<u8>> {
+                let mut bytes = Vec::new();
+                reader.read_to_end(&mut bytes)?;
+                Ok(bytes)
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("source");
+        for n in [BUFFER_CAPACITY + BOM_PROBE + 1, 2 * BUFFER_CAPACITY + 19, BULK_CAPACITY] {
+            let mut data = vec![b'a'; n];
+            std::fs::write(&path, &data).unwrap();
+            let run = |probe| {
+                let mut input = SearchInput::AutoFile(File::open(&path).unwrap(), n as u64);
+                with_cli_reader(&mut input, None, None, false, probe).unwrap()
+            };
+            let miss: Vec<u8> = run(Probe { expected: &data, append: None });
+            assert!(miss.is_empty());
+            let matches = run(Probe { expected: &data, append: Some(&path) });
+            data.extend_from_slice(b"hit\n");
+            assert!(matches == data);
         }
     }
 

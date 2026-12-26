@@ -410,7 +410,7 @@ impl Matcher {
             }
     }
 
-    fn has_prefilter(&self) -> bool {
+    pub(super) fn has_prefilter(&self) -> bool {
         matches!(&self.engine, Engine::Literals { .. } | Engine::Regex { candidates: Some(_), .. })
     }
 
