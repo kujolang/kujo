@@ -32,6 +32,12 @@ else
     if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
     ./build "$d/program.kujo" "$d"
 fi
+for directive in 'lend lend_strip paint_total' 'resolve read_strip missing_export' 'resolve read_strip paint_single_input'; do
+    cp "$d/program.kujo" "$d/loan.kujo"
+    printf '\n// @%s\n' "$directive" >>"$d/loan.kujo"
+    if "$d/generate" "$d/loan.kujo" >/dev/null 2>"$d/loan.err"; then exit 1; fi
+    grep -Eq "unsupported loan arguments|unknown loan export|resolution requires scalar arguments" "$d/loan.err"
+done
 sed 's/->resize classed retain_half/->resize retain_half/' "$d/program.kujo" >"$d/retain.kujo"
 if "$d/generate" "$d/retain.kujo" >/dev/null 2>"$d/retain.err"; then exit 1; fi
 grep -q 'retain_half requires classed resize' "$d/retain.err"
@@ -104,6 +110,11 @@ extern int label_drop(void*);
 extern double scale(double);
 extern void paint_single_input(void*,const void*,int,void(*)(void*));
 extern void paint_erase(void*,int);
+extern void strip_label(void *,const void *,int,void (*)(void *));
+extern void strip_colors(void *,const void *,unsigned long long,void (*)(void *),unsigned char);
+extern const unsigned char *strip_peek(void *,int);
+extern int strip_red(void *);
+extern void strip_retire(void *);
 extern int paint_replace(void*,int,const void*,unsigned long long,void(*)(void*),unsigned char);
 static unsigned char paint_inputs[4];
 static int paint_order;
@@ -1290,6 +1301,22 @@ int main(void) {
     paint_single_input(key,paint_inputs+3,1,release_input);
     assert(paint_order==21341);
     assert(!label_drop(key) && paint_order==21341);
+    static const unsigned char loan_swatch[]={0x63,0x10,0,0xfe,0};
+    strip_label(key,loan_swatch,-1,NULL);
+    assert(strip_peek(key,0)==loan_swatch);
+    assert(!strip_peek((void*)1,1) && !strip_peek(key,2) && !strip_peek(key,3));
+    assert(strip_red(key)==0x63 && strip_peek(key,0)!=loan_swatch);
+    assert(!memcmp(strip_peek(key,0),loan_swatch,3));
+    strip_colors(key,loan_swatch,4,NULL,0);
+    assert(strip_peek(key,0)!=loan_swatch && !memcmp(strip_peek(key,0),loan_swatch,4));
+    strip_colors(key,loan_swatch,4,NULL,1);
+    assert(strip_peek(key,0)==loan_swatch);
+    strip_colors(key,loan_swatch,4,(void (*)(void *))-1,1);
+    assert(strip_peek(key,0)!=loan_swatch && !memcmp(strip_peek(key,0),loan_swatch,4));
+    strip_colors(key,loan_swatch,4,NULL,1);
+    assert(strip_peek(key,0)==loan_swatch);
+    strip_retire(key);
+    assert(!strip_peek(key,0));
     assert(label_set(key,2,v,3,release)==0);
     const unsigned char *p=label_get(key,2);
     assert(p && !p[0] && p[1]==255 && p[2]==17 && !p[3]);

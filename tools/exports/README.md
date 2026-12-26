@@ -1392,3 +1392,38 @@ keeps its address, size and charging policy through subsequent lookups
 until its finalizer returns. The existing 8 MiB maximum remains in force.
 The palette test exercises a denied strip, mixed live charges, lookup
 under a lowered limit and cleanup by both continuation and finalizer.
+
+### Borrowed immutable byte slots
+
+`// @lend choose strip_label strip_colors` opts specific shared, direct
+`->void slot0` exports into borrowing. Use a single `lease`, `leasez` or
+bounded `lease64` input, optionally followed by one u8. The foreign caller
+must guarantee an immutable source range until the slot is replaced,
+cleared or retired. Synchronize these operations with all users of the
+returned address. Ownership never transfers. Release callbacks and
+copy sentinels retain their previous semantics. NULL, an absent owner
+and over-limit inputs use the existing path.
+
+For an eligible input without a release callback the host evaluates
+`choose(state, owner, exportName, count, option)`. This pure selector
+receives zero for an absent option. Return false for ordinary copying.
+True gives the setter `[[marker, scanned], 1]` in place of the usual
+`[bytes, tracked]`. The marker contains an opaque owner, generation and
+byte count. It contains no data address. Scanned means a negative signed
+length required searching for the terminator. A successful call installs
+the marker in slot zero. Return it as the buffer field of `->loan_buffer`
+to expose the original const pointer to the caller. This checks the
+complete marker against the live slot and returns NULL for stale or
+altered markers. Regular byte results still use ordinary buffer pinning.
+
+`// @resolve read_strip strip_red` declares a direct scalar-argument
+consumer. While loans exist, `read_strip(state, exportName, arguments)`
+may return null to proceed, or `[marker, ...]` to request materialization.
+The host copies only the range recorded in the matched slot, then calls
+`read_strip_resume(state, request, bytes)` before the consumer. Return
+`[updatedState]`. Invalid requests fail closed. The original slot stays
+live until explicitly cleared, even if the consumer retains the copy.
+Selectors and resolvers must be pure and must not call other exports.
+Release and replace use the same slot rules as other leases. The palette
+fixture exercises terminated input, explicit binary lengths, rejection,
+wrong owner or extent, conversion, replacement and stale lookup.

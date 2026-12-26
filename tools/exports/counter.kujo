@@ -1062,3 +1062,38 @@ export func strip_failed(state) {
     if state == -404 { return [state,1] }
     return [state,0]
 }
+
+// A color strip can remain in immutable caller storage until conversion.
+// @lend lend_strip strip_label strip_colors
+export func lend_strip(state,key,name,n,option) {
+    return name=="strip_label" || option==1
+}
+// @abi strip_label 0 ->void slot0 leasez:-1
+export func strip_label(state,key,packet) {
+    let data:=packet[0]
+    if type_of(data)=="array" { return [[data[0],null],0] }
+    return [[null,data],0]
+}
+// @abi strip_colors 0 ->void slot0 lease64:-1:512 u8
+export func strip_colors(state,key,packet,option) {
+    return strip_label(state,key,packet)
+}
+// @abi strip_peek 0 ->loan_buffer handle i32
+export func strip_peek(state,key,mode) {
+    if state[0]==null { return [state,state[1],key,0] }
+    mut view:=state[0]
+    if mode==1 { view[0]=key }
+    if mode==2 { view[1]+=1 }
+    if mode==3 { view[2]+=1 }
+    return [state,view,key,0]
+}
+// @resolve read_strip strip_red
+export func read_strip(state,name,args) {
+    if state[0]==null { return null }
+    return [state[0]]
+}
+export func read_strip_resume(state,request,copy) { return [[null,copy]] }
+// @abi strip_red -1 handle
+export func strip_red(state,key) { return [state,state[1][0]] }
+// @abi strip_retire 0 ->void unlease
+export func strip_retire(state,key) { return [state,0] }

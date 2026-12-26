@@ -106,6 +106,22 @@ macro_rules! export_state {
         print!("{}", include_str!("guards.rs"));
         locks = true;
     }
+    let hooks = |prefix: &str| {
+        let mut map = std::collections::BTreeMap::new();
+        for spec in source.lines().filter_map(|s| s.strip_prefix(prefix)) {
+            let mut words = spec.split_whitespace();
+            let fun = words.next().expect("loan selector");
+            assert!(source.lines().any(|s| s.starts_with(&format!("export func {fun}("))));
+            if prefix == "// @resolve " {
+                assert!(source.lines().any(|s| s.starts_with(&format!("export func {fun}_resume("))));
+            }
+            assert!(words.clone().next().is_some());
+            for name in words { assert!(map.insert(name,fun).is_none(), "duplicate loan selector"); }
+        }
+        map
+    };
+    let mut lends = hooks("// @lend ");
+    let mut resolves = hooks("// @resolve ");
     let mut links = false;
     let mut count = 0;
     let records = records::emit(&source);
@@ -155,7 +171,7 @@ macro_rules! export_state {
                 )
             }
             "f64" => ("f64", "Some(f64::from_bits(code as u64))".into(), format!("{failure}.0")),
-            "buffer" | "retained" => {
+            "buffer" | "retained" | "loan_buffer" => {
                 assert_eq!(failure, 0);
                 ("*const u8", "Some(code as usize as *const u8)".into(), "std::ptr::null()".into())
             }
@@ -236,6 +252,19 @@ macro_rules! export_state {
         let mut exported = name.to_string();
         let mut gather = String::new();
         let mut prelude = String::new();
+        let lend = lends.remove(name);
+        if lend.is_some() {
+            assert!(shared, "lending requires shared exports");
+            assert!(arguments.len()>=2 && arguments[0]=="slot0" &&
+                ["lease:", "leasez:", "lease64:"].iter().any(|t| arguments[1].starts_with(t))
+                && matches!(&arguments[2..], [] | ["u8"]), "unsupported loan arguments");
+        }
+        if let Some(resolve) = resolves.remove(name) {
+            assert!(shared, "resolution requires shared exports");
+            assert!(invoke=="invoke_once" && !arguments.is_empty() &&
+                arguments.iter().all(|arg| matches!(*arg,"handle"|"i32"|"unlease"|"invalidate"|"slot0") || arg.starts_with("slot-clear:")), "resolution requires scalar arguments");
+            gather+=&format!("resolve_loan({resolve:?}, {name:?}, &args)?;");
+        }
         let mut acquire = String::new();
         let mut release = "";
         if let Some((selector, slots, retire)) = guards.remove(name) {
@@ -591,7 +620,7 @@ macro_rules! export_state {
                         format!("copy{i}")
                     };
                     init += &format!(
-                        "let {binding}=Lease{{data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
+                        "let {binding}=Lease{{loan:None,data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
                     );
                     inputs.push(format!(
                         "if {arg}.is_null() {{Value::Null}} else if n{i}>{max}u64 {{Value::Int(-1)}} else {{unsafe {{{binding}.copy(n{i} as i32,false)?}}}}"
@@ -603,7 +632,7 @@ macro_rules! export_state {
                     let wide = s.starts_with("copy16z:");
                     let guard = if wide { "_copy" } else { "copy" };
                     init += &format!(
-                        "let {guard}{i}=Lease{{data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
+                        "let {guard}{i}=Lease{{loan:None,data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
                     );
                     if wide {
                         inputs.push(format!("unsafe {{ units16({arg}, n{i})? }}"));
@@ -628,7 +657,7 @@ macro_rules! export_state {
                     }
                     lease = Some("Some(lease)");
                     init += &format!(
-                        "let lease=Lease{{data:{arg} as usize,release:a{end}.map_or(0, |f| f as usize),copy_tag:None}};"
+                        "let lease=Lease{{loan:None,data:{arg} as usize,release:a{end}.map_or(0, |f| f as usize),copy_tag:None}};"
                     );
                     inputs.push(format!("Value::Int({arg} as usize as i64)"));
                     "*mut std::ffi::c_void"
@@ -681,7 +710,7 @@ macro_rules! export_state {
                     assert!(slot.is_some() && lease.is_none());
                     let tag = s.split_once(':').unwrap().1.parse::<isize>().unwrap();
                     init += &format!(
-                        "let lease=Lease{{data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
+                        "let lease=Lease{{loan:None,data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
                     );
                     if s.starts_with("lease16z:") {
                         inputs.push(format!("unsafe {{units16({arg}, n{i})?}}"));
@@ -989,7 +1018,16 @@ macro_rules! export_state {
             // inputs with a live callback. Preserve the payload separately.
             if arguments.first() == Some(&"slot0") && ty.starts_with("lease") {
                 let payload = inputs.pop().expect("byte input");
-                inputs.push(format!("Value::Array(vec![{payload}, Value::Int(lease.needs_release() as i64)].into())"));
+                if let Some(selector) = lend {
+                    let option = if arguments.len()==3 { "a2 as i64" } else { "0" };
+                    let max = if ty.starts_with("lease64:") { ty.rsplit(':').next().unwrap().parse::<i32>().unwrap() } else { i32::MAX };
+                    let terminated = ty.starts_with("leasez:");
+                    // Out-of-range u64 counts are handled by the original bounded copy path.
+                    prelude += "let mut lease=lease;";
+                    inputs.push(format!("{{let input=if let Some(view)=unsafe {{loan_input(&mut lease,{selector:?},{name:?},a0 as usize as i64,i64::try_from(n1).unwrap_or(i64::MAX),{max},{terminated},{option})?}} {{view}} else {{{payload}}};Value::Array(vec![input,Value::Int((lease.needs_release()||lease.loan.is_some()) as i64)].into())}}"));
+                } else {
+                    inputs.push(format!("Value::Array(vec![{payload}, Value::Int(lease.needs_release() as i64)].into())"));
+                }
             }
             params.push(format!("{arg}:{native}"));
             if ty.starts_with("lease64:") || ty.starts_with("copy64:") {
@@ -1119,6 +1157,7 @@ pub unsafe extern "C" fn {exported}({}) -> {ret} {{
         );
         count += 1;
     }
+    assert!(lends.is_empty() && resolves.is_empty(),"unknown loan export");
     assert!(guards.is_empty(), "unknown guarded export");
     assert!(count > 0, "no exports");
 }

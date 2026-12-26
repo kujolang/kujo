@@ -554,11 +554,14 @@ fn invoke_once(
             host.state = if ptr == 0 && *length > 0 { failure } else { state }.clone();
             return Some((ptr, Vec::new()));
         }
-        if kind == "buffer" || kind == "retained" {
+        if matches!(kind,"buffer" | "retained" | "loan_buffer") {
             if result.len() != 4 || outputs != 0 {
                 return None;
             }
-            let ptr = pin_buffer(&result, kind == "retained")?;
+            let ptr = match (&result[1],kind) {
+                (Value::Array(view),"loan_buffer") => with_loan(view, |lease, _| lease.data as i64)?,
+                _ => pin_buffer(&result,kind=="retained")?,
+            };
             host.state = result[0].clone();
             return Some((ptr, Vec::new()));
         }
@@ -593,10 +596,156 @@ fn invoke_once(
 // Never hold a RefCell borrow while invoking a foreign release callback.
 type Key = (i64, i64);
 struct Lease {
+    loan: Option<(i64, usize)>,
     data: usize,
     release: usize,
     copy_tag: Option<isize>,
 }
+// A non-owning slot is opt-in. Keep addresses exclusively in the host.
+// The foreign producer promises an immutable range until slot retirement.
+static LOANS_LIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static LOAN_SERIAL: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
+
+unsafe fn loan_input(
+    lease: &mut Lease,
+    selector: &str,
+    name: &str,
+    owner: i64,
+    count: i64,
+    bound: i32,
+    terminated: bool,
+    option: i64,
+) -> Option<Option<Value>> {
+    if lease.release != 0
+        || lease.data == 0
+        || owner == 0
+        || count > i64::from(bound)
+        || (count < 0 && !terminated)
+    {
+        return Some(None);
+    }
+    let accept = INSTANCE.with(|cell| {
+        let mut slot = cell.try_borrow_mut().ok()?;
+        if slot.is_none() {
+            *slot = Instance::new();
+        }
+        let host = slot.as_mut()?;
+        let fun = host.globals.lock().ok()?.get(selector)?;
+        let args = vec![
+            host.state.clone(),
+            Value::Int(owner),
+            Value::Str(name.to_owned().into()),
+            Value::Int(count),
+            Value::Int(option),
+        ];
+        let Value::Bool(enabled) = host
+            .vm
+            .call_bytecode_function_from_interpreter(fun, args)
+            .ok()?
+        else {
+            return None;
+        };
+        Some(enabled)
+    })?;
+    if !accept {
+        return Some(None);
+    }
+    let len = if count < 0 {
+        unsafe { std::ffi::CStr::from_ptr(lease.data as *const i8) }
+            .to_bytes()
+            .len()
+    } else {
+        usize::try_from(count).ok()?
+    };
+    let serial = LOAN_SERIAL
+        .fetch_update(
+            std::sync::atomic::Ordering::Relaxed,
+            std::sync::atomic::Ordering::Relaxed,
+            |n| n.checked_add(1),
+        )
+        .ok()?;
+    LOANS_LIVE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    lease.loan = Some((serial, len));
+    let marker = Value::Array(
+        vec![
+            Value::Int(owner),
+            Value::Int(serial),
+            Value::Int(i64::try_from(len).ok()?),
+        ]
+        .into(),
+    );
+    Some(Some(Value::Array(
+        vec![marker, Value::Bool(count < 0)].into(),
+    )))
+}
+
+fn with_loan<T>(tag: &[Value], read: impl FnOnce(&Lease, usize) -> T) -> Option<T> {
+    let [Value::Int(owner), Value::Int(serial), Value::Int(n)] = tag else {
+        return None;
+    };
+    LEASES.with(|cell| {
+        let leases = cell.borrow();
+        let lease = leases.get(&(*owner, 0))?;
+        let len = usize::try_from(*n).ok()?;
+        if lease.loan != Some((*serial, len)) {
+            return None;
+        }
+        Some(read(lease, len))
+    })
+}
+
+fn resolve_loan(selector: &str, name: &str, args: &[Value]) -> Option<()> {
+    if LOANS_LIVE.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+        return Some(());
+    }
+    INSTANCE.with(|cell| {
+        let mut slot = cell.try_borrow_mut().ok()?;
+        let host = slot.as_mut()?;
+        let fun = host.globals.lock().ok()?.get(selector)?;
+        let argv = vec![
+            host.state.clone(),
+            Value::Str(name.to_owned().into()),
+            Value::Array(args.to_vec().into()),
+        ];
+        let request = host
+            .vm
+            .call_bytecode_function_from_interpreter(fun, argv)
+            .ok()?;
+        if matches!(request, Value::Null) {
+            return Some(());
+        }
+        let Value::Array(packet) = &request else {
+            return None;
+        };
+        let Value::Array(view) = packet.as_slice().first()? else {
+            return None;
+        };
+        let copy = with_loan(view, |lease, n| {
+            // The locked, matched live slot is the only address source.
+            let bytes = unsafe { std::slice::from_raw_parts(lease.data as *const u8, n) };
+            Value::Bytes(Arc::new(bytes.to_vec()))
+        })?;
+        let resume = host
+            .globals
+            .lock()
+            .ok()?
+            .get(&format!("{selector}_resume"))?;
+        let argv = vec![host.state.clone(), request, copy];
+        let Value::Array(answer) = host
+            .vm
+            .call_bytecode_function_from_interpreter(resume, argv)
+            .ok()?
+        else {
+            return None;
+        };
+        let [state] = answer.as_slice() else {
+            return None;
+        };
+        host.state = state.clone();
+        Some(())
+    })
+}
+
 impl Lease {
     fn needs_release(&self) -> bool {
         self.release != 0 && match self.copy_tag {
@@ -607,6 +756,9 @@ impl Lease {
 }
 impl Drop for Lease {
     fn drop(&mut self) {
+        if self.loan.is_some() {
+            LOANS_LIVE.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        }
         if self.needs_release() {
             // SAFETY: caller promises a valid void(void*) or declared sentinel.
             let release: unsafe extern "C" fn(*mut u8) =
@@ -636,7 +788,7 @@ fn replace_lease(key: Key, next: Option<Lease>) {
     let old = LEASES.with(|cell| {
         let mut map = cell.borrow_mut();
         if let Some(item) = next {
-            if item.needs_release() {
+            if item.needs_release() || item.loan.is_some() {
                 return map.insert(key, item);
             }
         }
