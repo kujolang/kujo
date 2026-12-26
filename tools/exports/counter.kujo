@@ -74,6 +74,27 @@ export func palette_refresh(previous, owner) {
     return [previous,owner]
 }
 
+// @abi palette_channel 0 ->retained handle
+export func palette_channel(previous,owner) {
+    return [previous,"red",owner,1]
+}
+
+// @abi palette_index -1 retained_key
+export func palette_index(previous,key) {
+    if key == null { return [previous,-1] }
+    return [previous,key[1]]
+}
+
+// Only the palette title can retire the entire collection.
+// @abi palette_dispose 0 ->void dispose_retained
+export func palette_dispose(previous,key) {
+    if key == null || key[1] != 0 { return [previous,1] }
+    return [null,0]
+}
+
+// @abi palette_bad_dispose 0 ->void dispose_retained
+export func palette_bad_dispose(previous,key) { return [previous,"invalid"] }
+
 // @abi register_brush -1 handle visitor
 export func register_brush(previous,key,brush) {
     return [[brush,0],0]

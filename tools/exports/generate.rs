@@ -609,6 +609,27 @@ macro_rules! export_state {
                     inputs.push(format!("retained_key({arg})"));
                     "*const u8"
                 }
+                "dispose_retained" => {
+                    assert!(
+                        arguments.len() == 1 && kind == "void" && invoke == "invoke_once",
+                        "dispose_retained requires one direct void input"
+                    );
+                    // The input is a borrowed address, not the owner's handle.
+                    // Resolve it once before invoking Kujo. Only a successful
+                    // status retires the owner's pins and then its input leases.
+                    prelude += "let retained = retained_key(a0);";
+                    inputs.push("retained.clone()".into());
+                    store += r#"
+                    if code == 0 {
+                        if let Value::Array(key) = retained {
+                            if let [Value::Int(owner), _] = key.as_slice() {
+                                clear_buffers(*owner, true);
+                                clear_leases(*owner);
+                            }
+                        }
+                    }"#;
+                    "*const u8"
+                }
                 "framekey" => {
                     inputs.push(format!("frame_key({arg} as usize)"));
                     "*const std::ffi::c_void"

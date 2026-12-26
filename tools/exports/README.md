@@ -698,6 +698,20 @@ addresses on the calling thread without dereferencing foreign memory.
 It is linear in pinned slots. Callers must obey the original lifetime.
 After disposal or replacement an address can be reused.
 
+Use `->void dispose_retained` as the entire signature of a direct export
+to retire an owner through a retained byte pointer. Kujo receives the
+same key or null as for `retained_key`. Return `[state,0]` to accept a live
+key after removing its owner from the application state. A nonzero
+integer declines disposal. A null key, a malformed result or an invocation
+failure releases nothing. The status stays internal to the bridge.
+
+On success, the bridge retires all borrowed and retained buffers for the
+resolved owner, then releases that owner's input leases outside the VM
+and storage guards. It never frees the input pointer separately. Keep
+owner tokens unique and serialize access through the end of disposal.
+Do not use returned pointers after disposal. See `palette_dispose` in
+counter.kujo for a collection whose title can retire its other labels.
+
 A `tagged_event` callback has signature
 `int (*)(unsigned, void *, void *, void *)`. Dispatch items are
 `[tag,user,object,payload]`. A null payload passes NULL, a string passes

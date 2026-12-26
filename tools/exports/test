@@ -42,6 +42,11 @@ for descriptor in utf8v:1:2:2 utf8v:0:0:2 utf8v:0:2:-1 utf8v:0:1 utf8v:0:1:2:3 u
     if "$d/generate" "$d/bad-vector.kujo" >/dev/null 2>"$d/bad-vector.err"; then exit 1; fi
     grep -Fq 'utf8v' "$d/bad-vector.err"
 done
+for descriptor in "->i32 dispose_retained" "->void dispose_retained i32"; do
+    sed "s/->void dispose_retained/$descriptor/" "$d/program.kujo" >"$d/bad-dispose.kujo"
+    if "$d/generate" "$d/bad-dispose.kujo" >/dev/null 2>"$d/bad-dispose.err"; then exit 1; fi
+    grep -Fq 'dispose_retained requires' "$d/bad-dispose.err"
+done
 # Waiting on a thread-local instance cannot provide shared state. Reject
 # the configuration at generation time instead of emitting a broken ABI.
 sed '/^\/\/ @shared$/d' "$d/program.kujo" >"$d/local.kujo"
@@ -89,6 +94,19 @@ static void release(void *p) { assert(p); ++disposed; }
 #include <string.h>
 extern const char *palette(void*);
 extern void *palette_owner(const char *);
+extern const char *palette_channel(void *);
+extern int palette_index(const char *);
+extern void palette_dispose(const char *);
+extern void palette_bad_dispose(const char *);
+static uintptr_t old_palette,old_channel;
+static int palette_drops;
+static void release_palette(void *p) {
+    assert(p && ++palette_drops==1);
+    // Both pins are retired before this callback can reenter.
+    assert(palette_index((const char *)old_palette)==-1);
+    assert(palette_index((const char *)old_channel)==-1);
+    palette_dispose((const char *)old_palette);
+}
 extern void *palette_refresh(void*);
 extern int show_labels(int(*)(void*,int,char**,char**),void*);
 extern int palette_channels(int(*)(void*,int,char**,char**),void*);
@@ -974,6 +992,27 @@ int main(void) {
     assert(label_set(key,1,v,3,(void(*)(void*))-1)==0);
     v[1]=42; assert(label_get(key,1)[1]==255);
     assert(label_drop(key)==0 && disposed==3);
+    {
+        int second;
+        const char *other=palette(&second);
+        const char *primary=palette(key), *child=palette_channel(key);
+        old_palette=(uintptr_t)primary;
+        old_channel=(uintptr_t)child;
+        assert(primary!=other && palette_owner(other)==&second);
+        assert(label_set(key,1,v,3,release_palette)==0);
+        palette_dispose(NULL);
+        palette_dispose("RGB");
+        palette_dispose(primary+1);
+        palette_dispose((const char *)label_get(key,1));
+        palette_dispose(child);
+        palette_bad_dispose(primary);
+        assert(!palette_drops && palette_index(primary)==0 && palette_index(child)==1);
+        assert(!strcmp(child,"red"));
+        palette_dispose(primary);
+        assert(palette_drops==1 && palette_owner(other)==&second);
+        assert(!label_get(key,1) && !label_drop(key) && palette_drops==1);
+        palette_dispose(other);
+    }
     unsigned char wide[]={0,0x41,0,0,0x42,0,0,0};
     assert(glyph_bytes(NULL)==0 && glyph_bytes(wide+1)==4);
     const void *glyph_tail=NULL;
