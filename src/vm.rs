@@ -5320,6 +5320,13 @@ impl VM {
                     }
 
                     elements.reverse();
+                    if self.path_depth_valid.fits_shared_literal(
+                        &elements,
+                        runtime_limits::DEFAULT_MAX_VALUE_NESTING_DEPTH,
+                    ) {
+                        self.stack.push(Value::Array(Arc::new(elements)));
+                        continue;
+                    }
                     if !self.push_checked_value(
                         Value::Array(Arc::new(elements)),
                         "building array literal",
@@ -10893,6 +10900,25 @@ mod tests {
             assert!(matches!(result, Value::Int(3)));
             assert_eq!(Arc::strong_count(&unrelated), owners);
         }
+    }
+
+    #[test]
+    fn nesting_shared_literal_reuses_only_live_bounds() {
+        let mut cache = crate::interpreter::assignment::DepthCache::default();
+        let mut root = Value::array(vec![Value::Int(0)]);
+        for n in 0..16 {
+            assert!(cache.fits_shared_literal(&[root.clone(), Value::Int(n)], 2));
+        }
+        assert_eq!(cache.scan_count(), 1);
+        assert!(!cache.fits_shared_literal(&[root.clone()], 1));
+        assert!(!cache.fits_shared_literal(&[root.clone(), root.clone()], 2));
+        // The cache is now the only weak reference. A mutation must
+        // invalidate that identity even without another strong owner.
+        let Value::Array(items) = &mut root else { unreachable!() };
+        Arc::make_mut(items)[0] = Value::array(vec![Value::Int(1)]);
+        assert!(!cache.fits_shared_literal(&[root.clone(), Value::Null], 2));
+        assert!(cache.fits_shared_literal(&[root.clone(), Value::Null], 3));
+        assert_eq!(cache.scan_count(), 2);
     }
 
     #[test]

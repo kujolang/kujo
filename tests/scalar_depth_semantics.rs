@@ -23,3 +23,25 @@ assert_equal(saved, leaves)
 "#,
     );
 }
+
+#[test]
+fn shared_prefix_returns_do_not_pin_or_mutate_the_input() {
+    support::success(
+        r#"
+func sample_shelf(shelf, i) {
+    return [shelf,shelf[i][1]]
+}
+mut shelf := [[0,3],[1,5],[2,7]]
+let original := sample_shelf(shelf, 1)
+mut sum := 0
+for i in [0, 1, 2, 1, 2, 0] {
+    let pair := sample_shelf(shelf, i)
+    sum += pair[1]
+}
+assert_equal(sum,30)
+shelf[1][1] = [8]
+assert_equal(original[0][1][1],5)
+assert_equal(sample_shelf(shelf,1)[1],[8])
+"#,
+    );
+}

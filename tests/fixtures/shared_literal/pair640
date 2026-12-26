@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+shasum -a 256 "$1" "$2" envelope640.kujo
+for plan in '1 2' '2 1' '1 2' '2 1' '1 2' '2 1';do
+    for side in $plan;do
+        echo "provider $side"
+        /usr/bin/time -p "${!side}" envelope640.kujo
+    done
+done

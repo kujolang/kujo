@@ -1,0 +1,18 @@
+func inspect_item(shelf,i) {
+    return [shelf,shelf[i%512][1]]
+}
+mut shelf:=[]
+mut i:=0
+while i<512 {
+    shelf=push(shelf,[i,i+1,["sku",i]])
+    i+=1
+}
+mut count:=0
+i=0
+while i<8192 {
+    let sample:=inspect_item(shelf,i)
+    count+=sample[1]
+    i+=1
+}
+assert_equal(count,2101248)
+print(count)

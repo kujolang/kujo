@@ -339,6 +339,34 @@ pub(crate) struct DepthCache {
     scans: usize,
 }
 impl DepthCache {
+    // Repeated [shared collection, scalar, ...] results add exactly one
+    // layer to their first child. Use the same weak identity and eviction
+    // policy as assignment. Conservative bounds may only accept a result.
+    pub(crate) fn fits_shared_literal(&mut self, values: &[Value], limit: usize) -> bool {
+        let [first @ Value::Array(items), tail @ ..] = values else { return false };
+        if Arc::strong_count(items) < 2
+            || !tail.iter().all(|item| {
+                matches!(
+                    item,
+                    Value::Int(_)
+                        | Value::Float(_)
+                        | Value::Bool(_)
+                        | Value::Null
+                        | Value::Str(_)
+                        | Value::Secret(_)
+                        | Value::Bytes(_)
+                )
+            })
+        {
+            return false;
+        }
+        if let Some(bound) = self.cached_depth(first) {
+            return bound < limit;
+        }
+        let depth = self.depth(first);
+        self.remember_path(first, &[], depth);
+        depth < limit
+    }
     #[cfg(test)]
     pub(crate) fn scan_count(&self) -> usize {
         self.scans
