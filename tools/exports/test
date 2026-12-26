@@ -32,6 +32,11 @@ else
     if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
     ./build "$d/program.kujo" "$d"
 fi
+for status in 0 bad 2147483648; do
+    sed "s/slot-clear:8/slot-clear:$status/" "$d/program.kujo" >"$d/bad-slot.kujo"
+    if "$d/generate" "$d/bad-slot.kujo" >/dev/null 2>"$d/bad-slot.err"; then exit 1; fi
+    grep -Fq "invalid slot-clear" "$d/bad-slot.err"
+done
 for descriptor in bytes:2 bytes:0:3 bytes:2:-1 fill:2:2147483648; do
     sed "s/bytes:2:3 /$descriptor /" "$d/program.kujo" >"$d/bad-size.kujo"
     if "$d/generate" "$d/bad-size.kujo" >/dev/null 2>"$d/bad-size.err"; then exit 1; fi
@@ -89,6 +94,12 @@ extern int label_set(void*,int,const void*,int,void(*)(void*));
 extern const unsigned char *label_get(void*,int);
 extern int label_drop(void*);
 extern double scale(double);
+extern int paint_replace(void*,int,const void*,unsigned long long,void(*)(void*),unsigned char);
+static unsigned char paint_inputs[4];
+static int paint_order;
+static void release_input(void *p) {
+    paint_order=10*paint_order+1+((unsigned char *)p-paint_inputs);
+}
 static int disposed;
 static void release(void *p) { assert(p); ++disposed; }
 #include <string.h>
@@ -1171,6 +1182,11 @@ int main(void) {
     assert(title==palette(key) && !strcmp(title,"RGB"));
     assert(palette_owner(title)==key);
     assert(!palette_owner("RGB") && !palette_owner(NULL) && !palette_owner(title+1));
+    assert(!paint_replace(key,2,paint_inputs,1,release_input,0));
+    assert(paint_replace(key,2,paint_inputs+1,1,release_input,1)==7 && paint_order==2);
+    assert(paint_replace(key,2,paint_inputs+2,~0ULL,release_input,0)==9 && paint_order==23);
+    assert(paint_replace(key,2,paint_inputs+3,1,release_input,2)==8 && paint_order==2314);
+    assert(!label_drop(key) && paint_order==2314);
     assert(label_set(key,2,v,3,release)==0);
     const unsigned char *p=label_get(key,2);
     assert(p && !p[0] && p[1]==255 && p[2]==17 && !p[3]);

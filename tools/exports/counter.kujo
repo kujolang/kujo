@@ -1014,3 +1014,13 @@ export func paint_read_label(state,key,source,input,choose,user,unused,resume,re
     }
     return [state,reply,resume,len(resume)]
 }
+
+// A rejected paint sample may clear the previous color. Oversized
+// imports never reach the paint logic and leave the previous color intact.
+// @abi paint_replace -1 handle slot-clear:8 lease64:-1:32 u8
+export func paint_replace(previous,owner,index,data,mode) {
+    if type_of(data)=="int" { return [previous,9] }
+    if mode==1 { return [previous,7] }
+    if mode==2 { return [null,8] }
+    return [data,0]
+}

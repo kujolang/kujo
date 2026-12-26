@@ -175,6 +175,7 @@ macro_rules! export_state {
             extra = "None,std::ptr::null_mut()".to_string();
         }
         let mut slot = None;
+        let mut clear_status = None;
         let mut span_index = None;
         let mut lease = None;
         let mut params = Vec::new();
@@ -586,7 +587,12 @@ macro_rules! export_state {
                     assert!(arguments.contains(&"opaque"));
                     "Option<Finalizer>"
                 }
-                "slot" => {
+                s if s == "slot" || s.starts_with("slot-clear:") => {
+                    if let Some(raw) = s.strip_prefix("slot-clear:") {
+                        let status = raw.parse::<i32>().expect("invalid slot-clear status");
+                        assert!(status != 0 && kind == "i32" && arguments[0] == "handle", "invalid slot-clear signature");
+                        clear_status = Some(status);
+                    }
                     assert_eq!(i, 1);
                     slot = Some(arg.clone());
                     inputs.push(format!("Value::Int({arg} as i64)"));
@@ -950,6 +956,11 @@ macro_rules! export_state {
             store += &format!(
                 "if code==0 {{replace_lease((a0 as usize as i64,{index} as i64),{next});}}"
             );
+            if let Some(status) = clear_status {
+                store += &format!(
+                    "else if code=={status} {{replace_lease((a0 as usize as i64,{index} as i64),None);}}"
+                );
+            }
         }
         let typed;
         let invoke_kind = if pool_bound {

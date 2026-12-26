@@ -58,6 +58,14 @@ rejected and replaced inputs, disposal and a binary64 calculation.
   lease, releasing its previous input. A failed call releases the rejected
   non-null input. A plain `slot` without a new lease also replaces the
   previous lease on success.
+- Use `handle slot-clear:8` when an operation both removes the old
+  resource and returns a particular nonzero i32 status (8 here). Status
+  zero still replaces the slot. On the declared error the wrapper removes
+  the previous lease before releasing the rejected input. Other errors
+  preserve the old lease. This includes sentinel inputs from bounded
+  imports. Return a distinct status if the previous value is retained.
+  The declaration must agree with how the program updates its own state.
+  See `paint_replace` in `counter.kujo`.
 - Use `invalidate`, `unlease` or `dispose` in place of the first handle to
   clear output storage, release all input leases or do both respectively
   after invocation, independent of its status. The caller must dispose
