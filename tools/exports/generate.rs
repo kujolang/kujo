@@ -498,7 +498,7 @@ macro_rules! export_state {
                     inputs.push(format!("Value::Int(token{i}?)"));
                     if ty == "stored_named_predicate" {
                         assert_eq!(arguments[0], "handle");
-                        assert_eq!(kind, "i32");
+                        assert!(matches!(kind, "i32" | "void"));
                         store+="if code==0 {VISITORS.with(|m|m.borrow_mut().retain(|_,v|v.0!=a0 as usize as i64 || !matches!(v.1,Registered::NamedPredicate(_))));}";
                     }
                     store+=&format!("if {success} {{if let Some(cb)=cb{i} {{VISITORS.with(|m|m.borrow_mut().insert(token{i}?,(a0 as usize as i64,cb)));}}}}");

@@ -1080,6 +1080,11 @@ int main(void) {
         assert(!paint_register_label(&labels,choose_label,0));
         assert(!paint_clear_labels(&labels));
         assert(paint_use_label(&labels,0)==-71 && labels==3);
+        extern void paint_set_label(void*,int(*)(void*,const char*));
+        paint_set_label(&labels,choose_label);
+        assert(paint_use_label(&labels,0)==-12 && labels==4);
+        paint_set_label(&labels,NULL);
+        assert(paint_use_label(&labels,1)==-71 && labels==4);
         int visits=0;
         assert(paint_choose(&visits,choose_label,choose_tint,&visits)==39 && visits==2);
         assert(paint_expired(&visits)==-71 && visits==2);

@@ -988,3 +988,5 @@ export func paint_use_label(state,key,slot) {
 export func paint_use_label_resume(state,key,answer) { return [state,answer] }
 // @abi paint_clear_labels -71 forget
 export func paint_clear_labels(state,key) { return [state,0] }
+// @abi paint_set_label 0 ->void handle stored_named_predicate
+export func paint_set_label(state,key,choose) { return [[choose,state[0]],0] }
