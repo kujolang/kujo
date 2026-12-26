@@ -940,3 +940,12 @@ export func paint_expired(state,key) {
     return [state,[state[0],key,[key,"blue"]]]
 }
 export func paint_expired_resume(state,key,answer) { return [state,answer] }
+
+// @abi paint_tint_packet -71 dispatch_status handle named_predicate optoutpacket optout32
+export func paint_tint_packet(state,key,predicate) {
+    if predicate==0 { return [state,0,bytes([1]),2] }
+    return [state,[predicate,key,[key,"blue"]]]
+}
+export func paint_tint_packet_resume(state,key,answer) {
+    return [state,answer,bytes([5,0,8]),3]
+}

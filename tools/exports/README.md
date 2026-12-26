@@ -1221,3 +1221,13 @@ A tagged object receives `int (*)(void *, int, void *)` with payload
 Both pass the signed return value to the Kujo continuation. Callers own
 the pointed-to objects. See paint_choose and paint_expired for the two
 callback shapes, a negative result, null functions and expired tokens.
+
+For an optional address followed by a signed length, use
+`optoutpacket optout32` as the only output pair on an i32 direct or
+visitor export. Return [state, status, bytes_or_null, byte_count].
+The bridge validates both values on completion even after callback
+resumption. If either destination is absent it leaves both untouched
+and allocates nothing. Otherwise it initializes both to zero and
+returns an owned copy for nonempty bytes. Free it using release_owned.
+The paint_tint_packet fixture checks callbacks, malformed counts,
+embedded zeroes and all four destination combinations.

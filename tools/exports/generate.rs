@@ -807,6 +807,21 @@ macro_rules! export_state {
                     );
                     "*mut *mut *mut i8"
                 }
+                "optoutpacket" => {
+                    assert!(owned_output.is_none() && layout.is_empty() && arguments.get(i+1)==Some(&"optout32"),
+                        "optoutpacket requires a following optout32");
+                    let count = format!("a{}", i+1);
+                    owned_output = Some(arg.clone());
+                    outputs.push(arg.clone());
+                    layout.push('r');
+                    init += &format!(
+                        "if !{arg}.is_null() && !{count}.is_null() {{ unsafe {{ {arg}.write(std::ptr::null_mut()); {count}.cast::<i32>().write_unaligned(0); }} }}"
+                    );
+                    store += &format!(
+                        "if !{arg}.is_null() && !{count}.is_null() {{ unsafe {{ {arg}.write(values[0] as usize as *mut std::ffi::c_void); }} }}"
+                    );
+                    "*mut *mut std::ffi::c_void"
+                }
                 "outpacket" => {
                     assert!(owned_output.is_none() && layout == "i", "outpacket requires one preceding out32");
                     owned_output = Some(arg.clone());
@@ -905,6 +920,13 @@ macro_rules! export_state {
         let typed;
         let invoke_kind = if pool_bound {
             typed = format!("\"pool_bound:{kind}\"");
+            typed.as_str()
+        } else if layout == "ro" {
+            assert_eq!(kind, "i32", "packet status");
+            assert!(matches!(invoke, "invoke_once" | "invoke_visitors"));
+            let arg = owned_output.expect("packet destination");
+            let count = &outputs[1];
+            typed = format!(r#"if {arg}.is_null() || {count}.is_null() {{"outputs:zo"}} else {{"outputs:ro"}}"#);
             typed.as_str()
         } else if layout.contains('r') {
             assert_eq!(kind, "i32", "packet status");

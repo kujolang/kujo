@@ -1036,6 +1036,17 @@ int main(void) {
         assert(paint_choose(&visits,choose_label,choose_tint,&visits)==39 && visits==2);
         assert(paint_expired(&visits)==-71 && visits==2);
         assert(paint_choose(&visits,NULL,NULL,&visits)==2 && visits==2);
+        extern int paint_tint_packet(void*,int(*)(void*,const char*),void**,int*);
+        void *sample=(void*)1;
+        int size=88;
+        assert(paint_tint_packet(&visits,choose_label,NULL,&size)==-12 && size==88);
+        assert(paint_tint_packet(&visits,choose_label,&sample,NULL)==-12 && sample==(void*)1);
+        assert(paint_tint_packet(&visits,choose_label,NULL,NULL)==-12);
+        assert(paint_tint_packet(&visits,NULL,&sample,&size)==-71 && !sample && !size);
+        assert(paint_tint_packet(&visits,NULL,NULL,NULL)==-71);
+        assert(paint_tint_packet(&visits,choose_label,&sample,&size)==-12 && visits==6);
+        assert(size==3 && sample && !memcmp(sample,(unsigned char[]){5,0,8},3));
+        paint_release(sample);
         int sw=4;
         const unsigned char colors[]={1,0,3};
         assert(!paint_swatches(3,&sw,colors,3,"a\0b",3) && sw==7);
