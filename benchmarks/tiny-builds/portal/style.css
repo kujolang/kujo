@@ -83,7 +83,6 @@ nav a,
 .card > div,
 .search,
 .terminal > div,
-.bars div,
 .terminal button {
     display: flex;
     align-items: center;
@@ -93,7 +92,6 @@ header .wrap,
 footer .wrap,
 .line,
 .card > div,
-.bars div,
 .terminal > div {
     justify-content: space-between;
 }
@@ -345,16 +343,6 @@ article p {
     background: none;
     padding: 0;
 }
-.bars i {
-    display: block;
-    height: 22px;
-    background: black;
-    margin: 6px 0 20px;
-}
-.bars i:last-child {
-    background: repeating-linear-gradient(135deg, #fff 0 4px, black 4px 6px);
-    border: 1px solid;
-}
 .scroll {
     overflow: auto;
 }
@@ -458,10 +446,6 @@ video {
     .split {
         display: block;
     }
-    footer .wrap {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-    }
 }
 @media (max-width: 640px) {
     .grid {
@@ -497,9 +481,6 @@ video {
     nav a {
         font-size: 13px;
     }
-    nav a span {
-        display: none;
-    }
 }
 @media (max-width: 380px) {
     .hero .actions {
@@ -516,4 +497,261 @@ video {
     .metrics {
         font-size: 16px;
     }
+}
+.menu {
+    display: none;
+}
+footer .brand {
+    font-family: var(--sk-font-mono);
+}
+.github,
+.menu {
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+}
+.github {
+    display: inline-flex;
+}
+.github svg {
+    height: 29px;
+    width: 29px;
+}
+.github:hover,
+.menu:hover {
+    color: #fff;
+    background: black;
+}
+.menu {
+    gap: 9px;
+    color: #111;
+    border: 1px solid currentColor;
+    background: #fff;
+    padding: 7px 12px;
+    cursor: pointer;
+}
+.menu[aria-expanded="false"] svg:last-child,
+.menu[aria-expanded="true"] svg:first-child {
+    display: none;
+}
+@media (max-width: 760px) {
+    .menu {
+        display: inline-flex;
+    }
+    .menu[aria-expanded="false"] + nav {
+        display: none;
+    }
+    nav {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 0;
+    }
+    nav a {
+        padding: 12px 0;
+        border-top: 1px solid var(--rule);
+        font-size: 16px;
+    }
+}
+.split > * {
+    min-width: 0;
+}
+.values,
+.controls,
+.downloads {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+.values {
+    font-size: 14px;
+    margin-top: 10px;
+}
+.dashboard {
+    padding-top: 54px;
+}
+.explorer {
+    margin-top: 36px;
+    border: 1px solid var(--ink);
+}
+.controls {
+    padding: 18px;
+}
+.controls label {
+    flex: 1;
+    min-width: 205px;
+    font-size: 14px;
+}
+.controls select {
+    display: block;
+    width: 100%;
+    padding: 10px;
+    background: white;
+    color: black;
+    border: 1px solid #888;
+    margin-top: 6px;
+}
+.controls select:disabled {
+    opacity: 0.5;
+}
+#comparison {
+    padding: 12px 18px;
+}
+#plot,
+.dither {
+    height: 234px;
+    background: #101315;
+    padding: 12px 12px 4px 4px;
+}
+#plot {
+    height: 295px;
+}
+:is(#plot, .dither) .stroke-border {
+    stroke: #51585a;
+}
+:is(#plot, .dither) svg text {
+    font-size: 13px;
+    fill: #fff;
+    font-family: var(--sk-font-mono);
+}
+.results > div,
+.results summary {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.5fr 20px;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 16px;
+}
+.results > div {
+    background: #111;
+    color: white;
+}
+.results details {
+    border-bottom: 1px solid #ccc;
+}
+.results summary {
+    cursor: pointer;
+    list-style: none;
+}
+.results summary::-webkit-details-marker {
+    display: none;
+}
+.results details[open] summary,
+.results summary:hover {
+    background: #eee;
+}
+.results details[open] svg {
+    transform: rotate(180deg);
+}
+.results details > div {
+    padding: 8px 16px 24px;
+}
+.downloads a {
+    flex: 1;
+    min-width: min(260px, 100%);
+}
+.downloads img {
+    margin: 16px 0;
+    width: 100%;
+}
+@media (max-width: 640px) {
+    .dashboard {
+        padding-top: 32px;
+    }
+    .results > div,
+    .results summary {
+        grid-template-columns: 1fr 0.8fr 1.8fr 16px;
+        gap: 3px;
+        padding: 14px 4px;
+        font-size: clamp(11px, 3.2vw, 15px);
+    }
+    .results details > div {
+        padding-inline: 0;
+    }
+    .controls {
+        padding: 12px;
+        gap: 8px;
+    }
+    #comparison {
+        font-size: 13px;
+    }
+    .dashboard .actions {
+        gap: 14px;
+    }
+}
+.archive {
+    background: #090b0d;
+    color: #f4f6f7;
+    margin-inline: calc(50% - 50vw);
+    padding: 28px 0 46px;
+    overflow: clip;
+}
+.archive .report {
+    width: min(1160px, 90%);
+    margin: auto;
+}
+.archive .hero {
+    background: none;
+}
+.archive p {
+    color: inherit;
+}
+.archive h2 {
+    margin: 28px 0 14px;
+}
+.archive small {
+    text-transform: none;
+    letter-spacing: 0;
+}
+.archive .filters {
+    display: block;
+}
+.report-plot {
+    overflow-x: auto;
+    margin-block: 18px;
+}
+.archive .report-plot .dither svg text {
+    font-size: 11px;
+}
+.archive .report-plot:not([hidden]) ~ .row .bar {
+    display: flex;
+    justify-content: space-between;
+}
+.archive .report-plot:not([hidden]) ~ .row .rail,
+.archive .report-plot:not([hidden]) ~ section .measure div {
+    display: none;
+}
+.archive .report-plot:not([hidden]) ~ section .measure {
+    display: flex;
+    justify-content: space-between;
+}
+.archive .report-plot:not([hidden]) ~ .row .bar::before {
+    content: "Kujo";
+}
+.archive .report-plot:not([hidden]) ~ .row .bar + .bar::before {
+    content: "GNU";
+}
+.archive {
+    --mint: #51ea91;
+    --blue: #77baff;
+}
+.archive .row .command small,
+.archive .row .delta small {
+    font-size: 12px;
+}
+.archive .report .hero {
+    background: none;
+}
+.archive .report p {
+    max-width: 78ch;
+}
+.archive #chart table {
+    font-size: 13px;
+}
+.archive #chart {
+    overflow-x: auto;
+}
+.archive .report-plot .dither {
+    height: 255px;
 }

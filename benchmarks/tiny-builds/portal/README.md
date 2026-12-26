@@ -11,6 +11,6 @@ kujo serve output --port 8187
 node verify.cjs http://localhost:8187
 ```
 
-The SSG reads generated content and templates under .stage. SiteKit 1.3.1 is copied with its font and Tabler licenses. The K comes from the benchmark dashboard. The CPU illustration is the Kujo Dither Proof hero. The film and chart archive are hosted on the existing kujo-tiny-builds Worker. Preserve the media branch assets on dashboard redeployments.
+The SSG reads generated content and templates under .stage. SiteKit 1.3.1 is copied with its font and Tabler licenses. The K comes from the benchmark dashboard. The CPU illustration is the Kujo Dither Proof hero. The Worker serves the dashboard, all four reports, downloadable data, film and chart ZIP from its own origin. Run the build with the sibling kujolang/watchdog checkout available at revision bbc822ab7f084bc8a9562089d348982d045d3cc4 or set WATCHDOG_REPO. charts.sh reads the pinned Dither Kit source and dependency lockfile into .stage, then builds the browser bundle with npm and esbuild. validate.mjs checks the generated files and internal links.
 
-The separate kujo-tiny-directory Worker config targets tiny.kujolang.ai. A production deployment creates a custom domain. Check domain ownership and route availability before deploying. Validate after publishing with node verify.cjs https://tiny.kujolang.ai.
+Deploy output with wrangler deploy from this folder to update kujo-tiny-directory on tiny.kujolang.ai. Validate after publishing with node verify.cjs https://tiny.kujolang.ai.

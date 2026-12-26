@@ -1,6 +1,6 @@
 # Kujo Tiny Builds · Batch 3
 
-Seven Linux x86-64 benchmarks originally developed on `bench/tiny-builds-batch-3`, branched from Batch 2 at 6435cc70. [Dashboard and social charts](https://kujo-tiny-builds.devio-digital.workers.dev/batch-3) · [Earlier hosted verification](https://github.com/kujolang/kujo/actions/runs/51796443579).
+Seven Linux x86-64 benchmarks originally developed on `bench/tiny-builds-batch-3`, branched from Batch 2 at 6435cc70. [Dashboard and social charts](https://tiny.kujolang.ai/batch-3/) · [Earlier hosted verification](https://github.com/kujolang/kujo/actions/runs/51796443579).
 
 The compiler lowers Kujo directly to ELF. Each candidate is a standalone file without libc, a Kujo runtime, interpreter or dynamic dependencies. The compiler itself uses Rust. The benchmarks run external GNU programs only as separate controls. The `xargs` benchmarks run the specified child program on each side. The `find` benchmarks only inspect files. Its size is excluded from both file sizes, and execution time includes the child.
 

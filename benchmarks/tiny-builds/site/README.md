@@ -61,7 +61,7 @@ node phase5-cards.cjs
 (cd public/share && zip -X phase5.zip phase5-*.png)
 node verify-phase5.cjs
 wrangler deploy
-node verify-phase5.cjs https://kujo-tiny-builds.devio-digital.workers.dev
+# For the integrated production site, run node verify.cjs https://tiny.kujolang.ai from ../portal.
 ```
 
 Keep the Phase 5 ZIP separate from the original GNU chart archive.

@@ -43,3 +43,21 @@ for (const button of document.querySelectorAll("[data-copy]")) {
         setTimeout(() => (button.innerHTML = label), 1600);
     };
 }
+
+const menu = document.querySelector(".menu");
+const navigation = document.getElementById("primary");
+const toggleMenu = (open) => menu.setAttribute("aria-expanded", String(open));
+menu.onclick = () => toggleMenu(menu.getAttribute("aria-expanded") !== "true");
+navigation.onclick = () => toggleMenu(false);
+document.addEventListener("keydown", (event) => {
+    if (
+        event.key === "Escape" &&
+        menu.getAttribute("aria-expanded") === "true"
+    ) {
+        toggleMenu(false);
+        menu.focus();
+    }
+});
+document.addEventListener("click", (event) => {
+    if (!event.target.closest("header")) toggleMenu(false);
+});

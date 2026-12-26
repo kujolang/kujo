@@ -86,7 +86,7 @@ fs.writeFileSync('public/batch-2.html',`<!doctype html>
 <meta name="description" content="Compare seven experimental Kujo executables with GNU and util-linux across two Linux runners.">
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:title" content="Kujo Tiny Builds · Seven native tools">
-<meta property="og:image" content="https://kujo-tiny-builds.devio-digital.workers.dev/share/batch2-yes.png">
+<meta property="og:image" content="https://tiny.kujolang.ai/share/batch2-yes.png">
 <meta property="og:image:alt" content="Median times for Kujo and GNU yes with 1 MiB and 16 MiB pipe readers on two runners.">
 <link rel="icon" href="k.svg"><link rel="stylesheet" href="style.css">
 <style>

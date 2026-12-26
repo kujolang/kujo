@@ -92,7 +92,7 @@ python3 ../../benchmarks/tiny-builds/batch2/comparison/paired.py >paired.json
 
 ## Recorded results
 
-[Live dashboard and charts](https://kujo-tiny-builds.devio-digital.workers.dev/batch-2) · [Hosted workflow](https://github.com/kujolang/kujo/actions/runs/51749515972)
+[Live dashboard and charts](https://tiny.kujolang.ai/batch-2/) · [Hosted workflow](https://github.com/kujolang/kujo/actions/runs/51749515972)
 
 Both runners passed 1,631 output, diagnostic and status comparisons plus 28 separate branded identity checks. Each GNU control passed all 35 selected scripts unchanged. Each Kujo run passed 34 stock scripts and the remaining head-c script with the extended memory probe described above. This includes all six previously outstanding scripts. Only the stock probe skipped. Both Valgrind suites completed, including all 100 iterations of sort-stale-thread-mem.
 
