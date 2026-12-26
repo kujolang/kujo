@@ -1,8 +1,8 @@
-import {writeFileSync,readFileSync, copyFileSync, mkdirSync} from 'node:fs'
+import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
-const root='../compat/results/'
+const root='compat/results/'
 const read=name=>readFileSync(root+name,'utf8').trim()
 const rows=name=>read(name+'.jsonl').split('\n').map(s=>JSON.parse(s))
 const refs=JSON.parse(read('references.json'))
@@ -46,12 +46,10 @@ for(const tool of ['cat','wc','grep']){
     }
   }
 }
-for(const file of ['strict.jsonl','sample.jsonl','sp.jsonl','references.json'])
-  copyFileSync(root+file,'public/'+file)
 
 // Evidence from the new three-way runner must refer to the same binaries
 // for every mode. Keep the historical comparison available independently.
-const dir='../compat/verification/'
+const dir='compat/verification/'
 const parse=file=>readFileSync(dir+file,'utf8').trim().split('\n').map(line=>JSON.parse(line))
 const latestRefs=JSON.parse(readFileSync(dir+'references.json','utf8'))
 const current=parse('new.jsonl')
@@ -114,9 +112,6 @@ for(const s of suites){
     assert.equal(sha,current.find(c=>c.tool===tool).sha256)
 }
 assert.equal(suites.length,2)
-mkdirSync('public/verification',{recursive:true})
-for(const file of ['references.json','previous-hosted.json','previous-local.json','previous-suites.json','local.json','hosted.json','mapped-hosted.json','mapped-local.json','small-hosted.json','small-local.json','suites.json','new.jsonl','regex.jsonl'])
-  copyFileSync(dir+file,'public/verification/'+file)
 
 const replay = JSON.parse(readFileSync(dir+'coverage.json','utf8'))
 const skipped = suites.flatMap(s=>Object.entries(s.tests)
@@ -126,8 +121,6 @@ for(const {pair} of replay.tests){
   assert.equal(pair.length,2)
   assert(pair.every(x=>['PASS','FAIL','SKIP','TIMEOUT','DEFERRED'].includes(x)))
 }
-copyFileSync(dir+'coverage.json','public/verification/coverage.json')
-mkdirSync('public/verification/cat',{recursive:true})
 const parity=parse('cat/parity.jsonl')
 for(const host of ['hosted','local']){
   const checks=parse(host==='hosted'?'cat/hosted-parity.jsonl':'cat/parity.jsonl')
@@ -159,14 +152,13 @@ for(const host of ['hosted','local']){
         assert.equal(r.paired_wins[j],wins)
       }
     }
-    copyFileSync(dir+file,'public/verification/'+file)
   }
 }
 
 // Latest repeated trials and full GNU check. Keep earlier ledgers immutable.
 const latest = dir+'slim/'
 const verified = name => JSON.parse(readFileSync(latest+name+'.json'))
-const manifest = verified('manifest')
+assert(verified('manifest').commit)
 const parityRows = parse('slim/parity.jsonl')
 const regexRows = parse('slim/regex.jsonl')
 const full = verified('suites')
@@ -195,7 +187,6 @@ for(const mode of ['control','kujo','hosted-control','hosted-kujo']){
   const passed=readFileSync(latest+mode+'.final','utf8').match(/^PASS: .+$/gm)
   assert.deepEqual(passed.sort(),['big-hole','false-match-mb-non-utf8','many-regex-performance','sjis-mb'].map(n=>'PASS: '+n))
 }
-const series={}
 for(const host of ['hosted','local']){
   for(let i=1;i<=3;i++){
     const run=verified(host+'-'+i)
@@ -219,7 +210,6 @@ for(const host of ['hosted','local']){
       assert.equal(r.stdout_sha256,trial.stdout_sha256)
       assert.deepEqual(r.hashes,[priorGrep.sha256,digest.grep,trial.hashes[2]])
     }
-    series['pre'+host+i]=pre
     const lab=verified(host+'-cat-'+i)
     const io=verified(host+'-io-'+i)
     assert.equal(lab.hashes[1],digest.cat)
@@ -243,10 +233,5 @@ for(const host of ['hosted','local']){
         assert.equal(r.median_ns[k],(sorted[8]+sorted[9])/2)
       }
     }
-    series[host+i]=run
-    series['cat'+host+i]=lab
-    series['io'+host+i]=io
   }
 }
-const pack={manifest,series,full,fullHosted,priorGrepBytes:priorGrep.bytes,parityRows,regexRows}
-writeFileSync('public/verification/repeated.json',JSON.stringify(pack))

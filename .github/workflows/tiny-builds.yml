@@ -30,4 +30,4 @@ jobs:
         with:
           persist-credentials: false
       - run: bash benchmarks/tiny-builds/check-builds.sh
-      - run: node benchmarks/tiny-builds/site/prepare.mjs
+      - run: node benchmarks/tiny-builds/verify-results.mjs

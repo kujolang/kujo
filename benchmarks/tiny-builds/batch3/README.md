@@ -61,7 +61,7 @@ A successful inventory job records results even when compatibility fails. Inspec
 - Each tool is compiled twice, including once without tools on PATH. The harness rejects dynamic or writable-executable files. Both runners must produce matching Kujo hashes.
 - Timings use three warmup pairs and 15 alternating measured pairs. Both tools receive the same input and write to /dev/null after a separate output check. Times include process startup. They describe these workloads and machines only. The diff measurements compare equal files. The larger find and du measurements use 1,024 empty files. Timings close to parity can change with load or scheduler noise.
 
-Run `node ../site/batch3.cjs` with Playwright and CHROME_BIN pointing to Chrome to regenerate the dashboard and six share graphics. The renderer verifies medians and binary hashes and exercises all six views at mobile and desktop widths.
+In the [website repository](https://github.com/kujolang/tiny.kujolang.ai/tree/main/site), run `node batch3.cjs` from the site directory with Playwright and CHROME_BIN pointing to Chrome to regenerate the dashboard and six share graphics. The renderer verifies medians and binary hashes and exercises all six views at mobile and desktop widths.
 
 ### Verification and repeat runs
 
