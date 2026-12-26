@@ -1282,3 +1282,16 @@ Continuation exports may combine scoped name, opaque-object and tagged
 predicates with byte sources and an optional owned packet. paint_read_label
 checks that an input buffer survives a second callback and that signed
 status is preserved when the caller discards the output.
+
+### Single-slot inputs
+
+A direct void export can declare `slot0` as the first pointer argument
+when the caller supplies no slot index. It passes the owner to Kujo and
+uses slot zero. A leased byte input arrives as `[payload, needs_release]`
+with integer 1 only for a live callback. The payload follows the ordinary
+indexed byte lease rules. As for indexed inputs, a zero internal status replaces
+the previous lease or clears it if no lease is supplied. When a leased
+input returns -1, dispose the rejected input and then retire the old lease.
+Other nonzero statuses keep the old lease and dispose the rejected input. The caller sees
+a void return. See paint_single_input and paint_erase for replacement, refusal
+and conditional release. Dispose the owner before unloading callback code.

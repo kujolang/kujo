@@ -1024,3 +1024,15 @@ export func paint_replace(previous,owner,index,data,mode) {
     if mode==2 { return [null,8] }
     return [data,0]
 }
+
+// @abi paint_single_input 0 ->void slot0 leasez:-1
+export func paint_single_input(state,owner,packet) {
+    if packet[1] != 1 { return [state,9] }
+    let data := packet[0]
+    if data == bytes([9]) { return [state,7] }
+    if data == bytes([8]) { return [state,-1] }
+    return [state,0]
+}
+
+// @abi paint_erase 0 ->void slot0 i32
+export func paint_erase(state,owner,keep) { return [state,keep] }

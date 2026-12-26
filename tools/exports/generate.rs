@@ -195,7 +195,7 @@ macro_rules! export_state {
         if let Some((selector, slots, retire)) = guards.remove(name) {
             let mut handles = Vec::new();
             for index in slots {
-                assert!(matches!(arguments[index], "handle" | "dispose" | "forget" | "invalidate" | "unlease" | "takeleases"));
+                assert!(matches!(arguments[index], "handle" | "dispose" | "forget" | "invalidate" | "unlease" | "slot0" | "takeleases"));
                 handles.push(format!("a{index} as usize as i64"));
             }
             let live = gate_paths.get(selector).map(Vec::as_slice).unwrap_or_default();
@@ -594,6 +594,7 @@ macro_rules! export_state {
                         clear_status = Some(status);
                     }
                     assert_eq!(i, 1);
+                    assert!(slot.is_none());
                     slot = Some(arg.clone());
                     inputs.push(format!("Value::Int({arg} as i64)"));
                     "i32"
@@ -682,7 +683,11 @@ macro_rules! export_state {
                     }
                     "*mut std::ffi::c_void"
                 }
-                "handle" => {
+                "handle" | "slot0" => {
+                    if ty == "slot0" {
+                        assert!(i == 0 && kind == "void" && invoke == "invoke_once");
+                        slot = Some("0".to_string());
+                    }
                     inputs.push(format!("Value::Int({arg} as usize as i64)"));
                     "*mut std::ffi::c_void"
                 }
@@ -929,6 +934,12 @@ macro_rules! export_state {
                 }
                 _ => panic!("unsupported type {ty}"),
             };
+            // A single-slot owner only needs retirement bookkeeping for
+            // inputs with a live callback. Preserve the payload separately.
+            if arguments.first() == Some(&"slot0") && ty.starts_with("lease") {
+                let payload = inputs.pop().expect("byte input");
+                inputs.push(format!("Value::Array(vec![{payload}, Value::Int(lease.needs_release() as i64)].into())"));
+            }
             params.push(format!("{arg}:{native}"));
             if ty.starts_with("lease64:") || ty.starts_with("copy64:") {
                 params.push(format!("n{i}:u64"));
@@ -956,6 +967,9 @@ macro_rules! export_state {
             store += &format!(
                 "if code==0 {{replace_lease((a0 as usize as i64,{index} as i64),{next});}}"
             );
+            if arguments.first() == Some(&"slot0") && lease.is_some() {
+                store += "else if code == -1 { drop(lease); replace_lease((a0 as usize as i64,0),None); }";
+            }
             if let Some(status) = clear_status {
                 store += &format!(
                     "else if code=={status} {{replace_lease((a0 as usize as i64,{index} as i64),None);}}"
