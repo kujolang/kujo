@@ -1,0 +1,97 @@
+1
+00:00:00,000 --> 00:00:02,750
+17 Kujo tools just landed on main.
+
+2
+00:00:02,750 --> 00:00:04,750
+cat vs GNU on GitHub Actions
+57.5% smaller · 1.9%–10.3% less median time
+
+3
+00:00:04,750 --> 00:00:06,750
+grep vs GNU on GitHub Actions
+50.7% smaller · 23.9%–28.1% less median time
+
+4
+00:00:06,750 --> 00:00:08,750
+head vs GNU on GitHub Actions
+79.3% smaller · 52.0%–70.2% less median time
+
+5
+00:00:08,750 --> 00:00:10,750
+tail vs GNU on GitHub Actions
+71.3% smaller · 54.9%–59.1% less median time
+
+6
+00:00:10,750 --> 00:00:12,750
+cut vs GNU on GitHub Actions
+73.0% smaller · 34.5%–58.9% less median time
+
+7
+00:00:12,750 --> 00:00:14,750
+tr vs GNU on GitHub Actions
+80.1% smaller · 59.2%–65.7% less median time
+
+8
+00:00:14,750 --> 00:00:16,750
+uniq vs GNU on GitHub Actions
+71.3% smaller · 11.2%–35.6% less median time
+
+9
+00:00:16,750 --> 00:00:18,750
+sort vs GNU on GitHub Actions
+48.7% smaller · 0.36%–57.3% less median time
+
+10
+00:00:18,750 --> 00:00:20,750
+diff vs GNU on GitHub Actions
+80.9% smaller · 45.2%–63.4% less median time
+
+11
+00:00:20,750 --> 00:00:22,750
+find vs GNU on GitHub Actions
+79.6% smaller · 49.8%–66.6% less median time
+
+12
+00:00:22,750 --> 00:00:24,750
+du vs GNU on GitHub Actions
+78.3% smaller · 16.5%–56.2% less median time
+
+13
+00:00:24,750 --> 00:00:26,750
+xargs vs GNU on GitHub Actions
+74.4% smaller · 28.1%–39.2% less median time
+
+14
+00:00:26,750 --> 00:00:28,750
+base64 vs GNU on GitHub Actions
+82.6% smaller · 46.4%–50.0% less median time
+
+15
+00:00:28,750 --> 00:00:30,750
+hexdump vs util-linux on GitHub Actions
+87.3% smaller · 74.2%–75.7% less median time
+
+16
+00:00:30,750 --> 00:00:32,750
+echo vs GNU on GitHub Actions
+91.3% smaller · 58.4%–62.8% less median time
+
+17
+00:00:32,750 --> 00:00:34,750
+yes vs GNU on GitHub Actions
+93.5% smaller · 52.1%–60.1% less median time
+
+18
+00:00:34,750 --> 00:00:36,750
+wc vs GNU on GitHub Actions
+71.8% smaller · 18.0%–92.0% less median time
+
+19
+00:00:36,750 --> 00:00:40,250
+17 smaller binaries on GitHub Actions.
+38 lower medians on each runner.
+
+20
+00:00:40,250 --> 00:00:44,250
+Run the benchmarks at github.com/kujolang/kujo
