@@ -1,0 +1,27 @@
+1
+00:00:00,250 --> 00:00:03,400
+How small can 17 familiar commands get?
+
+2
+00:00:03,800 --> 00:00:07,250
+Kujo Tiny Builds just landed on main.
+
+3
+00:00:07,800 --> 00:00:13,200
+17 native tools cover selected options.
+Here’s how wc compares with GNU wc.
+
+4
+00:00:13,650 --> 00:00:17,400
+71.8% smaller on GitHub Actions.
+92.0% less median time on the file test.
+
+5
+00:00:17,600 --> 00:00:21,400
+17 smaller binaries on GitHub Actions.
+38 lower median times on each runner.
+
+6
+00:00:21,850 --> 00:00:25,000
+Run the benchmarks at
+github.com/kujolang/kujo
