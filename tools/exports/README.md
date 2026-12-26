@@ -1485,3 +1485,14 @@ The slot holds the callback until retirement, which runs outside the VM
 and slot locks. A second lookup of the stale marker fails even during
 reentry. The ink fixture covers early release refusal, replacement,
 destructive callback reentry and repeated conversion.
+
+### Ending a lease after an input conversion
+
+A shared i32 setter with a handle, a slot-clear parameter and a leasez,
+lease16z or lease64 input may opt into `retire_input` immediately before
+`handle`. An optional trailing u8 is supported. The normal [state, status]
+reply retains the input on success. Returning [state, 0, true] means that
+the setter has made an independent copy. After publishing the state the
+bridge clears the prior slot, runs its release callback, then releases
+the new input before returning. No release runs with the lease store
+borrowed. The paint_replace fixture checks both orders and final cleanup.

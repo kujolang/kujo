@@ -575,6 +575,15 @@ fn invoke_once(
             retired = release.and_then(detach_callback);
             return Some((ptr, Vec::new()));
         }
+        if kind == "retire_input" {
+            let (state, status, flags) = match result.as_slice() {
+                [state, Value::Int(status)] => (state, i32::try_from(*status).ok()?, Vec::new()),
+                [state, Value::Int(0), Value::Bool(true)] => (state, 0, vec![1]),
+                _ => return None,
+            };
+            host.state = state.clone();
+            return Some((i64::from(status), flags));
+        }
         if result.len() != outputs + 2 {
             return None;
         }

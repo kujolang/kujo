@@ -1319,6 +1319,11 @@ int main(void) {
     assert(paint_replace(key,2,paint_inputs+3,1,release_input,2)==8 && paint_order==2314);
     assert(!label_drop(key) && paint_order==2314);
     paint_order=0;
+    assert(!paint_replace(key,2,paint_inputs,1,release_input,0));
+    assert(!paint_replace(key,2,paint_inputs+1,1,release_input,3));
+    assert(paint_order==12);
+    assert(!label_drop(key) && paint_order==12);
+    paint_order=0;
     paint_inputs[1]=9;
     paint_single_input(key,paint_inputs,1,release_input);
     assert(!paint_order);

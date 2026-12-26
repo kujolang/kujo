@@ -186,6 +186,16 @@ macro_rules! export_state {
             assert!(kind=="void" && matches!(args.as_slice(),["slot0",ty] if ty.starts_with("leasez:") || ty.starts_with("lease16z:")),
                 "scan_flag requires slot0 leasez");
         }
+        let retire_input = fields.clone().next() == Some("retire_input");
+        if retire_input {
+            fields.next();
+            let args = fields.clone().collect::<Vec<_>>();
+            assert!(shared && kind=="i32" && matches!(args.as_slice(),
+                ["handle",slot,data] | ["handle",slot,data,"u8"]
+                if slot.starts_with("slot-clear:") &&
+                ["leasez:", "lease16z:", "lease64:"].iter().any(|prefix| data.starts_with(prefix))),
+                "retire_input requires a shared slot setter");
+        }
         let release_slot = fields.clone().next() == Some("release_slot");
         if release_slot {
             fields.next();
@@ -1077,7 +1087,10 @@ macro_rules! export_state {
             }
         }
         if let Some(index) = slot {
-            let next = lease.unwrap_or("None");
+            let next = if retire_input {
+                assert!(lease.is_some() && invoke=="invoke_once" && outputs.is_empty());
+                "if _values.is_empty() { Some(lease) } else { None }"
+            } else { lease.unwrap_or("None") };
             store += &format!(
                 "if code==0 {{replace_lease((a0 as usize as i64,{index} as i64),{next});}}"
             );
@@ -1091,7 +1104,9 @@ macro_rules! export_state {
             }
         }
         let typed;
-        let invoke_kind = if release_slot {
+        let invoke_kind = if retire_input {
+            r#""retire_input""#
+        } else if release_slot {
             typed = format!("\"release_slot:{kind}\"");
             typed.as_str()
         } else if let Some(effect) = pool_effect {
