@@ -6673,6 +6673,7 @@ impl VM {
         task_capture_globals: Option<crate::interpreter::TaskCaptureGlobals>,
         jit_requested: bool,
         module_loader: &mut crate::module::ModuleLoader,
+        arrays: &mut crate::interpreter::assignment::ArrayDepthCache,
     ) -> Result<Value, String> {
         let _depth = runtime_limits::CallbackBridgeGuard::enter()?;
         let mut vm = VM::with_callback_policy(globals, jit_requested, cancellation);
@@ -6686,6 +6687,7 @@ impl VM {
         // preserves cache identity, search paths and in-progress import cycles
         // without holding a lock while user code runs.
         std::mem::swap(&mut vm.interpreter.module_loader, module_loader);
+        vm.path_depth_valid.exchange_arrays(arrays);
         // A fresh bridge already owns an empty chunk and takes the argument vector.
         vm.chunk.emit(OpCode::Call(args.len()));
         vm.chunk.emit(OpCode::Return);
@@ -6695,6 +6697,7 @@ impl VM {
         let result = vm.execute_preloaded_callback();
         // Restore even when the callback returns a language/runtime error.
         std::mem::swap(&mut vm.interpreter.module_loader, module_loader);
+        vm.path_depth_valid.exchange_arrays(arrays);
         result
     }
 
@@ -10648,6 +10651,39 @@ mod tests {
     }
 
     #[test]
+    fn callback_bridges_reuse_only_live_array_bounds() {
+        let script = compile_chunk("func read(x) { return [x, x[0]] }");
+        let chunk = script
+            .constants
+            .iter()
+            .find_map(|constant| match constant {
+                Constant::Function(chunk) => Some((**chunk).clone()),
+                _ => None,
+            })
+            .unwrap();
+        let function = Value::BytecodeFunction {
+            chunk,
+            captured: HashMap::new(),
+            captured_binding_kinds: HashMap::new(),
+        };
+        let mut vm = VM::new();
+        let mut shelf = Value::array(vec![Value::Int(42)]);
+        for _ in 0..8 {
+            let result = vm.call_interpreter_callable(&function, vec![shelf.clone()]).unwrap();
+            let Value::Array(pair) = result else { panic!("expected a pair") };
+            assert!(matches!(pair[1], Value::Int(42)));
+        }
+        let Value::Array(records) = &mut shelf else { unreachable!() };
+        assert_eq!(Arc::strong_count(records), 1);
+        assert_eq!(Arc::weak_count(records), 1);
+        Arc::make_mut(records)[0] = Value::Int(7);
+        assert_eq!(Arc::weak_count(records), 0);
+        let result = vm.call_interpreter_callable(&function, vec![shelf]).unwrap();
+        let Value::Array(pair) = result else { panic!("expected a pair") };
+        assert!(matches!(pair[1], Value::Int(7)));
+    }
+
+    #[test]
     fn callback_bridges_do_not_initialize_discarded_module_loaders() {
         use crate::module::module_loader_initialization_count as count;
         let before = count();
@@ -10694,6 +10730,7 @@ mod tests {
                     None,
                     jit,
                     &mut loader,
+                    &mut Default::default(),
                 );
                 let repeated =
                     reused.call_reused_sync_callback(function.clone(), &args, &mut loader);

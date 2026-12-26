@@ -452,6 +452,7 @@ pub struct Interpreter {
     pub source_file: Option<String>,
     pub source_lines: Vec<String>,
     pub module_loader: ModuleLoader,
+    callback_arrays: assignment::ArrayDepthCache,
     call_stack: Vec<String>,       // Track function calls for stack traces
     error_call_stack: Vec<String>, // Preserve the failing frames before unwinding
     async_task_pool_size: usize,
@@ -554,6 +555,7 @@ impl Interpreter {
             source_file: None,
             source_lines: Vec::new(),
             module_loader,
+            callback_arrays: Default::default(),
             call_stack: Vec::new(),
             error_call_stack: Vec::new(),
             async_task_pool_size: DEFAULT_ASYNC_TASK_POOL_SIZE,
@@ -2968,6 +2970,7 @@ impl Interpreter {
                     self.task_capture_globals.clone(),
                     self.vm_jit_requested,
                     &mut self.module_loader,
+                    &mut self.callback_arrays,
                 )
                 .unwrap_or_else(Value::Error);
                 self.refresh_active_captures_after_bridge(active_captures);

@@ -13,3 +13,18 @@ from this directory. The log records six interleaved fresh processes per
 revision. Median elapsed seconds were 3.595 and 0.195 respectively, each
 returning 2101248. This exploratory microbenchmark measures a single VM
 pattern under concurrent load. Database and general speed claims remain open.
+
+## Repeated interpreter callbacks
+
+A fresh VM handles each bytecode callback. On the Intel test host, a second
+profile found 72 of 77 sampled column-type calls still descending into the
+same array through the fresh cache. Transfer only weak array identities
+and their depth bounds with the callback, returning them on both success
+and runtime error. The calling interpreter owns the cache, with no global
+sharing. Retention uses the existing 1024-entry eviction rule. This adds
+one map per interpreter and may keep weak allocation headers alive longer.
+
+Run `cargo test --locked --no-default-features --lib callback_bridges`.
+The unrelated read callback checks that the cache keeps a weak identity
+across repeated invocations without retaining the array payload, then
+checks that copy-on-write invalidates that identity and exposes new data.

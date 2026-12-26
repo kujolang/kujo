@@ -329,6 +329,11 @@ type DepthIdentityMap<K, V> =
     std::collections::HashMap<K, V, std::hash::BuildHasherDefault<ahash::AHasher>>;
 
 #[derive(Default)]
+pub(crate) struct ArrayDepthCache {
+    entries: DepthIdentityMap<usize, (std::sync::Weak<Vec<Value>>, usize)>,
+}
+
+#[derive(Default)]
 pub(crate) struct DepthCache {
     structs:
         DepthIdentityMap<usize, (std::sync::Weak<std::collections::HashMap<String, Value>>, usize)>,
@@ -339,6 +344,10 @@ pub(crate) struct DepthCache {
     scans: usize,
 }
 impl DepthCache {
+    pub(crate) fn exchange_arrays(&mut self, other: &mut ArrayDepthCache) {
+        std::mem::swap(&mut self.arrays, &mut other.entries);
+    }
+
     // Repeated [shared collection, scalar, ...] results add exactly one
     // layer to their first child. Use the same weak identity and eviction
     // policy as assignment. Conservative bounds may only accept a result.
