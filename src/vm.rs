@@ -8404,7 +8404,9 @@ impl VM {
                     | "file_exists"
                     | "io_file_metadata"
                     | "io_open_read"
+                    | "io_try_open_read"
                     | "io_open_update"
+                    | "io_try_open_update"
                     | "io_handle_size"
                     | "io_handle_matches"
                     | "io_handle_read_at"
@@ -10801,7 +10803,14 @@ mod tests {
         assert!(matches!(call(&mut vm, "parse_int", vec![text("123")]), Ok(Value::Int(123))));
         assert!(call(&mut vm, "lower", vec![]).is_err());
         vm.set_capability_policy(RuntimeCapabilityPolicy::restricted());
-        for name in ["file_exists", "io_open_read", "io_open_update", "io_file_metadata"] {
+        for name in [
+            "file_exists",
+            "io_open_read",
+            "io_open_update",
+            "io_try_open_read",
+            "io_try_open_update",
+            "io_file_metadata",
+        ] {
             let err = call(&mut vm, name, vec![text("Cargo.toml")]).unwrap_err();
             assert!(err.contains("capability") || err.contains("Capability"), "{err}");
         }

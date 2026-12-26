@@ -342,3 +342,55 @@ fn exclusive_creation_and_size_follow_the_original_descriptor() {
     assert!(matches!(host.call_native_function_impl("io_handle_close", &file), Value::Bool(true)));
     assert!(matches!(host.call_native_function_impl("io_handle_size", &file), Value::Error(_)));
 }
+
+#[test]
+fn structured_open_outcomes_survive_subsequent_io() {
+    use kujo::interpreter::RuntimeCapabilityPolicy;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("take.raw");
+    std::fs::write(&path, b"abc").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_kujo-run"))
+        .current_dir(dir.path())
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/io/open_result.kujo"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"captured\n");
+    assert_eq!(std::fs::read(&path).unwrap(), [91, 0, 255]);
+    std::fs::write(&path, b"abc").unwrap();
+    let source = include_str!("fixtures/io/open_result.kujo")
+        .replace("\"take.raw\"", &serde_json::to_string(&path).unwrap());
+    let mut parser = kujo::parser::Parser::new(kujo::lexer::tokenize(&source).unwrap());
+    let parsed = parser.parse_with_diagnostics();
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let mut host = Interpreter::new();
+    host.eval_stmts(&parsed.stmts);
+    assert!(host.return_value.is_none(), "{:?}", host.return_value);
+    assert_eq!(std::fs::read(&path).unwrap(), [91, 0, 255]);
+    let link = dir.path().join("alias");
+    std::os::unix::fs::symlink(&path, &link).unwrap();
+    let arg = Value::Str(link.to_str().unwrap().to_owned().into());
+    for op in ["io_try_open_read", "io_try_open_update"] {
+        let Value::Dict(map) = host.call_native_function_impl(op, std::slice::from_ref(&arg))
+        else {
+            panic!("expected no-follow status");
+        };
+        assert!(matches!(map.get("handle"), Some(Value::Null)));
+        assert!(matches!(map.get("os_error"), Some(Value::Int(n)) if *n == i64::from(libc::ELOOP)));
+        assert!(matches!(host.call_native_function_impl(op, &[]), Value::Error(_)));
+    }
+    for (read, write) in [(false, false), (true, false), (false, true)] {
+        let mut policy = RuntimeCapabilityPolicy::restricted();
+        policy.filesystem_read = read;
+        policy.filesystem_write = write;
+        host.set_capability_policy(policy);
+        let result =
+            host.call_native_function_impl("io_try_open_update", std::slice::from_ref(&arg));
+        assert!(matches!(result, Value::Error(_)));
+        if !read {
+            let result =
+                host.call_native_function_impl("io_try_open_read", std::slice::from_ref(&arg));
+            assert!(matches!(result, Value::Error(_)));
+        }
+    }
+}

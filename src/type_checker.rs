@@ -2926,6 +2926,20 @@ impl TypeChecker {
             },
         );
         self.functions.insert(
+            "io_try_open_read".to_string(),
+            FunctionSignature {
+                param_types: vec![Some(TypeAnnotation::String)],
+                return_type: None,
+            },
+        );
+        self.functions.insert(
+            "io_try_open_update".to_string(),
+            FunctionSignature {
+                param_types: vec![Some(TypeAnnotation::String)],
+                return_type: None,
+            },
+        );
+        self.functions.insert(
             "io_open_update".to_string(),
             FunctionSignature {
                 param_types: vec![Some(TypeAnnotation::String)],

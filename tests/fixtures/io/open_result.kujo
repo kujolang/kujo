@@ -1,0 +1,16 @@
+// Keep the failed recording's status across a successful open.
+let base := "take.raw"
+let absent := io_try_open_read(base+".missing")
+assert_equal(absent["handle"],null)
+assert_equal(absent["os_error"],2)
+let output := io_try_open_update(base)
+assert_equal(output["os_error"],null)
+let writer := output["handle"]
+assert_equal(io_handle_write_at(writer,bytes([91,0,255]),0),true)
+assert_equal(io_handle_close(writer),true)
+let reader := io_try_open_read(base)["handle"]
+assert_equal(io_handle_read_at(reader,0,3),bytes([91,0,255]))
+assert_equal(io_handle_close(reader),true)
+assert_equal(io_try_open_read(base+"/nested")["os_error"],20)
+assert_equal(absent["os_error"],2)
+print("captured")

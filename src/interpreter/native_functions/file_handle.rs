@@ -5,6 +5,8 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
     match name {
         "io_open_new"
         | "io_open_read"
+        | "io_try_open_read"
+        | "io_try_open_update"
         | "io_open_temporary"
         | "io_open_update"
         | "io_handle_read_at"
@@ -20,6 +22,24 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
         | "io_handle_fence"
         | "io_handle_close" => {}
         _ => return None,
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    if matches!(name, "io_try_open_read" | "io_try_open_update") {
+        use crate::interpreter::DictMap;
+        if !matches!(args, [Value::Str(_)]) {
+            return Some(Value::Error(format!("{name} requires a string path")));
+        }
+        let op = if name == "io_try_open_read" { "io_open_read" } else { "io_open_update" };
+        let mut result = DictMap::default();
+        let (file, code) = match unix::dispatch(op, args) {
+            Ok(handle) => (handle, Value::Null),
+            Err(err) => {
+                (Value::Null, err.raw_os_error().map_or(Value::Null, |n| Value::Int(i64::from(n))))
+            }
+        };
+        result.insert("handle".into(), file);
+        result.insert("os_error".into(), code);
+        return Some(Value::Dict(result.into()));
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     return Some(

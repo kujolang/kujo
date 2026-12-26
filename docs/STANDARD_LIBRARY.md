@@ -322,8 +322,10 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `io_write_at_synced` | `io_write_at_synced(path, bytes, offset)` | exact 3 | bool | Writes to an existing file at a nonnegative offset and calls sync_all on that handle. Failure may follow partial or complete writes. Does not sync the directory. | `filesystem-write` | `io_write_at_synced("frames.raw", bytes([1,2]), 8)` |
 | `io_open_new` | `io_open_new(path)` | exact 1 | filehandle | Fails if the path already exists. See retained files below. | `filesystem-write`, `filesystem-read` | `let output := io_open_new(path)` |
 | `io_open_read` | `io_open_read(path)` | exact 1 | filehandle | See retained files below. | `filesystem-read` | `io_open_read(path)` |
+| `io_try_open_read` | `io_try_open_read(path)` | exact 1 | dict | See retained files below. | `filesystem-read` | `io_try_open_read(path)` |
 | `io_open_temporary` | `io_open_temporary()` | exact 0 | filehandle | Opens anonymous read/write scratch space. See retained files below. | `filesystem-write`, `filesystem-read` | `let scratch := io_open_temporary()` |
 | `io_open_update` | `io_open_update(path)` | exact 1 | filehandle | See retained files below. | `filesystem-write`, `filesystem-read` | `io_open_update(path)` |
+| `io_try_open_update` | `io_try_open_update(path)` | exact 1 | dict | See retained files below. | `filesystem-write`, `filesystem-read` | `io_try_open_update(path)` |
 | `io_handle_close` | `io_handle_close(handle)` | exact 1 | bool | See retained files below. | `filesystem-read` | `io_handle_close(handle)` |
 | `io_handle_sync_mode` | `io_handle_sync_mode(handle, mode)` | exact 2 | bool | Request a normal or full file barrier. | `filesystem-write` | `io_handle_sync_mode(handle, "normal")` |
 | `io_handle_sync` | `io_handle_sync(handle)` | exact 1 | bool | See retained files below. | `filesystem-write` | `io_handle_sync(handle)` |
@@ -936,6 +938,15 @@ exclude cloning an individual compound element when returning it. See
 [collection profiling](COLLECTION_PROFILING.md) for measured cases and limits.
 
 ## Retained files
+
+On macOS and Linux, `io_try_open_read(path)` and `io_try_open_update(path)`
+use the same file type, no-follow and capability checks as the throwing
+forms. These functions return a dictionary. On success `handle` owns the
+file and `os_error` is null. On failure `handle` is null and `os_error`
+is the OS error number from that operation, or null for a policy or
+file type rejection with no OS code. Do not assume numbers are portable.
+Malformed arguments and capability denials still raise errors.
+Close a successful handle with `io_handle_close` as usual.
 
 On macOS and Linux, `io_open_read(path)` and `io_open_update(path)` retain an
 existing regular file without following a final symlink. Clones share a handle.

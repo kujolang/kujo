@@ -175,6 +175,7 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         | "io_read_bytes"
         | "io_read_at"
         | "io_open_read"
+        | "io_try_open_read"
         | "io_handle_size"
         | "io_handle_matches"
         | "io_handle_read_at"
@@ -230,6 +231,7 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         | "io_open_new"
         | "io_open_temporary"
         | "io_open_update"
+        | "io_try_open_update"
         | "io_handle_write_at"
         | "io_handle_sync"
         | "io_handle_sync_mode"
@@ -370,6 +372,7 @@ pub fn additional_capabilities_for_native_function(name: &str) -> &'static [Nati
         | "io_open_new"
         | "io_open_temporary"
         | "io_open_update"
+        | "io_try_open_update"
         | "io_private_spool_write_file_range" => &[NativeCapability::FilesystemRead],
         "http_get_file_response" | "http_download_file" => &[NativeCapability::FilesystemWrite],
         "gif_to_webp" => &[NativeCapability::FilesystemRead, NativeCapability::ProcessExec],
