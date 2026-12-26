@@ -502,6 +502,49 @@ fn parallel_tree_keeps_match_status_when_stdout_closes() {
     assert!(output.stderr.is_empty(), "{output:?}");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn uncached_numbered_tree_matches_serial_across_boundaries_and_ignores() {
+    use std::fs::{create_dir, write};
+    use std::os::unix::fs::symlink;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("src");
+    create_dir(&root).unwrap();
+    write(root.join(".ignore"), "*.skip\n").unwrap();
+    for i in 0..12 {
+        let dir = root.join(i.to_string());
+        create_dir(&dir).unwrap();
+        write(dir.join(".ignore"), "excluded\n").unwrap();
+        for name in ["excluded", "a.skip", ".hidden"] {
+            write(dir.join(name), "X_tail\n").unwrap();
+        }
+        write(dir.join("empty"), []).unwrap();
+        write(dir.join("miss"), b"no\nmatch").unwrap();
+        write(dir.join("binary"), b"abc\0X_tail\n").unwrap();
+        write(dir.join("short"), b"X").unwrap();
+        write(dir.join("bom"), b"\xff\xfeX\0_\0t\0a\0i\0l\0").unwrap();
+        let mut bytes = b"abc\n".repeat(16384);
+        bytes.extend_from_slice(b"X_tail\nno\nX_tail");
+        write(dir.join("split"), bytes).unwrap();
+        symlink("split", dir.join("link")).unwrap();
+    }
+    for pattern in ["X_tail", "[A-Z]+_tail"] {
+        let collect = |jobs| {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_kujo"));
+            cmd.arg("grep").env_remove("KUJO_GREP_CACHE").env_remove("KUJO_GREP_WATCH");
+            let out = run(cmd, tmp.path(), &[jobs, "-n", pattern, "src"], None);
+            assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+            let mut rows: Vec<_> =
+                String::from_utf8(out.stdout).unwrap().lines().map(str::to_owned).collect();
+            rows.sort();
+            rows
+        };
+        let expected = collect("-j1");
+        assert_eq!(expected.len(), 36);
+        assert_eq!(collect("-j4"), expected);
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn rooted_rules_keep_precedence_in_a_single_subtree() {

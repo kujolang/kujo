@@ -794,8 +794,20 @@ fn search_parallel_tree(
     #[cfg(all(target_os = "linux", not(feature = "search-worker-eof")))]
     let batch_eof = false;
     #[cfg(target_os = "linux")]
-    let split_directories =
-        !batch_eof && walk_options.globs.is_empty() && search.directory_reader(walk_options);
+    let schedule = {
+        use super::walk::Schedule;
+        if let Some(paths) = &search.candidates {
+            Schedule::Candidates(paths)
+        } else if batch_eof {
+            Schedule::Files
+        } else if walk_options.globs.is_empty() && search.directory_reader(walk_options) {
+            Schedule::Subtrees
+        } else if search.stream_directory(walk_options, threads) {
+            Schedule::Streaming
+        } else {
+            Schedule::Files
+        }
+    };
     #[cfg(target_os = "linux")]
     let stdout = &std::sync::OnceLock::new();
     let walked = walk_parallel(
@@ -803,9 +815,7 @@ fn search_parallel_tree(
         walk_options,
         threads,
         #[cfg(target_os = "linux")]
-        split_directories,
-        #[cfg(target_os = "linux")]
-        search.candidates.as_deref(),
+        schedule,
         || output.is_stopped(),
         || {
             let mut publisher = TreePublisher { sink: output, output: TreeOutput::default() };
@@ -813,8 +823,15 @@ fn search_parallel_tree(
             #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
             let mut eof = batch_eof.then(|| worker_eof::Batch::new(search, output, memory_limit));
             move |result| {
+                #[cfg(target_os = "linux")]
+                let mut opened = None;
                 let mut file = match result {
                     Ok(TreeTask::File(file)) => file,
+                    #[cfg(target_os = "linux")]
+                    Ok(TreeTask::Opened(file, input)) => {
+                        opened = Some(input);
+                        file
+                    }
                     #[cfg(target_os = "linux")]
                     Ok(TreeTask::Subtree(mut dir, rules)) => {
                         let result = super::raw_walk::visit_subtree(
@@ -865,7 +882,24 @@ fn search_parallel_tree(
                     return eof.scan(file);
                 }
                 if config.action == Action::Search && config.output == Output::Normal {
-                    let outcome = search.file(&file, &mut spool).and_then(|report| {
+                    let scan = |spool: &mut FileOutput| {
+                        #[cfg(target_os = "linux")]
+                        if let Some(input) = opened {
+                            let (handle, len) = input?;
+                            return search_source(
+                                &file,
+                                config,
+                                search.format,
+                                search.matcher,
+                                spool,
+                                input::SearchInput::AutoFile(handle, len),
+                                false,
+                                None,
+                            );
+                        }
+                        search.file(&file, spool)
+                    };
+                    let outcome = scan(&mut spool).and_then(|report| {
                         spool.flush()?;
                         Ok(report)
                     });
@@ -1278,6 +1312,42 @@ impl<'a> SearchPlan<'a> {
             #[cfg(unix)]
             line_count,
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn stream_directory(&self, walk: &WalkOptions, threads: usize) -> bool {
+        let config = self.config;
+        if self.cache.is_some()
+            || config.action != Action::Search
+            || config.output != Output::Normal
+            || config.search_zip
+            || config.max_bytes.is_some()
+            || !matches!(config.encoding.as_deref(), None | Some("auto"))
+            || walk.follow
+            || walk.one_file_system
+            || walk.max_depth.is_some()
+            || walk.max_filesize.is_some()
+            || !walk.type_changes.is_empty()
+            || !walk.globs.is_empty()
+            || !walk.ignore_files.is_empty()
+            || log::log_enabled!(log::Level::Debug)
+            || stdout_is_regular(&io::stdout())
+        {
+            return false;
+        }
+        // Streaming distributes directories, so keep file-level work stealing
+        // for flat roots. The real walk still applies every selection rule.
+        let Ok(entries) = std::fs::read_dir(&config.roots[0]) else { return false };
+        entries
+            .take(64)
+            .flatten()
+            .filter(|entry| {
+                (walk.hidden || !entry.file_name().as_encoded_bytes().starts_with(b"."))
+                    && entry.file_type().is_ok_and(|kind| kind.is_dir())
+            })
+            .take(threads * 2)
+            .count()
+            >= threads * 2
     }
 
     #[cfg(target_os = "linux")]

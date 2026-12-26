@@ -320,15 +320,24 @@ fn single_explicit_entry(
 pub(super) enum TreeTask {
     File(SearchFile),
     #[cfg(target_os = "linux")]
+    Opened(SearchFile, std::io::Result<(std::fs::File, u64)>),
+    #[cfg(target_os = "linux")]
     Subtree(SearchFile, ignore::DirectoryRules),
+}
+
+#[cfg(target_os = "linux")]
+pub(super) enum Schedule<'a> {
+    Files,
+    Subtrees,
+    Streaming,
+    Candidates(&'a [PathBuf]),
 }
 
 pub(super) fn walk_parallel<V>(
     roots: &[PathBuf],
     options: &WalkOptions,
     threads: usize,
-    #[cfg(target_os = "linux")] split_directories: bool,
-    #[cfg(target_os = "linux")] candidates: Option<&[PathBuf]>,
+    #[cfg(target_os = "linux")] schedule: Schedule<'_>,
     should_stop: impl Fn() -> bool + Sync,
     mut make_visitor: impl FnMut() -> V,
 ) -> Result<(), String>
@@ -336,7 +345,7 @@ where
     V: FnMut(Result<TreeTask, WalkDiagnostic>) -> WalkState + Send,
 {
     #[cfg(target_os = "linux")]
-    if let Some(files) = candidates {
+    if let Schedule::Candidates(files) = schedule {
         let cursor = std::sync::atomic::AtomicUsize::new(0);
         std::thread::scope(|scope| {
             for _ in 0..threads.min(files.len()) {
@@ -377,9 +386,18 @@ where
         stopped: &should_stop,
         terse: options.terse_io_errors,
         #[cfg(target_os = "linux")]
-        policy: split_directories.then_some((&split, threads, options.hidden)),
+        policy: matches!(schedule, Schedule::Subtrees).then_some((&split, threads, options.hidden)),
     });
-    builder.threads(threads).build_parallel().visit_with_caller(&mut visitors);
+    builder.threads(threads);
+    #[cfg(target_os = "linux")]
+    if matches!(schedule, Schedule::Streaming) {
+        let mut walk = builder.parallel_streaming(true).build_parallel();
+        walk.filter_linux_leaf_types([rustix::fs::FileType::RegularFile]);
+        walk.linux_leaf_parts();
+        walk.visit_with_caller(&mut visitors);
+        return Ok(());
+    }
+    builder.build_parallel().visit_with_caller(&mut visitors);
     Ok(())
 }
 
@@ -424,6 +442,31 @@ where
             }
         }
         file.map_or(WalkState::Continue, |file| (self.callback)(Ok(TreeTask::File(file))))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn visit_linux_leaf_parts(
+        &mut self,
+        prefix: &[u8],
+        name: &std::ffi::CStr,
+        kind: rustix::fs::FileType,
+        _depth: usize,
+        parent: rustix::fd::BorrowedFd<'_>,
+    ) -> Option<WalkState> {
+        use std::os::unix::ffi::OsStringExt;
+        if (self.stopped)() {
+            return Some(WalkState::Quit);
+        }
+        if kind != rustix::fs::FileType::RegularFile
+            || prefix.len() + name.to_bytes().len() >= libc::PATH_MAX as usize
+        {
+            return None;
+        }
+        let path = std::ffi::OsString::from_vec([prefix, name.to_bytes()].concat()).into();
+        let file = SearchFile { path, explicit: false, stdin: false };
+        let opened = crate::path_security::open_regular_at(parent, name, true)
+            .map(|(fd, stat)| (fd, u64::try_from(stat.st_size).unwrap_or(0)));
+        Some((self.callback)(Ok(TreeTask::Opened(file, opened))))
     }
 
     #[cfg(target_os = "linux")]
@@ -509,14 +552,14 @@ mod tests {
                 &[root.to_owned()],
                 &options,
                 4,
-                true,
-                None,
+                Schedule::Subtrees,
                 || false,
                 || {
                     |result| {
                         match result.unwrap() {
                             TreeTask::Subtree(..) => trees.fetch_add(1, Ordering::Relaxed),
                             TreeTask::File(_) => files.fetch_add(1, Ordering::Relaxed),
+                            TreeTask::Opened(..) => unreachable!(),
                         };
                         WalkState::Continue
                     }
@@ -546,14 +589,14 @@ mod tests {
                 &[root.to_owned()],
                 &options,
                 2,
-                true,
-                None,
+                Schedule::Subtrees,
                 || false,
                 || {
                     |result| {
                         match result.unwrap() {
                             TreeTask::Subtree(..) => trees.fetch_add(1, Ordering::Relaxed),
                             TreeTask::File(_) => files.fetch_add(1, Ordering::Relaxed),
+                            TreeTask::Opened(..) => unreachable!(),
                         };
                         WalkState::Continue
                     }
