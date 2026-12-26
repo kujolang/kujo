@@ -814,6 +814,13 @@ Plain `link` starts null. Use `link:WHITE` to point at another static
 record before the first call. Initial chains must be acyclic. Members
 must have identical field kinds in order, including the link position.
 Integer values, labels and callback names may differ.
+A shared direct i32 export with `relink:INK record:WHITE` takes no C
+arguments. Kujo receives the two static addresses after state and returns
+`[state, code, order]`. This supports restoring a list of defaults. The
+order may only include named static records and addresses retained by
+the same list. Unknown, duplicate or removed addresses fail before
+publication. The ordinary lifetime rules for retained records apply.
+
 A direct i32 export whose first descriptor is `node:INK:2` takes a
 pointer to a writable INK layout and passes its opaque address, the
 UTF-8 string at field 2 and the static record address to Kujo. Null

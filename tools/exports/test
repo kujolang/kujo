@@ -876,12 +876,14 @@ int main(void) {
     extern struct ink *first_ink(void);
     extern int link_ink(struct ink *,int);
     extern int restore_ink(struct ink *);
+    extern int recall_ink(void), reset_ink(void);
     struct ink *black=first_ink(), cyan={7,black,"cyan"};
     assert(black && black->next && !strcmp(black->label,"black"));
     struct ink *white=black->next;
     assert(!white->next && white->code==5 && !strcmp(white->label,"white"));
     assert(!link_ink(&cyan,7) && black->next==&cyan && cyan.next==white && !white->next);
     assert(!link_ink(&cyan,1) && black->next==&cyan && !cyan.next);
+    assert(!recall_ink() && black->next==&cyan && !cyan.next);
     assert(link_ink(&cyan,2)==-71 && black->next==&cyan && !cyan.next);
     assert(link_ink(NULL,3)==-71 && black->next==&cyan && !cyan.next);
     assert(!link_ink(NULL,4) && black->next==&cyan && !cyan.next);
@@ -891,6 +893,9 @@ int main(void) {
     assert(!link_ink(NULL,5) && black->next==white && !white->next);
     assert(!link_ink(NULL,8) && !black->next);
     assert(restore_ink(NULL)==-71 && !black->next);
+    assert(recall_ink()==-71 && !black->next);
+    assert(!reset_ink() && black->next==white && !white->next);
+    assert(!reset_ink() && black->next==white && !white->next);
     assert(!paint_memory(owner,0) && !release_brush(owner));
     int checks=0;
     on_paint_cancel(owner,cancel_paint,&checks);

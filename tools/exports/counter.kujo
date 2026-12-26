@@ -572,6 +572,10 @@ export func link_ink(state,item,label,base,mode,white) {
 }
 
 // The initial static link is not itself authority to restore a member.
+// @abi recall_ink -71 relink:INK
+export func recall_ink(state,base) { return [state,0,[base,state]] }
+// @abi reset_ink -71 relink:INK record:WHITE
+export func reset_ink(state,base,white) { return [state,0,[base,white]] }
 // @abi restore_ink -71 node:INK:2
 export func restore_ink(state,item,label,base) { return [state,0,[base,state]] }
 

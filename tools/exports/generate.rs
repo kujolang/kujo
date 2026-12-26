@@ -212,6 +212,27 @@ macro_rules! export_state {
         for (i, ty) in fields.enumerate() {
             let arg = format!("a{i}");
             let native = match ty {
+                token if token.starts_with("relink:") => {
+                    // Reorder a retained list without accepting any caller address.
+                    assert!(shared && i == 0 && invoke == "invoke_once" && kind == "i32");
+                    let id = &token[7..];
+                    assert!(records.contains(id));
+                    records::validate_member(&source, id, id);
+                    let mut statics = vec![format!("std::ptr::addr_of!(RECORD_{id}) as usize")];
+                    for ty in &arguments[1..] {
+                        let member = ty.strip_prefix("record:").expect("expected linked record");
+                        records::validate_member(&source, id, member);
+                        statics.push(format!("std::ptr::addr_of!(RECORD_{member}) as usize"));
+                    }
+                    if !links {
+                        print!("{}", include_str!("links.rs"));
+                        links = true;
+                    }
+                    invoke = "invoke_links";
+                    inputs.push(format!("Value::Int(std::ptr::addr_of!(RECORD_{id}) as usize as i64)"));
+                    extra = format!("LinkLayout{{methods:&[],known:&LINKS_{id},statics:&[{}],incoming:0,offset:LINK_{id}}}",statics.join(","));
+                    continue;
+                }
                 token if token.starts_with("node:") => {
                     assert!(shared && i == 0 && invoke == "invoke_once" && kind == "i32");
                     let (id, label) = token[5..].split_once(':').expect("node:record:label");
