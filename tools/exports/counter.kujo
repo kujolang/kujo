@@ -775,7 +775,7 @@ export func meter_start_resume(state,n,code,answer) {
 }
 // @abi meter_output -71 dispatch i32
 export func meter_output(state,n) {
-    let actions := [["out64"],["outdouble"],["child","second",16,1],["release"],["out64",1]]
+    let actions := [["out64"],["outdouble"],["linked_child","second",16,1],["release"],["out64",1]]
     return [state,["retained",n,[state[len(state)-1],...actions[n]]]]
 }
 export func meter_output_resume(state,n,result) {
@@ -903,3 +903,6 @@ export func paint_bound(state,n) { return [state,n,n] }
 
 // @abi paint_unbound -1 pool_bound owned_bytes
 export func paint_unbound(state,live) { return [state,live,9223372036854775807] }
+
+// @abi meter_parent 0 ->handle label_parent
+export func meter_parent(state,parent) { return [state,parent] }

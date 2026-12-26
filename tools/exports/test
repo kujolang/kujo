@@ -572,11 +572,20 @@ struct meter {
     int (*count)(void*,int64_t*);
 };
 extern int meter_link(struct meter*), meter_start(int), meter_output(int);
+extern void *meter_parent(const char *);
+static void *root_meter;
+static const char *sample_label;
 static int meter_releases, meter_counts, meter_gains;
 static int meter_release(void *item) { assert(item); ++meter_releases; return 0; }
 static int meter_make(void *owner,const char *label,void *item,int flags,int *actual) {
     static const struct tint_ops ops={1,meter_release};
     assert(owner && label && item && flags==1 && actual);
+    if(!strcmp(label,"sample")) { root_meter=item; assert(!meter_parent(label)); }
+    else {
+        sample_label=label;
+        assert(!strcmp(label,"second") && meter_parent(label)==root_meter);
+        assert(!meter_parent("second") && !meter_parent(label+1));
+    }
     ((struct tint_item*)item)->ops=&ops;
     return 0;
 }
@@ -601,7 +610,10 @@ static void test_meter(void) {
     assert(!meter_link(NULL) && meter_start(0)==-71);
     assert(meter_output(4)==-71 && meter_output(0)==31 && meter_output(1)==32);
     assert(!meter_output(2) && meter_output(0)==31 && meter_output(1)==32);
-    assert(!meter_output(3) && !meter_output(3));
+    assert(sample_label && meter_parent(sample_label)==root_meter);
+    uintptr_t stale_label=(uintptr_t)sample_label;
+    assert(!meter_output(3) && !meter_parent((const char *)stale_label));
+    assert(!meter_output(3) && !meter_parent(NULL));
     m.count=NULL; m.gain=NULL;
     assert(!meter_link(&m) && !meter_start(0) && !meter_link(NULL));
     assert(meter_output(0)==17 && meter_output(1)==17 && !meter_output(3));

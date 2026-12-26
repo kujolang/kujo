@@ -1276,7 +1276,7 @@ fn invoke_visitors(
                     if origin != key { return None; }
                     Some(fun)
                 };
-                let Value::Array(packet) = retained_create(create,key,input,*size,*flags,inspect,remove,expand,(integer,real))? else { return None };
+                let Value::Array(packet) = retained_create(create,key,input,*size,*flags,inspect,remove,expand,(integer,real),0)? else { return None };
                 let [rc,actual,id] = packet.as_slice() else { return None };
                 entry = &continuation;
                 inputs = vec![Value::Int(ctx), rc.clone(), Value::Array(vec![actual.clone(),id.clone()].into())];
@@ -1671,6 +1671,28 @@ export_state! {
         const { RefCell::new(std::collections::BTreeMap::new()) };
 }
 
+export_state! {
+    static LABEL_PARENTS: RefCell<std::collections::BTreeMap<usize, usize>> =
+        const { RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+// Identity only. Never read a caller-provided address or compare label text.
+fn label_parent(label: *const u8) -> Value {
+    let parent = LABEL_PARENTS.with(|links| links.borrow().get(&(label as usize)).copied());
+    Value::Int(parent.unwrap_or_default() as i64)
+}
+
+// A failed constructor can exit through several paths after calling the
+// plugin. Retire its address before the label allocation can be reused.
+struct PendingLabel(usize);
+impl Drop for PendingLabel {
+    fn drop(&mut self) {
+        if self.0 != 0 {
+            LABEL_PARENTS.with(|links| links.borrow_mut().remove(&self.0));
+        }
+    }
+}
+
 fn retained_label(input: &str) -> Option<Vec<u8>> {
     if input.len() > 8_388_608 || input.as_bytes().contains(&0) {
         return None;
@@ -1708,6 +1730,7 @@ fn retained_create(
     remove: Option<Remove>,
     expand: Option<Expand>,
     outputs: (Option<OwnerInt>, Option<OwnerReal>),
+    parent: usize,
 ) -> Option<Value> {
     use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
     static NEXT: AtomicI64 = AtomicI64::new(1);
@@ -1716,6 +1739,11 @@ fn retained_create(
     }
     let flags = i32::try_from(flags).ok()?;
     let label = retained_label(input)?;
+    let mut pending = PendingLabel(0);
+    if parent != 0 {
+        pending.0 = label.as_ptr() as usize;
+        LABEL_PARENTS.with(|links| links.borrow_mut().insert(pending.0, parent));
+    }
     let words = (size as usize).div_ceil(16);
     let mut storage = Vec::new();
     storage.try_reserve_exact(words).ok()?;
@@ -1743,6 +1771,7 @@ fn retained_create(
         } else {
             let instance = RetainedObject { storage, _label: label, key, create, size, probe, remove, expand, outputs };
             RETAINED_OBJECTS.with(|cell| cell.borrow_mut().insert(token, instance));
+            pending.0 = 0;
             id = token;
         }
     } else if rc == 0 {
@@ -1761,6 +1790,12 @@ fn retained_action(_ctx: i64, items: &[Value]) -> Option<Value> {
     let result = retained_invoke(&mut entry, action.as_ref(), args);
     if action.as_ref() != "release" || !args.is_empty() {
         RETAINED_OBJECTS.with(|cell| cell.borrow_mut().insert(*id, entry));
+    } else {
+        let label = entry._label.as_ptr() as usize;
+        let owner = entry.storage.as_ptr() as usize;
+        LABEL_PARENTS.with(|links| {
+            links.borrow_mut().retain(|&child, parent| child != label && *parent != owner);
+        });
     }
     result
 }
@@ -1821,11 +1856,12 @@ fn retained_invoke(entry: &mut RetainedObject, action: &str, args: &[Value]) -> 
             let sync = unsafe { (*table).sync }?;
             (unsafe { sync(object, i32::try_from(*flags).ok()?) }, Value::Null)
         }
-        ("child" | "child_info", [Value::Str(name), Value::Int(size), Value::Int(flags)]) if *size >= entry.size => {
+        ("child" | "child_info" | "linked_child", [Value::Str(name), Value::Int(size), Value::Int(flags)]) if *size >= entry.size => {
             // Reuse only the verified callbacks retained by this parent.
             // No live registration or new foreign address is required.
             let Value::Array(packet) = retained_create(
                 entry.create, entry.key, name, *size, *flags, entry.probe, entry.remove, entry.expand, entry.outputs,
+                if action == "linked_child" { object as usize } else { 0 },
             )? else { return None };
             let [status, actual, child] = packet.as_slice() else { return None };
             let value = if action == "child_info" {

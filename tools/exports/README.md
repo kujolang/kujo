@@ -1094,6 +1094,7 @@ Retained objects also accept these actions. Each returns `[status,value]`.
 | `"sync",flags` | Null. Flags must fit a signed 32-bit integer. |
 | `"child",name,byteSize,flags` | A new independent object id, or zero on constructor error. Uses the retained constructor, owner, probe, remove and expand callbacks. Storage must be at least the parent size and at most 8 MiB. |
 | `"child_info",name,byteSize,flags` | The same construction with value `[childId,actualFlags]`. The second element is the signed 32-bit output written by the constructor, initially zero. Inspect the returned flags before using a requested capability. |
+| `"linked_child",name,byteSize,flags` | Like child, with an identity link from the exact child label pointer to the parent storage. A `label_parent` input passes this borrowed address as an integer during construction and through release, or zero for unknown labels. The link expires on construction failure or release of either object. Never retain or dereference an expired address. |
 | `"expand",input,capacity` | UTF-8 text or null. Uses the same zeroed output buffer and 1 through 8388608 byte limit as direct expansion. Invalid UTF-8 and missing terminators produce null while preserving callback status. |
 | `"remove",name,flags` | Null. Calls the retained owner callback with a temporary NUL-terminated UTF-8 name and signed 32-bit flags. |
 
