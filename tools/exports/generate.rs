@@ -177,6 +177,19 @@ macro_rules! export_state {
             }
             _ => panic!("unsupported result {kind}"),
         };
+        let scan_flag = fields.clone().next() == Some("scan_flag");
+        if scan_flag {
+            fields.next();
+            let args=fields.clone().collect::<Vec<_>>();
+            assert!(kind=="void" && matches!(args.as_slice(),["slot0",ty] if ty.starts_with("leasez:")),
+                "scan_flag requires slot0 leasez");
+        }
+        let release_slot = fields.clone().next() == Some("release_slot");
+        if release_slot {
+            fields.next();
+            assert!(shared && matches!(kind,"i32"|"buffer"|"loan_buffer") &&
+                fields.clone().all(|ty| matches!(ty,"handle"|"i32")), "release_slot requires a direct getter");
+        }
         let mut pool_effect = None;
         if let Some(effect @ ("pool_reserve" | "pool_take")) = fields.clone().next() {
             fields.next();
@@ -1018,15 +1031,16 @@ macro_rules! export_state {
             // inputs with a live callback. Preserve the payload separately.
             if arguments.first() == Some(&"slot0") && ty.starts_with("lease") {
                 let payload = inputs.pop().expect("byte input");
+                let scanned=if scan_flag { ",Value::Bool(n1<0)" } else { "" };
                 if let Some(selector) = lend {
                     let option = if arguments.len()==3 { "a2 as i64" } else { "0" };
                     let max = if ty.starts_with("lease64:") { ty.rsplit(':').next().unwrap().parse::<i32>().unwrap() } else { i32::MAX };
                     let terminated = ty.starts_with("leasez:");
                     // Out-of-range u64 counts are handled by the original bounded copy path.
                     prelude += "let mut lease=lease;";
-                    inputs.push(format!("{{let input=if let Some(view)=unsafe {{loan_input(&mut lease,{selector:?},{name:?},a0 as usize as i64,i64::try_from(n1).unwrap_or(i64::MAX),{max},{terminated},{option})?}} {{view}} else {{{payload}}};Value::Array(vec![input,Value::Int((lease.needs_release()||lease.loan.is_some()) as i64)].into())}}"));
+                    inputs.push(format!("{{let input=if let Some(view)=unsafe {{loan_input(&mut lease,{selector:?},{name:?},a0 as usize as i64,i64::try_from(n1).unwrap_or(i64::MAX),{max},{terminated},{option})?}} {{view}} else {{{payload}}};Value::Array(vec![input,Value::Int((lease.needs_release()||lease.loan.is_some()) as i64){scanned}].into())}}"));
                 } else {
-                    inputs.push(format!("Value::Array(vec![{payload}, Value::Int(lease.needs_release() as i64)].into())"));
+                    inputs.push(format!("Value::Array(vec![{payload}, Value::Int(lease.needs_release() as i64){scanned}].into())"));
                 }
             }
             params.push(format!("{arg}:{native}"));
@@ -1066,7 +1080,10 @@ macro_rules! export_state {
             }
         }
         let typed;
-        let invoke_kind = if let Some(effect) = pool_effect {
+        let invoke_kind = if release_slot {
+            typed = format!("\"release_slot:{kind}\"");
+            typed.as_str()
+        } else if let Some(effect) = pool_effect {
             assert!(!pool_bound && invoke == "invoke_once" && outputs.is_empty());
             typed = format!("{effect:?}");
             typed.as_str()

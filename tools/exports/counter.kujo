@@ -1097,3 +1097,27 @@ export func read_strip_resume(state,request,copy) { return [[null,copy]] }
 export func strip_red(state,key) { return [state,state[1][0]] }
 // @abi strip_retire 0 ->void unlease
 export func strip_retire(state,key) { return [state,0] }
+
+// A caption can be retained or released when a consumer has its copy.
+// @abi caption_hold 0 ->void scan_flag slot0 leasez:-1
+export func caption_hold(state,key,packet) {
+    return [[key,packet[0],packet[2],false],0]
+}
+// @abi caption_get 0 ->loan_buffer release_slot handle
+export func caption_get(state,key) {
+    if state[2] || state[3] { return [state,state[1],key,0] }
+    mut next:=state
+    next[3]=true
+    return [next,state[1],key,0,state[0]]
+}
+// @abi caption_measure -1 release_slot handle
+export func caption_measure(state,key) {
+    mut next:=state
+    next[3]=true
+    return [next,len(state[1]),state[0]]
+}
+// @abi caption_seen -1 handle
+export func caption_seen(state,key) {
+    if state[3] { return [state,1] }
+    return [state,0]
+}

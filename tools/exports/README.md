@@ -1427,3 +1427,20 @@ Selectors and resolvers must be pure and must not call other exports.
 Release and replace use the same slot rules as other leases. The palette
 fixture exercises terminated input, explicit binary lengths, rejection,
 wrong owner or extent, conversion, replacement and stale lookup.
+
+### Retiring callback storage after conversion
+
+A direct shared getter with return kind i32, buffer or loan_buffer can
+opt into `release_slot` before its scalar arguments. Append an owner
+handle to the usual result array to release a callback-backed slot zero.
+Omit the handle to keep existing storage. The host publishes the result,
+detaches the selected slot, then releases the VM and lease locks before
+running the callback. The returned data must have its own lifetime by
+then. The callback may reenter the library. A missing slot or a borrowed
+immutable input cannot cause a release callback through this operation.
+
+A void setter may use `scan_flag slot0 leasez:-1` to append a third
+boolean to its input packet. True means the caller supplied a negative
+length and requested terminator scanning. The usual two-field packet is
+unchanged for existing declarations. The palette caption fixture checks
+conversion, repeat reads, delayed release, reentry and negative cases.

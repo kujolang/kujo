@@ -448,7 +448,8 @@ fn invoke_once(
     kind: &str,
     pair: Option<&mut Option<(Value, Value, Value)>>,
 ) -> Option<(i64, Vec<i64>)> {
-    INSTANCE.with(|cell| {
+    let mut retired = None;
+    let output = INSTANCE.with(|cell| {
         let mut slot = cell.try_borrow_mut().ok()?;
         if slot.is_none() {
             *slot = Instance::new();
@@ -456,11 +457,19 @@ fn invoke_once(
         let host = slot.as_mut()?;
         let function = host.globals.lock().ok()?.get(name)?;
         args.insert(0, host.state.clone());
-        let Value::Array(result) =
+        let Value::Array(mut result) =
             host.vm.call_bytecode_function_from_interpreter(function, args).ok()?
         else {
             return None;
         };
+        let returning = kind.strip_prefix("release_slot:");
+        let kind = returning.unwrap_or(kind);
+        let mut release = None;
+        let normal = if kind == "i32" { 2 } else { 4 };
+        if returning.is_some() && result.len() == normal + 1 {
+            let Value::Int(owner) = Arc::make_mut(&mut result).pop()? else { return None };
+            release = Some(owner);
+        }
         if let Some(slot) = pair {
             if let [state, Value::Array(event)] = result.as_slice() {
                 if event.len() != 3 {
@@ -563,6 +572,7 @@ fn invoke_once(
                 _ => pin_buffer(&result,kind=="retained")?,
             };
             host.state = result[0].clone();
+            retired = release.and_then(detach_callback);
             return Some((ptr, Vec::new()));
         }
         if result.len() != outputs + 2 {
@@ -588,7 +598,20 @@ fn invoke_once(
             })
             .collect::<Option<Vec<_>>>()?;
         host.state = result[0].clone();
+        retired = release.and_then(detach_callback);
         Some((code, values))
+    });
+    // Publish the independent output and unlock both stores before reentry.
+    drop(retired);
+    output
+}
+
+fn detach_callback(owner: i64) -> Option<Lease> {
+    LEASES.with(|cell| {
+        let mut leases = cell.borrow_mut();
+        let current = leases.get(&(owner, 0))?;
+        if current.loan.is_some() || !current.needs_release() { return None; }
+        leases.remove(&(owner, 0))
     })
 }
 
