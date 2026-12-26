@@ -811,9 +811,23 @@ export func tint_label_resume(state,n,code,text) {
     return [state,-2]
 }
 
+// @abi tint_tag -1 label_or_retained
+export func tint_tag(state,key) {
+    if key==null { return [state,0] }
+    if key[0]==89 { return [state,key[1]] }
+    return [state,-2]
+}
 // @abi tint_keep -71 dispatch i32
 export func tint_keep(state,flags) {
     mut args := [state[0],"rose",16,flags,0]
+    if flags>=15 && flags<=20 {
+        mut label:=[bytes([127,114,111,115,101,0,255]),1,89,27]
+        if flags==17 { label[1]=-1 }
+        if flags==18 { label[1]=7 }
+        if flags==19 { label[1]=6 }
+        if flags==20 { label[0]=bytes([127,255,0]) }
+        args[1]=label
+    }
     if flags == 9 { args = [state[0],"rose",16,flags,state[4],state[4]] }
     if flags == 10 { args = [state[0],"rose",16,flags,state[4],state[5],state[2]] }
     if flags == 13 { args = [state[0],"rose",16,flags,state[4],state[5]] }

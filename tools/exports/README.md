@@ -1072,6 +1072,21 @@ A token is unavailable during an active call and retired on release.
 The constructor label and object storage remain stable across callbacks.
 See tint_keep and tint_end for a color sample retained after unlinking.
 
+A retained constructor or child constructor can replace the input string
+with `[bytes,offset,owner,slot]` to carry a structured label. The complete
+packet must fit 8 MiB, contain a NUL-terminated UTF-8 string at the given
+nonnegative byte offset and use a nonzero owner. Bytes before and after
+the string are opaque. The foreign callback receives a stable pointer to
+the string within the copy. The caller is responsible for any additional
+format and extent requirements of the trusted native consumer.
+
+A `label_or_retained` input accepts that exact pointer as `[owner,slot]`
+during construction, normal use and release, even across reentrant calls.
+Otherwise it acts like `retained_key`. Ordinary `retained_key` and
+`dispose_retained` inputs never acquire authority from structured labels.
+Tags end when a constructor fails or the object is released. Neither the
+tag nor the retained bytes transfer ownership to the consumer.
+
 For owner-level removal, append a sixth argument to the constructor event,
 `[address,input,byteSize,flags,probeToken,removeToken]`. Use zero to omit
 either token. The `remove@N` field has signature

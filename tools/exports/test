@@ -699,9 +699,17 @@ static void test_meter(void) {
     assert(meter_releases==4 && meter_counts==2 && meter_gains==3);
 }
 extern int tint_keep(int), tint_end(int), tint_edit(int), tint_shade(int);
+extern int tint_tag(const char *);
+static uintptr_t color_label;
+static void check_color(const char *p){
+    assert(!strcmp(p,"rose") && p[-1]==127 && (unsigned char)p[5]==255);
+    assert(tint_tag(p)==27 && !tint_tag(p+1) && !tint_tag("rose"));
+    assert(palette_index(p)==-1);
+}
 static int tint_releases, tint_writes, tint_removals;
 static int tint_release(void *item) {
     ++tint_releases;
+    if(tint_releases>7)check_color(((struct tint_item *)item)->label);
     const char *label=((struct tint_item *)item)->label;
     assert(!strcmp(label,tint_releases==3 ? "failed" : (tint_releases==5 || tint_releases==6) ? "blue" : "rose"));
     return 12;
@@ -735,9 +743,13 @@ static int tint_remove(void *key,const char *name,int flags) {
 static int tint_make(void *key,const char *label,void *item,int flags,int *actual) {
     static const struct tint_ops ops={1,tint_release,NULL,tint_write,tint_truncate,tint_sync};
     struct tint_item *obj=item;
-    assert(key && !obj->ops && flags>=7 && flags<=13 && flags!=9 && actual && !*actual);
+    assert(key && !obj->ops && flags>=7 && flags<=16 && flags!=14 && flags!=9 && actual && !*actual);
+    if(flags>=15){
+        check_color(label);
+        color_label=(uintptr_t)label;
+    }
     obj->ops=&ops; obj->label=label; *actual=9;
-    return flags==7 ? 39 : flags==11 ? 38 : 0;
+    return flags==7 ? 39 : flags==11 || flags==16 ? 38 : 0;
 }
 extern int tint_link(struct tint *);
 extern int tint_label(int);
@@ -1415,7 +1427,7 @@ int main(void) {
         palette_dispose((const char *)label_get(key,1));
         palette_dispose(child);
         palette_bad_dispose(primary);
-        assert(!palette_drops && palette_index(primary)==0 && palette_index(child)==1);
+        assert(!palette_drops && palette_index(primary)==0 && palette_index(child)==1 && tint_tag(primary)==-2);
         assert(!strcmp(child,"red"));
         palette_dispose(primary);
         assert(palette_drops==1 && palette_owner(other)==&second);
@@ -1497,6 +1509,12 @@ int main(void) {
     assert(!tint_link(&tint) && !tint_keep(13) && !tint_link(NULL));
     assert(tint_shade(0)==-71 && tint_shade(6)==9);
     assert(tint_edit(12)==12 && tint_end(2)==12 && tint_releases==7);
+    assert(!tint_link(&tint));
+    for(int i=17;i<=20;i++)assert(tint_keep(i)==-71);
+    assert(tint_keep(16)==-1 && tint_releases==8 && !tint_tag((const char*)color_label));
+    assert(!tint_keep(15) && !tint_link(NULL));
+    check_color((const char*)color_label);
+    assert(tint_end(2)==12 && tint_releases==9 && !tint_tag((const char*)color_label));
     test_meter();
 }
 C

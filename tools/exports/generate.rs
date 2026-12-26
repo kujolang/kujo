@@ -823,6 +823,10 @@ macro_rules! export_state {
                     inputs.push(format!("label_parent({arg})"));
                     "*const u8"
                 }
+                "label_or_retained" => {
+                    inputs.push(format!("label_or_retained({arg})"));
+                    "*const u8"
+                }
                 "retained_key" => {
                     inputs.push(format!("retained_key({arg})"));
                     "*const u8"

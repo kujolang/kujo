@@ -1634,7 +1634,7 @@ fn invoke_visitors(
         let Some((id, Value::Int(ctx), Value::Array(items))) = event else {
             return if event.is_none() { Some(result) } else { None };
         };
-        if let (Value::Int(token), [Value::Int(owner), Value::Str(input), Value::Int(size), Value::Int(flags), Value::Int(probe), extra @ ..]) =
+        if let (Value::Int(token), [Value::Int(owner), input @ (Value::Str(_) | Value::Array(_)), Value::Int(size), Value::Int(flags), Value::Int(probe), extra @ ..]) =
             (&id, items.as_slice())
         {
             let slot = VISITORS.with(|map| map.borrow().get(token).copied());
@@ -2118,6 +2118,7 @@ struct RetainedOps {
 struct RetainedObject {
     storage: Vec<u128>,
     _label: Vec<u8>,
+    label_offset: usize,
     key: i64,
     create: Scoped,
     size: i64,
@@ -2150,8 +2151,41 @@ impl Drop for PendingLabel {
     fn drop(&mut self) {
         if self.0 != 0 {
             LABEL_PARENTS.with(|links| links.borrow_mut().remove(&self.0));
+            LABEL_TAGS.with(|tags| tags.borrow_mut().remove(&self.0));
         }
     }
+}
+
+// Only exact, live callback label addresses carry an optional application
+// identity. Keep them separate from owned buffer keys and disposal.
+export_state! {
+    static LABEL_TAGS: RefCell<std::collections::BTreeMap<usize, (i64, i64)>> =
+        const { RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+fn label_or_retained(pointer: *const u8) -> Value {
+    match LABEL_TAGS.with(|tags| tags.borrow().get(&(pointer as usize)).copied()) {
+        Some((owner, slot)) => Value::Array(vec![Value::Int(owner), Value::Int(slot)].into()),
+        None => retained_key(pointer),
+    }
+}
+
+fn retained_packet(input: &Value) -> Option<(Vec<u8>, usize, Option<(i64, i64)>)> {
+    if let Value::Str(text) = input {
+        return Some((retained_label(text)?, 0, None));
+    }
+    let Value::Array(fields) = input else { return None };
+    let [Value::Bytes(bytes), Value::Int(at), Value::Int(owner), Value::Int(slot)] =
+        fields.as_slice() else { return None };
+    if bytes.len() > 8_388_608 || *owner == 0 { return None; }
+    let offset = usize::try_from(*at).ok()?;
+    let rest = bytes.get(offset..)?;
+    let end = rest.iter().position(|&b| b == 0)?;
+    std::str::from_utf8(&rest[..end]).ok()?;
+    let mut packet = Vec::new();
+    packet.try_reserve_exact(bytes.len()).ok()?;
+    packet.extend_from_slice(bytes);
+    Some((packet, offset, Some((*owner, *slot))))
 }
 
 fn retained_label(input: &str) -> Option<Vec<u8>> {
@@ -2184,7 +2218,7 @@ fn expand_text(expand: Expand, key: i64, input: &str, size: i64) -> Option<(i32,
 fn retained_create(
     create: Scoped,
     key: i64,
-    input: &str,
+    input: &Value,
     size: i64,
     flags: i64,
     probe: Option<Probe>,
@@ -2199,10 +2233,15 @@ fn retained_create(
         return None;
     }
     let flags = i32::try_from(flags).ok()?;
-    let label = retained_label(input)?;
+    let (label, label_offset, tag) = retained_packet(input)?;
+    let pointer = label[label_offset..].as_ptr();
     let mut pending = PendingLabel(0);
+    if let Some(identity) = tag {
+        pending.0 = pointer as usize;
+        LABEL_TAGS.with(|tags| tags.borrow_mut().insert(pending.0, identity));
+    }
     if parent != 0 {
-        pending.0 = label.as_ptr() as usize;
+        pending.0 = pointer as usize;
         LABEL_PARENTS.with(|links| links.borrow_mut().insert(pending.0, parent));
     }
     let words = (size as usize).div_ceil(16);
@@ -2217,7 +2256,7 @@ fn retained_create(
     // SAFETY: the registered owner, signature and object extent come from
     // the trusted native declaration. The first word starts out null.
     let rc = unsafe {
-        create(key as usize as NativeObject, label.as_ptr().cast(), object, flags, &mut actual)
+        create(key as usize as NativeObject, pointer.cast(), object, flags, &mut actual)
     };
     let table = unsafe { object.cast::<*const RetainedOps>().read() };
     let mut id = 0;
@@ -2230,7 +2269,7 @@ fn retained_create(
                 return None;
             }
         } else {
-            let instance = RetainedObject { storage, _label: label, key, create, size, probe, remove, expand, outputs };
+            let instance = RetainedObject { storage, _label: label, label_offset, key, create, size, probe, remove, expand, outputs };
             RETAINED_OBJECTS.with(|cell| cell.borrow_mut().insert(token, instance));
             pending.0 = 0;
             id = token;
@@ -2252,7 +2291,8 @@ fn retained_action(_ctx: i64, items: &[Value]) -> Option<Value> {
     if action.as_ref() != "release" || !args.is_empty() {
         RETAINED_OBJECTS.with(|cell| cell.borrow_mut().insert(*id, entry));
     } else {
-        let label = entry._label.as_ptr() as usize;
+        let label = entry._label[entry.label_offset..].as_ptr() as usize;
+        LABEL_TAGS.with(|tags| tags.borrow_mut().remove(&label));
         let owner = entry.storage.as_ptr() as usize;
         LABEL_PARENTS.with(|links| {
             links.borrow_mut().retain(|&child, parent| child != label && *parent != owner);
@@ -2317,7 +2357,7 @@ fn retained_invoke(entry: &mut RetainedObject, action: &str, args: &[Value]) -> 
             let sync = unsafe { (*table).sync }?;
             (unsafe { sync(object, i32::try_from(*flags).ok()?) }, Value::Null)
         }
-        ("child" | "child_info" | "linked_child", [Value::Str(name), Value::Int(size), Value::Int(flags)]) if *size >= entry.size => {
+        ("child" | "child_info" | "linked_child", [name @ (Value::Str(_) | Value::Array(_)), Value::Int(size), Value::Int(flags)]) if *size >= entry.size => {
             // Reuse only the verified callbacks retained by this parent.
             // No live registration or new foreign address is required.
             let Value::Array(packet) = retained_create(
