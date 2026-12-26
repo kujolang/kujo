@@ -1004,3 +1004,13 @@ export func paint_reader_close(state,key) {
     if key!=917 { return [state,21,0] }
     return [state,10,1]
 }
+
+// @abi paint_read_label -71 continuations handle byte_source handle named_predicate handle optoutpacket optout32
+export func paint_read_label(state,key,source,input,choose,user,unused,resume,reply) {
+    if resume==null { return [state,[source,key,[[input,4],1]]] }
+    if resume==1 {
+        if reply[0]!=0 { return [state,reply[0],null,0] }
+        return [state,[choose,key,[[user,"blue"],reply[1]]]]
+    }
+    return [state,reply,resume,len(resume)]
+}

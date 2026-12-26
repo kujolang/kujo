@@ -1098,6 +1098,12 @@ int main(void) {
         assert(paint_use_label(&labels,0)==-12 && labels==4);
         paint_set_label(&labels,NULL);
         assert(paint_use_label(&labels,1)==-71 && labels==4);
+        extern int paint_read_label(void*,int(*)(void*,void*,int*),void*,int(*)(void*,const char*),void*,void**,int*);
+        void *tint=NULL;int tint_n=-1;
+        assert(paint_read_label(&calls,provide_paint,&nbytes,choose_label,&labels,&tint,&tint_n)==-12);
+        assert(labels==5 && tint_n==3 && !memcmp(tint,(unsigned char[]){5,0,255},3));
+        paint_release(tint);
+        assert(paint_read_label(&calls,provide_paint,&nbytes,choose_label,&labels,NULL,NULL)==-12 && labels==6);
         int visits=0;
         assert(paint_choose(&visits,choose_label,choose_tint,&visits)==39 && visits==2);
         assert(paint_expired(&visits)==-71 && visits==2);

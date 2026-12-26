@@ -1269,3 +1269,8 @@ and returns [state, status, retire]. Integer 1 releases the callbacks and
 buffers even when reporting a prior failure. Integer 0 keeps them for a
 refused close. No other flag is valid. The paint_reader fixture checks
 owner isolation, rejected close, nonzero final status and token expiry.
+
+Continuation exports may combine scoped name, opaque-object and tagged
+predicates with byte sources and an optional owned packet. paint_read_label
+checks that an input buffer survives a second callback and that signed
+status is preserved when the caller discards the output.

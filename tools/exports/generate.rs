@@ -450,7 +450,7 @@ macro_rules! export_state {
                         "0"
                     } else {
                         assert!(i > 0 && arguments[0] == "handle");
-                        assert_eq!(invoke, "invoke_visitors");
+                        assert!(matches!(invoke, "invoke_vectors" | "invoke_visitors"));
                         "a0 as usize as i64"
                     };
                     let (variant, native) = match ty {
@@ -957,7 +957,7 @@ macro_rules! export_state {
             typed.as_str()
         } else if layout == "ro" {
             assert_eq!(kind, "i32", "packet status");
-            assert!(matches!(invoke, "invoke_once" | "invoke_visitors"));
+            assert!(matches!(invoke, "invoke_once" | "invoke_visitors" | "invoke_vectors"));
             let arg = owned_output.expect("packet destination");
             let count = &outputs[1];
             typed = format!(r#"if {arg}.is_null() || {count}.is_null() {{"outputs:zo"}} else {{"outputs:ro"}}"#);
