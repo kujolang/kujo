@@ -1261,3 +1261,11 @@ previous name predicate, or clears it for a null pointer. Failure leaves
 it intact. A successful forget retires the owner's callbacks. The
 paint_register_label fixture exercises replacement, rejection, clearing
 and stale tokens. Use named_predicate for call-scoped ownership.
+
+Use `out stored_byte_source` to attach a reader to the handle returned by
+a successful constructor. The source token is usable only with the same
+owner in a subsequent continuation. A `forget_if` export takes one handle
+and returns [state, status, retire]. Integer 1 releases the callbacks and
+buffers even when reporting a prior failure. Integer 0 keeps them for a
+refused close. No other flag is valid. The paint_reader fixture checks
+owner isolation, rejected close, nonzero final status and token expiry.

@@ -990,3 +990,17 @@ export func paint_use_label_resume(state,key,answer) { return [state,answer] }
 export func paint_clear_labels(state,key) { return [state,0] }
 // @abi paint_set_label 0 ->void handle stored_named_predicate
 export func paint_set_label(state,key,choose) { return [[choose,state[0]],0] }
+
+// @abi paint_reader_open -71 out stored_byte_source handle
+export func paint_reader_open(state,read,user) { return [[read,user],0,917] }
+// @abi paint_reader_use -71 continuations invalidate
+export func paint_reader_use(state,key,unused,resume,reply) {
+    if resume==null { return [state,[state[0],key,[[state[1],4],1]]] }
+    if reply==[0,bytes([5,0,255])] { return [state,0] }
+    return [state,1]
+}
+// @abi paint_reader_close -71 forget_if
+export func paint_reader_close(state,key) {
+    if key!=917 { return [state,21,0] }
+    return [state,10,1]
+}

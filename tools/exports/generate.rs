@@ -504,6 +504,21 @@ macro_rules! export_state {
                     store+=&format!("if {success} {{if let Some(cb)=cb{i} {{VISITORS.with(|m|m.borrow_mut().insert(token{i}?,(a0 as usize as i64,cb)));}}}}");
                     native
                 }
+                "stored_byte_source" => {
+                    assert!(i == 1 && arguments[0] == "out" && kind == "i32" && invoke == "invoke_once");
+                    prelude += "if a0.is_null() {return None;} let source=a1.map(Registered::ByteSource);let source_token=visitor_token(0,source)?;";
+                    inputs.push("Value::Int(source_token)".to_string());
+                    store += "if code==0 && values[0]!=0 {if let Some(cb)=source {VISITORS.with(|m|m.borrow_mut().insert(source_token,(values[0],cb)));}}";
+                    "Option<ByteSource>"
+                }
+                "forget_if" => {
+                    assert!(i == 0 && arguments.len() == 1 && kind == "i32" && invoke == "invoke_once");
+                    inputs.push("Value::Int(a0 as usize as i64)".into());
+                    outputs.push(arg.clone());
+                    layout.push('f');
+                    store += "if values[0]==1 {VISITORS.with(|m|m.borrow_mut().retain(|_,v|v.0!=a0 as usize as i64));clear_buffers(a0 as usize as i64,true);}";
+                    "*mut std::ffi::c_void"
+                }
                 "forget" => {
                     assert_eq!(i, 0);
                     inputs.push("Value::Int(a0 as usize as i64)".into());
@@ -980,7 +995,7 @@ macro_rules! export_state {
         } else if kind == "owned" && layout == "q" {
             assert_eq!(invoke, "invoke_once", "owned length requires a direct call");
             r#""owned_length""#
-        } else if layout.contains(['i', 'b', 'o', 'q', 'n', 'd']) {
+        } else if layout.contains(['i', 'b', 'o', 'q', 'n', 'd', 'f']) {
             assert_eq!(kind, "i32", "typed outputs require an i32 status");
             assert_eq!(invoke, "invoke_once", "typed outputs require a direct call");
             typed = format!(r#""outputs:{layout}""#);

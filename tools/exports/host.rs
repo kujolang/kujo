@@ -673,6 +673,7 @@ fn typed_outputs(layout: &str, fields: &[Value], commit: impl FnOnce()) -> Optio
                 0
             }
             (b'd', Value::Float(n)) => n.to_bits() as i64,
+            (b'f', Value::Int(n)) if matches!(*n, 0 | 1) => *n,
             (b'n', Value::Null) => -1,
             (b'n', Value::Int(n)) if *n >= 0 => *n,
             (b'o', Value::Null) => i64::MIN,
@@ -1205,7 +1206,10 @@ fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>
     if let (Value::Int(token), [Value::Int(user), Value::Int(capacity)]) = (id, items) {
         let source = CALL_VISITORS.with(|stack| {
             stack.borrow().iter().rev().find(|e| e.0 == *token).map(|e| e.1)
-        });
+        }).or_else(|| VISITORS.with(|map| {
+            let (owner, cb) = map.borrow().get(token).copied()?;
+            if owner == ctx { Some(cb) } else { None }
+        }));
         if let Some(Registered::ByteSource(read)) = source {
             if !(1..=8_388_608).contains(capacity) { return None; }
             let mut count = *capacity as i32;
