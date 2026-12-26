@@ -1,5 +1,7 @@
 # Uncached Linux grep follow-up
 
+See the [full release I/O comparison](grep-release-io.md) for subsequent measurements.
+
 The target is for ordinary Kujo grep to beat both default rawgrep and
 rawgrep with its Fragment Cache disabled on the same two queries as the
 [earlier comparison](rawgrep-comparison.md). No Kujo cache directory,
