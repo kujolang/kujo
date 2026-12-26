@@ -189,7 +189,7 @@ enum Engine {
     },
     Regex {
         matcher: Regex,
-        prefixes: Option<LiteralFinder>,
+        candidates: Option<LiteralFinder>,
         record_local_count: bool,
         matches_terminator: bool,
     },
@@ -338,7 +338,7 @@ impl Matcher {
         // A finite prefix set is required by every match, even in the presence
         // of anchors or Unicode. It can rule out complete records without
         // treating the buffer as a single regex haystack.
-        let prefixes = if options.multiline {
+        let candidates = if options.multiline {
             None
         } else {
             let sequence = Extractor::new().extract(&hir);
@@ -361,10 +361,22 @@ impl Matcher {
                         .map(LiteralFinder::Dictionary)
                 })
         };
-        let record_local_count = prefixes.is_some()
+        let record_local_count = candidates.is_some()
             && hir.properties().look_set().is_empty()
             && hir.properties().minimum_len().is_some_and(|length| length != 0)
             && !hir_may_match_byte(&hir, terminator);
+        // A mandatory suffix can also locate a candidate *record*. It
+        // cannot locate the start of the match, so never enable the count
+        // scanner's prefix-based cursor advance for a suffix.
+        let candidates = candidates.or_else(|| {
+            if options.multiline {
+                return None;
+            }
+            let HirKind::Concat(parts) = hir.kind() else { return None };
+            let HirKind::Literal(tail) = parts.last()?.kind() else { return None };
+            (tail.0.len() >= 2)
+                .then(|| LiteralFinder::Single(memmem::Finder::new(&tail.0).into_owned()))
+        });
         let mut config = Regex::config()
             .line_terminator(if options.multiline { b'\n' } else { terminator })
             .utf8_empty(false)
@@ -377,7 +389,7 @@ impl Matcher {
             .build_from_hir(&hir)
             .map(|matcher| Engine::Regex {
                 matcher,
-                prefixes,
+                candidates,
                 matches_terminator,
                 record_local_count,
             })
@@ -399,14 +411,14 @@ impl Matcher {
     }
 
     fn has_prefilter(&self) -> bool {
-        matches!(&self.engine, Engine::Literals { .. } | Engine::Regex { prefixes: Some(_), .. })
+        matches!(&self.engine, Engine::Literals { .. } | Engine::Regex { candidates: Some(_), .. })
     }
 
     fn candidate_start(&self, input: &[u8]) -> Option<usize> {
         match &self.engine {
             Engine::Literals { matcher, .. } => matcher.first(input).map(|span| span.start),
-            Engine::Regex { prefixes: Some(prefixes), .. } => {
-                prefixes.first(input).map(|span| span.start)
+            Engine::Regex { candidates: Some(candidates), .. } => {
+                candidates.first(input).map(|span| span.start)
             }
             _ => None,
         }
@@ -994,7 +1006,7 @@ pub(super) fn scan_count(
     let anchor = match &matcher.engine {
         Engine::Literals { matcher: LiteralFinder::Single(finder), .. }
         | Engine::Regex {
-            prefixes: Some(LiteralFinder::Single(finder)),
+            candidates: Some(LiteralFinder::Single(finder)),
             record_local_count: true,
             ..
         } => finder.needle().first().copied().filter(u8::is_ascii_uppercase),
@@ -1088,9 +1100,9 @@ pub(super) fn scan_count(
                 _ => {
                     let mut count = 0;
                     let mut cursor = match &matcher.engine {
-                        Engine::Regex { prefixes: Some(LiteralFinder::Single(prefix)), .. }
-                            if complete.len() >= 4096 && stats.matched_lines != 0 =>
-                        {
+                        Engine::Regex {
+                            candidates: Some(LiteralFinder::Single(prefix)), ..
+                        } if complete.len() >= 4096 && stats.matched_lines != 0 => {
                             // A file with no verified matches stays on the
                             // regex engine's own prefilter. Once it hits,
                             // skip later blocks missing the required prefix.
@@ -1455,7 +1467,7 @@ fn scan_lines<
                     continue 'records;
                 }
                 // Only a literal prefilter proves the selected record. A
-                // regex prefix remains a candidate until classified.
+                // regex literal remains a candidate until classified.
                 exact_hit = exact_prefilter;
             }
             if (COALESCE || NUMBERED_ONLY) && exact_hit && buffer.len() - cursor >= 1024 {
@@ -1797,7 +1809,7 @@ mod prefix_tests {
         assert!(matches!(
             &matcher.engine,
             Engine::Regex {
-                prefixes: Some(LiteralFinder::Single(_)),
+                candidates: Some(LiteralFinder::Single(_)),
                 record_local_count: true,
                 ..
             }
@@ -1975,7 +1987,7 @@ mod prefix_tests {
                 assert!(matches!(
                     &matcher.engine,
                     Engine::Regex {
-                        prefixes: Some(LiteralFinder::Single(_)),
+                        candidates: Some(LiteralFinder::Single(_)),
                         record_local_count: true,
                         ..
                     }
@@ -2339,9 +2351,17 @@ mod prefix_tests {
     }
 
     #[test]
-    fn prefix_filter_preserves_selected_records_across_chunks() {
-        let input = b"other\n\xffbad\nfoo 7\nxyz\nfoo 8\r\nfoo 9";
-        for pattern in [r"foo [0-9]", r"\A(foo [0-9])\z", r"xyz|foo [0-9]", r"foo|[0-9]*"] {
+    fn required_literal_filter_preserves_selected_records_across_chunks() {
+        let input = b"other\n\xffbad\nfoo 7\nxyz\nfoo 8\r\nFOO_tail\n0_tail\nA_tail";
+        for pattern in [
+            r"foo [0-9]",
+            r"\A(foo [0-9])\z",
+            r"xyz|foo [0-9]",
+            r"foo|[0-9]*",
+            r"[A-Z]+_tail",
+            r"(?m)^[A-Z]+_tail",
+            r"X|[A-Z]+_tail",
+        ] {
             let matcher = Matcher::compile(
                 &[pattern.into()],
                 &PatternOptions { crlf: true, ..PatternOptions::default() },
