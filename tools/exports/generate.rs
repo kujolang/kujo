@@ -51,6 +51,26 @@ macro_rules! export_state {
     } else {
         println!("use std::thread_local as export_state;");
     }
+    let mut policies = source.lines().filter_map(|s| s.strip_prefix("// @pool_classes "));
+    let mut classes = Vec::new();
+    if let Some(schedule) = policies.next() {
+        assert!(policies.next().is_none(), "one shared pool class schedule");
+        let mut previous = 0;
+        for field in schedule.split_whitespace() {
+            let (limit, step) = field.split_once(':').expect("pool class limit:step");
+            let limit = limit.parse::<usize>().expect("pool class limit");
+            let step = step.parse::<usize>().expect("pool class step");
+            assert!(
+                (8..=4096).contains(&step) && step.is_power_of_two()
+                    && limit > previous && previous % step == 0 && limit % step == 0,
+                "invalid pool class",
+            );
+            classes.push((limit, step));
+            previous = limit;
+        }
+        assert!(!classes.is_empty(), "empty pool class schedule");
+    }
+    println!("const POOL_CLASSES: &[(usize,usize)] = &{classes:?};");
     print!("{}", include_str!("host.rs"));
 
     let mut locks = false;
@@ -151,6 +171,15 @@ macro_rules! export_state {
                 assert!(matches!(kind, "void" | "handle" | "i64"));
             }
             pool_effect = Some(effect);
+        }
+        if fields.clone().next() == Some("classed") {
+            fields.next();
+            assert!(shared && !classes.is_empty(), "missing pool class schedule");
+            pool_effect = Some(match (pool_effect, kind) {
+                (None, "resize") => "class_resize",
+                (Some("pool_reserve"), _) => "class_reserve",
+                _ => panic!("classed requires resize or pool_reserve"),
+            });
         }
         let pool_bound = fields.clone().next() == Some("pool_bound");
         if pool_bound {

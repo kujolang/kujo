@@ -65,6 +65,7 @@ pub fn emit(source: &str) {
             println!("    default: return 0;\n  }}\n}}");
         }
         if args.first() == Some(&"pool_reserve") { args.remove(0); }
+        if args.first() == Some(&"classed") { args.remove(0); }
         let mut params = Vec::new();
         let mut names = Vec::new();
         for (i, t) in args.iter().enumerate() {

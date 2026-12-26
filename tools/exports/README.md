@@ -1319,3 +1319,25 @@ Success moves an already charged block into ordinary caller ownership,
 even under a subsequently lowered bound. The optional sibling slot is
 retired on success. There is no growth or request for a new block on
 handoff. Neither effect bounds VM temporaries or host metadata.
+
+### Opting in to allocator size classes
+
+A shared library may declare one static schedule in its Kujo source, for
+example `// @pool_classes 64:32 256:64`. Only declarations marked
+`->resize classed` or `pool_reserve classed` use it. Limits are increasing,
+inclusive byte counts. Each step must be a power of two from 8 through
+4096 and divide both endpoints of its interval. The last interval ends
+at the final limit. Larger requests use the regular eight-byte step.
+
+On growth, these exports check the existing pool bound using the request
+rounded to eight bytes, after subtracting the previous block's full
+extent. The allocator rounds the admitted request up to the selected
+class step. Its full extent counts immediately for subsequent allocations,
+extent queries and peak usage. A classed allocation can therefore exceed
+the bound by its padding (at most step minus eight bytes). For example,
+under a bound of 8, a fresh 1-byte request with the schedule above gets
+32 bytes, and further growth fails until enough storage is freed. This
+policy is for interoperability with allocators whose usable sizes exceed
+their admission sizes. Use the default strict policy when that overshoot
+is unacceptable. No caller supplies a runtime class, credit or exemption.
+Unmarked calls keep their original eight-byte sizing and bound check.

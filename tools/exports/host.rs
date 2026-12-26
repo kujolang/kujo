@@ -311,8 +311,26 @@ fn owned_extent(address: usize) -> Option<Value> {
 }
 
 fn owned_resize(address: usize, length: i64, initial: Option<&[u8]>) -> Option<i64> {
+    resize_block(address, length, initial, false)
+}
+
+// The strict default admits exactly the charged word count. Classed calls
+// may gain padding only from the validated, compile-time allocation schedule.
+// Always charge the full extent on success, including to future strict calls.
+fn allocation_shape(bytes: usize, classed: bool) -> Option<(usize, usize)> {
+    let request = bytes.checked_add(7)? & !7;
+    let step = if classed {
+        POOL_CLASSES.iter().find(|(limit, _)| request <= *limit).map_or(8, |c| c.1)
+    } else {
+        8
+    };
+    let extent = request.checked_add(step - 1)? & !(step - 1);
+    Some((request, extent / 8))
+}
+
+fn resize_block(address: usize, length: i64, initial: Option<&[u8]>, classed: bool) -> Option<i64> {
     let bytes = usize::try_from(length).ok()?;
-    let words = bytes.checked_add(7)? / 8;
+    let (request, words) = allocation_shape(bytes, classed)?;
     let mut pool = OWNED.lock().ok()?;
     let before = pool.blocks.get(&address).map_or(0, |v| v.len() * 8);
     if words == 0 {
@@ -322,7 +340,8 @@ fn owned_resize(address: usize, length: i64, initial: Option<&[u8]>) -> Option<i
     // Test the growth under the same lock as the allocation. Lowering
     // the bound never invalidates a live block or prevents a shrink.
     let after = pool.bytes.checked_sub(before)?.checked_add(words.checked_mul(8)?)?;
-    if after > pool.bytes && u64::try_from(after).ok()? > pool.bound {
+    let admission = pool.bytes.checked_sub(before)?.checked_add(request)?;
+    if after > pool.bytes && u64::try_from(admission).ok()? > pool.bound {
         return None;
     }
     let mut fresh = Vec::new();
@@ -353,20 +372,22 @@ fn owned_resize(address: usize, length: i64, initial: Option<&[u8]>) -> Option<i
 
 // Private capacity shares the owned allocation budget, but remains
 // unreachable by address until the producer publishes a completed value.
-fn reserve_private(key: i64, n: i64, retire: i64) -> Option<bool> {
+fn reserve_private(key: i64, n: i64, retire: i64, classed: bool) -> Option<bool> {
     let bytes = usize::try_from(n).ok()?;
-    let words = bytes.checked_add(7)? / 8;
+    let (request, words) = allocation_shape(bytes, classed)?;
     if (key == 0 && words > 0) || (retire != 0 && retire == key) {
         return None;
     }
     let mut pool = OWNED.lock().ok()?;
     let before = pool.private.get(&key).map_or(0, |v| v.len() * 8);
-    let after = pool.bytes.checked_sub(before)?.checked_add(words.checked_mul(8)?)?;
+    let remaining = pool.bytes.checked_sub(before)?;
+    let admission = remaining.checked_add(request)?;
+    remaining.checked_add(words.checked_mul(8)?)?;
     let mut data = pool.private.remove(&key).unwrap_or_default();
     pool.bytes -= before;
     pool.retire(retire);
     if words > data.len()
-        && (u64::try_from(after).ok()? > pool.bound
+        && (u64::try_from(admission).ok()? > pool.bound
             || data.try_reserve_exact(words - data.len()).is_err())
     {
         // Destructive growth failure. Publish the producer's error state.
@@ -451,11 +472,11 @@ fn invoke_once(
             host.state = state.clone();
             return Some((*code, Vec::new()));
         }
-        if kind == "pool_reserve" {
+        if matches!(kind, "pool_reserve" | "class_reserve") {
             let [state, Value::Int(code), Value::Int(key), Value::Int(n),
                  failure, Value::Int(error), Value::Int(retire)] = result.as_slice()
             else { return None; };
-            let ok = reserve_private(*key, *n, *retire)?;
+            let ok = reserve_private(*key, *n, *retire, kind == "class_reserve")?;
             host.state = if ok { state } else { failure }.clone();
             return Some((if ok { *code } else { *error }, Vec::new()));
         }
@@ -484,7 +505,7 @@ fn invoke_once(
             host.state = state.clone();
             return Some((ptr, vec![*length]));
         }
-        if kind == "owned" || kind == "resize" {
+        if matches!(kind, "owned" | "resize" | "class_resize") {
             if outputs != 0 {
                 return None;
             }
@@ -498,8 +519,8 @@ fn invoke_once(
                     };
                     owned_resize(0, i64::try_from(src.len()).ok()?.checked_add(1)?, Some(src))?
                 }
-                ("resize", [_, Value::Int(address), Value::Int(length)]) => {
-                    owned_resize(*address as usize, *length, None)?
+                ("resize" | "class_resize", [_, Value::Int(address), Value::Int(length)]) => {
+                    resize_block(*address as usize, *length, None, kind == "class_resize")?
                 }
                 _ => return None,
             };
