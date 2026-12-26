@@ -1,0 +1,18 @@
+assert(run_dir != "", "FACTORY_RUN_DIR is required")
+assert(env("FACTORY_ROOT") != "", "FACTORY_ROOT is required")
+definition := parse_json(read_file(run_dir + "/workflow.json"))
+assert(type(definition["tasks"]) == "array" && len(definition["tasks"]) > 0 && len(definition["tasks"]) <= 32, "Workflow requires 1–32 tasks")
+steps := []
+seen := {}
+for task in definition["tasks"] {
+    task_id := task["id"]
+    assert(factory_id_valid(task_id), "Task ID must use lowercase letters, digits, hyphen, underscore")
+    assert(has_key(seen, task_id) == 0, "Duplicate task ID")
+    dependencies := dict_get_or(task, "dependsOn", [])
+    assert(type(dependencies) == "array", "dependsOn must be an array")
+    for dependency in dependencies { assert(has_key(seen, dependency), "Dependencies must name earlier tasks") }
+    seen[task_id] := true
+    timeout_ms := dict_get_or(task, "timeoutMs", 900000)
+    assert(type(timeout_ms) == "int" && timeout_ms >= 1000 && timeout_ms <= 3600000, "Task timeout must be 1000–3600000 ms")
+    parallel := dict_get_or(task, "parallelSafe", false)
+    assert(type(parallel) == "bool", "parallelSafe must be boolean")
