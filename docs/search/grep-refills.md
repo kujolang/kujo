@@ -1,5 +1,7 @@
 # File reads and worker scheduling in uncached grep
 
+See the [worker time breakdown](grep-read-cost.md) for the retained build.
+
 This follows the [leaf probe](grep-stream-probe.md) on perf/grep-warm.
 The previous release binary is the one measured there (93ffdf14).
 The same 6,255 Linux 7.3 drivers/net C and header files total 151,880,057
