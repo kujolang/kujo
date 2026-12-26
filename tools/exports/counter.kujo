@@ -959,3 +959,10 @@ export func paint_send(state,key,sink,user,unused,resume,status) {
     if resume!=null { count=resume+1 }
     return [state,[sink,key,[[user,bytes([0,255,7])],count]]]
 }
+
+// @abi paint_brush -71 dispatch_status handle object_predicate handle
+export func paint_brush(state,key,choose,user) {
+    if choose==0 { return [state,21] }
+    return [[choose,user],[choose,key,[user,key]]]
+}
+export func paint_brush_resume(state,key,answer) { return [state,answer] }

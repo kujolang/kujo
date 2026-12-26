@@ -1239,3 +1239,9 @@ may read the exact binary span during the callback. The host keeps the
 bytes alive through reentry and forwards the signed status unchanged.
 The token expires on return. paint_send checks repeated delivery, embedded
 zeros, a null callback and a negative stop status.
+
+Use `object_predicate` on a dispatch_status export when the second
+callback argument is an opaque object. Dispatch [token, owner, [user,
+object]]. Both pointer values are borrowed and the callback returns a
+signed int. The paint_brush test checks distinct pointers and null and
+expired callback handling.

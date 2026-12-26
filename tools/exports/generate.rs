@@ -443,7 +443,7 @@ macro_rules! export_state {
                     extra = format!("{arg},ctx{i}");
                     "Option<PairCallback>"
                 }
-                "named_predicate" | "tagged_object" | "byte_sink" => {
+                "named_predicate" | "tagged_object" | "object_predicate" | "byte_sink" => {
                     assert!(i > 0 && arguments[0] == "handle");
                     if ty == "byte_sink" {
                         assert_eq!(invoke, "invoke_vectors");
@@ -452,6 +452,7 @@ macro_rules! export_state {
                     }
                     let (variant, native) = match ty {
                         "named_predicate" => ("NamedPredicate", "Option<NamedPredicate>"),
+                        "object_predicate" => ("ObjectPredicate", "Option<ObjectPredicate>"),
                         "byte_sink" => ("ByteSink", "Option<ByteSink>"),
                         _ => ("TaggedObject", "Option<TaggedObject>"),
                     };
