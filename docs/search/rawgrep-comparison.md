@@ -1,5 +1,8 @@
 # Linux grep comparison on network drivers
 
+See the [uncached follow-up](uncached-linux.md) for a separate evaluation
+of the default search path with all Kujo reuse disabled.
+
 The question was whether Kujo could beat rawgrep with and without its
 Fragment Cache, and separately average under 46 ms. Use the measured
 means for that decision. The 46 ms target came from a previous run on
