@@ -1547,3 +1547,15 @@ the setter has made an independent copy. After publishing the state the
 bridge clears the prior slot, runs its release callback, then releases
 the new input before returning. No release runs with the lease store
 borrowed. The paint_replace fixture checks both orders and final cleanup.
+
+### Signed integer record method
+
+In a linked record declaration, `step@3` takes field 3 as a method with
+the C signature `int (*)(void *, int)`. Its default entry must declare
+`handle i32`. The Kujo registration function receives an opaque token
+(zero for a null method). With `dispatch_status`, return the event
+`[token, record_address, [value]]`. The continuation receives the signed
+result. Dispatch checks the registered owner and the signed 32-bit input
+range. Replacing or unlinking the record retires its previous method.
+The caller keeps the record and callback alive through all in-flight
+calls. See set_shade and adjust_shade in counter.kujo.

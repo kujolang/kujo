@@ -1205,3 +1205,19 @@ export func palette_finish(state,other) {
     if other!=0 { return [state,0,-1] }
     return [state,1,9223372036854775807]
 }
+
+// Apply a signed adjustment through a retained palette record.
+// @entry shade_adjust -99 handle i32
+export func shade_adjust(state,key,value) { return [state,value] }
+// @record SHADE i32:1 link str:shade fn:shade_adjust
+// @abi set_shade -99 node:SHADE:2:step@3 i32
+export func set_shade(state,key,name,base,method,keep) {
+    if keep==0 { return [state,0,[base]] }
+    return [[key,method],0,[base,key]]
+}
+// @abi adjust_shade -99 dispatch_status handle i32
+export func adjust_shade(state,owner,value) {
+    if state[1]==0 { return [state,-98] }
+    return [state,[state[1],owner,[value]]]
+}
+export func adjust_shade_resume(state,owner,value) { return [state,value] }

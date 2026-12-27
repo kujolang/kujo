@@ -32,10 +32,10 @@ else
     if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
     ./build "$d/program.kujo" "$d"
 fi
-for rule in 's/scan_flag slot0 leasez:/scan_flag slot0 lease:/' 's/release_slot handle/release_slot dispatch handle/'; do
+for rule in 's/scan_flag slot0 leasez:/scan_flag slot0 lease:/' 's/release_slot handle/release_slot dispatch handle/' 's@shade_adjust -99 handle i32@shade_adjust -99 handle i64@'; do
     sed "$rule" "$d/program.kujo" >"$d/caption.kujo"
     if "$d/generate" "$d/caption.kujo" >/dev/null 2>"$d/caption.err"; then exit 1; fi
-    grep -Eq 'scan_flag requires|release_slot requires' "$d/caption.err"
+    grep -Eq 'scan_flag requires|release_slot requires|incompatible output method signature' "$d/caption.err"
 done
 for directive in 'lend_managed_pair ink_allowed paint_single_input' 'lend_pair strip_pair_supported paint_single_input' 'lend lend_strip paint_total' 'resolve read_strip missing_export' 'resolve read_strip paint_single_input'; do
     cp "$d/program.kujo" "$d/loan.kujo"
@@ -836,6 +836,9 @@ static int choose_tint(void *ctx,int tag,void *paint){
     ++*(int*)ctx;
     return 39;
 }
+struct shade { int bias; struct shade *next; const char *name; int (*apply)(void *,int); };
+static int adjust(void *p,int n){ return n+((struct shade *)p)->bias; }
+static int subtract_bias(void *p,int n){ return n-((struct shade *)p)->bias; }
 int main(void) {
     check_brush();
     check_swatch();
@@ -1148,6 +1151,16 @@ int main(void) {
     assert(!drop_label(&ended) && ended==1 && drop_label(&ended)==-2);
     assert(paint_memory(owner,0)==buf && !release_brush(&ended));
     assert(!brush_end(owner,end_canvas) && !finish_canvas(owner) && ended==2);
+    extern int set_shade(struct shade *,int),adjust_shade(void *,int);
+    struct shade brush_shade={5,NULL,"brush_shade",adjust};
+    assert(!set_shade(&brush_shade,1) && adjust_shade(&brush_shade,-14)==-9);
+    assert(adjust_shade(NULL,2)==-99);
+    brush_shade.apply=subtract_bias;
+    assert(!set_shade(&brush_shade,1) && adjust_shade(&brush_shade,16)==11);
+    assert(!set_shade(&brush_shade,0) && adjust_shade(&brush_shade,1)==-99);
+    brush_shade.apply=NULL;
+    assert(!set_shade(&brush_shade,1) && adjust_shade(&brush_shade,1)==-98);
+    assert(!set_shade(&brush_shade,0));
     struct ink { int code; struct ink *next; const char *label; };
     extern struct ink *first_ink(void);
     extern int link_ink(struct ink *,int);

@@ -5,6 +5,7 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Linked record exports support a signed integer method with owner checks via `step@N`.
 - Shared exports accept a named callback with three unsigned 32-bit values and an unsigned result.
 - Shared variadic exports can install typed notification callbacks and dispatch formatted events.
 - Shared exports can restore a retained record list using `relink:` without a caller pointer.

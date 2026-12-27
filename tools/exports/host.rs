@@ -1228,6 +1228,7 @@ type Child = unsafe extern "C" fn(NativeObject, *mut NativeObject) -> i32;
 type Number = unsafe extern "C" fn(NativeObject, *mut i64) -> i32;
 type OwnerInt = Number;
 type OwnerReal = unsafe extern "C" fn(NativeObject, *mut f64) -> i32;
+type OwnerStep = unsafe extern "C" fn(NativeObject, i32) -> i32;
 type Field = unsafe extern "C" fn(NativeObject, NativeObject, i32) -> i32;
 type VectorI64 = unsafe extern "C" fn(NativeObject, i32, *mut NativeObject, *mut i64) -> i32;
 type Batch = unsafe extern "C" fn(NativeObject, i32, *const i8, i32, *mut NativeObject) -> i32;
@@ -1313,6 +1314,7 @@ enum Registered {
     Expand(Expand),
     OwnerInt(OwnerInt),
     OwnerReal(OwnerReal),
+    OwnerStep(OwnerStep),
     Poll(Poll),
     Progress(Progress),
     Finalizer(Finalizer),
@@ -1351,6 +1353,7 @@ impl Registered {
             (Self::Expand(a), Self::Expand(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::OwnerInt(a), Self::OwnerInt(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::OwnerReal(a), Self::OwnerReal(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::OwnerStep(a), Self::OwnerStep(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Poll(a), Self::Poll(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Progress(a), Self::Progress(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Filter4(a), Self::Filter4(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1586,6 +1589,14 @@ fn resolve_visitor(token: i64, owner: i64, lookup: Resolver, args: &[Value]) -> 
 }
 
 fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>> {
+    if let (Value::Int(token), [Value::Int(value)]) = (id, items) {
+        let slot = VISITORS.with(|map| map.borrow().get(token).copied());
+        if let Some((owner, Registered::OwnerStep(step))) = slot {
+            if owner != ctx { return None; }
+            let code = unsafe { step(owner as usize as NativeObject, i32::try_from(*value).ok()?) };
+            return Some(Some(Value::Int(i64::from(code))));
+        }
+    }
     if let (Value::Int(token), [Value::Int(user), Value::Int(capacity)]) = (id, items) {
         let source = CALL_VISITORS.with(|stack| {
             stack.borrow().iter().rev().find(|e| e.0 == *token).map(|e| e.1)
@@ -1878,7 +1889,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
         }
         Registered::Child(_) | Registered::Number(_) | Registered::Field(_)
         | Registered::VectorI64(_) | Registered::Batch(_) | Registered::Resolver(_) => return None,
-        Registered::ByteSource(_) | Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
+        Registered::ByteSource(_) | Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::OwnerStep(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::ByteSink(send) => {
             let [Value::Int(user), Value::Bytes(data)] = items else { return None };
             let length = i32::try_from(data.len()).ok()?;
