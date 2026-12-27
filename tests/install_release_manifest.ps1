@@ -274,7 +274,9 @@ try {
         "Write-Utf8NoBom", "Get-UniqueBackupPath", "Get-RepoDir", "Get-RepoRef",
         "Get-CodeloadUrl", "Get-RepoInstallKind", "Get-WindowsTarget", "Verify-Sha256",
         "Expand-ZipArchive", "Test-KujoExecutable", "Publish-KujoBinary",
-        "Install-KujoFromRelease", "Fetch-KujoModules", "Fetch-Repo"
+        "Install-KujoFromRelease", "Fetch-KujoModules", "Fetch-Repo",
+        "Get-CatalogRows", "Test-RowSelected", "Find-CommandPath", "Find-GitBash",
+        "Assert-RequiredDependencies"
     )) {
         Import-InstallerFunction $name
     }
@@ -418,6 +420,113 @@ try {
         Cleanup-InstallTemp
         Assert-True (Test-Path -LiteralPath (Join-Path $kujoRepoDir "Cargo.toml") -PathType Leaf) "Fetch-KujoModules clobbered an existing full source checkout"
         Assert-True ((Get-RepoInstallKind $kujoRepoDir) -ceq "source") "Fetch-KujoModules downgraded .kujo-install-kind from source"
+
+        # 10c. Preflight dependency checks run before modifying an existing installation.
+        $savedFindBash = (Get-Item -Path function:script:Find-GitBash).ScriptBlock
+        $savedFindCmd = (Get-Item -Path function:script:Find-CommandPath).ScriptBlock
+        try {
+            $script:DryRunFlag = $false
+            $script:InstallPackage = ""
+            $script:SelectedGroups = @("core", "operating")
+            $script:RuntimeOnlyFlag = $false
+            $script:InstallSource = $false
+            $script:WithDepsFlag = $false
+            function script:Find-GitBash { return "" }
+            function script:Find-CommandPath([string]$Name) { return "" }
+
+            # Default ecosystem install fails preflight when Git Bash is missing.
+            $missingBashFailed = $false
+            try {
+                Assert-RequiredDependencies
+            } catch {
+                $missingBashFailed = $true
+                Assert-Contains $_.Exception.Message "Git Bash is required for selected shell shims" "missing Git Bash preflight"
+                Assert-Contains $_.Exception.Message "-RuntimeOnly" "missing Git Bash runtime-only hint"
+            }
+            Assert-True $missingBashFailed "default ecosystem preflight unexpectedly passed without Git Bash"
+
+            # -RuntimeOnly succeeds preflight even with no Git Bash, Node, npm, or cargo.
+            $script:RuntimeOnlyFlag = $true
+            Assert-RequiredDependencies
+
+            # -Source requires cargo even with -RuntimeOnly.
+            $script:InstallSource = $true
+            $missingCargoFailed = $false
+            try {
+                Assert-RequiredDependencies
+            } catch {
+                $missingCargoFailed = $true
+                Assert-Contains $_.Exception.Message "required command not found: cargo" "missing cargo preflight"
+            }
+            Assert-True $missingCargoFailed "-Source preflight unexpectedly passed without cargo"
+
+            # Showcases profile requires Node.js for intake.js shim.
+            $script:InstallSource = $false
+            $script:RuntimeOnlyFlag = $false
+            $script:SelectedGroups = @("showcases")
+            function script:Find-GitBash { return "C:\Git\bin\bash.exe" }
+            $missingNodeFailed = $false
+            try {
+                Assert-RequiredDependencies
+            } catch {
+                $missingNodeFailed = $true
+                Assert-Contains $_.Exception.Message "Node.js is required for selected shims (intake)" "missing node preflight"
+            }
+            Assert-True $missingNodeFailed "showcases preflight unexpectedly passed without node.exe"
+
+            # -WithDeps on showcases requires npm.
+            $script:WithDepsFlag = $true
+            function script:Find-CommandPath([string]$Name) {
+                if ($Name -eq "node.exe") { return "C:\Node\node.exe" }
+                return ""
+            }
+            $missingNpmFailed = $false
+            try {
+                Assert-RequiredDependencies
+            } catch {
+                $missingNpmFailed = $true
+                Assert-Contains $_.Exception.Message "required command not found: npm" "missing npm preflight"
+            }
+            Assert-True $missingNpmFailed "-WithDeps showcases preflight unexpectedly passed without npm"
+        } finally {
+            Set-Item -Path function:script:Find-GitBash -Value $savedFindBash
+            Set-Item -Path function:script:Find-CommandPath -Value $savedFindCmd
+        }
+
+        # End-to-end preflight check: running install.ps1 with missing Git Bash must abort
+        # before touching an existing kujo.exe, install.json, or sources directory.
+        $preflightPrefix = Join-Path $tempRoot "preflight-root"
+        $preflightBin = Join-Path $tempRoot "preflight-bin"
+        New-Item -ItemType Directory -Path $preflightPrefix -Force | Out-Null
+        New-Item -ItemType Directory -Path $preflightBin -Force | Out-Null
+        $preflightExe = Join-Path $preflightBin "kujo.exe"
+        $preflightReceipt = Join-Path $preflightPrefix "install.json"
+        [IO.File]::WriteAllText($preflightExe, "existing preflight executable", $utf8NoBom)
+        [IO.File]::WriteAllText($preflightReceipt, '{"existing":true}', $utf8NoBom)
+
+        $noBashInstaller = [IO.File]::ReadAllText($installerPath).Replace(
+            "function Find-GitBash {",
+            "function Find-GitBash { return `"`" } # shadowed`nfunction Find-GitBash-Unused {"
+        )
+        $noBashScriptPath = Join-Path $tempRoot "install-no-bash.ps1"
+        [IO.File]::WriteAllText($noBashScriptPath, $noBashInstaller, $utf8NoBom)
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $powerExe
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.CreateNoWindow = $true
+        $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File " + (Quote-ProcessArgument $noBashScriptPath) +
+            " -NoModifyPath -Prefix " + (Quote-ProcessArgument $preflightPrefix) +
+            " -BinDir " + (Quote-ProcessArgument $preflightBin)
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        $pfOut = $proc.StandardOutput.ReadToEnd() + "`n" + $proc.StandardError.ReadToEnd()
+        $proc.WaitForExit()
+        Assert-True ($proc.ExitCode -ne 0) "missing-Git-Bash install unexpectedly succeeded: $pfOut"
+        Assert-Contains $pfOut "Git Bash is required for selected shell shims" "end-to-end preflight error"
+        Assert-True ([IO.File]::ReadAllText($preflightExe) -eq "existing preflight executable") "preflight failure modified existing kujo.exe"
+        Assert-True ([IO.File]::ReadAllText($preflightReceipt) -eq '{"existing":true}') "preflight failure modified existing install.json"
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $preflightPrefix "sources"))) "preflight failure created sources directory"
     } finally {
         Set-Item -Path function:script:Test-KujoExecutable -Value $savedVerifier
         $env:TEMP = $savedTemp

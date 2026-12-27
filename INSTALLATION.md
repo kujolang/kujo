@@ -36,9 +36,22 @@ for profile contents and pinned multi-repository installs.
 ## Windows (PowerShell)
 
 On Windows x64, use the native PowerShell installer. It verifies the SHA-256
-checksum of `kujo-v1.11.0-windows-x64.zip`, publishes `kujo.exe` without
-requiring Bash, installs `.cmd` shims for ecosystem tools, and updates the User
-`PATH` idempotently (no administrator privileges needed):
+checksum of `kujo-v1.11.0-windows-x64.zip`, publishes `kujo.exe` atomically,
+checks required prerequisites before modifying an existing installation, and
+updates the User `PATH` idempotently (no administrator privileges needed).
+
+For a **Bash-free runtime-only install** (`kujo.exe` only, no ecosystem repos or
+command shims):
+
+```powershell
+$env:KUJO_RUNTIME_ONLY = "1"; irm https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 | iex
+kujo --version
+kujo doctor --json
+```
+
+For the **full default ecosystem install** (`kujo.exe`, Kennel, and the core
+toolset — requires **Git Bash** from Git for Windows for shell-backed `.cmd`
+shims such as `spec`, `packwrite`, `runledger`, and `changebucket`):
 
 ```powershell
 irm https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 | iex

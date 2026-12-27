@@ -32,9 +32,21 @@ Use `--prefix` and `--bin-dir` to change these locations. Use a release tag or c
 ### Windows (native PowerShell)
 
 [`install.ps1`](../install.ps1) is the native Windows counterpart to `install.sh`.
-It supports Windows PowerShell 5.1 and PowerShell 7+, runs without Bash, and
-mirrors the same profiles, pinned ref validation, release manifest rules, and
-checksum-verified runtime install:
+It supports Windows PowerShell 5.1 and PowerShell 7+, checks required
+dependencies before modifying an existing installation, and mirrors the same
+profiles, pinned ref validation, release manifest rules, and checksum-verified
+runtime install.
+
+For a Bash-free runtime-only install (`kujo.exe` only):
+
+```powershell
+$env:KUJO_RUNTIME_ONLY = "1"; irm https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 | iex
+```
+
+For the default ecosystem install (requires Git Bash from Git for Windows for
+shell-backed `.cmd` shims such as `spec`, `packwrite`, `runledger`, and
+`changebucket`; optional profiles with `.js` entrypoints or `-WithDeps` also
+require Node.js/npm):
 
 ```powershell
 irm https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 | iex

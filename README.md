@@ -40,7 +40,17 @@ export PATH="$HOME/.local/bin:$PATH"
 kujo --version
 ```
 
-On Windows x64, use the native PowerShell installer (no Bash required):
+On Windows x64, use the native PowerShell installer. For a Bash-free
+runtime-only install (`kujo.exe` only):
+
+```powershell
+$env:KUJO_RUNTIME_ONLY = "1"; irm https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 | iex
+kujo --version
+```
+
+For the full default ecosystem install on Windows (requires Git Bash from Git
+for Windows for shell-backed command shims such as `spec`, `packwrite`,
+`runledger`, and `changebucket`):
 
 ```powershell
 irm https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 | iex

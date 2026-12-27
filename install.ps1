@@ -516,11 +516,17 @@ function Install-KujoFromRelease([string]$ReleaseTag, [bool]$AllowUnavailable) {
     return $extractedExe
 }
 
+function Find-CommandPath([string]$Name) {
+    $cmd = Get-Command $Name -ErrorAction SilentlyContinue
+    if ($null -eq $cmd) { return "" }
+    return $cmd.Source
+}
+
 function Install-KujoFromSource {
     Fetch-Repo "kujo"
     $selectedRef = Get-RepoRef "kujo"
-    $cargo = Get-Command cargo -ErrorAction SilentlyContinue
-    if ($null -eq $cargo) {
+    $cargo = Find-CommandPath "cargo"
+    if ([string]::IsNullOrEmpty($cargo)) {
         Die "required command not found: cargo (Windows source builds require the Rust MSVC toolchain, Visual Studio C++ Build Tools, and Perl such as Strawberry Perl for vendored OpenSSL)"
     }
     Log "building Kujo from source at ref $selectedRef"
@@ -668,8 +674,8 @@ function Make-ShellShim([string]$CommandName, [string]$Repo, [string]$Entrypoint
     $lines.Add("setlocal")
     $lines.Add("cd /d `"$sourceDir`"")
     if ($Entrypoint -match '\.js$') {
-        $node = Get-Command node.exe -ErrorAction SilentlyContinue
-        if ($null -eq $node) { Die "Node.js is required for the $CommandName shim; install Node.js or use -RuntimeOnly" }
+        $node = Find-CommandPath "node.exe"
+        if ([string]::IsNullOrEmpty($node)) { Die "Node.js is required for the $CommandName shim; install Node.js or use -RuntimeOnly" }
         $lines.Add("`"node`" `"$entryWindows`" %*")
     } else {
         $bash = Find-GitBash
@@ -773,14 +779,52 @@ function Install-Entry($Row) {
     }
 }
 
+function Assert-RequiredDependencies {
+    # Validate required local tools before downloading or modifying any existing installation.
+    if ($Script:DryRunFlag) { return }
+    if ($Script:InstallSource) {
+        if ([string]::IsNullOrEmpty((Find-CommandPath "cargo"))) {
+            Die "required command not found: cargo (Windows source builds require the Rust MSVC toolchain, Visual Studio C++ Build Tools, and Perl such as Strawberry Perl for vendored OpenSSL)"
+        }
+    }
+    if ($Script:RuntimeOnlyFlag) { return }
+
+    $bashShims = New-Object 'System.Collections.Generic.List[string]'
+    $nodeShims = New-Object 'System.Collections.Generic.List[string]'
+    $npmDepRepos = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($row in (Get-CatalogRows)) {
+        if (-not (Test-RowSelected $row)) { continue }
+        if ($row.Repo -eq "kujo") { continue }
+        if ($row.Kind -eq "shell") {
+            if ($row.Entrypoint -match '\.js$') {
+                if (-not $nodeShims.Contains($row.Command)) { $nodeShims.Add($row.Command) }
+            } else {
+                if (-not $bashShims.Contains($row.Command)) { $bashShims.Add($row.Command) }
+            }
+        }
+        if ($Script:WithDepsFlag -and ($row.Repo -in @("ai-chat", "intake", "site-kit", "crud-api"))) {
+            if (-not $npmDepRepos.Contains($row.Repo)) { $npmDepRepos.Add($row.Repo) }
+        }
+    }
+    if ($bashShims.Count -gt 0 -and [string]::IsNullOrEmpty((Find-GitBash))) {
+        Die "Git Bash is required for selected shell shims ($($bashShims -join ', ')); install Git for Windows or re-run with -RuntimeOnly (or `$env:KUJO_RUNTIME_ONLY='1') for a Bash-free install"
+    }
+    if ($nodeShims.Count -gt 0 -and [string]::IsNullOrEmpty((Find-CommandPath "node.exe"))) {
+        Die "Node.js is required for selected shims ($($nodeShims -join ', ')); install Node.js or re-run with -RuntimeOnly"
+    }
+    if ($npmDepRepos.Count -gt 0 -and [string]::IsNullOrEmpty((Find-CommandPath "npm"))) {
+        Die "required command not found: npm (needed for -WithDeps on $($npmDepRepos -join ', '))"
+    }
+}
+
 function Install-OptionalDependencies([string]$Repo) {
     if (-not $Script:WithDepsFlag) { return }
     # Match install.sh allowlist: only showcase repos with Node dependencies.
     if ($Repo -notin @("ai-chat", "intake", "site-kit", "crud-api")) { return }
     if ($Script:DryRunFlag) { Log "would install optional dependencies for $Repo"; return }
     $sourceDir = Get-RepoDir $Repo
-    $npm = Get-Command npm -ErrorAction SilentlyContinue
-    if ($null -eq $npm) { Die "required command not found: npm" }
+    $npm = Find-CommandPath "npm"
+    if ([string]::IsNullOrEmpty($npm)) { Die "required command not found: npm" }
     $target = $sourceDir
     if ($Repo -eq "crud-api") { $target = Join-Path $sourceDir "frontend" }
     $lockFile = Join-Path $target "package-lock.json"
@@ -909,6 +953,7 @@ Point an agent at the ecosystem guide:
 
 try {
     if (-not (Resolve-Options)) { return }
+    Assert-RequiredDependencies
     Install-Kujo
     if (-not $Script:RuntimeOnlyFlag) {
         $seenEntries = @{}
