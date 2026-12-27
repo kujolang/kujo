@@ -27,6 +27,12 @@ fn main() {
     if env::args().nth(2).as_deref() == Some("--variadic") {
         return variadic::emit(&source);
     }
+    // The same declaration may be referenced by many ABI and guard entries.
+    // Anchor on the exact, unindented prefix and require the opening paren.
+    let exports: std::collections::BTreeSet<&str> = source
+        .lines()
+        .filter_map(|s| s.strip_prefix("export func ")?.split_once('(').map(|(name, _)| name))
+        .collect();
     let mut helper = false;
     println!("const SOURCE: &str = {source:?};");
     let shared = source.lines().any(|line| line == "// @shared");
@@ -81,7 +87,7 @@ macro_rules! export_state {
         let selector = parts.next().expect("guard selector");
         assert!(shared, "guard requires a shared export");
         assert!(selector.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'));
-        assert!(source.lines().any(|s| s.starts_with(&format!("export func {selector}("))));
+        assert!(exports.contains(selector));
         let mut retire = false;
         let mut slots = Vec::new();
         for token in parts {
@@ -111,9 +117,9 @@ macro_rules! export_state {
         for spec in source.lines().filter_map(|s| s.strip_prefix(prefix)) {
             let mut words = spec.split_whitespace();
             let fun = words.next().expect("loan selector");
-            assert!(source.lines().any(|s| s.starts_with(&format!("export func {fun}("))));
+            assert!(exports.contains(fun));
             if prefix == "// @resolve " {
-                assert!(source.lines().any(|s| s.starts_with(&format!("export func {fun}_resume("))));
+                assert!(exports.contains(format!("{fun}_resume").as_str()));
             }
             assert!(words.clone().next().is_some());
             for name in words { assert!(map.insert(name,fun).is_none(), "duplicate loan selector"); }
@@ -144,7 +150,7 @@ macro_rules! export_state {
             name.starts_with(|c: char| c.is_ascii_alphabetic())
                 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         );
-        assert!(source.lines().any(|s| s.starts_with(&format!("export func {name}("))));
+        assert!(exports.contains(name));
         let failure = fields.next().unwrap().parse::<i32>().unwrap();
         let kind = fields.clone().next().and_then(|t| t.strip_prefix("->")).unwrap_or("i32");
         if fields.clone().next().is_some_and(|t| t.starts_with("->")) {
@@ -261,14 +267,14 @@ macro_rules! export_state {
         if force_status || fields.clone().next() == Some("dispatch") {
             fields.next();
             invoke = "invoke_visitors";
-            assert!(source.lines().any(|s| s.starts_with(&format!("export func {name}_resume("))));
+            assert!(exports.contains(format!("{name}_resume").as_str()));
         }
         if fields.clone().next() == Some("synchronize") {
             fields.next();
             assert!(shared && invoke == "invoke_once", "synchronize requires a shared direct export");
             assert!(matches!(kind, "i32" | "i64" | "void" | "handle"));
             assert!(fields.clone().all(|t| matches!(t, "handle" | "i32" | "i64")));
-            assert!(source.lines().any(|s| s.starts_with(&format!("export func {name}_resume("))));
+            assert!(exports.contains(format!("{name}_resume").as_str()));
             if !locks {
                 print!("{}", include_str!("synchronize.rs"));
                 locks = true;
@@ -479,9 +485,7 @@ macro_rules! export_state {
                         assert!(shared && !dispatch && kind == "i32");
                         store += "if code == 0 { publish_code_notice(pending_notice); }";
                     }
-                    assert!(source
-                        .lines()
-                        .any(|s| s.starts_with(&format!("export func {name}_types("))));
+                    assert!(exports.contains(format!("{name}_types").as_str()));
                     if !helper {
                         print!("{}", include_str!("variadic_host.rs"));
                         helper = true;
@@ -788,7 +792,7 @@ macro_rules! export_state {
                     assert_eq!(i + 1, arguments.len());
                     assert_eq!(invoke, "invoke_once");
                     assert!(arguments[..i].iter().all(|s| matches!(*s, "i32" | "out32" | "out64" | "optout32" | "optcount64")));
-                    assert!(source.lines().any(|s| s.starts_with(&format!("export func {name}_reset("))));
+                    assert!(exports.contains(format!("{name}_reset").as_str()));
                     gather = format!(r#"let mut args=args;
                         let (mask, _) = invoke_once("{name}_reset", args.clone(), 0, "i64", None)?;
                         args.push(owned_sample(mask)?);"#);

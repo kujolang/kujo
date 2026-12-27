@@ -32,6 +32,13 @@ else
     if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
     ./build "$d/program.kujo" "$d"
 fi
+# Exact declaration checks must not accept a prefix, indentation, or a
+# reference from an unrelated comment in place of an exported function.
+for decl in "export func adjust_shade_resume_extra(" " export func adjust_shade_resume(" "// export func adjust_shade_resume("; do
+    sed "s|^export func adjust_shade_resume(|$decl|" "$d/program.kujo" >"$d/absent.kujo"
+    if "$d/generate" "$d/absent.kujo" >/dev/null 2>"$d/absent.err"; then exit 1; fi
+    grep -q "assertion failed" "$d/absent.err"
+done
 for rule in 's/scan_flag slot0 leasez:/scan_flag slot0 lease:/' 's/release_slot handle/release_slot dispatch handle/' 's@shade_adjust -99 handle i32@shade_adjust -99 handle i64@'; do
     sed "$rule" "$d/program.kujo" >"$d/caption.kujo"
     if "$d/generate" "$d/caption.kujo" >/dev/null 2>"$d/caption.err"; then exit 1; fi
