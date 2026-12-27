@@ -91,7 +91,9 @@ function Invoke-InstallExpectSuccess([string[]]$InstallerArgs, [hashtable]$EnvOv
 function Invoke-InstallExpectFailure([string[]]$InstallerArgs, [string]$Needle, [hashtable]$EnvOverrides = @{}) {
     $result = Invoke-Installer -InstallerArgs $InstallerArgs -EnvOverrides $EnvOverrides
     Assert-True ($result.ExitCode -ne 0) ("expected non-zero exit for '$Needle': $($result.Output)")
-    Assert-Contains $result.Output $Needle "failure output for $($InstallerArgs -join ' ')"
+    # PowerShell 7 can wrap a thrown message across multiple display lines.
+    $message = $result.Output -replace '\r?\n\s*\|\s+', ' '
+    Assert-Contains $message $Needle "failure output for $($InstallerArgs -join ' ')"
     return $result.Output
 }
 
