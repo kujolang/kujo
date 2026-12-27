@@ -256,8 +256,10 @@ unaligned reads, explicit lengths, internal zeros and replacement releases.
 
 A nullable `pair_bytes` registration accepts a callback of type
 `int(void*, int, const void*, int, const void*)`. Dispatch with
-`[state,[token,continuation,[user,left,right]]]` and two Kujo strings.
-Each length counts UTF-8 bytes, including embedded zero bytes. Pointers
+`[state,[token,continuation,[user,left,right]]]` and two Kujo strings
+or two byte buffers. Mixed pairs are rejected. Lengths count UTF-8 bytes
+for strings and raw bytes for buffers, including embedded zeros. Both
+addresses are even and non-null, including for empty inputs. Pointers
 remain valid only during this call, including nested calls. The resume
 function receives the signed C result. See the swatch matcher in
 `counter.kujo` and `test` for registration, reentry and removal.

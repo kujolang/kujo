@@ -301,6 +301,14 @@ extern int next_color(void*,const char*,int,void**,const char**);
 extern int next_ink(const char*,int,const char*,int,const char**);
 extern int set_matcher(void*,int(*)(void*,int,const void*,int,const void*));
 extern int match_swatches(void*);
+extern int match_pigments(void*,int);
+static int compare_pigment_bytes(void *owner,int n,const void *a,int m,const void *b) {
+    const unsigned char packed[]={255,0,128,1};
+    assert(owner==(void*)42 && a && b && !((uintptr_t)a%2) && !((uintptr_t)b%2));
+    assert(n==3 && (m==0 || m==4) && scale(2.5)==5.0);
+    assert(!memcmp(a,packed,n) && !memcmp(b,packed,m));
+    return 20+m;
+}
 static int match(void *owner,int n,const void *a,int m,const void *b) {
     assert(owner==(void*)42 && n==6 && m==0 && b);
     assert(scale(2.5)==5.0);
@@ -1122,6 +1130,8 @@ int main(void) {
     assert(filter_ink(owner,sample_ink,2)==-17 && ink_calls==2);
     assert(!release_brush(owner));
     assert(!set_matcher(owner,match) && match_swatches(owner)==-17);
+    assert(!set_matcher(owner,compare_pigment_bytes) && match_pigments(owner,0)==20);
+    assert(match_pigments(owner,1)==24 && match_pigments(owner,2)==-1);
     assert(!set_matcher(owner,NULL) && match_swatches(owner)==-2 && !release_brush(owner));
     int labels=0;
     assert(try_label(owner,&labels,reject_label,0)==-3 && labels==1);

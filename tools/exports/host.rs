@@ -1811,16 +1811,35 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
         }))?;
     let callback = match callback {
         Registered::PairBytes(compare) => {
-            let [Value::Int(user), Value::Str(a), Value::Str(b)] = items else { return None };
-            // Owned strings remain live across re-entry. Supply byte counts,
-            // so interior NULs and empty spans need no sentinel handling.
+            let [Value::Int(user), a, b] = items else { return None };
+            let (a, b): (&[u8], &[u8]) = match (a, b) {
+                (Value::Str(a), Value::Str(b)) => (a.as_bytes(), b.as_bytes()),
+                (Value::Bytes(a), Value::Bytes(b)) => (a, b),
+                _ => return None,
+            };
+            // Keep input owners live across re-entry. Vec<u8> doesn't promise
+            // even alignment, and its empty dangling address may be odd.
+            fn aligned(data: &[u8], copy: &mut Vec<u16>) -> *const std::ffi::c_void {
+                if data.is_empty() {
+                    return (&0u16 as *const u16).cast();
+                }
+                if data.as_ptr().align_offset(2) == 0 {
+                    return data.as_ptr().cast();
+                }
+                copy.extend(data.chunks(2).map(|pair| {
+                    u16::from_ne_bytes([pair[0], pair.get(1).copied().unwrap_or(0)])
+                }));
+                copy.as_ptr().cast()
+            }
+            let (n, m) = (i32::try_from(a.len()).ok()?, i32::try_from(b.len()).ok()?);
+            let (mut left, mut right) = (Vec::new(), Vec::new());
             let status = unsafe {
                 compare(
                     *user as usize as *mut _,
-                    i32::try_from(a.len()).ok()?,
-                    a.as_ptr().cast(),
-                    i32::try_from(b.len()).ok()?,
-                    b.as_ptr().cast(),
+                    n,
+                    aligned(a, &mut left),
+                    m,
+                    aligned(b, &mut right),
                 )
             };
             return Some(Some(i64::from(status)));

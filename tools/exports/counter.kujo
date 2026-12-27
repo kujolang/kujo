@@ -236,6 +236,16 @@ export func match_swatches(previous,key) {
 }
 export func match_swatches_resume(previous,key,result) { return [previous,result] }
 
+// @abi match_pigments -1 dispatch_status handle i32
+export func match_pigments(previous,key,mode) {
+    if previous==0 { return [previous,-2] }
+    mut right:=bytes([])
+    if mode==1 { right=bytes([255,0,128,1]) }
+    if mode==2 { return [previous,[previous,key,[key,bytes([1]),""]]] }
+    return [previous,[previous,key,[key,bytes([255,0,128]),right]]]
+}
+export func match_pigments_resume(previous,key,result) { return [previous,result] }
+
 // @abi canvas_label -1 handle handle destructor
 export func canvas_label(previous,key,data,callback) {
     return [[key,data,callback],0]
