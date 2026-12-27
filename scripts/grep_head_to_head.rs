@@ -2,7 +2,7 @@
 use std::{
     env, fs,
     io::{BufRead, BufReader},
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::Path,
     process::{Command, Stdio},
     time::Instant,
@@ -39,6 +39,14 @@ fn command(id: usize, args: &[String], pattern: &str, cache: &Path) -> Command {
     }
     cmd.args(["-n", pattern, &args[5]]);
     cmd
+}
+
+// Some tools retain auxiliary state even with their search cache off.
+// Give every invocation a new private home before starting its timer.
+fn isolate_home(cmd: &mut Command, root: &Path, index: usize) {
+    let home = root.join(index.to_string());
+    fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+    cmd.env("HOME", &home).env("XDG_CACHE_HOME", home.join(".cache"));
 }
 
 fn records(mut cmd: Command, raw: bool) -> Vec<Vec<u8>> {
@@ -111,10 +119,24 @@ fn main() {
     assert!(runs > 0);
     let require_win = env::var_os("REQUIRE_WIN").is_some_and(|s| s == "1");
     assert!(!require_win || uncached, "REQUIRE_WIN=1 requires --uncached");
+    let homes = env::var_os("GREP_BENCH_FRESH_HOMES").map(std::path::PathBuf::from);
+    if let Some(root) = &homes {
+        assert!(uncached && root.is_absolute(), "fresh homes need --uncached and an absolute path");
+        fs::DirBuilder::new().mode(0o700).create(root).unwrap();
+        eprintln!("using a new HOME and XDG_CACHE_HOME for each process");
+    }
+    let mut invocation = 0;
     let mut won = true;
     println!("pattern,run,tool,ms");
     for pattern in ["TODO", "[A-Z]+_SUSPEND"] {
-        let make = |id| command(id, &args, pattern, cache);
+        let mut make = |id| {
+            let mut cmd = command(id, &args, pattern, cache);
+            if let Some(root) = &homes {
+                isolate_home(&mut cmd, root, invocation);
+                invocation += 1;
+            }
+            cmd
+        };
         let mut session = None;
         if !uncached {
             let start = Instant::now();
@@ -164,6 +186,16 @@ fn main() {
                     samples[id].push(ms);
                     println!("{pattern},{},{},{ms:.6}", round - 4, LABELS[id]);
                 }
+            }
+        }
+        if uncached {
+            // Check the result after the timed runs as well as on first use.
+            for &id in ids {
+                assert!(
+                    records(make(id), id >= 5) == expected,
+                    "post-run mismatch {} {pattern}",
+                    LABELS[id]
+                );
             }
         }
         if let Some(mut watcher) = session {
@@ -241,4 +273,24 @@ fn median_uses_both_middle_samples_for_even_runs() {
     assert_eq!(median(&[3.0]), 3.0);
     assert_eq!(median(&[1.0, 2.0, 8.0]), 2.0);
     assert_eq!(median(&[1.0, 2.0, 8.0, 17.0]), 5.0);
+}
+
+#[test]
+fn fresh_homes_separate_processes_and_cache_directories() {
+    let root = env::temp_dir().join(format!("grep-home-test-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+    for index in 0..2 {
+        let mut cmd = Command::new("grep");
+        isolate_home(&mut cmd, &root, index);
+        let home = root.join(index.to_string());
+        let vars: std::collections::HashMap<_, _> = cmd.get_envs().collect();
+        assert_eq!(vars[std::ffi::OsStr::new("HOME")], Some(home.as_os_str()));
+        assert_eq!(
+            vars[std::ffi::OsStr::new("XDG_CACHE_HOME")],
+            Some(home.join(".cache").as_os_str())
+        );
+        assert_eq!(home.metadata().unwrap().permissions().mode() & 0o077, 0);
+        assert!(home.read_dir().unwrap().next().is_none());
+    }
+    fs::remove_dir_all(root).unwrap();
 }
