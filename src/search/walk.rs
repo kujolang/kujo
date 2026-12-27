@@ -402,6 +402,9 @@ where
         let mut walk = builder.parallel_streaming(true).build_parallel();
         walk.filter_linux_leaf_types([rustix::fs::FileType::RegularFile]);
         walk.linux_leaf_parts();
+        if matches!(schedule, Schedule::Streaming(Some(_))) {
+            walk.linux_seed_workers();
+        }
         walk.visit_with_caller(&mut visitors);
         return Ok(());
     }
@@ -632,6 +635,48 @@ mod tests {
                 (root.join("nested/late"), late)
             ]
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn streaming_wide_root_visits_mixed_entries_once_after_ignore_filtering() {
+        use crate::search::{Matcher, PatternOptions};
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let matcher = Matcher::compile(&["needle".into()], &PatternOptions::default()).unwrap();
+        for i in 0..12 {
+            fixture(root, &format!("file{i}"), "needle").unwrap();
+            fixture(root, &format!("d{i}/hit"), "needle").unwrap();
+        }
+        for kept in [0, 2, 12] {
+            let rules = (kept..12).map(|i| format!("/d{i}/\n")).collect::<String>();
+            fixture(root, ".ignore", &rules).unwrap();
+            let mut expected = (0..12).map(|i| root.join(format!("file{i}"))).collect::<Vec<_>>();
+            expected.extend((0..kept).map(|i| root.join(format!("d{i}/hit"))));
+            expected.sort();
+            let seen = std::sync::Mutex::new(Vec::new());
+            walk_parallel(
+                &[root.to_owned()],
+                &WalkOptions { ignore_parent: false, ..Default::default() },
+                4,
+                Schedule::Streaming(Some(&matcher)),
+                || false,
+                || {
+                    |item| {
+                        let TreeTask::Opened(file, input) = item.unwrap() else {
+                            panic!("expected leaf")
+                        };
+                        input.unwrap();
+                        seen.lock().unwrap().push(file.path);
+                        WalkState::Continue
+                    }
+                },
+            )
+            .unwrap();
+            let mut paths = seen.into_inner().unwrap();
+            paths.sort();
+            assert_eq!(paths, expected);
+        }
     }
 
     #[cfg(target_os = "linux")]

@@ -895,6 +895,8 @@ impl WalkBuilder {
             leaf_parts: false,
             #[cfg(target_os = "linux")]
             batch_workers: false,
+            #[cfg(target_os = "linux")]
+            seed_workers: false,
             streaming: self.streaming,
         }
     }
@@ -1783,6 +1785,8 @@ pub struct WalkParallel {
     leaf_parts: bool,
     #[cfg(target_os = "linux")]
     batch_workers: bool,
+    #[cfg(target_os = "linux")]
+    seed_workers: bool,
     streaming: bool,
 }
 
@@ -1846,6 +1850,13 @@ impl WalkParallel {
     #[cfg(target_os = "linux")]
     pub fn linux_leaf_parts(&mut self) {
         self.leaf_parts = true;
+    }
+
+    /// For unordered streaming searches, give peers independent directories
+    /// from an already buffered root before scanning expensive leaves.
+    #[cfg(target_os = "linux")]
+    pub fn linux_seed_workers(&mut self) {
+        self.seed_workers = true;
     }
 
     /// Defer peers for streaming consumers that can process small branches
@@ -1993,7 +2004,9 @@ impl WalkParallel {
         if self.streaming && self.leaf_parts && stack.len() == 1 {
             let caller = make_worker(WorkerStack::Serial(stack), Arc::new(WorkerWake::new(1)), 1);
             std::thread::scope(|scope| {
-                caller.bootstrap(if self.batch_workers { Some(threads) } else { None }, &mut |caller| {
+                let batch = self.batch_workers.then_some(threads);
+                let seed = if self.seed_workers && batch.is_none() { threads.min(16) + 1 } else { 0 };
+                caller.bootstrap(batch, seed, &mut |caller| {
                     let WorkerStack::Serial(pending) =
                         std::mem::replace(&mut caller.stack, WorkerStack::Serial(Vec::new()))
                     else {
@@ -2442,13 +2455,14 @@ struct ReusableLeaf<'a> {
 #[cfg(target_os = "linux")]
 struct Bootstrap<'a, 's> {
     frontier: usize,
+    seed: usize,
     remaining: usize,
     launch: &'a mut dyn FnMut(&mut Worker<'s>),
 }
 
 impl<'s> Worker<'s> {
     #[cfg(target_os = "linux")]
-    fn bootstrap(mut self, threads: Option<usize>, launch: &mut dyn FnMut(&mut Self)) {
+    fn bootstrap(mut self, threads: Option<usize>, seed: usize, launch: &mut dyn FnMut(&mut Self)) {
         self.wake_on_panic(|worker| {
             // A short queue can still hide expensive directory reads. Sample
             // elapsed time only between directories in the serial prefix,
@@ -2457,6 +2471,7 @@ impl<'s> Worker<'s> {
             const RECORD_BUDGET: usize = 512;
             let mut bootstrap = Bootstrap {
                 frontier: threads.unwrap_or(1).min(16) * 2,
+                seed,
                 remaining: RECORD_BUDGET,
                 launch,
             };
@@ -2900,6 +2915,29 @@ impl<'s> Worker<'s> {
         let hidden_only =
             hidden_only.or_else(|| leaf_rules.as_ref().and_then(LinuxLeafRules::hidden_only));
 
+        // The first two children otherwise start the entire pool. On wide
+        // roots, distribute one directory per worker plus a spare before
+        // reading file contents. Only rearrange the already classified prefix.
+        // Ignored children still pass through visit_linux_record. Limit the
+        // wait to the staged directories even if some never reach the queue.
+        if depth == 0 {
+            if let Some(start) = launch.as_mut().filter(|s| s.seed > 0) {
+                let target = start.seed;
+                if prefix.iter().filter(|e| e.1 == rustix::fs::FileType::Directory)
+                    .take(target).count() == target
+                {
+                    let mut next = 0;
+                    for i in 0..prefix.len() {
+                        if prefix[i].1 == rustix::fs::FileType::Directory {
+                            prefix.swap(next, i);
+                            next += 1;
+                        }
+                    }
+                    start.frontier = target;
+                    start.remaining = next;
+                }
+            }
+        }
         let mut prefix = prefix.iter();
         loop {
             if self.wake.is_stopped() {

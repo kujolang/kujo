@@ -108,3 +108,11 @@ acceptance its path allocation becomes the worker's listing prefix.
 Declining the borrow preserves the existing owned visitor callback.
 A terminal visitor can also decline all directory output while keeping
 descent, ignore loading and traversal error callbacks active.
+
+Filtered Linux grep opts into `linux_seed_workers` for unordered streaming
+walks. With a single wide root, the caller moves directories to the front
+of its existing rule-discovery buffer and queues up to one per worker
+plus a spare (17 maximum) before starting peers. If rules exclude some
+directories, the caller can launch with two queued entries after the last
+buffered directory. This makes no additional filesystem queries. Serial
+walks and consumers using `linux_batch_workers` retain their original order.
