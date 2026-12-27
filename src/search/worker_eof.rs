@@ -141,6 +141,7 @@ impl<'a, 'p, W: Write> Batch<'a, 'p, W> {
         mapped: bool,
     ) -> io::Result<Outcome> {
         search_source(
+            &mut Vec::new(),
             file,
             self.search.config,
             self.search.format,
