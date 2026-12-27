@@ -192,3 +192,5 @@ rustc --edition=2021 -O scripts/grep_head_to_head.rs -o gate
 bash scripts/grep_read_profile.sh ./final6 corpus/drivers/net
 REQUIRE_WIN=1 RUNS=75 ./gate ./release ./final4 ./final6 ./rawgrep corpus/drivers/net --uncached
 ```
+
+See the [file open experiments](grep-file-open.md) for the follow-up on validation and batched closes.
