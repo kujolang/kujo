@@ -578,6 +578,12 @@ four writable bytes for any operation that can request a store. Alignment
 is optional. The temperature test covers unsupported modes, invalid width,
 unaligned storage and the full signed range.
 
+An i32 `dispatch_status` export may also return a sequence of optional
+`optout32` values. The continuation returns the final tuple. Callback
+requests leave the destinations untouched, and the host validates every
+field before storing any of them. The `measure_pair` example checks null
+destinations, a nonzero final status and an invalid second reading.
+
 Sampled calls may use `optout32` and `optcount64`. The latter accepts
 a nonnegative signed 64-bit count or null to preserve the destination.
 A negative count fails validation before either optional output is written.

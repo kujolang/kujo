@@ -1200,7 +1200,11 @@ macro_rules! export_state {
             r#""owned_length""#
         } else if layout.contains(['i', 'b', 'o', 'q', 'n', 'd', 'f']) {
             assert_eq!(kind, "i32", "typed outputs require an i32 status");
-            assert_eq!(invoke, "invoke_once", "typed outputs require a direct call");
+            assert!(
+                invoke == "invoke_once"
+                    || (force_status && invoke == "invoke_visitors" && layout.bytes().all(|b| b == b'o')),
+                "typed outputs require a direct call or a status visitor with only optout32 outputs"
+            );
             typed = format!(r#""outputs:{layout}""#);
             typed.as_str()
         } else if kind == "write_z" {

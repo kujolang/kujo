@@ -1225,3 +1225,12 @@ export func adjust_shade(state,owner,value) {
     return [state,[state[1],owner,[value]]]
 }
 export func adjust_shade_resume(state,owner,value) { return [state,value] }
+
+// Hold both readings until the observer returns. A malformed second
+// reading must not publish the first one either.
+// @abi measure_pair -71 dispatch_status handle optout32 optout32
+export func measure_pair(previous,key) { return [previous,[previous,key,[key,73]]] }
+export func measure_pair_resume(previous,key,value) {
+    if value == 0 { return [previous,0,99,2147483648] }
+    return [previous,17,value,-value]
+}

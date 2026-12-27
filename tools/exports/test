@@ -388,6 +388,13 @@ extern int stop_progress(void*);
 extern int stop_labels(void*,int(*)(void*,int,char**,char**),void*);
 extern void *palette_lock(int,int);
 extern int palette_action(void*,int);
+extern int measure_pair(void*,void*,void*);
+static int first_reading, second_reading, observer_result;
+static int observe_pair(void *p,int v){
+    assert(p==(void*)42 && v==73);
+    assert(first_reading==91 && second_reading==92);
+    return observer_result;
+}
 static int progress(void *p,int v){
     assert(p==(void*)42 && v==73);
     void *key=palette_lock(925,1);
@@ -1262,6 +1269,14 @@ int main(void) {
     assert(paint_checked(owner,&checked)==-71 && !checked && checks==2);
     on_paint_cancel(owner,NULL,NULL);
     assert(!poll_paint(owner) && checks==2 && !release_brush(owner));
+    first_reading=91; second_reading=92;
+    assert(!on_progress(owner,observe_pair));
+    assert(measure_pair(owner,&first_reading,&second_reading)==-71);
+    assert(first_reading==91 && second_reading==92);
+    observer_result=37;
+    assert(measure_pair(owner,NULL,NULL)==17);
+    assert(measure_pair(owner,&first_reading,&second_reading)==17);
+    assert(first_reading==37 && second_reading==-37);
     assert(!on_progress(owner,progress) && percentage(owner)==4);
     assert(!stop_progress(&ended) && percentage(owner)==4);
     // Retain the old numeric token in the fixture to prove the host
