@@ -274,7 +274,7 @@ try {
         "Write-Utf8NoBom", "Get-UniqueBackupPath", "Get-RepoDir", "Get-RepoRef",
         "Get-CodeloadUrl", "Get-RepoInstallKind", "Get-WindowsTarget", "Verify-Sha256",
         "Expand-ZipArchive", "Test-KujoExecutable", "Publish-KujoBinary",
-        "Install-KujoFromRelease", "Fetch-KujoModules", "Fetch-Repo",
+        "Install-Kujo", "Install-KujoFromRelease", "Install-KujoFromSource", "Fetch-KujoModules", "Fetch-Repo",
         "Get-CatalogRows", "Test-RowSelected", "Find-CommandPath", "Find-GitBash",
         "Assert-RequiredDependencies"
     )) {
@@ -448,6 +448,25 @@ try {
             # -RuntimeOnly succeeds preflight even with no Git Bash, Node, npm, or cargo.
             $script:RuntimeOnlyFlag = $true
             Assert-RequiredDependencies
+
+            # A missing non-main release can trigger a source build without -Source.
+            # The mock offers a source zip but no release binary for the new ref.
+            $script:SelectedRef = "fallback-test"
+            $script:ReleaseBaseUrl = ""
+            $script:MockDownloadMode = "source-zip"
+            $refMarker = Join-Path $kujoRepoDir ".kujo-install-ref"
+            $originalRef = [IO.File]::ReadAllText($refMarker)
+            $fallbackFailed = $false
+            try {
+                Install-Kujo
+            } catch {
+                Assert-Contains $_.Exception.Message "required command not found: cargo" "automatic source fallback"
+                $fallbackFailed = $true
+            } finally {
+                Cleanup-InstallTemp
+            }
+            Assert-True $fallbackFailed "automatic source fallback succeeded without cargo"
+            Assert-True ([IO.File]::ReadAllText($refMarker) -ceq $originalRef) "fallback replaced installed sources before checking cargo"
 
             # -Source requires cargo even with -RuntimeOnly.
             $script:InstallSource = $true
