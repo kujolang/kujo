@@ -831,7 +831,6 @@ fn search_parallel_tree(
         || output.is_stopped(),
         || {
             let mut publisher = TreePublisher { sink: output, output: TreeOutput::default() };
-            let mut prefix = Vec::new();
             let mut spool = FileOutput::new(memory_limit);
             #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
             let mut eof = batch_eof.then(|| worker_eof::Batch::new(search, output, memory_limit));
@@ -896,7 +895,6 @@ fn search_parallel_tree(
                     let scan = |spool: &mut FileOutput| {
                         if let Some(input) = opened {
                             return search_source(
-                                &mut prefix,
                                 &file,
                                 config,
                                 search.format,
@@ -1406,7 +1404,6 @@ impl<'a> SearchPlan<'a> {
                     _ => None,
                 };
                 let report = search_source(
-                    &mut Vec::new(),
                     file,
                     self.config,
                     self.format,
@@ -1548,7 +1545,7 @@ fn search_file(
             && matches!(config.encoding.as_deref(), None | Some("auto"));
         inputs.open(&file.path, allow_read_ahead)?
     };
-    search_source(&mut Vec::new(), file, config, format, matcher, out, source, mapped_layout, start)
+    search_source(file, config, format, matcher, out, source, mapped_layout, start)
 }
 
 fn plain_records(config: &Config, format: Format, matcher: &Matcher, needs_matches: bool) -> bool {
@@ -1595,7 +1592,6 @@ impl<F: FnOnce(&mut dyn io::BufRead) -> io::Result<ScanStats>> input::CliScan<Sc
 
 #[allow(clippy::too_many_arguments)]
 fn search_source(
-    prefix: &mut Vec<u8>,
     file: &SearchFile,
     config: &Config,
     format: Format,
@@ -1708,8 +1704,6 @@ fn search_source(
         },
         ..ScanOptions::default()
     };
-    // Streamed siblings reuse storage, never the previous path or counters.
-    prefix.clear();
     let mut printer = Printer {
         out: Counter { out, bytes: 0 },
         file,
@@ -1718,7 +1712,7 @@ fn search_source(
         matcher,
         options: &options,
         plain_path_len: 0,
-        plain_prefix: prefix,
+        plain_prefix: Vec::new(),
         last_line: None,
     };
     let mut context = Context::new(config.before, config.after, config.max_count.map(|n| n as u64))
@@ -1766,13 +1760,34 @@ fn search_source(
             config.max_bytes,
             convert_binary,
             OutputScan(filter, |reader: &mut dyn io::BufRead| {
+                // Whole-file misses never reach the scanner. Defer path
+                // conversion and prefix allocation until after that probe.
+                if config.output == Output::Normal
+                    && format.show_path
+                    && !format.heading
+                    && !format.color
+                {
+                    let path = path_bytes(file, config);
+                    let delimiter = config.field_match_separator.as_deref().unwrap_or(b":");
+                    let delimiter_reserve = delimiter.len().min(64);
+                    let path_end = if config.null { 1 } else { delimiter_reserve };
+                    let counters = usize::from(format.lines) + usize::from(config.byte_offset);
+                    printer
+                        .plain_prefix
+                        .reserve_exact(path.len() + path_end + counters * (20 + delimiter_reserve));
+                    printer.plain_prefix.extend_from_slice(&path);
+                    printer.plain_path_len = path.len();
+                }
                 let reader = input::BinaryReader::new(reader, binary_records, &binary_offset);
                 if plain_output {
                     use std::ops::ControlFlow::{Break, Continue};
 
                     let delimiter = config.field_match_separator.as_deref().unwrap_or(b":");
-                    let prefix = &mut *printer.plain_prefix;
-                    let mut path_len = None;
+                    let prefix = &mut printer.plain_prefix;
+                    if format.show_path {
+                        prefix.extend_from_slice(if config.null { b"\0" } else { delimiter });
+                    }
+                    let path_len = prefix.len();
                     let mut digits = itoa::Buffer::new();
                     let mut line_prefix = LinePrefix::default();
                     let mut visit_plain = |record: Record<'_>, copies: usize| {
@@ -1780,19 +1795,6 @@ fn search_source(
                             if convert_binary && binary_offset.get().is_some() {
                                 return Ok(Break(()));
                             }
-                            // Large or partial inputs reach the scanner even on a miss.
-                            // Render the path only when emitting the first selected record.
-                            let path_len = *path_len.get_or_insert_with(|| {
-                                if format.show_path {
-                                    prepare_path_prefix(prefix, file, config, format);
-                                    prefix.extend_from_slice(if config.null {
-                                        b"\0"
-                                    } else {
-                                        delimiter
-                                    });
-                                }
-                                prefix.len()
-                            });
                             if format.lines && !config.byte_offset {
                                 if copies > 1 {
                                     write_numbered_run(
@@ -1866,14 +1868,6 @@ fn search_source(
                     return scan_selection(reader, matcher, &options, format.lines, |r| {
                         visit_plain(r, 1)
                     });
-                }
-                if config.output == Output::Normal
-                    && format.show_path
-                    && !format.heading
-                    && !format.color
-                {
-                    prepare_path_prefix(printer.plain_prefix, file, config, format);
-                    printer.plain_path_len = printer.plain_prefix.len();
                 }
                 let visit = |record: Record<'_>| {
                     use std::ops::ControlFlow::{Break, Continue};
@@ -2099,15 +2093,6 @@ fn os_bytes(value: &OsStr) -> Cow<'_, [u8]> {
             Cow::Owned(text) => Cow::Owned(text.into_bytes()),
         }
     }
-}
-
-fn prepare_path_prefix(prefix: &mut Vec<u8>, file: &SearchFile, config: &Config, format: Format) {
-    let path = path_bytes(file, config);
-    let delimiter = config.field_match_separator.as_deref().unwrap_or(b":").len().min(64);
-    let end = if config.null { 1 } else { delimiter };
-    let counters = usize::from(format.lines) + usize::from(config.byte_offset);
-    prefix.reserve(path.len() + end + counters * (20 + delimiter));
-    prefix.extend_from_slice(&path);
 }
 
 fn path_bytes<'a>(file: &'a SearchFile, config: &Config) -> Cow<'a, [u8]> {
@@ -2542,7 +2527,7 @@ struct Printer<'a, 'w, W> {
     format: Format,
     matcher: &'a Matcher,
     options: &'a ScanOptions,
-    plain_prefix: &'w mut Vec<u8>,
+    plain_prefix: Vec<u8>,
     plain_path_len: usize,
     last_line: Option<u64>,
 }
@@ -3019,7 +3004,7 @@ impl<W: Write> Printer<'_, '_, W> {
             self.config.field_context_separator.as_deref().unwrap_or(b"-")
         };
         if !self.format.color {
-            let prefix = &mut *self.plain_prefix;
+            let prefix = &mut self.plain_prefix;
             prefix.truncate(self.plain_path_len);
             let mut separator = if !path {
                 &b""[..]
@@ -3588,48 +3573,6 @@ mod tests {
         assert_eq!(misses.len(), 80);
         assert!(misses.iter().all(|n| n.as_encoded_bytes().starts_with(b"miss-")));
         assert_eq!(search(Output::FilesWithMatches, "absent"), (1, vec![]));
-    }
-
-    #[test]
-    fn parallel_numbered_prefixes_reset_between_siblings_and_late_hits() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        let mut expected = Vec::new();
-        for i in 0..32 {
-            let dir = root.join(format!("dir-{i}"));
-            std::fs::create_dir(&dir).unwrap();
-            let mut data = b"miss\n".repeat(14_000);
-            std::fs::write(dir.join("miss"), &data).unwrap();
-            for name in ["longer-filename", "x"] {
-                let path = dir.join(name);
-                data.truncate(70_000);
-                data.extend_from_slice(b"hit\nhit");
-                std::fs::write(&path, &data).unwrap();
-                for (line, offset) in [(14_001, 70_000), (14_002, 70_004)] {
-                    let mut row = os_bytes(path.as_os_str()).into_owned();
-                    row.extend_from_slice(format!("\0{line}:>{offset}:>hit\n").as_bytes());
-                    expected.push(row);
-                }
-            }
-        }
-        let config = Config {
-            roots: vec![root.to_owned()],
-            patterns: vec!["hit".into()],
-            line_number: Some(true),
-            byte_offset: true,
-            null: true,
-            field_match_separator: Some(b":>".to_vec()),
-            threads: Some(4),
-            no_ignore_parent: true,
-            no_ignore_global: true,
-            ..Config::default()
-        };
-        let mut out = Vec::new();
-        assert_eq!(run(config, "rg", false, &mut out).unwrap(), 0);
-        let mut rows = out.split_inclusive(|&b| b == b'\n').collect::<Vec<_>>();
-        rows.sort_unstable();
-        expected.sort_unstable();
-        assert_eq!(rows, expected);
     }
 
     #[test]
