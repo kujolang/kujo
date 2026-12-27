@@ -21,7 +21,7 @@ the additional Kujo comparison builds described below.
 Kujo cut mean time from v1.11.0 by 15.1% and 86.6%. The published
 release differs in build settings. Kujo won 0 and 14 of 240 paired
 rounds against rawgrep --no-cache and none against default rawgrep.
-The pooled 20% targets against the faster mode were 7.06 and 6.89 ms.
+The pooled 20% targets against the faster mode were 7.06 and 6.88 ms.
 
 | Series | Additional build | Additional mean TODO / regex | Candidate mean TODO / regex |
 | --- | --- | ---: | ---: |
