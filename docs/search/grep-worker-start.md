@@ -94,3 +94,5 @@ and six native contracts against the static binary, and the gate unit
 test. A separate pilot comparison covered 145 mixed files and 145 sibling
 directories with six ignore configurations and five thread counts.
 All 30 sorted outputs agreed with the previous implementation.
+
+The [shared directory follow-up](grep-shared-listings.md) tests worker balance after startup.
