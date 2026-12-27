@@ -116,3 +116,12 @@ plus a spare (17 maximum) before starting peers. If rules exclude some
 directories, the caller can launch with two queued entries after the last
 buffered directory. This makes no additional filesystem queries. Serial
 walks and consumers using `linux_batch_workers` retain their original order.
+
+After startup, Linux grep can also share a directory when the worker has
+no other queued work. This applies only to a completed rule-discovery
+buffer with at least 32 entries, all regular files. Up to four workers
+claim four records at a time. The shared listing retains the original
+directory descriptor and immutable basenames. Each worker runs the
+normal ignore and leaf checks on its own records. A helper that arrives
+late can find no records left. Incomplete listings, directories with
+children and serial walks keep the original traversal.

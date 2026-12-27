@@ -639,6 +639,64 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    fn streaming_workers_share_one_listing_and_apply_its_rules_once() {
+        use crate::search::{Matcher, PatternOptions};
+        use std::sync::{Condvar, Mutex};
+        use std::time::Duration;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        // Two children start the pool. Only one has matching files.
+        fixture(root, "other/miss", "absent").unwrap();
+        fixture(root, "wide/.ignore", "skip*\n").unwrap();
+        fixture(root, "wide/.hidden", "needle").unwrap();
+        let mut expected = Vec::new();
+        for i in 0..47 {
+            fixture(root, &format!("wide/skip{i}"), "needle").unwrap();
+            let name = format!("wide/keep{i}");
+            fixture(root, &name, "needle").unwrap();
+            expected.push(root.join(name));
+        }
+        let matcher = Matcher::compile(&["needle".into()], &PatternOptions::default()).unwrap();
+        let seen = Mutex::new(Vec::new());
+        let arrived = Condvar::new();
+        walk_parallel(
+            &[root.to_owned()],
+            &WalkOptions { ignore_parent: false, ..Default::default() },
+            4,
+            Schedule::Streaming(Some(&matcher)),
+            || false,
+            || {
+                |item| {
+                    let TreeTask::Opened(file, input) = item.unwrap() else {
+                        panic!("expected leaf")
+                    };
+                    input.unwrap();
+                    let mut paths = seen.lock().unwrap();
+                    paths.push(file.path);
+                    // Hold the first visitor until a different worker reaches
+                    // this same directory. A serial regression fails promptly.
+                    if paths.len() == 1 {
+                        let (paths, _) = arrived
+                            .wait_timeout_while(paths, Duration::from_secs(10), |p| p.len() == 1)
+                            .unwrap();
+                        assert!(paths.len() > 1, "no peer claimed part of the listing");
+                    } else if paths.len() == 2 {
+                        arrived.notify_one();
+                    }
+                    WalkState::Continue
+                }
+            },
+        )
+        .unwrap();
+        let mut paths = seen.into_inner().unwrap();
+        paths.sort();
+        expected.sort();
+        assert_eq!(paths, expected);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn streaming_wide_root_visits_mixed_entries_once_after_ignore_filtering() {
         use crate::search::{Matcher, PatternOptions};
         let tmp = tempfile::tempdir().unwrap();

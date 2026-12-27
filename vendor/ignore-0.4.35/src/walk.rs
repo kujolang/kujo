@@ -1852,8 +1852,9 @@ impl WalkParallel {
         self.leaf_parts = true;
     }
 
-    /// For unordered streaming searches, give peers independent directories
-    /// from an already buffered root before scanning expensive leaves.
+    /// For unordered streaming searches, distribute buffered root directories
+    /// before scanning leaves. Workers with empty queues may also share
+    /// completed listings that contain only regular files.
     #[cfg(target_os = "linux")]
     pub fn linux_seed_workers(&mut self) {
         self.seed_workers = true;
@@ -1946,6 +1947,8 @@ impl WalkParallel {
                 };
                 stack.push(Work {
                     dent,
+                    #[cfg(target_os = "linux")]
+                    shared: None,
                     ignore: self.ig_root.clone(),
                     root_device,
                 });
@@ -1963,6 +1966,8 @@ impl WalkParallel {
             },
             #[cfg(target_os = "linux")]
             directory_paths: Vec::new(),
+            #[cfg(target_os = "linux")]
+            share_leaves: self.seed_workers && self.leaf_parts && !self.batch_workers,
             ignore_path: PathBuf::new(),
             visitor: builder.build(),
             stack,
@@ -2060,9 +2065,11 @@ impl WalkParallel {
 
 /// A unit of work for each worker to process.
 ///
-/// Each unit of work corresponds to a directory that should be descended
-/// into.
+/// A directory to descend into, or a share of an already visited listing.
+#[derive(Clone)]
 struct Work {
+    #[cfg(target_os = "linux")]
+    shared: Option<Arc<SharedLeaves>>,
     /// The directory entry.
     dent: DirEntry,
     /// Any ignore matchers that have been built for this directory's parents.
@@ -2070,6 +2077,19 @@ struct Work {
     /// The root device number. When present, only files with the same device
     /// number should be considered.
     root_device: Option<u64>,
+}
+
+#[cfg(target_os = "linux")]
+type LinuxRecord = (std::ops::Range<usize>, rustix::fs::FileType, u64);
+
+/// The original directory handle stays alive until the last worker finishes.
+/// The listing is immutable. Only the next unclaimed record index changes.
+#[cfg(target_os = "linux")]
+struct SharedLeaves {
+    fd: rustix::fd::OwnedFd,
+    names: Vec<u8>,
+    prefix: Vec<LinuxRecord>,
+    next: AtomicUsize,
 }
 
 #[derive(Default)]
@@ -2371,7 +2391,7 @@ struct LinuxDirectoryBuffers {
     large_page: bool,
     page: Vec<u8>,
     names: Vec<u8>,
-    prefix: Vec<(std::ops::Range<usize>, rustix::fs::FileType, u64)>,
+    prefix: Vec<LinuxRecord>,
     leaf_path: PathBuf,
     directory_prefix: Vec<u8>,
 }
@@ -2385,6 +2405,8 @@ struct Worker<'s> {
     linux_buffers: LinuxDirectoryBuffers,
     #[cfg(target_os = "linux")]
     directory_paths: Vec<PathBuf>,
+    #[cfg(target_os = "linux")]
+    share_leaves: bool,
     /// The caller's callback.
     visitor: Box<dyn ParallelVisitor + 's>,
     /// A work-stealing stack of work to do.
@@ -2585,6 +2607,10 @@ impl<'s> Worker<'s> {
         if self.streaming && self.stop.as_ref().is_some_and(|stop| stop()) {
             return WalkState::Quit;
         }
+        #[cfg(target_os = "linux")]
+        if work.shared.is_some() {
+            return self.run_shared(work);
+        }
         let should_visit = self
             .min_depth
             .map(|min_depth| work.dent.depth() >= min_depth)
@@ -2721,6 +2747,45 @@ impl<'s> Worker<'s> {
             }
         }
         WalkState::Continue
+    }
+
+    #[cfg(target_os = "linux")]
+    fn run_shared(&mut self, work: Work) -> WalkState {
+        use rustix::fd::AsFd;
+        use std::{ffi::CStr, os::unix::ffi::OsStringExt};
+
+        const CHUNK: usize = 4;
+        let shared = work.shared.unwrap();
+        let depth = work.dent.depth() + 1;
+        let mut path = work.dent.into_path().into_os_string().into_vec();
+        if !path.is_empty() && !path.ends_with(b"/") {
+            path.push(b'/');
+        }
+        let hidden = work.ignore.leaf_hidden_only();
+        let rules = if hidden.is_none() { work.ignore.linux_leaf_rules(&path) } else { None };
+        let hidden = hidden.or_else(|| rules.as_ref().and_then(LinuxLeafRules::hidden_only));
+        let mut leaf = PathBuf::new();
+        loop {
+            // Queue publication already made the listing visible. The counter
+            // only assigns disjoint slices, even if no peer takes the work.
+            let start = shared.next.fetch_add(CHUNK, AtomicOrdering::Relaxed);
+            if start >= shared.prefix.len() {
+                return WalkState::Continue;
+            }
+            for (index, ty, ino) in shared.prefix[start..].iter().take(CHUNK) {
+                if self.wake.is_stopped() {
+                    return WalkState::Quit;
+                }
+                let name = CStr::from_bytes_with_nul(&shared.names[index.clone()]).unwrap();
+                let state = self.visit_linux_record(
+                    &work.ignore, &mut path, depth, work.root_device, &mut leaf,
+                    shared.fd.as_fd(), name, *ty, *ino, true, hidden, rules.as_ref(),
+                );
+                if state.is_quit() {
+                    return state;
+                }
+            }
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -2863,6 +2928,32 @@ impl<'s> Worker<'s> {
         if let Some(state) = borrowed {
             if !state.is_continue() {
                 return state;
+            }
+            // Share only bounded, fully enumerated listings. Never queue a
+            // second directory handle behind other pending work. A helper can
+            // take four records at a time without moving the directory cursor.
+            if self.share_leaves
+                && complete
+                && prefix.len() >= 32
+                && self.wake.threads > 1
+                && self.stack.len() == 0
+                && self.max_filesize.is_none()
+                && self.filter.is_none()
+                && self.skip.is_none()
+                && !log::log_enabled!(log::Level::Debug)
+                && prefix.iter().all(|e| e.1 == rustix::fs::FileType::RegularFile)
+            {
+                work.shared = Some(Arc::new(SharedLeaves {
+                    fd: fd.take().unwrap(),
+                    names: std::mem::take(names),
+                    prefix: std::mem::take(prefix),
+                    next: AtomicUsize::new(0),
+                }));
+                for _ in 1..self.wake.threads.min(4) {
+                    self.send(work.clone());
+                }
+                self.notify_pending();
+                return self.run_shared(work);
             }
             let path = work.dent.into_path().into_os_string().into_vec();
             let spare = std::mem::replace(directory_prefix, path);
@@ -3289,7 +3380,13 @@ impl<'s> Worker<'s> {
                 }
                 return self.visitor.visit(Ok(dent));
             }
-            let work = Work { dent, ignore: ig.clone(), root_device };
+            let work = Work {
+                #[cfg(target_os = "linux")]
+                shared: None,
+                dent,
+                ignore: ig.clone(),
+                root_device,
+            };
             if self.streaming && self.stack.len() >= 64 {
                 #[cfg(target_os = "linux")]
                 let origin = origin.filter(|_| !self.follow_links && root_device.is_none());
@@ -3666,6 +3763,8 @@ mod tests {
                 linux_buffers: Default::default(),
                 #[cfg(target_os = "linux")]
                 directory_paths: Vec::new(),
+                #[cfg(target_os = "linux")]
+                share_leaves: false,
                 visitor: Box::new(FnVisitorImp {
                     visitor: Box::new(|_| WalkState::Continue),
                 }),
@@ -3716,6 +3815,8 @@ mod tests {
                 };
                 if registered && publish {
                     producer.send(Work {
+                        #[cfg(target_os = "linux")]
+                        shared: None,
                         dent: DirEntry::new_stdin(),
                         ignore: IgnoreBuilder::new().build(),
                         root_device: None,
