@@ -32,6 +32,45 @@ else
     if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
     ./build "$d/program.kujo" "$d"
 fi
+# The literal pair is sufficient to form a complete export module.
+cat >"$d/title.kujo" <<'KUJO'
+// @abi blank_text cstr
+// @abi blank 0 ->cstr:blank_text
+export func blank(state) { return [state,""] }
+KUJO
+"$d/generate" "$d/title.kujo" >"$d/title.rs"
+grep -Fq '[u8; 1] = [0];' "$d/title.rs"
+cat >>"$d/title.kujo" <<'KUJO'
+// @abi another 0 ->cstr:blank_text
+export func another(state) { return [state,"other"] }
+KUJO
+if "$d/generate" "$d/title.kujo" >/dev/null 2>"$d/title.err"; then exit 1; fi
+grep -Fq 'duplicate cstr accessor' "$d/title.err"
+# Public arrays and their address accessors are declared as pairs. Never
+# emit data for a side-effecting, ambiguous or unrepresentable expression.
+for rule in \
+    '/^\/\/ @abi palette_label cstr$/d' \
+    '/^\/\/ @abi palette_title 0/d' \
+    '/^\/\/ @abi palette_label cstr$/p' \
+    '/^export func palette_title/p' \
+    's/palette_label cstr/palette_label cstr extra/' \
+    's/palette_label/invalid-label/g' \
+    's/palette_label/accumulate/g' \
+    's/->cstr:palette_label/->cstr:palette_label i32/' \
+    's/@abi palette_title 0/@abi palette_title -1/' \
+    's/@abi palette_title/@entry palette_title/' \
+    's/Artist palette 1.2/a\\\\nb/' \
+    's/Artist palette 1.2/${state}/' \
+    's/Artist palette 1.2/mélange/' \
+    's/Artist palette 1.2/x"+"y/' \
+    '/^export func palette_title/s/return \[state/return [null/' \
+    's/fn:palette_title/fn:palette_label/'; do
+    sed "$rule" "$d/program.kujo" >"$d/constant.kujo"
+    if "$d/generate" "$d/constant.kujo" >/dev/null 2>"$d/constant.err"; then
+        echo "accepted invalid constant: $rule" >&2; exit 1
+    fi
+    grep -Eq 'cstr|ABI name|unknown entry' "$d/constant.err"
+done
 # Exact declaration checks must not accept a prefix, indentation, or a
 # reference from an unrelated comment in place of an exported function.
 for decl in "export func adjust_shade_resume_extra(" " export func adjust_shade_resume(" "// export func adjust_shade_resume("; do
@@ -113,6 +152,8 @@ grep -Fq 'incompatible linked records' "$d/invalid.err"
 if test "$(uname -s)" = Darwin; then
     nm -gUj "$d/libkujo_exports.dylib" >"$d/public"
     grep -Fxq _paint_table "$d/public"
+    grep -Fxq _palette_label "$d/public"
+    grep -Fxq _palette_title "$d/public"
     if grep -Fxq _paint_channel "$d/public"; then exit 1; fi
 fi
 cc -pthread -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
@@ -846,7 +887,10 @@ static int choose_tint(void *ctx,int tag,void *paint){
 struct shade { int bias; struct shade *next; const char *name; int (*apply)(void *,int); };
 static int adjust(void *p,int n){ return n+((struct shade *)p)->bias; }
 static int subtract_bias(void *p,int n){ return n-((struct shade *)p)->bias; }
+extern const char palette_label[];
+extern const char *palette_title(void);
 int main(void) {
+    assert(palette_title()==palette_label && !strcmp(palette_label,"Artist palette 1.2"));
     check_brush();
     check_swatch();
     check_methods();
@@ -954,6 +998,7 @@ int main(void) {
     struct palette_api {
         int version, width; void *next; const char *name;
         int (*channel)(void *, int);
+        const char *(*title)(void);
     };
     extern const struct palette_api *paint_table(void);
     const struct palette_api *table=paint_table();
@@ -963,6 +1008,7 @@ int main(void) {
     assert(table && table==paint_table() && table->version==2 && table->width==8);
     assert(!table->next && !strcmp(table->name,"ochre"));
     assert(table->channel((void*)table,5)==12 && table->channel(NULL,5)==-1);
+    assert(table->title()==palette_label);
     char *one=paint_copy("violet"), *two=paint_copy("violet");
     assert(one && two && one!=two && paint_size(one)>=7 && !paint_copy(NULL));
     assert(paint_total()==paint_size(one)+paint_size(two));
@@ -1711,7 +1757,10 @@ static void check(const char *label,...) {
     assert(va_arg(args,int)==3);
     va_end(args);
 }
+extern const char palette_label[];
+extern const char *palette_title(void);
 int main(void){
+    assert(palette_title()==palette_label && !strcmp(palette_label,"Artist palette 1.2"));
     assert(tally(0)==-1);
     assert(!choose_marker(0,draw,(void*)&changes));
     mark_canvas(9,"gold");

@@ -1,6 +1,7 @@
 //! Generate C ABI entry points from // @abi declarations in a trusted Kujo source.
 mod variadic;
 mod records;
+mod cstr;
 use std::{env, fs};
 fn buffer_count(spec: &str, arguments: &[&str], require_bound: bool) -> String {
     let (field, bound) = match spec.split_once(':') {
@@ -131,7 +132,8 @@ macro_rules! export_state {
     let mut managed_pairs = hooks("// @lend_managed_pair ");
     let mut resolves = hooks("// @resolve ");
     let mut links = false;
-    let mut count = 0;
+    let constants = cstr::emit(&source);
+    let mut count = constants.len() / 2;
     let records = records::emit(&source);
     let mut modules = source.lines().filter_map(|s| s.strip_prefix("// @modules "));
     if let Some(name) = modules.next() {
@@ -150,6 +152,7 @@ macro_rules! export_state {
             name.starts_with(|c: char| c.is_ascii_alphabetic())
                 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         );
+        if constants.contains(name) { continue; }
         assert!(exports.contains(name));
         let failure = fields.next().unwrap().parse::<i32>().unwrap();
         let kind = fields.clone().next().and_then(|t| t.strip_prefix("->")).unwrap_or("i32");

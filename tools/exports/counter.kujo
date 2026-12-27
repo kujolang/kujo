@@ -1,4 +1,8 @@
 // @shared
+// @abi palette_label cstr
+// @abi palette_title 0 ->cstr:palette_label
+export func palette_title(state) { return [state,"Artist palette 1.2"] }
+assert_equal(palette_title(31),[31,"Artist palette 1.2"])
 // @abi accumulate -1 i32
 export func accumulate(previous, increment) {
     mut total := increment
@@ -379,7 +383,7 @@ export func paint_scratch(state,key,resource) { return [state,0] }
 export func release_sources(state,key,other) { return [state,["unlease",key,[key,other]]] }
 export func release_sources_resume(state,key) { return [state,0] }
 
-// @record PAINT i32:2 i32:8 null str:ochre fn:paint_channel
+// @record PAINT i32:2 i32:8 null str:ochre fn:paint_channel fn:palette_title
 // @entry paint_channel -1 handle i32 record:PAINT
 export func paint_channel(state,key,channel,table) {
     if key != table { return [state,-1] }

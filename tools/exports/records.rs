@@ -1,7 +1,7 @@
 // Emit fixed C layouts with immutable fields and an optional list link.
 use std::collections::BTreeSet;
 
-fn identifier(name: &str) -> bool {
+pub(super) fn identifier(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_alphabetic())
         && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
@@ -52,7 +52,11 @@ pub fn emit(source: &str) -> BTreeSet<&str> {
     let entries = source
         .lines()
         .filter_map(|s| s.strip_prefix("// @entry ").or_else(|| s.strip_prefix("// @abi ")))
-        .map(|s| s.split_whitespace().next().expect("missing entry name"))
+        .filter_map(|s| {
+            let mut fields = s.split_whitespace();
+            let name = fields.next().expect("missing entry name");
+            (fields.next() != Some("cstr")).then_some(name)
+        })
         .collect::<BTreeSet<_>>();
     let mut records = BTreeSet::new();
     for declaration in source.lines().filter_map(|s| s.strip_prefix("// @record ")) {

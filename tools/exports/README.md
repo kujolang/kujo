@@ -34,6 +34,35 @@ The unrelated counter is tested through the dynamic route.
 Add ->i64 after the fallback code to return a signed 64-bit integer.
 Use i64 for signed 64-bit input parameters. These map directly to Kujo integers without floating-point conversion.
 
+## Public constant character arrays
+
+When a C consumer needs the same address from an array symbol and a
+function, declare both exports in the source.
+
+```kujo
+// @abi palette_label cstr
+// @abi palette_title 0 ->cstr:palette_label
+export func palette_title(state) { return [state,"Artist palette 1.2"] }
+```
+
+The C declarations are `extern const char palette_label[];` and
+`extern const char *palette_title(void);`. The generator compiles the
+literal into one immutable array with a trailing NUL. The C accessor
+returns the array address directly and does not initialize the VM. The
+pointer is shared by all threads and valid until library unload. Do not
+modify or free it. A record can reference `fn:palette_title`. Array names
+are rejected in function slots.
+
+The accessor directive must be followed immediately by the exact
+single-line function form above, with the parameter named `state`. Its
+value must be unescaped printable ASCII, at most 8192 bytes. Quotes,
+backslashes, interpolation and expressions are rejected. Each array
+requires one public zero-argument accessor with status 0. This restricted
+form ensures the generated constant and ordinary Kujo calls use the same
+literal. Run `tools/exports/test` to check the example through the linker
+and a function table. The `--dynamic-only /path/to/libkujo.rlib` variant
+uses an existing lean Kujo build.
+
 ## Buffers and ownership
 
 The counter fixture also tests a binary label cache. The previous bridge
