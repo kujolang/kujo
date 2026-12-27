@@ -1121,6 +1121,7 @@ Retained objects also accept these actions. Each returns `[status,value]`.
 | --- | --- |
 | `"out64"` | Signed 64-bit owner output. An absent method returns `[0,null]`. |
 | `"outdouble"` | Floating-point owner output. An absent method returns `[0,null]`. |
+| `"instance_out32"` | Signed 32-bit output from the retained object itself. Requires the extended table below and takes no additional arguments. |
 | `"write",bytes,offset` | Null. The immutable byte buffer is valid for this call, with an 8 MiB limit. The nonnegative offset and exclusive end must fit signed 64-bit integers. |
 | `"truncate",length` | Null. Length is a nonnegative signed 64-bit integer. |
 | `"sync",flags` | Null. Flags must fit a signed 32-bit integer. |
@@ -1132,6 +1133,21 @@ Retained objects also accept these actions. Each returns `[status,value]`.
 | `"remove",name,flags` | Null. Calls the retained owner callback with a temporary NUL-terminated UTF-8 name and signed 32-bit flags. |
 
 By default an installed release method runs immediately on failed construction.
+The owner output methods cannot query an individual constructed object's
+state. For that case `["retained",context,[objectId,"instance_out32"]]`
+uses a provider table with the full `RetainedOps` prefix immediately
+followed by `int (*output)(void *instance, int32_t *value)`. Only request
+this action when the trusted constructor guarantees that exact layout.
+The host cannot infer the table length. An explicit null method, an
+expired object or extra arguments fail dispatch. The output starts at
+zero and lives only during the call. Both the signed value and method
+status survive a nonzero return. Shorter provider tables still support
+their existing actions. No extra field is read for those actions.
+
+Run `tools/exports/test` to exercise `tint_temperature` in `counter.kujo`.
+The test checks distinct parent and child readings after unlinking the
+provider, signed boundaries, failure status, expiry and a null method.
+
 Use `linked_child_deferred` when an outer operation must finish before cleanup.
 On failure the caller must release each nonzero cleanup id exactly once,
 even when the release method itself reports an error. The only permitted

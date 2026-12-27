@@ -2172,6 +2172,14 @@ struct RetainedOps {
     unlock: Option<Progress>,
 }
 
+// Optional table extension. Providers using only the original prefix
+// need no additional storage.
+#[repr(C)]
+struct RetainedInstanceOutput {
+    prefix: RetainedOps,
+    output: Option<unsafe extern "C" fn(NativeObject, *mut i32) -> i32>,
+}
+
 struct RetainedObject {
     // A constructor failure can install just the common release prefix.
     // Never treat this storage as a live object or forward other actions.
@@ -2389,6 +2397,16 @@ fn retained_invoke(entry: &mut RetainedObject, action: &str, args: &[Value]) -> 
             let size = unsafe { (*table).size }?;
             let mut length = 0;
             (unsafe { size(object, &mut length) }, Value::Int(length))
+        }
+        ("instance_out32", []) => {
+            // SAFETY: this action requires a trusted provider with the
+            // extended table and the declared output signature. The object
+            // is absent from the registry until this call returns.
+            let extended = table.cast::<RetainedInstanceOutput>();
+            let output = unsafe { (*extended).output }?;
+            let mut value = 0;
+            let status = unsafe { output(object, &mut value) };
+            (status, Value::Int(i64::from(value)))
         }
         ("lock" | "unlock", [Value::Int(level)]) => {
             let change = if action == "lock" {

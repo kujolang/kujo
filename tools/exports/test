@@ -658,6 +658,10 @@ struct tint_ops {
     int (*write)(void*,const void*,int,int64_t);
     int (*truncate)(void*,int64_t);
     int (*sync)(void*,int);
+    int (*size)(void*,int64_t*);
+    int (*lock)(void*,int);
+    int (*unlock)(void*,int);
+    int (*temperature)(void*,int32_t*);
 };
 struct tint_item { const struct tint_ops *ops; const char *label; };
 struct meter {
@@ -786,15 +790,28 @@ static int tint_remove(void *key,const char *name,int flags) {
     ++tint_removals;
     return 44;
 }
+extern int tint_temperature(int);
+static int read_temperature(void *item,int32_t *degrees){
+    assert(item && degrees && !*degrees);
+    const char *name=((struct tint_item *)item)->label;
+    if(!strcmp(name,"rose")){
+        *degrees=INT32_MIN;
+        return -8;
+    }
+    assert(!strcmp(name,"blue"));
+    *degrees=INT32_MAX;
+    return 0;
+}
 static int tint_make(void *key,const char *label,void *item,int flags,int *actual) {
-    static const struct tint_ops ops={1,tint_release,NULL,tint_write,tint_truncate,tint_sync};
+    static const struct tint_ops ops={1,tint_release,NULL,tint_write,tint_truncate,tint_sync,NULL,NULL,NULL,read_temperature};
+    static const struct tint_ops plain={.version=1,.release=tint_release};
     struct tint_item *obj=item;
     assert(key && !obj->ops && flags>=7 && flags<=16 && flags!=14 && flags!=9 && actual && !*actual);
     if(flags>=15){
         check_color(label);
         color_label=(uintptr_t)label;
     }
-    obj->ops=&ops; obj->label=label; *actual=9;
+    obj->ops=flags==15?&plain:&ops; obj->label=label; *actual=9;
     return flags==7 ? 39 : flags==11 || flags==16 ? 38 : 0;
 }
 extern int tint_link(struct tint *);
@@ -1563,7 +1580,9 @@ int main(void) {
     assert(tint_edit(1)==42 && tint_edit(2)==43);
     assert(tint_edit(3)==38 && tint_releases==3);
     assert(!tint_edit(4) && tint_releases==3);
+    assert(tint_temperature(2)==-71 && tint_temperature(0)==88);
     assert(tint_end(2)==12 && tint_releases==4);
+    assert(tint_temperature(0)==-71 && tint_temperature(1)==89);
     assert(tint_shade(5)==39);
     assert(tint_edit(10)==61 && tint_edit(11)==44 && tint_removals==1);
     assert(tint_edit(12)==12 && tint_edit(12)==-71 && tint_releases==5);
@@ -1574,6 +1593,7 @@ int main(void) {
     for(int i=17;i<=20;i++)assert(tint_keep(i)==-71);
     assert(tint_keep(16)==-1 && tint_releases==8 && !tint_tag((const char*)color_label));
     assert(!tint_keep(15) && !tint_link(NULL));
+    assert(tint_temperature(0)==-71); /* explicit null method */
     check_color((const char*)color_label);
     assert(tint_end(2)==12 && tint_releases==9 && !tint_tag((const char*)color_label));
     test_meter();

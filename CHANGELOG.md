@@ -5,6 +5,7 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Shared exports can call a retained instance method with a signed 32-bit output via the opt-in `instance_out32` table extension.
 - Shared exports accept a named callback with three unsigned 32-bit values and an unsigned result.
 - Shared variadic exports can install typed notification callbacks and dispatch formatted events.
 - Shared exports can restore a retained record list using `relink:` without a caller pointer.

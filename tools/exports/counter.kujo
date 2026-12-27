@@ -877,6 +877,19 @@ export func tint_shade_resume(state,n,result) {
     return [state,-2]
 }
 
+// @abi tint_temperature -71 dispatch i32
+export func tint_temperature(state,n) {
+    mut action:=[state[6],"instance_out32"]
+    if n==1 { action[0]=state[7] }
+    if n==2 { action=push(action,77) }
+    return [state,["retained",n,action]]
+}
+export func tint_temperature_resume(state,n,result) {
+    if n==0 && result==[-8,-2147483648] { return [state,88] }
+    if n==1 && result==[0,2147483647] { return [state,89] }
+    return [state,-2]
+}
+
 // @abi tint_edit -71 dispatch i32
 export func tint_edit(state,n) {
     let parent := state[6]
