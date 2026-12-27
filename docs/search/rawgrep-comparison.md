@@ -166,3 +166,13 @@ package size, token usage and unrelated runtime behavior were not measured.
   Full-repository tests, optional PCRE2 and other platforms were outside
   this focused Linux comparison. The VM's limited disk space motivated the
   focused Rust harnesses and the smaller runtime feature set.
+
+## Checking consistency with cache and watcher disabled
+
+For new `--uncached` comparisons, use a multiple of ten measured rounds.
+The harness rotates five tools and reverses the sequence after five
+rounds. Every tool runs twice in each position, and every ordered pair
+of distinct tools occurs twice as neighbors within rounds over a cycle.
+Earlier CSVs used cyclic rotation alone. Standard error reports strict
+same-round wins against the baseline and both rawgrep modes. The target
+still uses unrounded means. See the [balanced confirmation](grep-output-prefix.md).

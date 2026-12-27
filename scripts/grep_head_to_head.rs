@@ -77,6 +77,21 @@ fn mean(times: &[f64]) -> f64 {
     times.iter().sum::<f64>() / times.len() as f64
 }
 
+// With a fixed cyclic order every tool follows the same predecessor.
+// Rotate and reverse the five-tool Williams design so each ordered pair
+// occurs twice within rounds over ten rounds.
+fn uncached_order(round: usize) -> [usize; 5] {
+    let mut order = [0, 1, 4, 2, 3].map(|index| (index + round % 5) % 5);
+    if round % 10 >= 5 {
+        order.reverse();
+    }
+    order
+}
+
+fn median(sorted: &[f64]) -> f64 {
+    (sorted[(sorted.len() - 1) / 2] + sorted[sorted.len() / 2]) / 2.0
+}
+
 fn main() {
     let args: Vec<_> = env::args().collect();
     assert_eq!(
@@ -136,8 +151,9 @@ fn main() {
         eprintln!("{pattern} verified {} matching lines", expected.len());
         let mut samples: [Vec<f64>; 7] = Default::default();
         for round in 0..runs + 5 {
+            let order = uncached_order(round);
             for i in 0..ids.len() {
-                let id = ids[(i + round) % ids.len()];
+                let id = if uncached { ids[order[i]] } else { ids[(i + round) % ids.len()] };
                 let mut cmd = make(id);
                 cmd.stdout(Stdio::null());
                 let start = Instant::now();
@@ -159,6 +175,14 @@ fn main() {
             let raw_off = mean(&samples[6]);
             let pass = meets_target(candidate, raw, raw_off);
             won &= pass;
+            for reference in [1, 5, 6] {
+                let wins =
+                    samples[2].iter().zip(&samples[reference]).filter(|(a, b)| a < b).count();
+                eprintln!(
+                    "{pattern} candidate faster than {} in {wins}/{runs} rounds",
+                    LABELS[reference]
+                );
+            }
             eprintln!(
                 "{pattern} uncached target {} (20% below both rawgrep means, {:.3} ms, and under 46 ms)",
                 if pass { "met" } else { "missed" },
@@ -171,7 +195,7 @@ fn main() {
             }
             times.sort_by(f64::total_cmp);
             let mean = mean(&times);
-            eprintln!("{label} mean {mean:.2} ms, median {:.2} ms", times[runs / 2]);
+            eprintln!("{label} mean {mean:.2} ms, median {:.2} ms", median(&times));
         }
     }
     if require_win && !won {
@@ -186,4 +210,35 @@ fn win_requires_both_rawgrep_modes_and_strict_absolute_budget() {
     assert!(!meets_target(12.0001, 35.0, 15.0));
     assert!(!meets_target(46.0, 60.0, 60.0));
     assert!(meets_target(45.999, 60.0, 60.0));
+}
+
+#[test]
+fn uncached_order_balances_positions_and_predecessors_after_warmup() {
+    let mut positions = [[0; 5]; 5];
+    let mut pairs = [[0; 5]; 5];
+    for round in 5..15 {
+        let order = uncached_order(round);
+        let mut sorted = order;
+        sorted.sort_unstable();
+        assert_eq!(sorted, [0, 1, 2, 3, 4]);
+        for (position, id) in order.into_iter().enumerate() {
+            positions[position][id] += 1;
+        }
+        for pair in order.windows(2) {
+            pairs[pair[0]][pair[1]] += 1;
+        }
+    }
+    assert_eq!(positions, [[2; 5]; 5]);
+    for (i, row) in pairs.iter().enumerate() {
+        for (j, &count) in row.iter().enumerate() {
+            assert_eq!(count, if i == j { 0 } else { 2 });
+        }
+    }
+}
+
+#[test]
+fn median_uses_both_middle_samples_for_even_runs() {
+    assert_eq!(median(&[3.0]), 3.0);
+    assert_eq!(median(&[1.0, 2.0, 8.0]), 2.0);
+    assert_eq!(median(&[1.0, 2.0, 8.0, 17.0]), 5.0);
 }
