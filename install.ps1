@@ -523,12 +523,13 @@ function Find-CommandPath([string]$Name) {
 }
 
 function Install-KujoFromSource {
-    Fetch-Repo "kujo"
-    $selectedRef = Get-RepoRef "kujo"
+    # Automatic release fallback bypasses the explicit -Source preflight.
     $cargo = Find-CommandPath "cargo"
     if ([string]::IsNullOrEmpty($cargo)) {
         Die "required command not found: cargo (Windows source builds require the Rust MSVC toolchain, Visual Studio C++ Build Tools, and Perl such as Strawberry Perl for vendored OpenSSL)"
     }
+    Fetch-Repo "kujo"
+    $selectedRef = Get-RepoRef "kujo"
     Log "building Kujo from source at ref $selectedRef"
     if ($Script:DryRunFlag) { return }
     $sourceDir = Get-RepoDir "kujo"
