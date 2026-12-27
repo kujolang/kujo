@@ -82,3 +82,51 @@ rustc --edition=2021 -O scripts/grep_head_to_head.rs -o gate
 GREP_BENCH_FRESH_HOMES="$PWD/homes" RUNS=20 REQUIRE_WIN=1 \
   ./gate ./release ./previous ./candidate ./rawgrep corpus/drivers/net --uncached
 ```
+
+## Release measurements and decision
+
+The [1,800 timings](evidence/grep-rig-io.csv) cover two 80-round
+steady-state series and a 20-round fresh-home control. All queries used
+five warmup rounds per series. Each run used a new process, numbered
+output redirected to /dev/null and a warm OS page cache. All verification
+passes before and after timing matched 1,015 TODO and 645 regex records.
+Kujo had no cache or watcher. No visible cgroup reported throttling.
+
+| Tool | TODO mean (median) ms | `[A-Z]+_SUSPEND` mean (median) ms |
+| --- | ---: | ---: |
+| Published v1.11.0 | 42.96 (39.36) | 283.31 (278.19) |
+| Retained d7e7143e | 36.89 (33.38) | 36.98 (33.57) |
+| Candidate 9477fe54 | 37.08 (33.56) | 37.32 (33.75) |
+| rawgrep default | 8.60 (7.82) | 8.45 (7.73) |
+| rawgrep --no-cache | 23.15 (21.43) | 27.99 (25.76) |
+
+This table pools only the 160 steady-state rounds per tool and pattern.
+The candidate won 68 and 66 paired rounds against the retained build.
+It won zero against default rawgrep and zero and 11 against the flag.
+Both Kujo builds stayed under 46 ms on average. The 20% goal requires
+6.88 and 6.76 ms against these pooled default means.
+
+With a new home for every process the retained build averaged 35.34 and
+37.86 ms, the candidate 36.76 and 37.24 ms, default rawgrep 227.77 and
+273.45 ms, and rawgrep --no-cache 221.05 and 252.10 ms. That control
+includes setup and cache writes. We observed stale-page memo and directory
+snapshot files in fresh homes. It does not isolate the cost of any one
+cache. Neither the first-use advantage nor the direct device access
+establishes manipulation of the advertised warm benchmark.
+
+The candidate grouped complete 64 KiB windows and read from the next
+logical offset, retaining regular-file checks, live EOF and decoding.
+The [worker profiles](evidence/grep-rig-io-reads.csv) show 13,080 reads
+per query versus 13,347, eliminating 49,185 repeated bytes. Both had
+6,255 EOF probes. The reduction gave no consistent latency improvement.
+a75de53e reverted the runtime experiment. The harness changes remain.
+
+The candidate used Rust 1.96.0 and `bash scripts/build_linux_release.sh`,
+SHA-256 `174f1e753490acde5a4367f817dd5ab82932e61d8f076fa71191387e59e64855`.
+For the steady comparison run the preceding command without
+`GREP_BENCH_FRESH_HOMES` and with `RUNS=80`. The gate exited 1 in both
+steady series and 0 for fresh homes. Formatting, four standalone harness
+tests, focused search tests (102 Mac and 109 Linux), 24 CLI contracts
+and six native contracts passed. The Linux search test driver required
+selecting release libraries containing LLVM bitcode. The checks were
+scoped to grep. No extra test series followed the requested pause.
