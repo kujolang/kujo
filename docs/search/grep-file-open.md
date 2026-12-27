@@ -100,3 +100,5 @@ openat2 calls for TODO (one per worker), then used descriptor checks
 (6,259 fstats total). Both queries passed output verification in a
 ten-round smoke run. On both kernels the focused search harness passed
 113 tests, and the static executable passed 24 CLI and six native tests.
+
+See the [worker startup experiment](grep-worker-start.md) for the next release comparison.
