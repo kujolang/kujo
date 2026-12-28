@@ -1,7 +1,7 @@
 # Standard Library Reference (v1.0.0)
 
 Status: stable v1.0.0 reference
-Last updated: 2026-07-25
+Last updated: 2026-12-28
 
 This is the canonical native standard library reference for the builtins that
 are registered in the stable v1 release. The exhaustive
@@ -28,7 +28,7 @@ Source of truth:
 
 - runtime registration and dispatch are implemented in `src/interpreter/mod.rs`
 - builtin name inventory is returned by `Interpreter::get_builtin_names()`
-- as of 2026-07-25, the runtime registers 363 builtin names plus `PI`, `E`, and the legacy `null` value binding
+- as of 2026-12-28, the runtime registers 504 builtin names plus `PI`, `E`, and the legacy `null` value binding
 - arity and capability metadata are contract-tested against [STANDARD_LIBRARY.md](STANDARD_LIBRARY.md)
 
 Recently promoted helper surfaces worth calling out:
@@ -319,6 +319,9 @@ Secret redaction contract:
 
 ## Math, Time, and Random
 
+Use `vec_dot_int` for an integer dot product. It requires equal-length
+integer vectors and reports overflow. `vec_dot` returns a float.
+
 | Function | Tier | Example |
 | --- | --- | --- |
 | `abs` | stable | `v := abs(-1)` |
@@ -341,6 +344,7 @@ Secret redaction contract:
 | `bit_shl` | stable | `mask := bit_shl(1, 3)` |
 | `bit_shr` | stable | `mask := bit_shr(8, 1)` |
 | `vec_dot` | stable | `score := vec_dot([1, 2], [3, 4])` |
+| `vec_dot_int` | preview | `let score := vec_dot_int([1, 2], [3, 4])` |
 | `vec_norm` | stable | `length := vec_norm([3, 4])` |
 | `vec_normalize` | stable | `unit := vec_normalize([3, 4])` |
 | `vec_cosine` | stable | `score := vec_cosine([1, 0], [0, 1])` |
@@ -829,6 +833,22 @@ When adding/removing/renaming builtins, update all of:
 - `src/interpreter/mod.rs` builtin registration/dispatch
 - this document
 - the reference contract tests
+
+## Directed graphs and record queries (preview)
+
+Graph traversal visits neighbors in input order. `shortest_path` includes
+both endpoints and returns an empty array for an unreachable destination.
+`lookup_many` preserves key order and uses the fallback only for absent keys.
+Both `where_eq` and `sum_field` require the named field on every row.
+See [graph and record contracts](STANDARD_LIBRARY.md#directed-graphs-and-record-queries).
+
+| Builtin | Tier | Example |
+| --- | --- | --- |
+| `graph_bfs` | preview | `graph_bfs([[0, 1], [0, 2]], 0)` |
+| `shortest_path` | preview | `shortest_path([[0, 1], [1, 2]], 0, 2)` |
+| `lookup_many` | preview | `lookup_many({"a": 3}, ["a", "b"], 0)` |
+| `where_eq` | preview | `where_eq(rows, "status", "ok")` |
+| `sum_field` | preview | `sum_field(where_eq(rows, "status", "ok"), "cost")` |
 
 ## Bounded web-data mechanisms (preview)
 
