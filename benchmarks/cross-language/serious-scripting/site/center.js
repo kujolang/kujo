@@ -571,7 +571,9 @@ async function start() {
         score('kujo', 'passed', 'All', oldDev) +
         '/3 development stages before and ' +
         score('kujo', 'passed') +
-        '/3 now.'
+        '/3 with the API signature and ' +
+        score('kujo', 'passed', 'All', d.guided) +
+        '/3 with the guide.'
     menu('delta', {
         pairs: 'Kujo pair counting · controlled',
         scale: 'Pair counting · all six',
@@ -661,6 +663,119 @@ async function start() {
     }
     $('delta').onchange = compare
     compare()
+    panel('local')
+    const largestLocal = d.variant.at(-1)
+    $('variantNote').textContent =
+        'At 64,000 integers the original script took ' +
+        fmt(largestLocal.before) +
+        ' ms and the local variant took ' +
+        fmt(largestLocal.after) +
+        ' ms. This is a separate alternating measurement on the new binary.'
+    bars(
+        'local',
+        'implementation-pairs',
+        'Pair counting · 64,000 integers',
+        'Same Kujo VM · milliseconds · lower is better',
+        '10 measured rounds · 2 warmups · Identical input and result · ' +
+            revision,
+        [
+            ['before', 'Original', largestLocal.before],
+            ['after', 'Local keys', largestLocal.after],
+        ],
+    )
+    table(
+        'localTable',
+        ['Input', 'Original ms', 'Local keys ms', 'Speedup'],
+        d.variant.map((r) => [
+            r.level + '×',
+            r.before,
+            r.after,
+            fmt(r.before / r.after) + '×',
+        ]),
+    )
+    panel('guided')
+    const guided = d.guided
+    $('guideNote').textContent =
+        guided[0].model +
+        ' · ' +
+        guided.length +
+        ' independent submissions including repairs. The same three stages were repeated with a short guide to legacy configuration. These scores do not replace the signature-only trial.'
+    table(
+        'guidedStages',
+        ['Language', ...stages, 'First /3', 'Solved /3', 'Repairs', 'Tokens'],
+        langs.map((l) => [
+            label(l),
+            ...stages.map((s) =>
+                score(l, 'passed', s, guided)
+                    ? score(l, 'repairs', s, guided)
+                        ? 'Repaired'
+                        : 'First pass'
+                    : 'Failed',
+            ),
+            ...['first', 'passed', 'repairs', 'total'].map((k) =>
+                score(l, k, 'All', guided),
+            ),
+        ]),
+    )
+    menu('guideMetric', {
+        comparison: 'All trials · stages solved',
+        passed: 'Stages solved',
+        first: 'First passes',
+        repairs: 'Repairs',
+        total: 'Tokens including repairs',
+    })
+    function guide() {
+        const k = $('guideMetric').value
+        if (k === 'comparison') {
+            const { text } = frame(
+                'guided',
+                'guide-comparison',
+                'Project stages solved',
+                'One project per language · ' +
+                    guided[0].model +
+                    ' · Includes repairs',
+                'Same fixtures and repair limit · Shared reference changed between trials',
+            )
+            const headings = ['Original', 'API signature', 'With guide']
+            headings.forEach((t, i) =>
+                text(t, 465 + 280 * i, 201, 21, '#aab8c3', 'right'),
+            )
+            const entries = langs.map((l, i) => {
+                const a = [oldDev, dev, guided].map((s) =>
+                    score(l, 'passed', 'All', s),
+                )
+                const y = 242 + i * 47
+                text(names[l], 40, y, 24, colors[l])
+                a.forEach((n, j) =>
+                    text(n + ' / 3', 465 + j * 280, y, 24, colors[l], 'right'),
+                )
+                return [label(l), ...a]
+            })
+            table('guidedTable', ['Language', ...headings], entries)
+            return
+        }
+        bars(
+            'guided',
+            'guide-' + k,
+            'Guided trial · ' + devOptions[k],
+            guided[0].model +
+                ' · 3 stages per language · Same configuration guide',
+            'Fresh submissions · All attempts count · Compare solved stages alongside token usage',
+            items((l) => score(l, k, 'All', guided)),
+            high(k),
+        )
+        table(
+            'guidedTable',
+            ['Language', 'API signature only', 'With guide'],
+            langs.map((l) => [
+                label(l),
+                score(l, k),
+                score(l, k, 'All', guided),
+            ]),
+        )
+    }
+    $('guideMetric').onchange = guide
+    guide()
     const both = Object.fromEntries(
         Object.entries(metrics).filter(
             ([k]) => k in d.before.rows[0] && !(k in counts),
@@ -772,6 +887,8 @@ async function start() {
         'scale-summary.csv': 'Scaling',
         'parallel-summary.csv': 'Concurrency',
         'development.csv': 'Project attempts',
+        'guided.csv': 'Guided trial attempts',
+        'local-control.csv': 'Source control',
         'scale.csv': 'Scaling samples',
         'parallel.csv': 'Parallel batches',
         '../six/samples.csv': 'Original samples',

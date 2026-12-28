@@ -72,6 +72,9 @@ async function check() {
                 )
         }
         await draw('comparison', ['delta'])
+        await draw('local', [])
+        await draw('guided', ['guideMetric'])
+        assert.equal(await page.locator('#guidedStages tbody tr').count(), 6)
         await draw('primary', ['metric'])
         await draw('scale', ['scaleTask', 'scaleMetric'])
         await draw('parallel', ['parallelTask', 'parallelMetric'])
@@ -96,6 +99,9 @@ async function check() {
                 'data.zip',
                 'results.json',
                 'project-reference.txt',
+                'guide.txt',
+                'incident.kujo.txt',
+                'pairs-local.kujo.txt',
                 ...fs.readdirSync('.').filter((f) => f.endsWith('.csv')),
                 ...[
                     'samples',

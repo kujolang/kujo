@@ -29,6 +29,19 @@
                 </div>
                 <div id="comparison"></div>
                 <p id="comparisonNote"></p>
+                <details open>
+                    <summary>Same VM, different source</summary>
+                    <p id="variantNote"></p>
+                    <div id="local"></div>
+                    <p>
+                        Both implementations count position pairs with sum 999.
+                        The alternative uses function locals and integer keys.
+                        No alternative result enters the six-language tables.
+                        <a href="pairs-local.kujo.txt"
+                            >Read the alternative script</a
+                        >.
+                    </p>
+                </details>
             </section>
             <section id="overview">
                 <h2>01 &nbsp; Overall standings</h2>
@@ -126,6 +139,24 @@
                     ><label>Measurement<select id="devMetric"></select></label>
                 </div>
                 <div id="development"></div>
+                <h3>Separate trial with the configuration guide</h3>
+                <p id="guideNote"></p>
+                <div class="scroll" id="guidedStages"></div>
+                <div class="controls">
+                    <label
+                        >Guided comparison<select id="guideMetric"></select
+                    ></label>
+                </div>
+                <div id="guided"></div>
+                <p>
+                    All languages saw the same
+                    <a href="guide.txt">expanded reference</a>. Each trial has
+                    its own receipts and all repairs count. The
+                    <a href="incident.kujo.txt">verified example</a>
+                    demonstrates the configuration behavior separately from the
+                    model scores.
+                </p>
+
                 <details>
                     <summary>Project contract and scoring</summary>
                     <p>
