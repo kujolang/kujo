@@ -77,3 +77,31 @@ class Six(unittest.TestCase):
         old[0]["input_sha256"] = "different"
         with self.assertRaisesRegex(ValueError, "input_sha256"):
             comparison(current, old)
+
+    def test_replay_deadlines_are_censored_and_counted(self):
+        from six_replay import summarize
+
+        rows = [
+            dict(
+                task=t,
+                attempt=a,
+                binary=b,
+                trial=i,
+                scale=s,
+                outcome="timeout" if i == 3 or (i == 2 and b == "before") else "pass",
+                ms="" if i == 3 or (i == 2 and b == "before") else i * 10,
+            )
+            for t, a in [("primes", 1), ("graph", 1), ("replay", 1), ("replay", 2)]
+            for b in ["before", "after"]
+            for s in [1, 2]
+            for i in [1, 2, 3]
+        ]
+        data = summarize(rows)
+        self.assertEqual(len(data), 8)
+        for r in data:
+            self.assertIsNone(r["before"])
+            self.assertEqual(r["before_passes"], 1)
+            self.assertEqual(r["after"], 20)
+            self.assertEqual(r["after_passes"], 2)
+        with self.assertRaises(ValueError):
+            summarize(rows[1:])

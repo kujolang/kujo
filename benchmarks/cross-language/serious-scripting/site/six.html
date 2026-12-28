@@ -34,7 +34,8 @@
             <p>
                 First passes and retries reflect the selected workload. Each
                 language was generated again. Timing includes startup and
-                excludes Go compilation.
+                excludes Go compilation. All six languages ran faster in the
+                second campaign. Host conditions varied between runs.
                 <a href="../six-before/">Original dashboard ↗</a> ·
                 <a href="changes.csv">Paired measurements ↓</a>
             </p>
@@ -45,6 +46,18 @@
             <h2 id="title">All six languages</h2>
             <div class="scroll"><table id="overall"></table></div>
             <p id="explain"></p>
+        </section>
+        <section id="replays" hidden>
+            <h2>Rechecking the four Kujo timeouts</h2>
+            <p>
+                Each original submission ran unchanged three times on each
+                binary and fixture, alternating order. Times are medians in
+                milliseconds. Two or more timeouts put the median at the
+                15-second limit or above. These checks do not change the agent
+                scores.
+            </p>
+            <div class="scroll"><table id="fixed"></table></div>
+            <a href="replay.csv">All 48 replay measurements ↓</a>
         </section>
         <section id="compare">
             <h2>Kujo head to head</h2>

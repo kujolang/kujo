@@ -43,7 +43,34 @@ const row = (cells, tag = 'td') =>
 const head = (cells) => row(cells, 'th')
 const bar = (lang, v, max) =>
     `<div class="bar"><i style="background:${colors[lang]};width:${(100 * v) / Math.max(max, 0.001)}%"></i></div>`
-function show({ rows, manifest, before }) {
+function show({ rows, manifest, before, replays }) {
+    if (replays) {
+        $('replays').hidden = false
+        const ms = (x) => (x == null ? '≥15,000' : fmt(x, 1))
+        $('fixed').innerHTML =
+            head([
+                'Task',
+                'Attempt',
+                'Scale',
+                'Before (ms)',
+                'Passed',
+                'After (ms)',
+                'Passed',
+            ]) +
+            replays
+                .map((r) =>
+                    row([
+                        r.task,
+                        r.attempt,
+                        r.scale,
+                        ms(r.before),
+                        r.before_passes + '/3',
+                        ms(r.after),
+                        r.after_passes + '/3',
+                    ]),
+                )
+                .join('')
+    }
     const prior = new Map(
         before?.rows.map((r) => [r.language + '/' + r.task, r]),
     )
@@ -88,6 +115,7 @@ function show({ rows, manifest, before }) {
         el.hidden = !complete
     const cards = [
         ...(before ? ['progress'] : []),
+        ...(replays ? ['timeouts'] : []),
         'matchups',
         'speed',
         'memory',

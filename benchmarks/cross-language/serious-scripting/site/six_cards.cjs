@@ -5,7 +5,9 @@ const { chromium } = require('playwright-core')
 const assert = require('node:assert/strict')
 const out = path.resolve(__dirname, '../output/share/public/six')
 process.chdir(out)
-const { rows, manifest, before } = JSON.parse(fs.readFileSync('data.json'))
+const { rows, manifest, before, replays } = JSON.parse(
+    fs.readFileSync('data.json'),
+)
 const labels = {
     kujo: 'Kujo',
     python: 'Python',
@@ -216,6 +218,59 @@ async function render() {
             )
             await page.screenshot({ path: 'progress.png' })
             files.push('progress.png')
+        }
+        if (replays) {
+            const ms = (x) =>
+                x == null
+                    ? '≥15,000'
+                    : x.toLocaleString('en-US', { maximumFractionDigits: 1 })
+            const labels = {
+                graph: 'Graph traversal',
+                primes: 'Prime counting',
+                replay: 'Tape replay',
+            }
+            const cells = replays
+                .filter((r) => r.scale === 2)
+                .map(
+                    (r) =>
+                        '<tr><td>' +
+                        labels[r.task] +
+                        (r.task === 'replay' ? ' #' + r.attempt : '') +
+                        '</td><td>' +
+                        ms(r.before) +
+                        '</td><td>' +
+                        ms(r.after) +
+                        '</td></tr>',
+                )
+                .join('')
+            const count = (k) => sum(replays.map((r) => r[k + '_passes']))
+            await page.setContent(`<!doctype html><style>${style}
+            table{width:100%;border-collapse:collapse;font-size:33px}
+            th,td{padding:20px 3px;text-align:right;border-bottom:2px solid #30383e}
+            th{font-size:26px;color:#aebbc7;font-weight:400}
+            td:first-child,th:first-child{text-align:left}td:last-child{color:#70efbd}
+            </style><header><b><img src="${logo}">Kujo</b><em>SERIOUS SCRIPTING / REPLAY</em></header>
+            <h1>Timeout recheck</h1><p>Original scripts · Larger fixture · Median ms</p>
+            <main><table><tr><th>Script</th><th>Before</th><th>After</th></tr>${cells}</table>
+            <p style="margin-top:32px">Both fixtures · Passed within 15 seconds</p>
+            <b>${count('before')}/24 → ${count('after')}/24</b></main>
+            <article><p>Intel Mac · Three runs per fixture with alternating order<br>≥15,000 means at least two runs exceeded the limit.</p>
+            <footer><a>kujolang.ai</a>main ${before.manifest.revision.slice(0, 8)} → ${manifest.revision.slice(0, 8)}</footer></article>`)
+            await page.evaluate(() => document.fonts.ready)
+            assert(
+                await page.evaluate(
+                    () =>
+                        document.documentElement.scrollWidth <= innerWidth &&
+                        document.querySelector('main').getBoundingClientRect()
+                            .bottom +
+                            10 <
+                            document
+                                .querySelector('article')
+                                .getBoundingClientRect().top,
+                ),
+            )
+            await page.screenshot({ path: 'timeouts.png' })
+            files.push('timeouts.png')
         }
         const rivals = languages.slice(1)
         const score = rivals

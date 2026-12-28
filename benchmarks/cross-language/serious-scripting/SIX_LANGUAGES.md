@@ -139,3 +139,35 @@ row per language and task and adds the previous values to the charts.
 The timing and agent measurements use different programs. One generation
 per task and changing background load limit causal conclusions. Count
 every scored attempt even when later replays finish at a different speed.
+
+### Main d60c400c rerun
+
+[Results and paired CSV](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/six/).
+All six languages solved every task. Medians span 25 handwritten scripts,
+each run ten times. Agent usage includes every graded submission.
+
+| Language | ms | MiB | First pass / 25 | Repairs | Output tokens | Total tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Go (precompiled) | 7.63 | 2.94 | 25 | 0 | 6,047 | 453,658 |
+| Kujo | 18.42 | 5.17 | 24 | 1 | 2,627 | 468,429 |
+| Ruby | 26.14 | 8.09 | 24 | 1 | 2,530 | 468,592 |
+| Python | 61.22 | 9.13 | 25 | 0 | 2,416 | 450,494 |
+| JavaScript on Node.js | 84.85 | 39.94 | 25 | 0 | 3,333 | 450,968 |
+| PHP | 95.00 | 19.20 | 25 | 0 | 4,041 | 452,071 |
+
+The Kujo dot-product script needed an explicit integer conversion. Ruby
+used a method unavailable in the pinned Ruby version. Grading initially
+used Go 1.27.5. After detecting toolchain drift, we discarded the incomplete
+timing run, pinned Go 1.27.4, timed all six languages again and rechecked
+all 152 submissions. Every outcome matched. Every measured runtime binary
+except Kujo matched the original SHA-256. All languages were faster in
+the second run, so machine load confounds comparisons across runs.
+
+For a direct control, save the original binary at
+`output/before-five/kujo`. Run `python3 six_replay.py` after building the
+paired snapshot and before rendering cards. It checks both binary hashes
+and original submission receipts, then alternates binaries on the same
+four scripts and both fixtures for three trials each. The public CSV
+leaves elapsed time blank for deadline misses. Two or more misses in a
+group put its median at or above the deadline. This independent control
+does not consume model tokens or modify the original scores.

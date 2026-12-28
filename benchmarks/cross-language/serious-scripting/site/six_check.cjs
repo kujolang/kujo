@@ -65,7 +65,13 @@ async function verify() {
             )
             assert.equal(
                 await page.locator('#gallery img').count(),
-                paired ? 8 : complete ? 7 : 4,
+                paired
+                    ? (await page.locator('#fixed tr').count()) === 9
+                        ? 9
+                        : 8
+                    : complete
+                      ? 7
+                      : 4,
             )
             await page.evaluate(() => window.scrollTo(0, 0))
             await page.screenshot({ path: '/tmp/k6dash' + width + '.png' })
