@@ -6,6 +6,7 @@ use std::{
 };
 
 const QUERIES: [&str; 2] = ["TODO", "[A-Z]+_SUSPEND"];
+const FLOOR: [&str; 5] = ["base", "raw", "off", "open", "read"];
 const MODES: [&str; 8] =
     ["base", "raw", "off", "file", "pack", "both-file", "both-pack", "both-large"];
 
@@ -30,7 +31,10 @@ fn run(mode: &str, q: usize, j: &str, check: bool) -> (Vec<Vec<u8>>, f64) {
     if !check {
         cmd.stdout(Stdio::null());
     }
-    if raw {
+    let control = matches!(mode, "open" | "read");
+    if control {
+        cmd.arg(format!("--{mode}")).args(["-j", j]);
+    } else if raw {
         cmd.args(["-t", j]);
         if mode == "off" {
             cmd.arg("--no-cache");
@@ -46,11 +50,13 @@ fn run(mode: &str, q: usize, j: &str, check: bool) -> (Vec<Vec<u8>>, f64) {
             },
         );
     }
-    cmd.arg("-n");
-    if joint {
-        cmd.args(QUERIES);
-    } else {
-        cmd.arg(QUERIES[q]);
+    if !control {
+        cmd.arg("-n");
+        if joint {
+            cmd.args(QUERIES);
+        } else {
+            cmd.arg(QUERIES[q]);
+        }
     }
     cmd.arg(
         std::env::var_os("GREP_PACK_ROOT").expect("set GREP_PACK_ROOT to the drivers/net fixture"),
@@ -101,7 +107,12 @@ fn measure(mode: &str, j: &str, reverse: bool, check: bool) -> (Vec<Vec<u8>>, f6
 
 fn main() {
     let args: Vec<_> = std::env::args().collect();
-    assert_eq!(args.len(), 3, "pass JOBS ROUNDS");
+    assert!(args.len() >= 3, "pass JOBS ROUNDS [--floor]");
+    let modes: &[&str] = match &args[3..] {
+        [] => &MODES,
+        [flag] if flag == "--floor" => &FLOOR,
+        _ => panic!("pass JOBS ROUNDS [--floor]"),
+    };
     let j = &args[1];
     assert!((1..=64).contains(&j.parse::<usize>().unwrap()));
     let n: usize = args[2].parse().unwrap();
@@ -110,15 +121,19 @@ fn main() {
         let oracle = measure("base", "1", false, true).0;
         assert_eq!(oracle.len(), 1660);
         assert_eq!(oracle.iter().filter(|x| x[0] == b'0').count(), 1015);
-        for m in MODES {
+        for &m in modes {
+            if matches!(m, "open" | "read") {
+                assert!(measure(m, j, false, true).0.is_empty());
+                continue;
+            }
             assert!(measure(m, j, false, true).0 == oracle, "{m} differs");
         }
     };
     verify();
     println!("workers,round,mode,todo_ms,regex_ms,total_ms");
     for i in 0..n + 3 {
-        for k in 0..MODES.len() {
-            let mode = MODES[(k + i) % MODES.len()];
+        for k in 0..modes.len() {
+            let mode = modes[(k + i) % modes.len()];
             let (_, a, b) = measure(mode, j, i % 2 == 1, false);
             if i >= 3 {
                 if mode.starts_with("both") {

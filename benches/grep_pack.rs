@@ -51,21 +51,43 @@ mod linux {
         paths: Vec<u8>,
         ends: Vec<(usize, usize)>,
     }
+    fn checked_open(dir: BorrowedFd<'_>, name: &CStr) -> io::Result<std::os::fd::OwnedFd> {
+        let fd = openat(
+            dir,
+            name,
+            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY,
+            Mode::empty(),
+        )?;
+        if FileType::from_raw_mode(fstat(&fd)?.st_mode) != FileType::RegularFile {
+            return Err(io::Error::other("expected regular file"));
+        }
+        Ok(fd)
+    }
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Stage {
+        Search,
+        Open,
+        Read,
+    }
+
+    fn drain(fd: BorrowedFd<'_>, buf: &mut [u8]) -> io::Result<usize> {
+        let mut total = 0;
+        loop {
+            match rustix::io::read(fd, &mut *buf) {
+                Ok(0) => return Ok(total),
+                Ok(n) => total += n,
+                Err(rustix::io::Errno::INTR) => continue,
+                Err(e) => return Err(e.into()),
+            }
+            if total > MAX_FILE {
+                return Err(io::Error::other("fixture file exceeds 16 MiB"));
+            }
+        }
+    }
     impl Pack {
         fn append(&mut self, dir: BorrowedFd<'_>, prefix: &[u8], name: &CStr) -> io::Result<()> {
-            let fd = openat(
-                dir,
-                name,
-                OFlags::RDONLY
-                    | OFlags::CLOEXEC
-                    | OFlags::NOFOLLOW
-                    | OFlags::NONBLOCK
-                    | OFlags::NOCTTY,
-                Mode::empty(),
-            )?;
-            if FileType::from_raw_mode(fstat(&fd)?.st_mode) != FileType::RegularFile {
-                return Err(io::Error::other("expected regular file"));
-            }
+            let fd = checked_open(dir, name)?;
             let start = self.used;
             loop {
                 if self.data.len() < self.used + BLOCK {
@@ -118,6 +140,7 @@ mod linux {
     }
 
     struct Plan {
+        stage: Stage,
         queries: Vec<Query>,
         limit: usize,
         totals: Mutex<(usize, usize, usize)>,
@@ -197,6 +220,16 @@ mod linux {
             dir: BorrowedFd<'_>,
         ) -> Option<WalkState> {
             assert_eq!(kind, FileType::RegularFile);
+            if self.plan.stage != Stage::Search {
+                use std::os::fd::AsFd;
+                let fd = checked_open(dir, name).unwrap();
+                if self.plan.stage == Stage::Read {
+                    self.pack.data.resize(BLOCK, 0);
+                    self.totals.1 += drain(fd.as_fd(), &mut self.pack.data).unwrap();
+                }
+                self.totals.0 += 1;
+                return Some(WalkState::Continue);
+            }
             self.pack.append(dir, prefix, name).unwrap();
             if self.pack.used >= self.plan.limit || self.pack.ends.len() >= 64 {
                 self.flush();
@@ -231,6 +264,9 @@ mod linux {
         for name in [c"link", c"fifo", c".", c"missing", c"bom", c"nul"] {
             assert!(Pack::default().append(dir.as_fd(), b"", name).is_err());
         }
+        let fd = checked_open(dir.as_fd(), c"text").unwrap();
+        assert_eq!(drain(fd.as_fd(), &mut [0; 1024]).unwrap(), text.len());
+        assert_eq!(drain(fd.as_fd(), &mut [0; 1024]).unwrap(), 0);
         let mut pack = Pack::default();
         pack.append(dir.as_fd(), b"/", c"text").unwrap();
         assert_eq!(&pack.data[..pack.used], text);
@@ -269,9 +305,18 @@ mod linux {
             check();
             return;
         }
+        let stage = match args.first().map(String::as_str) {
+            Some("--open") => Stage::Open,
+            Some("--read") => Stage::Read,
+            _ => Stage::Search,
+        };
         assert!(
-            args.len() >= 6 && args[..2] == ["grep", "-j"] && args[3] == "-n",
-            "grep -j JOBS -n PATTERN [PATTERN ...] ROOT"
+            if stage != Stage::Search {
+                args.len() == 4 && args[1] == "-j"
+            } else {
+                args.len() >= 6 && args[..2] == ["grep", "-j"] && args[3] == "-n"
+            },
+            "(--open|--read) -j JOBS ROOT or grep -j JOBS -n PATTERN [PATTERN ...] ROOT"
         );
         let jobs: usize = args[2].parse().unwrap();
         assert!((1..=64).contains(&jobs));
@@ -281,7 +326,12 @@ mod linux {
             std::env::var("PACK_KIB").unwrap_or_else(|_| "256".into()).parse::<usize>().unwrap();
         assert!(limit <= 4096);
         let plan = Plan {
-            queries: args[4..args.len() - 1].iter().map(|p| Query::new(p)).collect(),
+            stage,
+            queries: if stage == Stage::Search {
+                args[4..args.len() - 1].iter().map(|p| Query::new(p)).collect()
+            } else {
+                vec![]
+            },
             limit: limit * 1024,
             totals: Mutex::default(),
         };
@@ -301,7 +351,7 @@ mod linux {
         if std::env::var_os("PACK_AUDIT").is_some() {
             eprintln!("{files} files {bytes} bytes {batches} batches");
         }
-        assert_eq!((files, bytes), (6255, 151880057));
+        assert_eq!((files, bytes), (6255, if stage == Stage::Open { 0 } else { 151880057 }));
     }
 }
 fn main() {
