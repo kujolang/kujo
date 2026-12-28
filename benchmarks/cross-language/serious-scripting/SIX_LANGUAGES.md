@@ -325,3 +325,34 @@ prompt chains and usage. Desktop and mobile checks exercise the selectors.
 The local render mode also writes the center PNG gallery and ZIP files.
 Per-task and workload filters create additional downloadable charts in the
 browser. The original six-language gallery remains available separately.
+
+### Configuration and VM revision comparison
+
+For the next campaign, preserve the original project receipts and Center
+snapshot in `output/center-before/center-dev` and
+`output/center-before/site`. Keep the previous executable matching the
+published SHA-256 outside the public directory. The project trial uses
+fresh sessions in `output/center-dev-flags`. The only reference change is
+the signature and Boolean contract of `config_flag`, shown to all six
+languages. Run the same model, cumulative requirements, fixtures and
+feedback policy. The historical 25-script authoring scores belong to
+gpt-5.6-sol and are kept separately from this gpt-5.6-luna project trial.
+
+From clean main, with the original dependencies and Go 1.27.4 on PATH,
+run the following sequentially in place of the earlier reproduction steps.
+The 25-task runner rebuilds release Kujo. Retain its binary for every
+subsequent step. Render the site as above after export.
+
+```sh
+python3 six_runtime.py output/center-runtime-flags
+python3 center_dev.py --generate
+python3 center_load.py
+python3 center_pairs.py /path/to/previous/kujo
+python3 center_export.py
+```
+
+The alternating control uses the exact checked-in pairs script at four
+sizes, two warmups and ten timed rounds per binary and size. Each output
+must match the independent fixture oracle. Use the paired control for
+revision effects. Independent campaigns can differ in host load. The
+archived Go control is explicitly historical.

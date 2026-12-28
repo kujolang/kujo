@@ -7,7 +7,16 @@ from collections import defaultdict
 from statistics import median
 import run
 from center_load import CONCURRENT, TASKS, WIDTHS, SIZES, ROUNDS, DEST, fixture
-from center_dev import DEST as DEVELOPMENT, STAGES, MODEL, fixtures, prompt
+from center_dev import (
+    DEST as DEVELOPMENT,
+    STAGES,
+    MODEL,
+    fixtures,
+    prompt,
+    project_reference,
+)
+from center_pairs import RUNTIME, summarize
+from six_snapshot import verify_runtime, OUT
 from six_agents import completion
 from six_prompts import LANG
 from six_snapshot import PUBLIC, SITE, read
@@ -131,7 +140,40 @@ def main():
     data = json.loads((PUBLIC / "data.json").read_text())
     if len(data["rows"]) != 150 or len(data["before"]["rows"]) != 150:
         raise ValueError("incomplete baseline")
-    raw = read(PUBLIC / "samples.csv")
+    previous = json.loads((OUT / "center-before/site/results.json").read_text())
+    runtime, manifest = verify_runtime(RUNTIME)
+    if previous["manifest"]["sha256"] != data["manifest"]["sha256"]:
+        raise ValueError("previous benchmark mismatch")
+    for lang in LANG:
+        if (
+            lang != "kujo"
+            and previous["manifest"]["sha256"][lang] != manifest["sha256"][lang]
+        ):
+            raise ValueError("changed toolchain: " + lang)
+    if (
+        run.digest((run.ROOT / "target/release/kujo").read_bytes())
+        != manifest["sha256"]["kujo"]
+    ):
+        raise ValueError("changed Kujo binary")
+    prior = {(r["language"], r["task"]): r for r in previous["rows"]}
+    # Only historical authoring fields survive. Never relabel old time or CPU data.
+    data["rows"] = []
+    for row in runtime:
+        old = prior.pop((row["language"], row["task"]))
+        if any(
+            row[k] != old[k]
+            for k in ("source_sha256", "expected_sha256", "input_sha256")
+        ):
+            raise ValueError("changed reference task")
+        data["rows"].append({**old, **row})
+    if prior:
+        raise ValueError("missing reference task")
+    data["manifest"] = manifest
+    data["before"] = {
+        k: previous[k] for k in ("rows", "manifest", "development", "scale", "parallel")
+    }
+    data["pairControl"] = summarize(read(DEST / "pairs-control.csv"))
+    raw = read(RUNTIME / "samples.csv")
     for r in data["rows"]:
         samples = [
             s
@@ -145,11 +187,29 @@ def main():
         r["cpu_ms"] = median(
             float(s["user_ms"]) + float(s["system_ms"]) for s in samples
         )
-    data["build"] = read(PUBLIC / "go-builds.csv")
+    data["build"] = read(RUNTIME / "go-builds.csv")
     data["scale"] = load_summary(read(DEST / "scale.csv"), False)
     data["parallel"] = load_summary(read(DEST / "parallel.csv"), True)
     data["development"] = development()
+    oldids = {
+        json.loads(p.read_text())["request_id"]
+        for p in (OUT / "center-before/center-dev").glob("*.receipt")
+    }
+    newids = {
+        json.loads(p.read_text())["request_id"] for p in DEVELOPMENT.glob("*.receipt")
+    }
+    if oldids & newids or len(oldids) != len(previous["development"]):
+        raise ValueError("unverified independent sessions")
     CENTER.mkdir(exist_ok=True)
+    (CENTER / "project-reference.txt").write_text(project_reference())
+    for src, name in [
+        (RUNTIME / "samples.csv", "runtime.csv"),
+        (RUNTIME / "go-builds.csv", "builds.csv"),
+        (DEST / "pairs-control.csv", "pairs-control.csv"),
+    ]:
+        shutil.copyfile(src, CENTER / name)
+    for key in ["development", "parallel", "scale"]:
+        run.write_csv(CENTER / ("previous-" + key + ".csv"), previous[key])
     for stem in ["scale", "parallel"]:
         shutil.copyfile(DEST / (stem + ".csv"), CENTER / (stem + ".csv"))
         run.write_csv(CENTER / (stem + "-summary.csv"), data[stem])

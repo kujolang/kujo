@@ -14,7 +14,7 @@ from six_grade import CMDS, execute
 from six_snapshot import OUT
 
 MODEL = "gpt-5.6-luna"
-DEST = OUT / "center-dev"
+DEST = OUT / "center-dev-flags"
 STAGES = ["Build", "Extend", "Migrate"]
 SPEC = [
     """Build a local incident reporting CLI. Read JSON file input (array of objects with string id, string team and nonnegative integer cost). Read policy.json with integer min and string array teams. Deliver default policy {"min":5,"teams":["ops","ai"]}. Emit only JSON object mapping team to summed cost of events whose team is listed and cost >= min. Omit teams without accepted events. Each event counts independently. Policy changes at runtime without edits.""",
@@ -23,11 +23,23 @@ SPEC = [
 ]
 
 
+def project_reference():
+    # One shared reference, including the new API signature, for every language.
+    return (
+        shared_reference(True)
+        .split("\n", 1)[1]
+        .replace(
+            "get(d,key,default).",
+            "get(d,key,default). config_flag(d,key) returns a Boolean, false if missing, and requires a Boolean when present.",
+        )
+    )
+
+
 def prompt(lang, stage, prior):
     return (
         f"""Write a standalone {LANG[lang]} project, standard library only, no tools. Return the entire source, then a line containing exactly ---POLICY--- then the complete default policy.json. No markdown. The default policy must include the defaults from all stages. Your program runs in the directory with both files.
 Technical reference:
-{shared_reference(True).split(chr(10), 1)[1]}
+{project_reference()}
 Requirements through this version:
 """
         + "\n".join(SPEC[: stage + 1])

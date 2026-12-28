@@ -74,3 +74,43 @@ class Center(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 load_summary(bad, True)
+
+
+class RevisionTests(unittest.TestCase):
+    def test_only_api_signature_changes(self):
+        from center_dev import project_reference
+        from six_prompts import shared_reference
+
+        signature = " config_flag(d,key) returns a Boolean, false if missing, and requires a Boolean when present."
+        self.assertEqual(project_reference().count(signature), 1)
+        self.assertEqual(
+            project_reference().replace(signature, ""),
+            shared_reference(True).split("\n", 1)[1],
+        )
+
+    def test_pair_control_warmups_and_alternation(self):
+        from center_pairs import summarize, SIZES
+
+        rows = []
+        for n in SIZES:
+            digest = run.digest(fixture("pairs", n)[0])
+            for cycle in range(-2, 10):
+                for j, mode in enumerate(["before", "after"]):
+                    rows.append(
+                        dict(
+                            level=n,
+                            mode=mode,
+                            round=cycle,
+                            position=(cycle + j) % 2,
+                            input_sha256=digest,
+                            wall_ms=999 if cycle < 0 else cycle + 1 + j,
+                        )
+                    )
+        self.assertEqual(summarize(rows)[-1], dict(level=1000, before=5.5, after=6.5))
+        for bad in [
+            rows[:-1],
+            rows + [rows[0]],
+            [dict(rows[0], position=1)] + rows[1:],
+        ]:
+            with self.assertRaises((KeyError, ValueError)):
+                summarize(bad)

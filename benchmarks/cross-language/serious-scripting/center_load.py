@@ -12,9 +12,9 @@ from collections import Counter
 import run
 from six_runtime import commands, build_go
 from six_prompts import LANG, EXT
-from six_snapshot import OUT, PUBLIC
+from six_snapshot import OUT, verify_runtime
 
-DEST = OUT / "center-load"
+DEST = OUT / "center-load-flags"
 TASKS = ["digest", "sort", "pairs", "dot", "dispatch"]
 CONCURRENT = ["digest", "pairs", "dispatch"]
 SIZES = [1, 10, 100, 1000]
@@ -95,15 +95,15 @@ def batch(cmd, width, expected):
 def main():
     signal.signal(signal.SIGALRM, run.timeout)
     cmds = commands(run.ROOT / "target/release/kujo")
-    base = json.loads((PUBLIC / "data.json").read_text())
+    sources, manifest = verify_runtime(OUT / "center-runtime-flags")
     for lang, cmd in cmds.items():
-        if run.digest(Path(cmd[0]).read_bytes()) != base["manifest"]["sha256"][lang]:
+        if run.digest(Path(cmd[0]).read_bytes()) != manifest["sha256"][lang]:
             raise ValueError("toolchain drift " + lang)
     DEST.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         wd = Path(tmp).resolve()
         jobs = {}
-        for row in base["rows"]:
+        for row in sources:
             t, lang = row["task"], row["language"]
             if t not in TASKS:
                 continue
