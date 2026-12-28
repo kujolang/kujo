@@ -584,3 +584,18 @@ For the stable 1.x line, Kujo follows strict contract discipline:
 - Any change to this document must be reviewed alongside relevant tests/fixtures.
 - Spec updates that alter compatibility guarantees require matching changelog notes.
 - If implementation and spec disagree, either code or spec must be updated in the same development cycle before release sign-off.
+
+### Scripting collection syntax
+
+An array comprehension `[x * 2 for x in items if x > 0]` or dictionary
+comprehension `{r["id"]: r for r in rows}` evaluates the iterable once.
+Each has one loop variable and an optional filter. The filter runs before
+the result expression. The variable stays local, input order determines
+array order and the last assignment to a dictionary key wins. Nested
+comprehensions are expressions. Normal loop and assignment rules apply.
+
+For a mutable array binding, a standalone `items.append(value)` statement
+updates that binding like `items = push(items, value)`. Existing copies
+keep their prior contents. A mutable path such as `groups[key].append(item)`
+also works and evaluates each subscript once. For an expression use `push(items, value)`
+which still returns a new array. Module methods retain their normal dispatch.
