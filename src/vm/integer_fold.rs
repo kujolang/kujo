@@ -532,13 +532,17 @@ mod tests {
             for x in xs {{ sum += x }}
             print(to_json(sum))"#
         );
-        let mut vm = VM::new_for_script();
-        vm.disposable_cli = true;
-        let stmts = Parser::new(lexer::tokenize(&src).unwrap()).parse();
-        let chunk = Compiler::new().compile_script(&stmts).unwrap();
-        EXECUTED.set(false);
-        vm.execute_until_suspend(chunk).unwrap();
-        assert!(EXECUTED.get());
+        // The name "sum" shadows a builtin, so the same program
+        // must keep its original scope and execute normally in that case.
+        for (source, eligible) in [(src.replace("sum", "running"), true), (src, false)] {
+            let mut vm = VM::new_for_script();
+            vm.disposable_cli = true;
+            let stmts = Parser::new(lexer::tokenize(&source).unwrap()).parse();
+            let chunk = Compiler::new().compile_script(&stmts).unwrap();
+            EXECUTED.set(false);
+            vm.execute_until_suspend(chunk).unwrap();
+            assert_eq!(EXECUTED.get(), eligible);
+        }
     }
 
     fn script(body: &str, text: &str) -> Option<i64> {
