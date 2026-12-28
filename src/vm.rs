@@ -2810,18 +2810,24 @@ impl VM {
         };
         let Some(item) = item else { return Ok(false) };
         self.ip += 2;
-        // For row["field"][position], borrow the intermediate array and
-        // clone only the selected value. A miss leaves the second access
-        // intact so normal indexing reports errors and handles conversions.
-        if let (Value::Array(items), [OpCode::LoadConst(pos), OpCode::IndexGet, ..]) =
-            (item, &self.chunk.instructions[self.ip..])
+        // Borrow nested literal reads. On misses retain normal indexing
+        // for conversions, diagnostics and non-container values.
+        if let [OpCode::LoadConst(pos), OpCode::IndexGet, ..] = &self.chunk.instructions[self.ip..]
         {
-            if let Some(Constant::Int(index)) = self.chunk.constants.get(*pos) {
-                if let Some(value) = usize::try_from(*index).ok().and_then(|i| items.get(i)) {
-                    self.stack.push(value.clone());
-                    self.ip += 2;
-                    return Ok(true);
+            let nested = match (item, self.chunk.constants.get(*pos)) {
+                (Value::Array(items), Some(Constant::Int(index))) => {
+                    usize::try_from(*index).ok().and_then(|i| items.get(i))
                 }
+                (Value::Dict(map), Some(Constant::String(key))) => map.get(key.as_str()),
+                (Value::FixedDict { keys, values }, Some(Constant::String(key))) => {
+                    keys.iter().position(|k| k.as_ref() == key.as_str()).and_then(|i| values.get(i))
+                }
+                _ => None,
+            };
+            if let Some(value) = nested {
+                self.stack.push(value.clone());
+                self.ip += 2;
+                return Ok(true);
             }
         }
         if let [load, OpCode::Call(1), ..] = &self.chunk.instructions[self.ip..] {
@@ -11543,6 +11549,24 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("Index out of bounds: 2"), "{error}");
+    }
+
+    #[test]
+    fn nested_dictionary_literals_keep_aliases_and_errors() {
+        let code = r#"
+            func read(row) {
+                mut saved := row["group"]["values"]
+                saved[0] += 7
+                try { row["group"]["missing"] } except e {
+                    return [saved[0], row["group"]["values"][0]]
+                }
+                return []
+            }
+            let row := {"group": {"values": [3]}}
+            return to_json([read(row), read(parse_json(to_json(row)))])
+        "#;
+        let result = run_vm_code_with_natives(code, &["to_json", "parse_json"]).unwrap();
+        assert!(matches!(result, Value::Str(text) if text.as_str() == "[[10,3],[10,3]]"));
     }
 
     #[test]
