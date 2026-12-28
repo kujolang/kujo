@@ -49,6 +49,10 @@ fn safe_markdown_url(url: &str) -> String {
 }
 
 fn inline_markdown_native(text: &str) -> Cow<'_, str> {
+    // Plain prose needs neither escaping nor Markdown passes.
+    if !text.bytes().any(|b| matches!(b, b'&' | b'<' | b'>' | b'"' | 39 | b'[' | b'*' | 96)) {
+        return Cow::Borrowed(text);
+    }
     let mut out = lc_escape(text);
     if out.contains("![") {
         if let Cow::Owned(replacement) = MD_IMG.replace_all(&out, |captures: &regex::Captures| {
@@ -92,7 +96,7 @@ fn is_markdown_table_separator(line: &str) -> bool {
 // Native port of markdown_to_html: paragraphs, ATX headings (#/##/###),
 // unordered lists (- / *), blockquotes (>), and pipe tables.
 fn render_markdown_native(markdown: &str) -> String {
-    let mut html = String::new();
+    let mut html = String::with_capacity(markdown.len());
     let mut in_list = false;
     let mut lines = markdown.split('\n').map(str::trim).peekable();
     while let Some(line) = lines.next() {
@@ -628,9 +632,62 @@ fn render_layout_native(
         ("stylesheet_path", &stylesheet_path),
         ("content", content),
     ];
-    let mut out = layout_template.to_string();
-    for (key, value) in pairs.iter() {
-        out = out.replace(&format!("{{{{{}}}}}", key), value);
+    apply_layout(layout_template, &pairs)
+}
+
+// The layout key order above is fixed. Retain offsets only for one small
+// template per worker. Ambiguous brace boundaries need sequential replacement.
+fn layout_slots(template: &str, pairs: &[(&str, &str)]) -> Option<Vec<(usize, usize, usize)>> {
+    let mut slots = Vec::new();
+    let mut offset = 0;
+    while let Some(i) = template[offset..].find(['{', '}']) {
+        let start = offset + i;
+        let tail = template[start..].strip_prefix("{{")?;
+        let key = tail.split_once("}}")?.0;
+        let index = pairs.iter().position(|(name, _)| *name == key)?;
+        offset = start + key.len() + 4;
+        slots.push((start, offset, index));
+    }
+    Some(slots)
+}
+
+fn apply_layout(template: &str, pairs: &[(&str, &str)]) -> String {
+    type Plan = (String, Option<Vec<(usize, usize, usize)>>);
+    thread_local! {
+        static PLAN: std::cell::RefCell<Plan> = const { std::cell::RefCell::new((String::new(), None)) };
+    }
+    if template.len() <= 65536 {
+        let rendered = PLAN.with(|cache| {
+            let mut plan = cache.borrow_mut();
+            if plan.0 != template {
+                *plan = (template.to_owned(), layout_slots(template, pairs));
+            }
+            let slots = plan.1.as_ref()?;
+            let mut out = String::with_capacity(template.len());
+            let mut offset = 0;
+            for &(start, end, index) in slots {
+                let value = pairs[index].1;
+                // Content is substituted last so its braces are always literal.
+                if index + 1 != pairs.len() && value.contains(['{', '}']) {
+                    return None;
+                }
+                out.push_str(&template[offset..start]);
+                out.push_str(value);
+                offset = end;
+            }
+            out.push_str(&template[offset..]);
+            Some(out)
+        });
+        if let Some(out) = rendered {
+            return out;
+        }
+    }
+    let mut out = template.to_owned();
+    for (key, value) in pairs {
+        let marker = format!("{{{{{}}}}}", key);
+        if out.contains(&marker) {
+            out = out.replace(&marker, value);
+        }
     }
     out
 }
@@ -1426,6 +1483,23 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layout_cache_preserves_order_and_literal_braces() {
+        for template in [
+            "{{a}}{{b}}é{{a}}",
+            "{{a}}{{b}}é{{a}}",
+            "{{unknown}} {{a}}",
+            "{{{a}}}",
+            "{{a}}b}}",
+            "plain",
+        ] {
+            for value in ["first", "{{b}}", "{{", ""] {
+                let expected = template.replace("{{a}}", value).replace("{{b}}", "{{a}}");
+                assert_eq!(apply_layout(template, &[("a", value), ("b", "{{a}}")]), expected);
+            }
+        }
+    }
 
     fn str_value(value: &str) -> Value {
         Value::Str(Arc::new(value.to_string()))
