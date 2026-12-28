@@ -29,3 +29,5 @@ String, Int, String	String	pad_end pad_left pad_right pad_start truncate
 Int	String	random_id read_stdin
 Int	Int	set_task_pool_size
 Bool	Bool	assert_false assert_true
+Array<Int>, Int, Int	Array<Int>	fit_budget
+String, Int, Int	Array<String>	text_chunks
