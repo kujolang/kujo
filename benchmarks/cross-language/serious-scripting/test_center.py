@@ -175,3 +175,57 @@ class RevisionTests(unittest.TestCase):
                             for y in values[i + 1 :]
                         ),
                     )
+
+
+class ReductionControls(unittest.TestCase):
+    def test_distributions_and_oracle(self):
+        import json
+        from center_reductions import distributions
+
+        for label, raw, want in distributions():
+            seen = {}
+            result = 0
+            values = json.loads(raw)
+            self.assertEqual(len(values), 64000)
+            for n in values:
+                result += seen.get(999 - n, 0)
+                seen[n] = seen.get(n, 0) + 1
+            self.assertEqual(result, want, label)
+            self.assertGreater(result, 0)
+
+    def test_balanced_and_complete(self):
+        from center_reductions import workloads, rotation, summarize
+
+        tasks = list(workloads())
+        self.assertEqual(len(tasks), 32)
+        for _, _, _, _, modes, rounds in tasks:
+            rows = [
+                dict(
+                    round=i,
+                    language=k,
+                    position=pos,
+                    wall_ms=5 if i >= 0 else 1000,
+                    user_ms=1,
+                    system_ms=2,
+                    rss_bytes=1048576,
+                )
+                for i in range(-2, rounds)
+                for pos, k in enumerate(rotation(modes, i))
+            ]
+            stats = summarize(rows, modes, rounds)
+            for key in modes:
+                self.assertEqual(stats[key], dict(wall=5, mad=0, cpu=3, memory=1))
+                for position in range(len(modes)):
+                    self.assertEqual(
+                        sum(
+                            r["round"] >= 0
+                            and r["language"] == key
+                            and r["position"] == position
+                            for r in rows
+                        ),
+                        rounds // len(modes),
+                    )
+            with self.assertRaises(ValueError):
+                summarize(rows[1:], modes, rounds)
+            with self.assertRaises(ValueError):
+                summarize(rows[::-1], modes, rounds)

@@ -380,3 +380,31 @@ python3 center_dev.py --generate --guide
 CHECK_PAIRS="$PWD/../../../target/release/kujo" python3 -m unittest test_center
 python3 center_export.py
 ```
+
+### Matched integer reduction trial
+
+Keep a copy of the archived binary from the verified Center runtime manifest.
+On clean main, build the default release binary with
+`cargo build --release --locked --bin kujo`. From this directory, with the
+same six toolchains on PATH, run
+`python3 center_reductions.py /absolute/path/to/previous/kujo` after the
+existing Center export and before rendering the graphics. This extends the
+same POSIX measurement controller because its spawn, wait4 and input/output
+checks must remain identical. It preserves all earlier trials and adds
+`reductions` to results.json and every sample to reductions.csv.
+
+- Six languages plus previous Kujo run the original pair scripts on the four
+  existing input sizes. Fourteen measured rounds balance all seven launch
+  positions. Two warmups precede each series.
+- Additional repeated, signed and sparse 64,000-element inputs compare Go
+  and both Kujo builds for twelve rounds. The original Python script assumes
+  keys from 0 through 999. Keep this extended domain out of the six-way
+  rankings. An independent frequency product verifies every answer.
+- All 25 Kujo scripts run on both binaries for ten alternating measured
+  rounds after two warmups. Publish increases as well as decreases. Medians
+  and median absolute deviations describe this host and run. The CPU column
+  uses the median of user plus system time. RSS is the median per-process peak.
+- The full process, JSON input, computation and output are timed. Go is
+  built before timing. No persistent workers, custom compilation flags,
+  altered scripts or preloaded data are used. This trial contains no new
+  agent submissions.
