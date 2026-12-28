@@ -87,3 +87,44 @@ class Authoring(unittest.TestCase):
                 path.write_text(head + invalid)
                 with self.assertRaises(ValueError):
                     list(checked_replay(records, path))
+
+    def test_efficiency_gate_requires_matched_sources_and_counts_repairs(self):
+        from agents import prompts
+        from efficiency_gate import evaluate
+        from site_snapshot import compare
+
+        rows = [
+            dict(
+                task=p["task"],
+                language=p["language"],
+                model="fixed",
+                **aggregate([self.attempt(True)]),
+            )
+            for p in prompts()
+        ]
+        runtime = [
+            dict(
+                task=r["task"],
+                language=r["language"],
+                samples=10,
+                input_sha256="input",
+                expected_sha256="correct",
+                source_sha256="src",
+                wall_ms=1,
+                rss_bytes=2,
+            )
+            for r in rows
+        ]
+        later = [dict(r) for r in rows]
+        next(r for r in later if r["language"] == "kujo").update(
+            aggregate([self.attempt(False), self.attempt(True)])
+        )
+        scored = list(compare(rows, later))
+        gate = {r["metric"]: r["status"] for r in evaluate(scored, runtime, runtime)}
+        self.assertEqual(gate["first"], "review")
+        self.assertEqual(gate["retry_tokens"], "review")
+        self.assertEqual(gate["passed"], "pass")
+        self.assertEqual(gate["wall_ms_kujo_over_python"], "pass")
+        for bad in [runtime[:-1], [{**r, "source_sha256": "changed"} for r in runtime]]:
+            with self.assertRaises(ValueError):
+                list(evaluate(scored, runtime, bad))

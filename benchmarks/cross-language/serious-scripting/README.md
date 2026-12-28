@@ -213,3 +213,55 @@ One fresh sample per task cannot separate model variation from the reference
 or runtime change. Runtime timing, memory and source size remain the original
 measurements. The graphic archive includes both campaigns and five paired
 workload breakdowns.
+
+## Scripting efficiency campaign
+
+The new comparison uses 54858031 as its agent baseline. For runtime and
+memory the last published comparison was 848b6113. Both agent trials use
+`--typed-builtins`. The runtime suite uses default semantics and the same
+checked-in sources. The [prior dashboard](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/archive/#agents)
+preserves the earlier measurements.
+
+Use the matched protocol above with [the new reference](site/reference-efficient.txt)
+appended to the original prompt for **both** languages. The Python section is
+unchanged. The Kujo section introduces JSON shortcuts, collection operations,
+comprehensions, append, text chunks and budget fitting. Model and parameters
+remain gpt-5.6-sol, low effort, one fresh trial per language and task, up to
+two repairs. Score both original fixtures with a 15-second per-process limit.
+Keep all graded submissions and billed usage, including failed attempts.
+The CLI environment and reference are part of input. Output excluding
+reasoning comes from subtraction, not independent tokenization of scripts.
+
+Use settings `low-bilingual-efficient-v1` and retain evidence in
+`output/efficient`. Copy the last public snapshot from 6de90c63 to
+`output/efficient/archive` before replacing the live site. Only the
+checksummed files in `site/archive.sha256` are copied into the new site.
+Keep the full measured commit in `revision.txt` and the old 25 Kujo attempts'
+replay results in `replay.csv` as above. Require old passes in typed mode.
+Use 90 seconds per fixture for compatibility replay only. Verify the new
+runtime bundle checksums and matching revision as part of publication.
+
+From a clean main checkout with the dependencies above, run the measured
+suite on an idle host, separate from compilation, grading and card generation.
+
+```sh
+python3 run.py output/runtime-efficient --rounds 10 --warmups 2 --tokens
+python3 site_snapshot.py
+python3 efficiency_gate.py
+node site/cards.cjs
+node site/check.cjs
+```
+
+The gate writes `gate.csv` and exits 1 for review when Kujo solves fewer
+tasks on first or final attempts, attempts more repairs, consumes more retry,
+reasoning, non-reasoning, output or total tokens, or worsens median paired
+Kujo/Python elapsed time or peak RSS ratios by more than 10%. It rejects
+incomplete coverage and changes to input, expected output, runtime sources
+or sample counts. The 10% threshold is a review heuristic. One trial cannot
+establish statistical significance. Keep and publish unfavorable runs.
+
+A separate development batch exposed a limitation in indexed append.
+After supporting mutable paths, we generated a complete new set of
+submissions for both languages. Keep the 50 earlier ungraded prompts
+and CLI events under `output/development`. The snapshot checks request
+separation and exports `development-usage.csv` independently of scores.
