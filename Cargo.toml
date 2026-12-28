@@ -282,6 +282,10 @@ harness = false
 name = "grep_stream"
 harness = false
 
+[[bench]]
+name = "grep_pack"
+harness = false
+
 [profile.release]
 lto = "fat"
 codegen-units = 1
