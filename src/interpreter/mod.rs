@@ -715,6 +715,23 @@ impl Interpreter {
         "regex_count",
         "regex_replace_with",
         "sort_by",
+        "read_json",
+        "read_jsonl",
+        "print_json",
+        "write_json",
+        "write_jsonl",
+        "group_by",
+        "count_by",
+        "sum_by",
+        "index_by",
+        "distinct_by",
+        "pluck",
+        "sort_by_key",
+        "top_k",
+        "weighted_rank",
+        "text_chunks",
+        "fit_budget",
+        "batches",
         "format_fixed",
         "wrapping_add",
         "wrapping_sub",
@@ -3667,6 +3684,13 @@ impl Interpreter {
     }
 
     pub(crate) fn native_callable_arity(name: &str) -> Option<CallableArity> {
+        if let Some((_, params, _)) = native_functions::authoring::HELP.iter().find(|h| h.0 == name)
+        {
+            return Some(CallableArity::exact(
+                name,
+                params.split(',').map(str::to_owned).collect(),
+            ));
+        }
         if let Some((_, n)) = native_functions::web_data::BUILTINS
             .iter()
             .chain(native_functions::platform::BUILTINS)

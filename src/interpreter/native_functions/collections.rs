@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-fn sort_value_order(left: &Value, right: &Value) -> Ordering {
+pub(super) fn sort_value_order(left: &Value, right: &Value) -> Ordering {
     fn group(value: &Value) -> u8 {
         match value {
             Value::Int(_) | Value::Float(_) => 0,

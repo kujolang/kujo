@@ -846,6 +846,23 @@ Detailed bounds, capabilities and failure contracts are in [the canonical invent
 | `http_get_file_response` | preview | `http_get_file_response("https://example.com/sitemap.xml", "sitemap.xml", {"max_bytes":1048576,"redirects":"none","pin_dns":true})` |
 | `xml_file_select` | preview | `xml_file_select("sitemap.xml", {"element":"loc","max_matches":1000,"max_bytes":1048576})` |
 | `text_file_read` | preview | `text_file_read("report.md", 1048576)` |
+| `read_json` | preview | `read_json("data")` |
+| `read_jsonl` | preview | `read_jsonl("data")` |
+| `print_json` | preview | `print_json(value)` |
+| `write_json` | preview | `write_json("data", value)` |
+| `write_jsonl` | preview | `write_jsonl("data", rows)` |
+| `group_by` | preview | `group_by(rows, "team")` |
+| `count_by` | preview | `count_by(rows, "team")` |
+| `sum_by` | preview | `sum_by(rows, "team", "cost")` |
+| `index_by` | preview | `index_by(rows, "team")` |
+| `distinct_by` | preview | `distinct_by(rows, "team")` |
+| `pluck` | preview | `pluck(rows, "team")` |
+| `sort_by_key` | preview | `sort_by_key(rows, "team")` |
+| `top_k` | preview | `top_k(rows, "team", 5)` |
+| `weighted_rank` | preview | `weighted_rank(rows, {"cost": 2})` |
+| `text_chunks` | preview | `text_chunks(text, 64, 48)` |
+| `fit_budget` | preview | `fit_budget(costs, 512, 1)` |
+| `batches` | preview | `batches(items, 16)` |
 | `json_file_read` | preview | `json_file_read("data.json", 1048576)` |
 | `json_file_write` | preview | `json_file_write("data.json", {"ok":true}, 1048576)` |
 | `jsonl_read_chunk` | preview | `jsonl_read_chunk("pages.jsonl", 0, 64, 1048576)` |

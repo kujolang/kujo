@@ -5,6 +5,7 @@
 // call_native_function_impl into manageable category-based modules.
 
 pub mod async_ops;
+pub(crate) mod authoring;
 mod callbacks;
 mod record_plan;
 mod records;
@@ -336,6 +337,9 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     }
     if let Some(result) = async_ops::handle(interp, canonical_name, arg_values) {
         return result;
+    }
+    if let Some(v) = authoring::handle(interp, canonical_name, arg_values) {
+        return v;
     }
     // Try each category in order
     if let Some(result) = records::handle(interp, canonical_name, arg_values) {

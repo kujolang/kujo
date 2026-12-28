@@ -460,7 +460,30 @@ impl TypeChecker {
         let argv = Array(Box::new(Text));
         let result = Struct("ProcessResult".into());
         let dict = Dict { key: Box::new(Text), value: Box::new(Any) };
+        let rows = Array(Box::new(Any));
+        let costs = Array(Box::new(Int));
         for (name, param_types, ret) in [
+            ("read_json", vec![Some(Text)], Any),
+            ("read_jsonl", vec![Some(Text)], rows.clone()),
+            ("write_json", vec![Some(Text), Some(Any)], Bool),
+            ("write_jsonl", vec![Some(Text), Some(rows.clone())], Bool),
+            ("print_json", vec![Some(Any)], Any),
+            ("group_by", vec![Some(rows.clone()), Some(Text)], dict.clone()),
+            (
+                "count_by",
+                vec![Some(rows.clone()), Some(Text)],
+                Dict { key: Box::new(Text), value: Box::new(Int) },
+            ),
+            ("index_by", vec![Some(rows.clone()), Some(Text)], dict.clone()),
+            ("sum_by", vec![Some(rows.clone()), Some(Text), Some(Text)], dict.clone()),
+            ("distinct_by", vec![Some(rows.clone()), Some(Text)], rows.clone()),
+            ("pluck", vec![Some(rows.clone()), Some(Text)], rows.clone()),
+            ("sort_by_key", vec![Some(rows.clone()), Some(Text)], rows.clone()),
+            ("top_k", vec![Some(rows.clone()), Some(Text), Some(Int)], rows.clone()),
+            ("weighted_rank", vec![Some(rows.clone()), Some(dict.clone())], rows.clone()),
+            ("batches", vec![Some(rows.clone()), Some(Int)], Array(Box::new(rows))),
+            ("text_chunks", vec![Some(Text), Some(Int), Some(Int)], Array(Box::new(Text))),
+            ("fit_budget", vec![Some(costs.clone()), Some(Int), Some(Int)], costs),
             ("execute_status", vec![Some(Text), None], result.clone()),
             ("spawn_process", vec![Some(argv.clone()), None], result),
             ("pipe_bytes", vec![Some(Array(Box::new(argv.clone()))), None], dict.clone()),
@@ -1074,8 +1097,8 @@ impl TypeChecker {
         self.functions.insert(
             "windows".to_string(),
             FunctionSignature {
-                param_types: vec![None, Some(TypeAnnotation::Int)], // Array and window size
-                return_type: None,                                  // Returns array of arrays
+                param_types: vec![None, Some(TypeAnnotation::Int), None, None], // Legacy or strided windows
+                return_type: None, // Returns array of arrays
             },
         );
 
