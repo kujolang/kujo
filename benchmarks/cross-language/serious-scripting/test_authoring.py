@@ -41,3 +41,49 @@ class Authoring(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 aggregate(attempts)
+
+    def test_campaign_deltas_match_by_language_and_task(self):
+        from site_snapshot import compare
+
+        before = [
+            dict(task="graph", language=language, model="fixed", retries=i)
+            for i, language in enumerate(["python", "kujo"])
+        ]
+        after = [{**r, "retries": 0} for r in reversed(before)]
+        self.assertEqual([r["delta_retries"] for r in compare(before, after)], [0, -1])
+        for bad in [
+            after[:1],
+            after + after,
+            [{**r, "model": "changed"} for r in after],
+        ]:
+            with self.assertRaises(ValueError):
+                list(compare(before, bad))
+
+    def test_replay_rejects_missing_substituted_and_regressed_sources(self):
+        from pathlib import Path
+        import tempfile
+        from site_snapshot import checked_replay
+
+        records = [
+            dict(
+                language="kujo",
+                task="graph",
+                attempt=1,
+                source_sha256="abc",
+                success=True,
+            )
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "out.csv"
+            head = "task,attempt,source_sha256,before,default,typed\n"
+            row = "graph,1,abc,True,True,False"
+            path.write_text(head + row)
+            self.assertEqual(len(list(checked_replay(records, path))), 1)
+            for invalid in (
+                "",
+                row.replace("abc", "def"),
+                row.replace("True,True", "True,False"),
+            ):
+                path.write_text(head + invalid)
+                with self.assertRaises(ValueError):
+                    list(checked_replay(records, path))

@@ -1,6 +1,8 @@
-"""Prepare the reviewed 848b6113 snapshot. Publish only allowlisted measurements."""
+"""Compare two reviewed authoring trials against the 848b6113 runtime snapshot. Publish only allowlisted measurements."""
 
+import csv
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -21,16 +23,12 @@ FIELDS = (
 )
 
 
-def aggregate(attempts):
+def aggregate(attempts, settings="low-bilingual-v2"):
     entries = [row for row, _ in attempts]
     if not 1 <= len(entries) <= 3:
         raise ValueError("attempt count")
     for i, row in enumerate(entries):
-        if (
-            row["model"] != MODEL
-            or row["trial"] != "1"
-            or row["settings"] != "low-bilingual-v2"
-        ):
+        if row["model"] != MODEL or row["trial"] != "1" or row["settings"] != settings:
             raise ValueError("different campaign")
         if type(row["success"]) is not bool or (
             i + 1 < len(entries) and row["success"]
@@ -64,27 +62,12 @@ def aggregate(attempts):
     )
 
 
-def build():
-    base = OUT / "main"
-    manifest = json.loads((base / "manifest.json").read_text())
-    if (
-        manifest["revision"][:8],
-        manifest["rounds"],
-        manifest["scale"],
-        manifest["seed"],
-    ) != ("848b6113", 10, 1, 431):
-        raise ValueError("unexpected runtime campaign")
-    for line in (base / "SHA256SUMS").read_text().splitlines():
-        sha, name = line.split()
-        if digest((base / name).read_bytes()) != sha:
-            raise ValueError(name)
-    author = OUT / "corrected"
+def campaign(author, reference, settings):
     usage = author / "usage.jsonl"
     usage.write_text(
         "".join(f.read_text().strip() + "\n" for f in sorted(author.glob("*.receipt")))
     )
     groups = agents.receipts(usage)
-    reference = (SITE / "reference.txt").read_text()
     contracts = {
         (p["task"], p["language"], "1"): p["prompt"] + "\n" + reference
         for p in agents.prompts()
@@ -96,7 +79,12 @@ def build():
     for key, expected in contracts.items():
         attempts = groups[key]
         totals.append(
-            dict(task=key[0], language=key[1], model=MODEL, **aggregate(attempts))
+            dict(
+                task=key[0],
+                language=key[1],
+                model=MODEL,
+                **aggregate(attempts, settings),
+            )
         )
         for r, src in attempts:
             prompt = src.with_suffix(".txt").read_text()
@@ -111,7 +99,8 @@ def build():
             ]
             if (
                 len(messages) != 1
-                or src.read_text().strip() != messages[0].strip()
+                or src.read_text().strip()
+                != re.sub(r"^\s*```[^\n]*\n|\n```\s*$", "", messages[0]).strip()
                 or not prompt.startswith(expected)
                 or (r["attempt"] == 1 and prompt != expected)
                 or digest(prompt.encode()) != r["full_prompt_sha256"]
@@ -134,9 +123,98 @@ def build():
                     )
                 }
             )
+    return (
+        totals,
+        records,
+        {row["request_id"] for attempts in groups.values() for row, _ in attempts},
+    )
+
+
+def compare(before, after):
+    old = {(r["task"], r["language"]): r for r in before}
+    new = {(r["task"], r["language"]): r for r in after}
+    if old.keys() != new.keys() or len(old) != len(before) or len(new) != len(after):
+        raise ValueError("unmatched task or language")
+    for key, row in old.items():
+        if row["model"] != new[key]["model"]:
+            raise ValueError("model changed")
+        result = dict(task=key[0], language=key[1], model=row["model"])
+        for field in row:
+            if field not in ("task", "language", "model"):
+                result["before_" + field] = row[field]
+                result["after_" + field] = new[key][field]
+                result["delta_" + field] = new[key][field] - row[field]
+        yield result
+
+
+def checked_replay(records, path):
+    """Join offline replay outcomes to the verified original Kujo sources."""
+    by_key = {
+        (r["task"], str(r["attempt"])): r for r in records if r["language"] == "kujo"
+    }
+    with path.open(newline="") as stream:
+        for check in csv.DictReader(stream):
+            row = by_key.pop((check["task"], check["attempt"]))
+            if check["source_sha256"] != row["source_sha256"] or check["before"] != str(
+                row["success"]
+            ):
+                raise ValueError("replay source mismatch")
+            if any(check[key] not in ("True", "False") for key in ("default", "typed")):
+                raise ValueError("invalid outcome")
+            if row["success"] and check["default"] != "True":
+                raise ValueError("legacy regression")
+            yield {
+                k: check[k]
+                for k in (
+                    "task",
+                    "attempt",
+                    "source_sha256",
+                    "before",
+                    "default",
+                    "typed",
+                )
+            }
+    if by_key:
+        raise ValueError("missing replay records")
+
+
+def build():
+    base = OUT / "main"
+    manifest = json.loads((base / "manifest.json").read_text())
+    if (
+        manifest["revision"][:8],
+        manifest["rounds"],
+        manifest["scale"],
+        manifest["seed"],
+    ) != ("848b6113", 10, 1, 431):
+        raise ValueError("unexpected runtime campaign")
+    for line in (base / "SHA256SUMS").read_text().splitlines():
+        sha, name = line.split()
+        if digest((base / name).read_bytes()) != sha:
+            raise ValueError(name)
+    before, records, ids = campaign(
+        OUT / "corrected", (SITE / "reference.txt").read_text(), "low-bilingual-v2"
+    )
+    after, fresh, other_ids = campaign(
+        OUT / "after",
+        (SITE / "reference-after.txt").read_text(),
+        "low-bilingual-typed-v1",
+    )
+    if ids & other_ids:
+        raise ValueError("reused request IDs")
+    comparison = list(compare(before, after))
+    replay = list(checked_replay(records, OUT / "after/replay.csv"))
+    revision = (OUT / "after/revision.txt").read_text().strip()
+    if not re.fullmatch("[a-f0-9]{40}", revision):
+        raise ValueError("missing runtime revision")
     PUBLIC.mkdir(parents=True, exist_ok=True)
     write_csv(PUBLIC / "attempts.csv", records)
-    write_csv(PUBLIC / "agents.csv", totals)
+    write_csv(PUBLIC / "agents.csv", before)
+    write_csv(PUBLIC / "attempts-after.csv", fresh)
+    write_csv(PUBLIC / "agents-after.csv", after)
+    write_csv(PUBLIC / "comparison.csv", comparison)
+    write_csv(PUBLIC / "replay.csv", replay)
+    shutil.copyfile(SITE / "reference-after.txt", PUBLIC / "reference-after.txt")
     for name in ["summary.csv", "samples.csv"]:
         shutil.copyfile(base / name, PUBLIC / name)
     for name in ["k.svg", "DepartureMono-Regular.woff2", "DepartureMono-LICENSE.txt"]:
@@ -154,9 +232,14 @@ def build():
         r.update(
             next(
                 t
-                for t in totals
+                for t in before
                 if t["task"] == r["task"] and t["language"] == r["language"]
             )
+        )
+        r["after"] = next(
+            t
+            for t in after
+            if t["task"] == r["task"] and t["language"] == r["language"]
         )
     if len(rows) != 50:
         raise ValueError("runtime rows")
@@ -175,8 +258,9 @@ def build():
         "</script></html>",
         "</script><script>" + (SITE / "panel.js").read_text() + "</script></html>",
     )
+    html = html.replace("@REVISION", revision).replace("@SHORT", revision[:8])
     (PUBLIC / "index.html").write_text(html)
-    print(len(records), "attempts verified")
+    print(len(records), "before and", len(fresh), "after attempts verified")
 
 
 if __name__ == "__main__":

@@ -184,3 +184,32 @@ images and ZIP are derived artifacts and stay out of Git.
 
 See the [authoring analysis](AUTHORING_ANALYSIS.md) for the retry breakdown,
 minimal reproductions and proposed language changes.
+
+## Matched authoring rerun
+
+The after campaign uses the same task prompts, alternating language order,
+model, effort, fixtures, scoring and retry policy as the corrected campaign.
+Each task gets a fresh session. Generate both languages' first attempts before
+grading and requesting any repairs. Append [the updated reference](site/reference-after.txt)
+to both languages. Only the sentence specifying the result of `has_key` changed.
+Grade Kujo with `kujo run --typed-builtins --allow-fs-read`. Keep the same
+external process isolation as before. The opt-in mode changes integer extrema
+and membership return types. Test numeric predicate comparisons before switching.
+
+For the snapshot retain the second set of evidence under `output/after` with
+settings `low-bilingual-typed-v1`, the full runtime commit in `revision.txt`
+and the independent original-source replay in `replay.csv`. For each original
+Kujo attempt verify the source hash and check both fixtures in default and
+typed modes. Record task, attempt, source_sha256, before, default and typed
+with True/False outcomes. Recheck graph and retrieval in the interpreter.
+The snapshot rejects missing replay rows, mismatched sources, losses of prior
+successes in default mode and reused request IDs across campaigns.
+For independently reviewed scripts the offline grader accepts
+`--typed-builtins` together with `--grade-reviewed`.
+
+The comparison CSV reports after minus before per task and language. Totals
+include every graded attempt. Replays incur no model usage and are excluded.
+One fresh sample per task cannot separate model variation from the reference
+or runtime change. Runtime timing, memory and source size remain the original
+measurements. The graphic archive includes both campaigns and five paired
+workload breakdowns.

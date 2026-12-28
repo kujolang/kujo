@@ -104,3 +104,32 @@ See [math dispatch](../../../src/interpreter/native_functions/math.rs) and
 3. Repeat matched trials across several replicates. Report first-pass solves,
    final solves, output, cached input, uncached input and retry totals separately.
    Coverage of these two examples alone cannot establish a future success rate.
+
+## Follow-up on main at 54858031
+
+The [fresh campaign](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/comparison.csv)
+used the same model and low effort with the [matched rerun protocol](README.md#matched-authoring-rerun).
+Both languages solved all 25 scripts on the first attempt.
+
+| Language | Input | Cached within input | Reasoning | Other output | Output | Input + output |
+|---|---:|---:|---:|---:|---:|---:|
+| Kujo with typed builtins | 441,210 | 396,544 | 1,119 | 1,798 | 2,917 | 444,127 |
+| Python | 441,421 | 396,288 | 777 | 2,097 | 2,874 | 444,295 |
+
+Kujo saved 290 output tokens relative to its original campaign. Retry output
+fell by 372, while first-attempt output rose by 82. Python first-attempt output
+rose by 381. Kujo used 43 more output tokens than Python in this rerun.
+One paired run with a revised reference cannot establish a reliable advantage.
+
+The fresh Kujo graph script repeatedly scans the edge list. It passed grading,
+then exceeded the 15-second per-fixture limit during a concurrent graphics
+build. A separate isolated replay verified all 50 outcomes, with 12.72 seconds
+on the larger Kujo graph fixture. Keep original grades and report this timing
+sensitivity separately. Neither verification replay requested model output.
+
+The [unchanged source replay](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/replay.csv)
+preserved all 25 original successes by default. Contextual `from` also fixed
+graph. Exact integer `min` fixed retrieval in typed mode. Both fixes were
+verified on the VM and interpreter. Three old numeric predicate consumers
+(group, index and replay) failed under the flag. Migrate these comparisons
+before opting in. This replay uses old code and is separate from model scores.

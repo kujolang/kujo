@@ -83,7 +83,7 @@ def receipts(path):
     return groups
 
 
-def grade(path, dest):
+def grade(path, dest, typed_builtins=False):
     groups = receipts(path)
     revision = command("git", "rev-parse", "HEAD")
     if command("git", "branch", "--show-current") != "main" or command(
@@ -110,7 +110,12 @@ def grade(path, dest):
                         local = Path(work) / ("candidate." + EXT[lang])
                         local.write_bytes(source.read_bytes())
                         argv = (
-                            [kujo, "run", str(local)]
+                            [
+                                kujo,
+                                "run",
+                                *(["--typed-builtins"] if typed_builtins else []),
+                                str(local),
+                            ]
                             if lang == "kujo"
                             else [sys.executable, str(local)]
                         )
@@ -148,11 +153,16 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--grade-reviewed", type=Path)
     cli.add_argument("--out", type=Path)
+    cli.add_argument(
+        "--typed-builtins",
+        action="store_true",
+        help="Grade with the typed Kujo membership and extrema contract",
+    )
     opts = cli.parse_args()
     if opts.grade_reviewed:
         if not opts.out or opts.out.exists():
             cli.error("choose a new --out CSV")
-        grade(opts.grade_reviewed.resolve(), opts.out.resolve())
+        grade(opts.grade_reviewed.resolve(), opts.out.resolve(), opts.typed_builtins)
     else:
         for prompt in prompts():
             print(json.dumps(prompt))
