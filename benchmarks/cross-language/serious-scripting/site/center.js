@@ -342,6 +342,127 @@ function reductions(data) {
     $('archiveTitle').hidden = false
 }
 
+function launch(data) {
+    const suite = data.trials.filter((t) => t.case === 'suite')
+    const previous = data.previous.slice(0, 8),
+        current = data.revision.slice(0, 8)
+    const start = suite.find((t) => t.task === 'startup').stats
+    const wins = suite.filter((t) => t.stats.kujo.wall < t.stats.go.wall).length
+    $('status').textContent =
+        'Runtime comparison · ' +
+        previous +
+        ' → ' +
+        current +
+        ' · Six languages · Intel Mac'
+    $('launchSummary').textContent =
+        'Startup changed from ' +
+        fmt(start.before.wall) +
+        ' to ' +
+        fmt(start.kujo.wall) +
+        ' ms. Go took ' +
+        fmt(start.go.wall) +
+        ' ms. Kujo finished faster than Go on ' +
+        wins +
+        ' of 25 scripts.'
+    const cases = {
+        all: '25 scripts',
+        ...Object.fromEntries(
+            data.trials.map((t) =>
+                t.case === 'suite'
+                    ? [t.task, t.task]
+                    : [
+                          'pairs-' + t.case,
+                          'Pairs · ' +
+                              (Number(t.case)
+                                  ? fmt(64 * Number(t.case)) + ' integers'
+                                  : t.case),
+                      ],
+            ),
+        ),
+    }
+    menu('launchScope', cases, 'startup')
+    menu('launchMetric', {
+        wall: 'Wall time',
+        cpu: 'CPU time',
+        memory: 'Peak RSS',
+        mad: 'Wall time MAD',
+    })
+    panel('launchPlot')
+    function render() {
+        const key = $('launchScope').value,
+            metric = $('launchMetric').value
+        const all = key === 'all'
+        const trials = all
+            ? suite
+            : data.trials.filter(
+                  (t) =>
+                      (t.case === 'suite' ? t.task : 'pairs-' + t.case) === key,
+              )
+        const aggregate = (lang, k) => {
+            const values = trials.map((t) => t.stats[lang][k])
+            return k === 'memory'
+                ? Math.max(...values)
+                : k === 'mad'
+                  ? median(values)
+                  : sum(values)
+        }
+        const list = Object.keys(trials[0].stats).map((l) => [
+            l,
+            l === 'before' ? 'Kujo prior' : names[l],
+            aggregate(l, metric),
+        ])
+        const units = {
+            wall: 'Wall time · ms',
+            cpu: 'CPU time · ms',
+            memory: 'Peak RSS · MiB',
+            mad: 'Wall time MAD · ms',
+        }
+        const how = all
+            ? { memory: 'Maximum of medians', mad: 'Median of MADs' }[metric] ||
+              'Sum of medians'
+            : 'Per process'
+        bars(
+            'launchPlot',
+            'launch-' + key + '-' + metric,
+            cases[key] + ' / ' + units[metric],
+            how +
+                ' · ' +
+                trials[0].rounds +
+                ' timed runs per script · Prebuilt Go',
+            'Kujo ' +
+                previous +
+                ' → ' +
+                current +
+                ' · Intel Mac · Fresh processes · Lower is better',
+            list,
+        )
+        table(
+            'launchPlotTable',
+            ['Build', 'Wall ms', 'CPU ms', 'Peak MiB', 'MAD ms'],
+            list.map(([l, name]) => [
+                name,
+                ...['wall', 'cpu', 'memory', 'mad'].map((k) => aggregate(l, k)),
+            ]),
+        )
+    }
+    $('launchScope').onchange = render
+    $('launchMetric').onchange = render
+    render()
+    table(
+        'launchTasks',
+        ['Script', 'Prior ms', 'Kujo ms', 'Change', 'Go ms', 'Kujo rank / 6'],
+        suite.map(({ task, stats }) => [
+            task,
+            stats.before.wall,
+            stats.kujo.wall,
+            fmt(100 * (stats.kujo.wall / stats.before.wall - 1)) + '%',
+            stats.go.wall,
+            1 + langs.filter((l) => stats[l].wall < stats.kujo.wall).length,
+        ]),
+    )
+    $('launch').hidden = false
+}
+
 async function start() {
     const response = await fetch('results.json')
     if (!response.ok) throw Error('results unavailable')
@@ -1018,6 +1139,7 @@ async function start() {
         $('status').textContent =
             'Current pair-counting trial and 25-script Kujo comparison · Historical six-language campaign below.'
     }
+    if (d.launch) launch(d.launch)
     document.body.dataset.ready = 'yes'
 }
 start().catch((e) => {

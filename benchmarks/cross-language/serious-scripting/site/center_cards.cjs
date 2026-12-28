@@ -71,6 +71,17 @@ async function check() {
                     Buffer.from(png, 'base64'),
                 )
         }
+        if (await page.locator('#launch').isVisible()) {
+            assert.equal(
+                await page.locator('#launchTasks tbody tr').count(),
+                25,
+            )
+            assert.equal(
+                await page.locator('#launchPlotTable tbody tr').count(),
+                7,
+            )
+            await draw('launchPlot', ['launchScope', 'launchMetric'])
+        }
         const hasReductions = await page.locator('#reductions').isVisible()
         if (hasReductions) {
             await draw('reductionPlot', ['reduceInput', 'reduceMetric'])
