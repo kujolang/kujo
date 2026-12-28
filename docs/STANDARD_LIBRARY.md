@@ -128,7 +128,7 @@ Process result contract (`spawn_process` / `execute_status`):
 - `ProcessResult` is a runtime struct, not a JSON value. To serialize a receipt,
   copy selected fields into a dictionary and pass that dictionary to `to_json`.
 
-Vector math contract (`vec_dot` / `vec_norm` / `vec_normalize` / `vec_cosine` / `vec_top_k`):
+Vector math contract (`vec_dot_int` / `vec_dot` / `vec_norm` / `vec_normalize` / `vec_cosine` / `vec_top_k`):
 
 - Inputs are Kujo arrays of finite numbers; integers are promoted to floats.
 - `vec_dot(a, b)`, `vec_cosine(a, b)`, and `vec_top_k(query, matrix, k)` require equal dimensions.
@@ -186,6 +186,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `bit_not` | `bit_not(value)` | exact 1 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := bit_not(...)` |
 | `bit_shl` | `bit_shl(left, right)` | exact 2 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := bit_shl(...)` |
 | `bit_shr` | `bit_shr(left, right)` | exact 2 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := bit_shr(...)` |
+| `vec_dot_int` | `vec_dot_int(a, b)` | exact 2 | integer | Rejects non-integer elements, dimension mismatch, overflow or excess dimensions. | `none` | `score := vec_dot_int([1, 2], [3, 4])` |
 | `vec_dot` | `vec_dot(a, b)` | exact 2 | float | Value::Error on invalid args/types, non-finite inputs/results, vector dimension mismatch, or resource-limit violations. | `none` | `score := vec_dot([1, 2], [3, 4])` |
 | `vec_norm` | `vec_norm(a)` | exact 1 | float | Value::Error on invalid args/types, non-finite inputs/results, or resource-limit violations. | `none` | `length := vec_norm([3, 4])` |
 | `vec_normalize` | `vec_normalize(a)` | exact 1 | array | Value::Error on invalid args/types, non-finite inputs/results, or resource-limit violations; zero vector returns zero-filled vector. | `none` | `unit := vec_normalize([3, 4])` |

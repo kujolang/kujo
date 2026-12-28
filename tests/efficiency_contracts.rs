@@ -230,3 +230,53 @@ pluck(selected,"n"),sum_field(selected,"n"),sum_field([],"n")])
         }
     }
 }
+
+#[test]
+fn integer_dot_is_exact_and_keeps_float_contract() {
+    verify(
+        r#"
+print_json([vec_dot_int([9007199254740993],[1]),vec_dot_int([],[]),
+vec_dot_int([-2,3],[2,5]),vec_dot_int([9223372036854775807,9223372036854775807],[2,-2]),
+vec_dot([1,2],[3,4]),vec_dot([0.25],[2])])
+"#,
+        "[9007199254740993,0,11,0,11.0,0.5]",
+    );
+    verify("func vec_dot_int(x) {return x} print(vec_dot_int(42))", "42");
+    for backend in ["--vm", "--interpreter", "--safe-backend"] {
+        for bad in [
+            "vec_dot_int([1.0],[2])",
+            "vec_dot_int([1],[])",
+            "vec_dot_int([9223372036854775807],[2])",
+            "vec_dot_int([true],[2])",
+            "vec_dot_int([1])",
+        ] {
+            assert!(!execute(bad, backend, &[]).status.success(), "{backend}: {bad}");
+        }
+    }
+}
+
+#[test]
+fn script_operations_preserve_scopes_aliases_and_errors() {
+    verify(
+        r#"
+let a := 7
+let b := 3
+mut total := 0
+for i in [1,2,3] {
+    let b := i
+    total += a * b
+}
+let d := {"id":42}
+let k := "id"
+mut caught := 0
+let zero := 0
+let large := 9223372036854775807
+try {print(a / zero)} except e {caught += 1}
+try {print(large + 1)} except e {caught += 1}
+try {print(a % zero)} except e {caught += 1}
+print_json([a+b,a-b,a*b,a/b,a%b,total,d[k],caught,a+0.5])
+"#,
+        "[10,4,21,2,1,42,42,3,7.5]",
+    );
+    verify("func vec_dot(a,b) {return 12} print(vec_dot([],[]))", "12");
+}

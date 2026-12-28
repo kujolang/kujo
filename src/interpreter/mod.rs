@@ -766,6 +766,7 @@ impl Interpreter {
         "bit_shl",
         "bit_shr",
         "vec_dot",
+        "vec_dot_int",
         "vec_norm",
         "vec_normalize",
         "vec_cosine",
@@ -3965,7 +3966,7 @@ impl Interpreter {
                 "ai_tool_loop",
                 vec!["prompt_or_messages".to_string(), "options".to_string()],
             ),
-            "vec_dot" | "vec_cosine" => {
+            "vec_dot" | "vec_dot_int" | "vec_cosine" => {
                 CallableArity::exact(name, vec!["a".to_string(), "b".to_string()])
             }
             "vec_norm" | "vec_normalize" => CallableArity::exact(name, vec!["a".to_string()]),

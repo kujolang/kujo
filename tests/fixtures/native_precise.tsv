@@ -33,3 +33,4 @@ Array<Int>, Int, Int	Array<Int>	fit_budget
 String, Int, Int	Array<String>	text_chunks
 Array<Array<Int>>, Int	Array<Int>	graph_bfs
 Array<Array<Int>>, Int, Int	Array<Int>	shortest_path
+Array<Int>, Array<Int>	Int	vec_dot_int

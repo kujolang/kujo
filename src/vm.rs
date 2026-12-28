@@ -2698,6 +2698,10 @@ impl VM {
                 | "slice"
                 | "type"
                 | "is_array"
+                | "vec_dot"
+                | "vec_dot_int"
+                | "get"
+                | "unique"
                 | "has_key"
                 | "contains"
                 | "parse_json"
@@ -3161,31 +3165,91 @@ impl VM {
         integer_leaf::evaluate(chunk, args)
     }
 
-    // Script bindings have no call frame. Borrow only direct values under
-    // one lock, falling back for deferred writes, captures and computed indices.
-    fn script_array_read(&self) -> Option<Result<Value, String>> {
-        let [OpCode::LoadVar(name) | OpCode::LoadGlobal(name), index, OpCode::IndexGet, ..] =
-            &self.chunk.instructions[self.ip..]
-        else {
-            return None;
-        };
-        let globals = self.globals.lock().unwrap();
-        let array = globals.direct_binding(name)?;
-        if !matches!(array, Value::Array(_)) {
-            return None;
+    // No calls or user-defined operations while the script environment is locked.
+    // A miss returns before changing the stack or PC, including arithmetic errors.
+    fn script_operation(&mut self) -> bool {
+        use OpCode::*;
+        let code = &self.chunk.instructions[self.ip..];
+        let [LoadVar(name) | LoadGlobal(name), index, op, ..] = code else { return false };
+        if !matches!(
+            op,
+            ForNext(_)
+                | IndexGet
+                | Add
+                | Sub
+                | Mul
+                | Div
+                | Mod
+                | Equal
+                | NotEqual
+                | LessThan
+                | LessEqual
+                | GreaterThan
+                | GreaterEqual
+        ) || !matches!(index, LoadConst(_) | LoadGlobal(_) | LoadVar(_))
+        {
+            return false;
         }
-        let n = match index {
-            OpCode::LoadConst(i) => match self.chunk.constants.get(*i)? {
-                Constant::Int(n) => *n,
-                _ => return None,
+        let globals = self.globals.lock().unwrap();
+        let Some(left) = globals.direct_binding(name) else { return false };
+        let constant;
+        let right = match index {
+            LoadConst(i) => match self.chunk.constants.get(*i) {
+                Some(Constant::Int(n)) => {
+                    constant = Value::Int(*n);
+                    &constant
+                }
+                _ => return false,
             },
-            OpCode::LoadGlobal(k) | OpCode::LoadVar(k) => match globals.direct_binding(k)? {
-                Value::Int(n) => *n,
-                _ => return None,
-            },
-            _ => return None,
+            LoadGlobal(k) | LoadVar(k) => {
+                let Some(v) = globals.direct_binding(k) else { return false };
+                v
+            }
+            _ => return false,
         };
-        Some(Self::get_indexed_value(array, &Value::Int(n)))
+        let value = match (left, right, op) {
+            (Value::Array(a), Value::Int(i), ForNext(end)) if *i >= 0 => {
+                let Some(item) = a.get(*i as usize) else {
+                    self.ip = *end;
+                    return true;
+                };
+                item.clone()
+            }
+            (Value::Array(_), Value::Int(_), IndexGet)
+            | (Value::Dict(_) | Value::FixedDict { .. }, Value::Str(_), IndexGet) => {
+                let Ok(item) = Self::get_indexed_value(left, right) else { return false };
+                item
+            }
+            (Value::Int(a), Value::Int(b), _) => {
+                let result = match op {
+                    Add => a.checked_add(*b),
+                    Sub => a.checked_sub(*b),
+                    Mul => a.checked_mul(*b),
+                    Div => a.checked_div(*b),
+                    Mod => a.checked_rem(*b),
+                    LessThan | LessEqual | GreaterThan | GreaterEqual | Equal | NotEqual => {
+                        let test = match op {
+                            LessThan => a < b,
+                            LessEqual => a <= b,
+                            GreaterThan => a > b,
+                            GreaterEqual => a >= b,
+                            Equal => a == b,
+                            _ => a != b,
+                        };
+                        self.stack.push(Value::Bool(test));
+                        self.ip += 3;
+                        return true;
+                    }
+                    _ => return false,
+                };
+                let Some(n) = result else { return false };
+                Value::Int(n)
+            }
+            _ => return false,
+        };
+        self.stack.push(value);
+        self.ip += 3;
+        true
     }
 
     fn execute_named_load(&mut self, debug_vm: bool) -> Result<(), String> {
@@ -3923,12 +3987,9 @@ impl VM {
                     if !debug_vm
                         && self.call_frames.is_empty()
                         && self.interpreter.task_cancellation.is_none()
+                        && self.script_operation()
                     {
-                        if let Some(result) = self.script_array_read() {
-                            self.ip += 3;
-                            self.push_arithmetic_result(result)?;
-                            continue;
-                        }
+                        continue;
                     }
                     self.execute_named_load(debug_vm)?;
                     continue;
@@ -8862,7 +8923,6 @@ impl VM {
                     | "concat"
                     | "contains"
                     | "has_key"
-                    | "get"
                     | "get_default"
                     | "keys"
                     | "values"
@@ -8893,6 +8953,10 @@ impl VM {
                     | "str"
                     | "type"
                     | "is_array"
+                    | "vec_dot"
+                    | "vec_dot_int"
+                    | "get"
+                    | "unique"
                     | "bytes"
                     | "utf8_encode"
                     | "utf8_decode"

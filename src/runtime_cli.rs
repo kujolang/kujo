@@ -1566,7 +1566,10 @@ fn vector_error_location(message: &str, code: &str, file: &str) -> errors::Sourc
     use lexer::TokenKind;
     let unknown = errors::SourceLocation::unknown();
     let Some((name, _)) = message.split_once("() ") else { return unknown };
-    if !matches!(name, "vec_top_k" | "vec_dot" | "vec_cosine" | "vec_norm" | "vec_normalize") {
+    if !matches!(
+        name,
+        "vec_top_k" | "vec_dot_int" | "vec_dot" | "vec_cosine" | "vec_norm" | "vec_normalize"
+    ) {
         return unknown;
     }
     let Ok(tokens) = lexer::tokenize(code) else { return unknown };
@@ -1713,9 +1716,9 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
         let compile_result = if let Some(chunk) = cached {
             Ok(chunk)
         } else {
-            let mut compiler = compiler::Compiler::new();
+            let compiler = compiler::Compiler::new();
             let started = benchmarks::profiler::runtime::clock();
-            let result = compiler.compile(&stmts);
+            let result = compiler.compile_script(&stmts);
             benchmarks::profiler::runtime::elapsed(
                 benchmarks::profiler::runtime::Metric::BytecodeCompileWallNs,
                 started,

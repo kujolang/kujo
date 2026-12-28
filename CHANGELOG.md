@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add checked `vec_dot_int` for integer vectors and preserve the floating
+  result of `vec_dot`. Reduce temporary allocations in vector math, script
+  compilation and VM loops over numeric and dictionary data.
+
 - Add directed graph traversal and shortest paths, ordered bulk lookups, record filtering and field totals.
 - Speed up top-level array reads, indexed assignments and array append guards. Preserve snapshot and shadowing behavior.
 

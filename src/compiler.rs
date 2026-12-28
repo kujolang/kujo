@@ -192,6 +192,19 @@ impl Compiler {
         statements: &[Stmt],
         optimize: bool,
     ) -> Result<BytecodeChunk, String> {
+        self.emit_program(statements)?;
+        self.finish_program(self.chunk.clone(), optimize)
+    }
+
+    /// The CLI discards its compiler after one script. Transfer its buffers
+    /// rather than copying all instructions and constants before optimization.
+    pub(crate) fn compile_script(mut self, statements: &[Stmt]) -> Result<BytecodeChunk, String> {
+        self.emit_program(statements)?;
+        let chunk = std::mem::replace(&mut self.chunk, BytecodeChunk::new());
+        self.finish_program(chunk, true)
+    }
+
+    fn emit_program(&mut self, statements: &[Stmt]) -> Result<(), String> {
         self.used_locals = Self::collect_used_variables(statements);
 
         // Hoist top-level function declarations so calls can appear earlier in the file.
@@ -214,8 +227,14 @@ impl Compiler {
         // Record local slot count
         self.chunk.local_count = self.next_local_slot;
 
-        // Apply optimizations if enabled
-        let mut chunk = self.chunk.clone();
+        Ok(())
+    }
+
+    fn finish_program(
+        &self,
+        mut chunk: BytecodeChunk,
+        optimize: bool,
+    ) -> Result<BytecodeChunk, String> {
         let has_match_case_flow = chunk.instructions.iter().any(|instr| {
             matches!(instr, OpCode::MatchCasePattern(_) | OpCode::BeginCase | OpCode::EndCase)
         });

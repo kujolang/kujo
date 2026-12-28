@@ -468,6 +468,7 @@ impl TypeChecker {
             ("write_json", vec![Some(Text), Some(Any)], Bool),
             ("write_jsonl", vec![Some(Text), Some(rows.clone())], Bool),
             ("print_json", vec![Some(Any)], Any),
+            ("vec_dot_int", vec![Some(costs.clone()), Some(costs.clone())], Int),
             ("graph_bfs", vec![Some(Array(Box::new(costs.clone()))), Some(Int)], costs.clone()),
             (
                 "shortest_path",
