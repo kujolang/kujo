@@ -408,3 +408,22 @@ checks must remain identical. It preserves all earlier trials and adds
   built before timing. No persistent workers, custom compilation flags,
   altered scripts or preloaded data are used. This trial contains no new
   agent submissions.
+
+### Full CLI startup and six-language refresh
+
+From the same checkout and archived Center, use
+`python3 center_reductions.py /path/to/archived-reduction-kujo --launch`.
+The old executable and five other toolchains must match the archived hashes.
+Render the Center cards again to include the new graphics and data.
+This adds `launch.csv` and the `launch` section in results.json. Each of 25
+unchanged tasks uses the seven-build rotation above, including the script
+that prints 1. Go binaries are compiled once outside timing. The four pair
+sizes and three distribution controls are separate from the 25-task totals.
+The archive retains the earlier concurrency, scalability and agent campaigns.
+
+For a standalone POSIX regression check after building two full releases, run
+`python3 center_reductions.py /path/to/baseline --check-startup /path/to/candidate`.
+Two warmups precede fourteen alternating, output-checked runs per executable.
+Both comparisons fail if the candidate takes over 10% longer in at least 12
+of 14 matched startup rounds. This is a noise-tolerant local alert, not a
+cross-machine target. Compare on an idle host with identical build settings.

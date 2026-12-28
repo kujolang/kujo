@@ -193,6 +193,28 @@ class ReductionControls(unittest.TestCase):
             self.assertEqual(result, want, label)
             self.assertGreater(result, 0)
 
+    def test_launch_gate(self):
+        from center_reductions import workloads, startup_regressed
+        from six_prompts import LANG
+
+        suite = [t for t in workloads(True) if t[1] == "suite"]
+        self.assertEqual(len(suite), 25)
+        self.assertTrue(all(t[-2:] == (["before", *LANG], 14) for t in suite))
+        rows = [
+            dict(
+                language=k,
+                round=i,
+                wall_ms=100 if k == "before" else 111 if i < 11 else 110,
+            )
+            for i in range(-2, 14)
+            for k in ("before", "kujo")
+        ]
+        self.assertFalse(startup_regressed(rows))
+        rows[-1]["wall_ms"] = 111
+        self.assertTrue(startup_regressed(rows))
+        with self.assertRaises(ValueError):
+            startup_regressed(rows[:-1])
+
     def test_balanced_and_complete(self):
         from center_reductions import workloads, rotation, summarize
 
