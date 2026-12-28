@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Skip unused compiler identifier scans and speed up integer JSON arrays
+  and private script reductions. Keep normal execution for observable
+  containers, ambiguous inputs and arithmetic failures.
+
 - Add `config_flag(mapping, key)` for strict, opt-in configuration in old
   and new files. Keep existing `get` fallback semantics.
 - Reduce VM overhead for integer string conversion, membership checks

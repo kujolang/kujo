@@ -383,3 +383,28 @@ on 512–8192 rows. It retains no strings or fold results. A new source,
 separator or field projection replaces the view. Checked arithmetic runs
 again on every call. Unsupported or invalid inputs use ordinary evaluation.
 The shipping runtime selection is unchanged.
+
+### Private integer reductions
+
+Script compilation collects free names for lexical self detection only on
+nested named functions. Top-level scripts no longer allocate an unused set
+of every referenced identifier.
+
+The VM can lower a bounded, single-pass reduction after an ordinary
+`parse_json` call has received its input. The file read, its capability
+checks, output encoding and printing still run normally. The compiler in
+`src/vm/integer_fold.rs` checks the complete remaining bytecode, including
+loop control, binding identity, mutability and the final observable scalar.
+It assigns numbered slots to integer bindings and uses precompiled Rust
+loops for sums and sums of squares. Other supported expressions run as
+checked operations over those slots. A private counter can use integer
+keys for decimal strings because no arbitrary text keys, aliases or
+iteration order can be observed. A bounded dense prefix and sparse
+overflow table keep memory independent of the largest key.
+
+Only a strict subset of JSON integer arrays uses the shared packed
+decoder. Ordinary callers still receive normal Kujo arrays. Invalid syntax,
+negative zero, mixed input, unchecked effects, overflow, shadowing,
+observable arrays or maps, unsupported control flow and instrumentation
+fall back to ordinary execution. No partial result is published. Profiling
+with VM measurements deliberately observes the ordinary bytecode path.

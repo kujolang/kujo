@@ -15,6 +15,7 @@ enum DispatchEntry {
     DetachedSlots,
 }
 
+mod integer_fold;
 mod integer_leaf;
 mod integer_sort;
 pub(crate) mod local_ops;
@@ -5613,7 +5614,7 @@ impl VM {
                                 if let Some((value, consumed)) =
                                     self.try_terminal_projection(&mut args)
                                 {
-                                    // The final print still uses normal dispatch.
+                                    // Resume before the remaining output calls.
                                     self.stack.push(value);
                                     self.ip += consumed;
                                     continue;
@@ -9089,6 +9090,9 @@ impl VM {
             return None;
         }
         let tail = self.chunk.instructions.get(self.ip..)?;
+        if matches!(tail, [DefineGlobal(_, _), Pop, LoadConst(_) | MakeDict(0), ..]) {
+            return integer_fold::lower(self, text);
+        }
         let [StoreGlobal(dest) | DefineGlobal(dest, _), Pop, LoadGlobal(input), rest @ ..] = tail
         else {
             return None;

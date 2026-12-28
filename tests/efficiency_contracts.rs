@@ -341,3 +341,30 @@ mut m := {} let k := str(1) m[k] = 5 print_json([has_key(m,k),k])"#,
         assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "[true,false]");
     }
 }
+
+#[test]
+fn large_json_folds_match_the_interpreter_and_keep_fallback_behavior() {
+    let rows = vec!["-20,31,4000000000,11"; 100].join(",");
+    let code = format!(
+        r#"let rows := parse_json("[{rows}]")
+        mut seen := {{}}
+        mut result := 3
+        for x in rows {{
+            let q := str(11 - x)
+            let k := str(x)
+            if has_key(seen, q) {{ result += seen[q] }}
+            if has_key(seen, k) == 0 {{ seen[k] = 0 }}
+            seen[k] = seen[k] + 1
+        }}
+        print(to_json(result))"#
+    );
+    verify(&code, "10003");
+    verify(
+        &code
+            .replace("mut result", "let old := seen mut result")
+            .replace("to_json(result)", "to_json([result,len(old),len(seen)])"),
+        "[10003,0,4]",
+    );
+    let bad = code.replace("31,4000000000,11]", "31,4000000000,11,]");
+    assert!(!execute(&bad, "--vm", &[]).status.success());
+}
