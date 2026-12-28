@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>Kujo Benchmark Center · Six languages</title>
+        <link rel="stylesheet" href="center.css" />
+        <script defer src="center.js"></script>
+    </head>
+    <body>
+        <header>
+            <a class="brand" href="../"><img src="../k.svg" alt="" />Kujo</a>
+            <a href="#overview">Standings</a
+            ><a href="#load">Scale &amp; concurrency</a
+            ><a href="#dev">Development</a><a href="#files">Downloads</a>
+        </header>
+        <main>
+            <div class="tag">
+                SERIOUS SCRIPTING &nbsp; / &nbsp; SIX LANGUAGES
+            </div>
+            <h1>Kujo Benchmark Center</h1>
+            <p id="status" role="status">Loading verified results…</p>
+            <div class="stats" id="stats"></div>
+            <section id="overview">
+                <h2>01 &nbsp; Overall standings</h2>
+                <p>
+                    All 25 scripts, grouped by language. Select a measurement
+                    below to explore individual tasks. A highlighted cell marks
+                    the best value in that column.
+                </p>
+                <div class="scroll" id="standings"></div>
+                <div class="controls">
+                    <label>Measurement<select id="metric"></select></label
+                    ><label>Workload or task<select id="scope"></select></label
+                    ><label>Compare Kujo with<select id="vs"></select></label>
+                </div>
+                <div id="primary"></div>
+                <p id="match"></p>
+                <details>
+                    <summary>Head-to-head counts for all five rivals</summary>
+                    <div class="scroll" id="pairs"></div>
+                </details>
+                <details>
+                    <summary>All tasks and language pairs</summary>
+                    <div class="scroll" id="tasks"></div>
+                </details>
+                <details>
+                    <summary>Workload medians and totals</summary>
+                    <div class="scroll" id="groups"></div>
+                </details>
+                <p>
+                    Runtime uses checked-in scripts. Source counts cover those
+                    same files. Agent measurements come from separately
+                    generated answers with gpt-5.6-sol. All six languages solved
+                    25/25 after repairs. Cached input is included in input,
+                    reasoning in output. Lines and bytes describe size, not
+                    readability.
+                </p>
+            </section>
+            <section id="load">
+                <h2>02 &nbsp; Scalability</h2>
+                <p>
+                    How does a fresh script respond to 1,000 times the input
+                    units? Each point is the median of five runs after one
+                    warmup. At 1× the digest covers 8 KiB, sorting uses 128
+                    integers, pair counting uses 64 integers, dot products use
+                    eight 64-dimensional vectors and dispatch processes 16
+                    calls.
+                </p>
+                <div class="controls">
+                    <label>Task<select id="scaleTask"></select></label
+                    ><label
+                        >Measurement<select id="scaleMetric"></select
+                    ></label>
+                </div>
+                <div id="scale"></div>
+                <h3>At 1,000× input · median ms</h3>
+                <div class="scroll" id="large"></div>
+                <h2>03 &nbsp; Process concurrency</h2>
+                <p>
+                    Eight independent jobs per batch, in synchronized waves of
+                    1, 2, 4 or 8 processes. Each job reads the same 100×
+                    fixture. Throughput includes process launch and output. This
+                    test does not measure async scheduling inside a process.
+                </p>
+                <div class="controls">
+                    <label>Task<select id="parallelTask"></select></label
+                    ><label
+                        >Measurement<select id="parallelMetric"></select
+                    ></label>
+                </div>
+                <div id="parallel"></div>
+                <h3>At eight processes · jobs per second</h3>
+                <div class="scroll" id="wide"></div>
+            </section>
+            <section id="dev">
+                <h2>04 &nbsp; Agent development</h2>
+                <p id="devIntro"></p>
+                <div class="scroll" id="stages"></div>
+                <p id="contextNote"></p>
+                <details>
+                    <summary>Individual submissions and token receipts</summary>
+                    <div class="scroll" id="receipts"></div>
+                </details>
+                <div class="controls">
+                    <label>Stage<select id="stage"></select></label
+                    ><label>Measurement<select id="devMetric"></select></label>
+                </div>
+                <div id="development"></div>
+                <details>
+                    <summary>Project contract and scoring</summary>
+                    <p>
+                        Build a CLI and policy.json to roll up incident costs by
+                        team. Extend it with deduplication before filtering.
+                        Migrate it to accept another input format and
+                        team-specific thresholds while preserving legacy
+                        behavior. Each new session gets the previous submission.
+                        The grader checks default policy and 5, 10 and 30
+                        fixtures respectively, including empty inputs, alternate
+                        policies and replayed events. Every submission counts,
+                        including up to two repairs per stage. A failed stage
+                        receives its last answer as the starting point for the
+                        next stage.
+                    </p>
+                    <p>
+                        This is one constrained project per language with no
+                        agent tools. It measures generated code and maintenance
+                        under a supplied specification. It cannot establish
+                        general developer productivity.
+                    </p>
+                </details>
+            </section>
+            <section>
+                <h2>05 &nbsp; History and Go controls</h2>
+                <div class="controls">
+                    <label
+                        >Comparison<select id="historyMetric"></select
+                    ></label>
+                </div>
+                <div id="history"></div>
+                <p id="historyNote"></p>
+                <p>
+                    <a href="../six/">Detailed six-language dashboard ↗</a> ·
+                    <a href="../six-five/">Previous run ↗</a> ·
+                    <a href="../">Python deep dive ↗</a>
+                </p>
+                <p id="partialNote"></p>
+            </section>
+            <section id="files">
+                <h2>06 &nbsp; Data and graphics</h2>
+                <p>
+                    Download any chart above as a branded PNG, including custom
+                    filters. The complete gallery includes every default metric
+                    and workload curve.
+                </p>
+                <div class="links">
+                    <a href="graphics.zip">Center graphics ZIP ↓</a
+                    ><a href="data.zip">All center data ZIP ↓</a
+                    ><a href="../six/graphics.zip">Original graphics ZIP ↓</a>
+                </div>
+                <div class="links" id="links"></div>
+                <h3>How to read these results</h3>
+                <p id="method"></p>
+                <p>
+                    The 25-task baseline uses two warmups and ten timed launches
+                    per task and language, plus a separate correctness fixture.
+                    Each task contributes equally. Wall time covers startup
+                    through exit. CPU is user plus system time per sample. RSS
+                    is peak resident memory per child. MAD is median absolute
+                    deviation. With ten samples, nearest-rank P95 is the
+                    maximum. Treat small differences as uncertain.
+                </p>
+                <p>
+                    New load tests rotate language order, use deterministic
+                    inputs and check every output, including warmups. They
+                    measure the supplied implementations on a single machine. Go
+                    execution uses prebuilt binaries except in the explicit go
+                    run control. No network service, model inference speed or
+                    installation cost is included. The suite has no weighted
+                    overall winner.
+                </p>
+            </section>
+        </main>
+        <footer>Kujo &nbsp; / &nbsp; Benchmark Center</footer>
+    </body>
+</html>
