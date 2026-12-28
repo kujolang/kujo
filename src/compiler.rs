@@ -92,9 +92,6 @@ pub struct Compiler {
     environment_bindings: HashMap<String, BytecodeBindingKind>,
     environment_binding_scopes: Vec<HashMap<String, BytecodeBindingKind>>,
 
-    /// Variables that are read in this compiler scope
-    used_locals: HashSet<String>,
-
     /// Stack of local counts for nested lexical scopes.
     scope_markers: Vec<usize>,
 
@@ -171,7 +168,6 @@ impl Compiler {
             outer_import_depth: None,
             environment_bindings: HashMap::new(),
             environment_binding_scopes: Vec::new(),
-            used_locals: HashSet::new(),
             scope_markers: Vec::new(),
             parent: None,
             has_logical_short_circuit: false,
@@ -205,8 +201,6 @@ impl Compiler {
     }
 
     fn emit_program(&mut self, statements: &[Stmt]) -> Result<(), String> {
-        self.used_locals = Self::collect_used_variables(statements);
-
         // Hoist top-level function declarations so calls can appear earlier in the file.
         for stmt in statements {
             if Self::is_hoistable_top_level_function(stmt) {
@@ -996,7 +990,6 @@ impl Compiler {
                 }
                 // Create a new compiler for the function body
                 let mut func_compiler = Compiler::new();
-                func_compiler.used_locals = Self::collect_used_variables(body);
                 func_compiler.chunk.name = Some(name.clone());
                 func_compiler.chunk.params = params.clone();
                 func_compiler.chunk.is_async = *is_async;
@@ -1017,7 +1010,9 @@ impl Compiler {
                 } else {
                     self.outer_import_depth.map(|depth| depth + 1)
                 };
-                if self.scope_depth > 0 && func_compiler.used_locals.contains(name) {
+                // Only a nested named function needs lexical self detection.
+                // Avoid a whole-tree identifier scan at script startup.
+                if self.scope_depth > 0 && Self::collect_used_variables(body).contains(name) {
                     func_compiler.chunk.lexical_self = Some(name.clone());
                     func_compiler.outer_bindings.remove(name);
                     func_compiler.runtime_bindings.insert(name.clone());
@@ -1070,7 +1065,6 @@ impl Compiler {
                         }
 
                         let mut func_compiler = Compiler::new();
-                        func_compiler.used_locals = Self::collect_used_variables(body);
                         func_compiler.chunk.name = Some(format!("{}.{}", name, method_name));
                         func_compiler.chunk.params = params.clone();
                         func_compiler.chunk.is_async = *is_async;
@@ -1760,7 +1754,6 @@ impl Compiler {
                 }
                 // Create anonymous function
                 let mut func_compiler = Compiler::new();
-                func_compiler.used_locals = Self::collect_used_variables(body);
                 func_compiler.chunk.name = Some("<lambda>".to_string());
                 func_compiler.chunk.is_async = *is_async;
                 func_compiler.chunk.is_generator = *is_generator;
@@ -2502,7 +2495,6 @@ impl Compiler {
         let mut compiler = Compiler::new();
         compiler.scope_depth = 1;
         compiler.uses_local_slots = true;
-        compiler.used_locals = Self::collect_used_variables(body);
         compiler.outer_bindings = names
             .map(|name| {
                 (name.clone(), LexicalCapture::Environment(name, BytecodeBindingKind::Mutable))
