@@ -475,6 +475,7 @@ impl TypeChecker {
                 vec![Some(Array(Box::new(costs.clone()))), Some(Int), Some(Int)],
                 costs.clone(),
             ),
+            ("config_flag", vec![Some(dict.clone()), Some(Text)], Bool),
             ("lookup_many", vec![Some(dict.clone()), Some(rows.clone()), Some(Any)], rows.clone()),
             ("where_eq", vec![Some(rows.clone()), Some(Text), Some(Any)], rows.clone()),
             ("sum_field", vec![Some(rows.clone()), Some(Text)], Any),

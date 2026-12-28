@@ -280,3 +280,64 @@ print_json([a+b,a-b,a*b,a/b,a%b,total,d[k],caught,a+0.5])
     );
     verify("func vec_dot(a,b) {return 12} print(vec_dot([],[]))", "12");
 }
+
+#[test]
+fn opt_in_configuration_preserves_legacy_files_and_explicit_values() {
+    verify(
+        r#"
+let old := {"limit": 7}
+let new := {"enabled": true, "limits": {"a": 0}}
+print_json([config_flag(old,"enabled"), config_flag(new,"enabled"),
+    config_flag({"enabled":false},"enabled"),get(old,"enabled",true),
+    get(get(old,"limits",{}),"a",7), get(get(new,"limits",{}),"a",7)])
+"#,
+        "[false,true,false,true,7,0]",
+    );
+    verify("func config_flag(x) {return x} print(config_flag(9))", "9");
+    for backend in ["--vm", "--interpreter"] {
+        for code in [
+            r#"config_flag({"f": null},"f")"#,
+            r#"config_flag({"f": 1},"f")"#,
+            r#"config_flag({"f": "false"},"f")"#,
+            "config_flag({},1)",
+            "config_flag({})",
+        ] {
+            assert!(!execute(code, backend, &[]).status.success(), "{backend}: {code}");
+        }
+    }
+}
+
+#[test]
+fn script_counters_keep_snapshot_shadowing_and_checked_errors() {
+    verify(
+        r#"
+mut d := {}
+let k := str(-2)
+d[k] = 4
+let saved := d
+for x in [1,2,3] {
+    if has_key(d,k) {d[k] = d[k] + 2}
+    d[k] = d[k] - 1
+}
+let before := d[k]
+d[k] = 9223372036854775807
+mut caught := 0
+try {d[k] = d[k] + 1} except e {caught += 1}
+print_json([k,saved[k],before,d[k],caught])
+"#,
+        r#"["-2",4,7,9223372036854775807,1]"#,
+    );
+    verify(
+        r#"func has_key(m,k){return 17} func str(x){return "custom"}
+mut m := {} let k := str(1) m[k] = 5 print_json([has_key(m,k),k])"#,
+        r#"[17,"custom"]"#,
+    );
+    for backend in ["--vm", "--interpreter"] {
+        let o = execute(
+            r#"mut d := {} let k := str(5) d[k] = 0 print_json([has_key(d,k),has_key(d,"x")])"#,
+            backend,
+            &["--typed-builtins"],
+        );
+        assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "[true,false]");
+    }
+}

@@ -722,6 +722,7 @@ impl Interpreter {
         "write_jsonl",
         "graph_bfs",
         "shortest_path",
+        "config_flag",
         "lookup_many",
         "where_eq",
         "sum_field",

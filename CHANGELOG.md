@@ -6,6 +6,11 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add `config_flag(mapping, key)` for strict, opt-in configuration in old
+  and new files. Keep existing `get` fallback semantics.
+- Reduce VM overhead for integer string conversion, membership checks
+  and checked dictionary updates in scripts.
+
 - Add checked `vec_dot_int` for integer vectors and preserve the floating
   result of `vec_dot`. Reduce temporary allocations in vector math, script
   compilation and VM loops over numeric and dictionary data.

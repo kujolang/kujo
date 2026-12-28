@@ -15,6 +15,7 @@ pub(crate) const HELP: &[(&str, &str, &str)] = &[
     ("write_jsonl", "path,rows", "bool; create only"),
     ("graph_bfs", "edges,start", "array of reachable integer nodes in breadth-first order"),
     ("shortest_path", "edges,start,end", "array of nodes or empty if unreachable"),
+    ("config_flag", "mapping,key", "bool; absent is false, present must be boolean"),
     ("lookup_many", "mapping,keys,fallback", "array in key order with defaults for missing keys"),
     ("where_eq", "rows,field,value", "matching rows in input order"),
     ("sum_field", "rows,field", "checked numeric total"),
@@ -240,6 +241,13 @@ fn run(interp: &mut Interpreter, name: &str, args: &[Value]) -> Result<Value, St
         ("graph_bfs", [Array(edges), Int(start)]) => traverse(edges, *start, None),
         ("shortest_path", [Array(edges), Int(start), Int(end)]) => {
             traverse(edges, *start, Some(*end))
+        }
+        ("config_flag", [map, Str(key)]) if map.dictionary_len().is_some() => {
+            match map.dictionary_get(key) {
+                None => Ok(Bool(false)),
+                Some(Bool(enabled)) => Ok(Bool(enabled)),
+                Some(_) => Err("expected a boolean flag".into()),
+            }
         }
         ("lookup_many", [map, Array(keys), fallback]) if map.dictionary_len().is_some() => {
             if keys.len() > MAX_GENERATED_SEQUENCE_ITEMS {

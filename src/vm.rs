@@ -2779,6 +2779,21 @@ impl VM {
         }
         self.ip = load_ip + 2;
         measurement::add(Metric::Calls, 1);
+        // The binding was resolved above. These two scalar overloads have
+        // no host effects. Leave other representations to native dispatch.
+        let scalar = match (name, args) {
+            ("str" | "to_string", [Value::Int(n)]) => Some(Value::str(n.to_string())),
+            ("has_key", [Value::Dict(map), Value::Str(key)]) => {
+                Some(crate::builtins::membership_result(map.contains_key(key.as_str())))
+            }
+            _ => None,
+        };
+        if let Some(value) = scalar {
+            self.interpreter.env.flush_indexed_publication();
+            self.stack.truncate(start);
+            self.stack.push(value);
+            return Ok(true);
+        }
         let value = self.interpreter.call_native_function_impl(name, args);
         self.stack.truncate(start);
         self.push_borrowed_native_result(value)?;
@@ -3171,6 +3186,64 @@ impl VM {
         use OpCode::*;
         let code = &self.chunk.instructions[self.ip..];
         let [LoadVar(name) | LoadGlobal(name), index, op, ..] = code else { return false };
+        // Borrow both operands for script membership checks. Keep shadowed
+        // functions and non-text keys on the ordinary VM path.
+        if let [_, LoadVar(key) | LoadGlobal(key), load @ (LoadVar(f) | LoadGlobal(f)), Call(2), ..] =
+            code
+        {
+            if f == "has_key" && self.borrowed_native_name(load).is_some() {
+                let globals = self.globals.lock().unwrap();
+                if let (Some(Value::Dict(map)), Some(Value::Str(k))) =
+                    (globals.direct_binding(name), globals.direct_binding(key))
+                {
+                    let found = map.contains_key(k.as_str());
+                    drop(globals);
+                    self.interpreter.env.flush_indexed_publication();
+                    measurement::add(Metric::Calls, 1);
+                    self.stack.push(crate::builtins::membership_result(found));
+                    self.ip += 4;
+                    return true;
+                }
+            }
+        }
+        // Fuse map[key] = map[key] +/- integer only for an existing
+        // scalar and identical binding names. The checked writer still
+        // owns mutability, alias detachment and depth validation.
+        if let [_, LoadVar(key), IndexGet, LoadConst(amount), op @ (Add | Sub), LoadVar(k), LoadVar(map), Swap, IndexSet, StoreVar(dest), Pop, ..] =
+            code
+        {
+            if name != map || map != dest || key != k || !self.private_globals() {
+                return false;
+            }
+            let Some(Constant::Int(delta)) = self.chunk.constants.get(*amount) else {
+                return false;
+            };
+            let mut env = self.globals.lock().unwrap();
+            let (Some(Value::Dict(data)), Some(Value::Str(text))) =
+                (env.direct_binding(name), env.direct_binding(key))
+            else {
+                return false;
+            };
+            let Some(Value::Int(old)) = data.get(text.as_str()) else { return false };
+            let next =
+                if matches!(op, Add) { old.checked_add(*delta) } else { old.checked_sub(*delta) };
+            let Some(n) = next else { return false };
+            let key = Value::Str(Arc::clone(text));
+            let updated = env.try_mutate_checked(name, |root| {
+                crate::interpreter::assignment::update_checked(
+                    root,
+                    &[crate::interpreter::assignment::Access::Index(key)],
+                    Value::Int(n),
+                    &mut self.path_depth_valid,
+                )?;
+                Ok(true)
+            });
+            if !matches!(updated, Ok(true)) {
+                return false;
+            }
+            self.ip += 11;
+            return true;
+        }
         if !matches!(
             op,
             ForNext(_)

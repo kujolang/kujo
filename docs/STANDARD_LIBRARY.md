@@ -670,6 +670,7 @@ They raise inspectable runtime errors on invalid input or bounds violations.
 | `write_jsonl` | `write_jsonl(path, rows)` | exact 2 | bool, create only | Value::Error on invalid input or denied effects. | `filesystem-write` | `write_jsonl("data", rows)` |
 | `graph_bfs` | `graph_bfs(edges, start)` | exact 2 | array of reachable integer nodes in breadth-first order | Value::Error on invalid input. | `none` | `graph_bfs(edges, 0)` |
 | `shortest_path` | `shortest_path(edges, start, end)` | exact 3 | array of nodes or empty if unreachable | Value::Error on invalid input. | `none` | `shortest_path(edges, 0, 5)` |
+| `config_flag` | `config_flag(mapping, key)` | exact 2 | Boolean, false for a missing key | Value::Error for invalid arguments or a present non-Boolean. | `none` | `config_flag(settings, "verbose")` |
 | `lookup_many` | `lookup_many(mapping, keys, fallback)` | exact 3 | array in key order with defaults for missing keys | Value::Error on invalid input. | `none` | `lookup_many(cache, ids, null)` |
 | `where_eq` | `where_eq(rows, field, value)` | exact 3 | matching rows in input order | Value::Error on invalid input. | `none` | `where_eq(rows, "status", "ok")` |
 | `sum_field` | `sum_field(rows, field)` | exact 2 | checked numeric total | Value::Error on invalid input. | `none` | `sum_field(rows, "cost")` |
@@ -1040,6 +1041,13 @@ routes tie. `shortest_path(edges, start, end)` returns the first shortest
 unweighted path including both endpoints, `[start]` for identical endpoints
 and `[]` for unreachable destinations. Both validate every edge. Traversal
 limits edges and discovered nodes to one million each.
+
+Use `config_flag(settings, "verbose")` for opt-in features in versioned JSON.
+A new file may ship with `"verbose": true` while existing files without
+that key keep their old behavior. Explicit false is respected. Null,
+numbers and strings are rejected. For per-key overrides, use
+`get(get(settings, "limits", {}), name, base)` to preserve zero values.
+The default supplied to `get` still applies to missing keys exactly as written.
 
 `lookup_many(mapping, keys, fallback)` accepts text and integer keys, retains
 duplicates and preserves stored nulls. Only absent keys use the fallback.
