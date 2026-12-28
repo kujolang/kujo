@@ -228,3 +228,16 @@ then `node site/six_cards.cjs` and pass `signatures` as the argument after
 the dashboard URL to `node site/six_check.cjs`. The export checks session
 independence, the release binary digest, the original scores and the
 expanded prompts, and regrades the supplemental submissions.
+
+### Interrupted trial
+
+A Dec 28 resume attempt returned no new submissions. The account still
+rejected the pinned model. With the same toolchain, run
+`python3 six_partial.py` before rendering cards and use `partial` for the
+dashboard check. This reads saved first answers without generating repairs
+or modifying receipts. The partial CSV includes all 98 answers. The card
+uses only the 16 tasks with six submissions, including failed answers.
+The other two answers are for an incomplete task. Kujo and Python both
+passed 16/16. Kujo used 285,884 input and 1,178 output tokens versus
+Python's 285,468 and 1,188. Task order limits what this subset can show.
+The completed signature export replaces this section after resumption.

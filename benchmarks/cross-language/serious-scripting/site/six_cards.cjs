@@ -5,9 +5,8 @@ const { chromium } = require('playwright-core')
 const assert = require('node:assert/strict')
 const out = path.resolve(__dirname, '../output/share/public/six')
 process.chdir(out)
-const { rows, manifest, before, replays, control, signatures } = JSON.parse(
-    fs.readFileSync('data.json'),
-)
+const { rows, manifest, before, replays, control, signatures, partial } =
+    JSON.parse(fs.readFileSync('data.json'))
 const labels = {
     kujo: 'Kujo',
     python: 'Python',
@@ -311,6 +310,34 @@ async function render() {
             )
             await page.screenshot({ path: 'go.png' })
             files.push('go.png')
+        }
+        if (partial) {
+            const lines = languages
+                .map((lang) => {
+                    const s = partial.scores[lang]
+                    return `<section style="color:${colors[lang]}"><div class="line">${labels[lang]}<small>${s.passed}/${partial.tasks.length} passed</small><span>${(s.input + s.output).toLocaleString('en-US')}</span></div></section>`
+                })
+                .join('')
+            await page.setContent(`<!doctype html><style>${style}section{padding:26px 0}</style>
+            <header><b><img src="${logo}">Kujo × 5</b><em>PARTIAL TRIAL · ${partial.received}/150 SCRIPTS</em></header>
+            <h1>First-attempt tokens</h1><p>${partial.tasks.length} of 25 tasks with all six answers · Expanded API reference</p>
+            <main>${lines}</main>
+            <article><p>gpt-5.6-sol · Input + output, including cached tokens and reasoning<br>First attempts only · Full trial paused before repairs</p>
+            <footer><a>kujolang.ai</a>Kujo main ${manifest.revision.slice(0, 8)}</footer></article>`)
+            await page.evaluate(() => document.fonts.ready)
+            assert(
+                await page.evaluate(
+                    () =>
+                        document.documentElement.scrollWidth <= innerWidth &&
+                        document.querySelector('main').getBoundingClientRect()
+                            .bottom <
+                            document
+                                .querySelector('article')
+                                .getBoundingClientRect().top,
+                ),
+            )
+            await page.screenshot({ path: 'partial.png' })
+            files.push('partial.png')
         }
         if (signatures) {
             const cells = languages

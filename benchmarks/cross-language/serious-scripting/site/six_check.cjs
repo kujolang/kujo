@@ -26,7 +26,19 @@ async function verify() {
                     /→/,
                 )
             }
-            const driver = expanded || process.argv[3] === 'control'
+            const partial = process.argv[3] === 'partial'
+            if (partial) {
+                assert.equal(await page.locator('#partialTable tr').count(), 7)
+                assert.equal(
+                    await page.locator('#signatures').isVisible(),
+                    false,
+                )
+                assert.match(
+                    await page.locator('#coverage').innerText(),
+                    /150 scripts/,
+                )
+            }
+            const driver = expanded || partial || process.argv[3] === 'control'
             const paired = driver || process.argv[3] === 'paired'
             if (driver)
                 assert.equal(await page.locator('#control tr').count(), 27)
@@ -80,7 +92,7 @@ async function verify() {
             assert.equal(
                 await page.locator('#gallery img').count(),
                 driver
-                    ? expanded
+                    ? expanded || partial
                         ? 10
                         : 9
                     : paired

@@ -51,7 +51,33 @@ function show({
     control,
     archive,
     signatures,
+    partial,
 }) {
+    if (partial) {
+        $('partial').hidden = false
+        $('coverage').textContent =
+            `Received ${partial.received}/150 scripts with both vector return types listed. Only the ${partial.tasks.length} tasks with answers from all six languages appear here.`
+        $('partialTable').innerHTML =
+            head([
+                'Language',
+                'Passed',
+                'Input',
+                'Output',
+                'First-attempt tokens',
+            ]) +
+            langs
+                .map((l) => {
+                    const s = partial.scores[l]
+                    return row([
+                        title(l),
+                        s.passed + '/' + partial.tasks.length,
+                        fmt(s.input),
+                        fmt(s.output),
+                        fmt(s.input + s.output),
+                    ])
+                })
+                .join('')
+    }
     if (signatures) {
         $('signatures').hidden = false
         const columns = [
@@ -184,6 +210,7 @@ function show({
         ...(replays ? ['timeouts'] : []),
         ...(control ? ['go'] : []),
         ...(signatures ? ['signatures'] : []),
+        ...(partial ? ['partial'] : []),
         'matchups',
         'speed',
         'memory',
