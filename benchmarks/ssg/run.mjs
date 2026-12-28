@@ -4,7 +4,25 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
 
+import { createHash } from "node:crypto";
+
 const builds = {
+    Kujo: [
+        "output",
+        [
+            "kujo",
+            "run",
+            "./build.kujo",
+            "--",
+            "--site-url",
+            "https://example.org",
+            "--posts-at-root",
+            "--no-index",
+            "--no-aux",
+            "--no-webmcp",
+            "--no-aliases",
+        ],
+    ],
     Qwik: ["dist", ["vite", "build"], ["vite", "build", "--ssr"]],
     Hugo: ["public", ["hugo", "--noBuildLock"]],
     Astro: ["dist", ["astro", "build"]],
@@ -12,7 +30,17 @@ const builds = {
     Eleventy: ["dist", ["eleventy", "--quiet"]],
 };
 const smoke = process.argv.includes("--smoke");
+const extend = process.argv.includes("--extend");
+const kujoSource = fs.readFileSync(
+    process.env.KUJO_SSG_BUILD || ".work/build.kujo",
+);
+assert.equal(
+    createHash("sha256").update(kujoSource).digest("hex"),
+    "8043f5aa0a18e9884c61d5dec48204f5b8dd3a67f8c3da6715ec46414549a46c",
+    "Expected Kujo SSG 1.2.1 from the pinned commit in README.md",
+);
 const record = {
+    kujo: execFileSync("kujo", ["--version"], { encoding: "utf8" }).trim(),
     date: new Date(),
     node: process.version,
     platform: os.platform(),
@@ -22,16 +50,26 @@ const record = {
     ram: os.totalmem(),
     samples: [],
 };
+if (extend) {
+    const prior = JSON.parse(fs.readFileSync("results.json"));
+    for (const k of ["node", "cpu", "threads", "ram", "platform", "release"])
+        assert.equal(prior[k], record[k]);
+    assert.equal(prior.samples.length, 30);
+    record.baselineDate = prior.date;
+    record.samples = prior.samples;
+}
 const slug = (i) => "article-" + String(i).padStart(5, "0");
 function trial(name, n, round) {
     const cwd = resolve(".work", name);
     fs.rmSync(cwd, { recursive: true, force: true });
     fs.cpSync("fixtures/" + name, cwd, { recursive: true });
     fs.copyFileSync("package.json", cwd + "/package.json");
-    fs.mkdirSync(cwd + "/content");
+    const source = cwd + (name === "Kujo" ? "/content/posts" : "/content");
+    fs.mkdirSync(source, { recursive: true });
+    if (name === "Kujo") fs.writeFileSync(cwd + "/build.kujo", kujoSource);
     for (let i = 1; i <= n; i++) {
         fs.writeFileSync(
-            cwd + "/content/" + slug(i) + ".md",
+            source + "/" + slug(i) + ".md",
             "# Field notes " +
                 i +
                 "\n\n" +
@@ -46,17 +84,21 @@ function trial(name, n, round) {
     const [dir, ...commands] = builds[name];
     const start = performance.now();
     for (const [bin, ...args] of commands) {
-        execFileSync(resolve("node_modules/.bin", bin), args, {
-            cwd,
-            env: {
-                ...process.env,
-                NEXT_TELEMETRY_DISABLED: "1",
-                ASTRO_TELEMETRY_DISABLED: "1",
-                CI: "1",
+        execFileSync(
+            bin === "kujo" ? bin : resolve("node_modules/.bin", bin),
+            args,
+            {
+                cwd,
+                env: {
+                    ...process.env,
+                    NEXT_TELEMETRY_DISABLED: "1",
+                    ASTRO_TELEMETRY_DISABLED: "1",
+                    CI: "1",
+                },
+                maxBuffer: 32e6,
+                timeout: 600000,
             },
-            maxBuffer: 32e6,
-            timeout: 600000,
-        });
+        );
     }
     const ms = Math.round(performance.now() - start);
     const out = cwd + "/" + dir;
@@ -96,8 +138,8 @@ function trial(name, n, round) {
 fs.mkdirSync(".work", { recursive: true });
 for (const n of smoke ? [10] : [1000, 10000]) {
     for (let round = 1; round <= (smoke ? 1 : 3); round++) {
-        const names = Object.keys(builds);
-        names.push(...names.splice(0, 2 * (round - 1)));
+        const names = extend ? ["Kujo"] : Object.keys(builds);
+        names.push(...names.splice(0, (2 * (round - 1)) % names.length));
         for (const name of names) {
             if (smoke && process.argv[3] && process.argv[3] !== name) continue;
             try {
