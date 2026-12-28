@@ -8882,6 +8882,7 @@ impl VM {
                     | "regex_find_all"
                     | "regex_split"
                     | "parse_yaml"
+                    | "json_schema_validate"
                     | "to_yaml"
                     | "escape_xml"
                     | "render_markdown"
@@ -11303,6 +11304,7 @@ mod tests {
             ("replace", vec![text("a"), text("a"), text("b")]),
             ("regex_match", vec![text("abc"), text("^a")]),
             ("parse_yaml", vec![text("title: notes")]),
+            ("json_schema_validate", vec![text("notes"), Value::Dict(Default::default())]),
             ("render_markdown", vec![text("**notes**")]),
         ] {
             vm.call_native_function_vm(Value::NativeFunction(name.into()), args).unwrap();

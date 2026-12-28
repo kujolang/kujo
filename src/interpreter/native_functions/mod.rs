@@ -287,14 +287,24 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
             }
             _ => None,
         },
-        ("trim", 1) | ("split" | "join", 2) => strings::handle(canonical_name, arg_values),
+        ("trim" | "to_lower" | "to_upper" | "escape_xml" | "render_markdown", 1)
+        | ("split" | "join" | "starts_with" | "ends_with" | "index_of", 2)
+        | ("regex_match" | "regex_find_all" | "regex_split", 2)
+        | ("replace" | "substring" | "regex_replace", 3)
+        | ("render_listing_card", 6)
+        | ("render_layout_native", 8) => strings::handle(canonical_name, arg_values),
         ("len", 1) | ("contains", 2) => strings::handle(canonical_name, arg_values)
             .or_else(|| collections::handle(interp, canonical_name, arg_values)),
-        ("to_json" | "parse_json", 1) => json::handle(canonical_name, arg_values),
+        ("to_json" | "parse_json" | "parse_yaml", 1) => json::handle(canonical_name, arg_values),
+        ("json_schema_validate", 2) => schema::handle(canonical_name, arg_values),
+        ("path_is_file" | "path_is_symlink" | "path_exists" | "basename" | "create_dir", 1)
+        | ("path_join" | "write_file" | "append_file", 2) => {
+            filesystem::handle(interp, canonical_name, arg_values)
+        }
         ("byte_length", 1) | ("has_key" | "push" | "append", 2) | ("slice", 3) => {
             collections::handle(interp, canonical_name, arg_values)
         }
-        ("type" | "to_int" | "to_float" | "to_string", 1) => {
+        ("type" | "to_int" | "to_float" | "to_string" | "is_dict" | "is_array", 1) => {
             type_ops::handle(canonical_name, arg_values)
         }
         _ => None,
@@ -444,6 +454,24 @@ mod tests {
     use super::call_native_function;
     use crate::interpreter::{AsyncRuntime, Interpreter, LeakyFunctionBody, Value};
     use std::sync::{Arc, Mutex, OnceLock};
+
+    #[test]
+    fn direct_routes_preserve_validation_and_overloads() {
+        let mut interpreter = Interpreter::new();
+        let text = |s: &str| Value::Str(Arc::new(s.to_string()));
+        for name in ["replace", "substring", "json_schema_validate"] {
+            let result = call_native_function(&mut interpreter, name, &[text("abc")]);
+            assert!(matches!(result, Value::Error(_)), "{name}");
+        }
+        let result = call_native_function(
+            &mut interpreter,
+            "substr",
+            &[text("éabc"), Value::Int(1), Value::Int(3)],
+        );
+        assert!(matches!(result, Value::Str(s) if s.as_str() == "ab"));
+        let args = [Value::array(vec![Value::Int(7)]), Value::Int(7)];
+        assert!(matches!(call_native_function(&mut interpreter, "index_of", &args), Value::Int(0)));
+    }
 
     fn cwd_test_lock() -> &'static Mutex<()> {
         static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
