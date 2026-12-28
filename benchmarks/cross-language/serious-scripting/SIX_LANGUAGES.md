@@ -241,3 +241,87 @@ The other two answers are for an incomplete task. Kujo and Python both
 passed 16/16. Kujo used 285,884 input and 1,178 output tokens versus
 Python's 285,468 and 1,188. Task order limits what this subset can show.
 The completed signature export replaces this section after resumption.
+
+## Kujo Benchmark Center
+
+The [center](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/center/)
+keeps the 25-task reference results, the controlled Go run and the incomplete
+signature experiment separate from three additional suites. Reuse the
+existing Python measurement and macOS grading harness so timers, process
+accounting, fixture checks, token receipts and isolation stay consistent.
+No model-written answer participates in load timing.
+
+### Load protocol
+
+Use the exact executable and script hashes in the primary snapshot
+(including Go 1.27.4). Run on an otherwise idle host separately from the
+development trial. The load harness checks binary and source identities and
+uses seed 431. It compiles Go outside timing. It rotates all six launch
+positions across one checked warmup and five checked timed rounds.
+An error, timeout, stderr, modified input or incorrect typed JSON aborts
+publication. Re-running the load suite replaces its local sample files.
+
+| Reference script | 1× unit | Scale | Parallel |
+|---|---|---|---|
+| digest | 8 KiB binary file | yes | yes |
+| sort | 128 integers | yes | |
+| pairs | 64 integers | yes | yes |
+| dot | 8 rows of 64 integers | yes | |
+| dispatch | 16 calls | yes | yes |
+
+Scale uses 1, 10, 100 and 1,000 times the units above, independently of
+the original suite's scale parameter. Parallel uses the 100× fixture for
+all eight jobs. Each timed batch starts from an idle queue with widths of
+1, 2, 4 or 8 processes, waiting for each wave to finish. Batch time
+includes process launch, execution, writes and waits. Output checking
+follows the timed interval. Throughput equals eight divided by elapsed
+seconds. Process throughput does not measure threads, native async I/O,
+server capacity or total concurrent memory. One host and five repeats
+provide descriptive results only.
+
+### Development protocol
+
+Use the same macOS isolation and no-tool Codex CLI settings as the six-way
+trial, with gpt-5.6-luna at low effort. A preliminary gpt-6-sol request was
+rejected without a response or metered usage. No scored answer used it.
+This is a new project test and never completes or replaces the interrupted
+gpt-5.6-sol trial. Generation uses live metered calls. Keep private
+transcripts, generated programs and receipts together in output/center-dev.
+Reruns reuse saved submissions and reject prompt or score drift.
+
+One incident reporting CLI and policy file per language evolves through
+three stages. Build sums accepted costs by team, Extend adds optional
+deduplication, Migrate adds a second input format and threshold overrides.
+Every model session receives the same technical reference, the cumulative
+specification and its language's previous answer where present. On failure
+provide the failed answer plus feedback, with up to two repairs. Carry the
+last answer forward even if that stage failed. Check the default policy and
+5, 10 and 30 fixture cases, stopping at the first failure per attempt.
+The fixtures field counts available cases, not completed cases. Each stage
+is scored independently. Compare solved stages before comparing tokens.
+The experiment covers project maintenance under a supplied specification,
+not autonomous repository navigation or interactive tool use.
+
+### Reproduction
+
+Start with the existing verified six-way snapshot and matching tools.
+Use an isolated disposable macOS host for grading generated code.
+The scripts below use the existing render directory with Playwright Core,
+Chrome, zip and unzip. Run the HTTP server separately during rendering.
+
+```sh
+python3 center_dev.py --generate
+python3 center_load.py
+python3 center_export.py
+python3 -m http.server 17934 -b 127.0.0.1 --directory output/share/public
+# In a second shell from the suite directory
+export NODE_PATH="$PWD/output/render/node_modules"
+node site/center_cards.cjs http://127.0.0.1:17934/center/ render
+node site/center_cards.cjs https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/center/
+```
+
+The exporter checks all complete groups, fingerprints, rotation, receipts,
+prompt chains and usage. Desktop and mobile checks exercise the selectors.
+The local render mode also writes the center PNG gallery and ZIP files.
+Per-task and workload filters create additional downloadable charts in the
+browser. The original six-language gallery remains available separately.
