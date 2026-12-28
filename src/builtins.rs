@@ -42,6 +42,7 @@ use time::{Date, OffsetDateTime, UtcDateTime};
 use uuid::Uuid;
 
 mod json_decode;
+pub(crate) use json_decode::short_integers;
 mod json_serialize;
 mod jwt_crypto;
 

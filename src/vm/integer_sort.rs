@@ -25,42 +25,7 @@ fn histogram(values: &[i64]) -> Option<(i64, Vec<u32>)> {
     None
 }
 
-// Accept only the common compact decimal subset. Escalate all ambiguous
-// syntax, negative zero, long integers and other whitespace to serde_json.
-fn short_integers(input: &[u8]) -> Option<Vec<i64>> {
-    let mut rest = input.strip_prefix(b"[")?.strip_suffix(b"]")?;
-    let mut out = Vec::with_capacity((input.len() / 4).min(131072));
-    loop {
-        let negative = rest.first() == Some(&b'-');
-        rest = &rest[usize::from(negative)..];
-        let first = rest.first()?.wrapping_sub(b'0');
-        if first > 9 || (first == 0 && negative) {
-            return None;
-        }
-        let mut n = i64::from(first);
-        let mut i = 1;
-        if first != 0 {
-            while let Some(&b) = rest.get(i) {
-                let d = b.wrapping_sub(b'0');
-                if d > 9 {
-                    break;
-                }
-                if i == 18 {
-                    return None;
-                }
-                n = n * 10 + i64::from(d);
-                i += 1;
-            }
-        }
-        out.push(if negative { -n } else { n });
-        rest = &rest[i..];
-        if rest.is_empty() {
-            return Some(out);
-        }
-        rest = rest.strip_prefix(b",")?;
-        rest = rest.strip_prefix(b" ").unwrap_or(rest);
-    }
-}
+use crate::builtins::short_integers;
 
 // Uniform unsigned decimal columns can be counted as they are read. A
 // power-of-two ring avoids a separate min/max pass. Its indices are unique
