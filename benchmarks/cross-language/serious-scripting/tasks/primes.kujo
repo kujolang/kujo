@@ -1,0 +1,12 @@
+let data := parse_json(read_file("input"))
+mut result := 0
+for i in range(2, data + 1) {
+    mut d := 2
+    while d * d <= i && i % d != 0 {
+        d += 1
+    }
+    if d * d > i {
+        result += 1
+    }
+}
+print(to_json(result))

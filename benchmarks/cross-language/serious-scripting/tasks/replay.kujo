@@ -1,0 +1,11 @@
+let data := parse_json(read_file("input"))
+let tape := data["tape"]
+mut result := []
+for key in data["keys"] {
+    if has_key(tape, key) {
+        result = push(result, tape[key])
+    } else {
+        result = push(result, -1)
+    }
+}
+print(to_json(result))

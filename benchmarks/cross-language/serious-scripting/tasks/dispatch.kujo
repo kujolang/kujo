@@ -1,0 +1,8 @@
+let data := parse_json(read_file("input"))
+mut result := []
+for call in data {
+    if contains(["read", "search"], call["tool"]) && call["units"] <= 500 {
+        result = push(result, call["id"])
+    }
+}
+print(to_json(result))

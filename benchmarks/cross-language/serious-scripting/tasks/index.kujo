@@ -1,0 +1,13 @@
+let data := parse_json(read_file("input"))
+mut result := {}
+mut i := 0
+for doc in data {
+    for word in unique(doc) {
+        if has_key(result, word) == 0 {
+            result[word] = []
+        }
+        result[word] = push(result[word], i)
+    }
+    i += 1
+}
+print(to_json(result))

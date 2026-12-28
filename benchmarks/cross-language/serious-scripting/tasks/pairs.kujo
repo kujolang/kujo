@@ -1,0 +1,15 @@
+let data := parse_json(read_file("input"))
+mut counts := {}
+mut result := 0
+for x in data {
+    let other := str(999 - x)
+    let key := str(x)
+    if has_key(counts, other) {
+        result += counts[other]
+    }
+    if has_key(counts, key) == 0 {
+        counts[key] = 0
+    }
+    counts[key] = counts[key] + 1
+}
+print(to_json(result))

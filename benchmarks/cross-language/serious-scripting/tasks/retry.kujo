@@ -1,0 +1,13 @@
+let data := parse_json(read_file("input"))
+mut latest := {}
+for event in data {
+    latest[event["run"]] = event["status"]
+}
+mut names := []
+for name in latest {
+    if contains([429, 503], latest[name]) {
+        names = push(names, name)
+    }
+}
+let result := sort(names)
+print(to_json(result))

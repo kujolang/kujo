@@ -1,0 +1,10 @@
+let data := parse_json(read_file("input"))
+mut result := {}
+for row in data {
+    let team := row["team"]
+    if has_key(result, team) == 0 {
+        result[team] = 0
+    }
+    result[team] = result[team] + row["cost"]
+}
+print(to_json(result))

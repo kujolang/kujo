@@ -1,0 +1,2 @@
+let result := regex_find_all(read_file("input"), "user=u[0-9]+")
+print(to_json(result))

@@ -1,0 +1,11 @@
+let data := parse_json(read_file("input"))
+let schema := data["schema"]
+mut result := []
+mut i := 0
+for sample in data["samples"] {
+    if json_schema_validate(sample, schema)["valid"] {
+        result = push(result, i)
+    }
+    i += 1
+}
+print(to_json(result))

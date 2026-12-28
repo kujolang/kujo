@@ -1,0 +1,2 @@
+let result := regex_replace(read_file("input"), "user=u[0-9]+", "user=[hidden]")
+print(to_json(result))

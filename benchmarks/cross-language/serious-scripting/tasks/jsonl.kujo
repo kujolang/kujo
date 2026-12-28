@@ -1,0 +1,8 @@
+mut result := []
+for line in split(read_file("input"), "\n") {
+    let row := parse_json(line)
+    if row["cost"] >= 750 {
+        result = push(result, row["id"])
+    }
+}
+print(to_json(result))

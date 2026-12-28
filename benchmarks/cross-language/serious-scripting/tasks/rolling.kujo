@@ -1,0 +1,13 @@
+let data := parse_json(read_file("input"))
+mut result := []
+mut total := 0
+for i in range(0, len(data)) {
+    total += data[i]
+    if i >= 16 {
+        total -= data[i - 16]
+    }
+    if i >= 15 {
+        result = push(result, total)
+    }
+}
+print(to_json(result))

@@ -1,0 +1,2 @@
+let result := encode_base64(read_file("input"))
+print(to_json(result))

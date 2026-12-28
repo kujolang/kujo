@@ -1,0 +1,8 @@
+let words := split(read_file("input"), " ")
+mut result := []
+mut i := 0
+while i < len(words) {
+    result = push(result, join(slice(words, i, min(i + 64, len(words))), " "))
+    i += 48
+}
+print(to_json(result))

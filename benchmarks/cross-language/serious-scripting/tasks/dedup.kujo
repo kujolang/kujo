@@ -1,0 +1,3 @@
+let data := parse_json(read_file("input"))
+let result := unique(data)
+print(to_json(result))
