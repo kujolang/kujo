@@ -5071,7 +5071,15 @@ impl VM {
                     // Keep the normal dispatcher for capability checks and diagnostics.
                     // Callback and receiver operations must own their argument buffers.
                     if let Value::NativeFunction(name) = &function {
-                        if Self::borrows_native_arguments(name) {
+                        // A private integer reduction needs ownership at the
+                        // existing projection boundary. Otherwise this second
+                        // borrow would consume the call after the named guard.
+                        let reduction = entry == DispatchEntry::Script
+                            && self.disposable_cli
+                            && name == "parse_json"
+                            && arg_count == 1
+                            && integer_fold::candidate(&self.chunk.instructions[self.ip..]);
+                        if !reduction && Self::borrows_native_arguments(name) {
                             let start = self
                                 .stack
                                 .len()
@@ -9090,7 +9098,7 @@ impl VM {
             return None;
         }
         let tail = self.chunk.instructions.get(self.ip..)?;
-        if matches!(tail, [DefineGlobal(_, _), Pop, LoadConst(_) | MakeDict(0), ..]) {
+        if integer_fold::candidate(tail) {
             return integer_fold::lower(self, text);
         }
         let [StoreGlobal(dest) | DefineGlobal(dest, _), Pop, LoadGlobal(input), rest @ ..] = tail

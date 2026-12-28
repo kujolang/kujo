@@ -401,6 +401,15 @@ impl<'a> Lower<'a> {
     }
 }
 
+pub(super) fn candidate(tail: &[OpCode]) -> bool {
+    matches!(tail, [DefineGlobal(_, _), Pop, LoadConst(_) | MakeDict(0), ..])
+}
+
+#[cfg(test)]
+thread_local! {
+    static EXECUTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 // Decode compiler-owned loop control as a unit. Validate both jump targets,
 // hidden names, all scope exits and the liveness of the final scalar.
 pub(super) fn lower(vm: &VM, text: &str) -> Option<(super::Value, usize)> {
@@ -502,6 +511,8 @@ pub(super) fn lower(vm: &VM, text: &str) -> Option<(super::Value, usize)> {
     drop(env);
     let input = crate::builtins::short_integers(text.as_bytes())?;
     let value = plan.execute(&input, item, result)?;
+    #[cfg(test)]
+    EXECUTED.set(true);
     // Leave output encoding and effects to normal VM dispatch.
     Some((super::Value::Int(value), tail.len() - output_ops.len()))
 }
@@ -511,6 +522,24 @@ mod tests {
     use super::*;
     use crate::interpreter::Value;
     use crate::{compiler::Compiler, lexer, parser::Parser};
+
+    #[test]
+    fn script_dispatch_reaches_the_reduction_before_borrowing_native_args() {
+        let text = vec!["1,2,3"; 300].join(",");
+        let src = format!(
+            r#"let xs := parse_json("[{text}]")
+            mut sum := 0
+            for x in xs {{ sum += x }}
+            print(to_json(sum))"#
+        );
+        let mut vm = VM::new_for_script();
+        vm.disposable_cli = true;
+        let stmts = Parser::new(lexer::tokenize(&src).unwrap()).parse();
+        let chunk = Compiler::new().compile_script(&stmts).unwrap();
+        EXECUTED.set(false);
+        vm.execute_until_suspend(chunk).unwrap();
+        assert!(EXECUTED.get());
+    }
 
     fn script(body: &str, text: &str) -> Option<i64> {
         let src = format!(
