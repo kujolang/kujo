@@ -5,6 +5,8 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+- Added exact-range shared lock groups and non-mutating conflict queries to retained files on Linux and macOS. The Rust FileHandle payload now wraps the file with its group memberships.
 - The native export generator indexes Kujo declarations once per input when validating entry points, guards and continuations.
 - Linked record exports support a signed integer method with owner checks via `step@N`.
 - Shared exports accept a named callback with three unsigned 32-bit values and an unsigned result.

@@ -394,3 +394,27 @@ fn structured_open_outcomes_survive_subsequent_io() {
         }
     }
 }
+
+#[test]
+fn grouped_shared_locks_keep_independent_viewers_visible() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_kujo-run"))
+        .current_dir(dir.path())
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/io/group_range.kujo"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"coordinated readers\n");
+
+    let source = include_str!("fixtures/io/group_range.kujo").replace(
+        "\"timeline.raw\"",
+        &serde_json::to_string(&dir.path().join("second.raw")).unwrap(),
+    );
+    let mut parser = kujo::parser::Parser::new(kujo::lexer::tokenize(&source).unwrap());
+    let parsed = parser.parse_with_diagnostics();
+    assert!(parsed.diagnostics.is_empty());
+    let mut interpreter = Interpreter::new();
+    interpreter.eval_stmts(&parsed.stmts);
+    assert!(interpreter.return_value.is_none(), "{:?}", interpreter.return_value);
+    assert!(dir.path().join("second.raw").exists());
+}

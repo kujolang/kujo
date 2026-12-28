@@ -996,6 +996,29 @@ descriptor. All lock operations require filesystem-write permission, including
 shared locks. The capability is independent of the file's own permissions.
 On other platforms these operations report unsupported.
 
+For cooperating readers, three additional modes operate on an exact range
+identified by device, inode, start and count. They require the same write
+capability. Use stable named regular files and absolute paths. The first
+member needs permission to reopen the original path for reading. The
+reopened descriptor must still identify the same inode.
+
+* `"group_shared"` joins a shared lock held by a separate open file
+  description in this runtime instance. Joining twice on one handle is
+  idempotent. Independent handles hold separate memberships.
+* `"group_release"` drops that membership, returning false when absent.
+  Closing or dropping the last handle also releases the group lock.
+  Ordinary `"unlock"` applies only to ordinary locks.
+* `"group_conflict"` asks the kernel whether an exclusive lock would
+  conflict, without taking one. It queries from the exact group's open
+  description, or from the caller's if there is no group. Other ranges,
+  independent ordinary locks and other runtime instances may conflict even
+  within the same process. It does not identify the owner or guarantee a
+  later acquisition. Use identical range boundaries among participants.
+
+Groups use one additional descriptor per active exact range and keep
+only weak references in the runtime directory. Do not carry them across
+fork. See `tests/fixtures/io/group_range.kujo` for independent media readers.
+
 ### Publishing words to a shared mapping (preview)
 
 On Linux and macOS with native 16-bit and 32-bit atomics, use

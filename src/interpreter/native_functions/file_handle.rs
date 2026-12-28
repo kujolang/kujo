@@ -55,13 +55,72 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod unix {
     use super::Value;
+    use crate::interpreter::value::RetainedFile;
+    use std::collections::HashMap;
     use std::fs::{self, File, OpenOptions};
     use std::io::{self, ErrorKind};
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
     use std::sync::{Arc, Mutex};
+    use std::sync::{LazyLock, Weak};
 
     const MAX_TRANSFER: i64 = 8 * 1024 * 1024;
+
+    // Weak entries never keep a lock alive. Exact ranges form independent
+    // groups, even when they overlap. Serialize lookup and acquisition to
+    // prevent two concurrent first members from taking independent locks.
+    type GroupKey = (u64, u64, i64, i64);
+
+    fn group_lock(
+        owner: &mut RetainedFile,
+        start: i64,
+        count: i64,
+        mode: &str,
+    ) -> io::Result<Value> {
+        static GROUPS: LazyLock<Mutex<HashMap<GroupKey, Weak<File>>>> =
+            LazyLock::new(|| Mutex::new(HashMap::new()));
+        if start < 0 || count <= 0 || start.checked_add(count - 1).is_none() {
+            return Err(io::Error::other("invalid byte range"));
+        }
+        let range = (start, count);
+        if mode == "group_release" {
+            return Ok(Value::Bool(owner.groups.remove(&range).is_some()));
+        }
+        let meta = owner.metadata()?;
+        let key = (meta.dev(), meta.ino(), start, count);
+        let mut groups = GROUPS.lock().map_err(|_| io::Error::other("poisoned lock groups"))?;
+        let existing = groups.get(&key).and_then(Weak::upgrade);
+        if mode == "group_conflict" {
+            return try_lock(existing.as_deref().unwrap_or(&owner.file), start, count, mode);
+        }
+        let lease = if let Some(lease) = existing {
+            lease
+        } else {
+            let path =
+                owner.path.as_ref().ok_or_else(|| io::Error::other("expected named file"))?;
+            let named = fs::symlink_metadata(path)?;
+            if !named.is_file() || named.dev() != meta.dev() || named.ino() != meta.ino() {
+                return Err(io::Error::other("retained file replaced"));
+            }
+            let file = OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+                .open(path)?;
+            let actual = file.metadata()?;
+            if actual.dev() != meta.dev() || actual.ino() != meta.ino() {
+                return Err(io::Error::other("retained file replaced"));
+            }
+            if !matches!(try_lock(&file, start, count, "shared")?, Value::Bool(true)) {
+                return Ok(Value::Bool(false));
+            }
+            let lease = Arc::new(file);
+            groups.retain(|_, handle| handle.strong_count() != 0);
+            groups.insert(key, Arc::downgrade(&lease));
+            lease
+        };
+        owner.groups.insert(range, lease);
+        Ok(Value::Bool(true))
+    }
 
     fn try_lock(file: &File, start: i64, count: i64, mode: &str) -> io::Result<Value> {
         if start < 0 || count <= 0 || start.checked_add(count - 1).is_none() {
@@ -69,7 +128,7 @@ mod unix {
         }
         let kind = match mode {
             "shared" => libc::F_RDLCK,
-            "exclusive" => libc::F_WRLCK,
+            "exclusive" | "group_conflict" => libc::F_WRLCK,
             "unlock" => libc::F_UNLCK,
             _ => return Err(io::Error::other("expected shared, exclusive or unlock")),
         };
@@ -83,14 +142,22 @@ mod unix {
         loop {
             // SAFETY: the retained descriptor and initialized flock remain
             // valid throughout this synchronous, nonblocking system call.
-            if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_OFD_SETLK, &mut lock) } == 0 {
+            let probe = mode == "group_conflict";
+            let cmd = if probe { libc::F_OFD_GETLK } else { libc::F_OFD_SETLK };
+            if unsafe { libc::fcntl(file.as_raw_fd(), cmd, &mut lock) } == 0 {
+                if probe {
+                    return Ok(Value::Bool(i32::from(lock.l_type) != libc::F_UNLCK as i32));
+                }
                 return Ok(Value::Bool(true));
             }
             let err = io::Error::last_os_error();
             if err.kind() == ErrorKind::Interrupted {
                 continue;
             }
-            if mode != "unlock" && matches!(err.raw_os_error(), Some(libc::EAGAIN | libc::EACCES)) {
+            if !probe
+                && mode != "unlock"
+                && matches!(err.raw_os_error(), Some(libc::EAGAIN | libc::EACCES))
+            {
                 return Ok(Value::Bool(false));
             }
             return Err(err);
@@ -195,7 +262,11 @@ mod unix {
             if !meta.is_file() || meta.nlink() != 0 {
                 return Err(io::Error::other("temporary file is not anonymous"));
             }
-            return Ok(Value::FileHandle(Arc::new(Mutex::new(Some(file)))));
+            return Ok(Value::FileHandle(Arc::new(Mutex::new(Some(RetainedFile {
+                file,
+                path: None,
+                groups: HashMap::new(),
+            })))));
         }
         if matches!(name, "io_open_new" | "io_open_read" | "io_open_update") {
             let [Value::Str(path)] = args else { return Err(invalid()) };
@@ -213,14 +284,18 @@ mod unix {
             if !file.metadata()?.is_file() {
                 return Err(io::Error::other("expected regular file"));
             }
-            return Ok(Value::FileHandle(Arc::new(Mutex::new(Some(file)))));
+            return Ok(Value::FileHandle(Arc::new(Mutex::new(Some(RetainedFile {
+                file,
+                path: Some(path.as_str().into()),
+                groups: HashMap::new(),
+            })))));
         }
         let [Value::FileHandle(handle), rest @ ..] = args else { return Err(invalid()) };
         let mut guard = handle.lock().map_err(|_| io::Error::other("poisoned file handle"))?;
         if name == "io_handle_close" && rest.is_empty() {
             return Ok(Value::Bool(guard.take().is_some()));
         }
-        let file = guard.as_ref().ok_or_else(|| io::Error::other("closed file handle"))?;
+        let file = guard.as_mut().ok_or_else(|| io::Error::other("closed file handle"))?;
         match (name, rest) {
             ("io_handle_fence", []) => {
                 require_update(file)?;
@@ -243,7 +318,11 @@ mod unix {
                 }
             }
             ("io_range_lock", [Value::Int(start), Value::Int(count), Value::Str(mode)]) => {
-                try_lock(file, *start, *count, mode)
+                if matches!(mode.as_str(), "group_shared" | "group_release" | "group_conflict") {
+                    group_lock(file, *start, *count, mode)
+                } else {
+                    try_lock(file, *start, *count, mode)
+                }
             }
             ("io_handle_truncate", [Value::Int(size)]) if *size >= 0 => {
                 file.set_len(*size as u64)?;

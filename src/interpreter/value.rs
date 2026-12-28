@@ -42,6 +42,23 @@ use std::sync::{Arc, Mutex};
 #[cfg(feature = "runtime-archive")]
 use zip::ZipWriter;
 
+// A pooled read lock uses a separate open description. Dropping the last
+// member closes that description without extending any ordinary byte locks.
+#[derive(Debug)]
+pub struct RetainedFile {
+    pub(crate) file: File,
+    pub(crate) path: Option<PathBuf>,
+    pub(crate) groups: HashMap<(i64, i64), Arc<File>>,
+}
+
+impl Deref for RetainedFile {
+    type Target = File;
+
+    fn deref(&self) -> &File {
+        &self.file
+    }
+}
+
 /// Open, bounded, atomically published private-file spool state.
 ///
 /// The live file is reachable only through a `Value::PrivateSpool` handle. If
@@ -1557,7 +1574,7 @@ pub enum Value {
     },
 
     /// Clones share the same descriptor and explicit close state.
-    FileHandle(Arc<Mutex<Option<File>>>),
+    FileHandle(Arc<Mutex<Option<RetainedFile>>>),
     /// Bounded private-file spool with an open, non-reopenable file handle.
     PrivateSpool { spool: Arc<Mutex<Option<PrivateSpoolState>>>, destination: String },
     /// UDP socket for datagram communication
