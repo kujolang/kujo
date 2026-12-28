@@ -2,7 +2,7 @@
 <html lang="en">
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Static build trials · Qwik and peers</title>
+    <title>Static build trials · Qwik and Kujo SSG</title>
     <style>
         * {
             box-sizing: border-box;
@@ -225,7 +225,7 @@
         <h1>Static build trials</h1>
         <p id="host" class="meta"></p>
         <p>
-            Five generators. Two sizes. Three clean builds per size. Every
+            Six generators. Two sizes. Three clean builds per size. Every
             expected article checked.
         </p>
         <div class="cards" id="podium" aria-live="polite"></div>
@@ -262,7 +262,7 @@
         </p>
         <div class="wrap"><table id="speed"></table></div>
         <details>
-            <summary>All 30 timings and HTML volume</summary>
+            <summary>All 36 timings and HTML volume</summary>
             <div class="wrap"><table id="raw"></table></div>
             <p>
                 HTML volume sums the article documents only. It excludes
@@ -290,12 +290,14 @@
             with bold text and a link, and a list with a unique final marker.
             Timing covers the production CLI through exit, including bundling
             and export. Installation, fixture writing and validation are
-            excluded. OS caches remain warm. Build order rotates each round.
+            excluded. OS caches remain warm. <span id="order"></span>
         </p>
         <p>
-            Hugo and Eleventy render Markdown directly. Astro, Qwik City and
-            Next.js Pages Router use dynamic routes and Marked. Qwik includes
-            client and SSR builds with the static adapter.
+            Kujo SSG uses the single-process VM command to render posts at root
+            URLs with listings, auxiliary outputs, WebMCP and flat aliases
+            disabled. Hugo and Eleventy render Markdown directly. Astro, Qwik
+            City and Next.js Pages Router use dynamic routes and Marked. Qwik
+            includes client and SSR builds with the static adapter.
             <span id="optimizer"></span> Next uses Webpack with static export.
             Default worker counts and incidental output differ, including Qwik’s
             sitemap. Hugo’s extra output kinds are disabled. These measurements
@@ -310,18 +312,35 @@
             earns no points.
         </p>
         <ul id="sources"></ul>
+        <p>
+            <a
+                href="https://github.com/kujolang/ssg/tree/8f1d56c1f5302b7200c28db46d8b3f1ec337aecc"
+                >Kujo SSG 1.2.1</a
+            >
+            resolves category, tag and custom taxonomy labels. Automatic post
+            grouping and archive pages are separate criteria. Its flat HTML
+            aliases are generated globally, and WebP conversion does not
+            establish image resizing.
+        </p>
         <p class="meta">
             See results.json for machine-readable samples and README.md for
             reproduction.
         </p>
-        <script id="results" type="application/json">{"date":"2026-12-28T02:01:15.593Z","node":"v24.22.1","platform":"darwin","release":"25.6.0","cpu":"Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz","threads":12,"ram":17179869184,"samples":[{"name":"Qwik","n":1000,"round":1,"ms":9837,"bytes":3194312},{"name":"Hugo","n":1000,"round":1,"ms":2064,"bytes":1436679},{"name":"Astro","n":1000,"round":1,"ms":6580,"bytes":1414786},{"name":"Next","n":1000,"round":1,"ms":21078,"bytes":4469572},{"name":"Eleventy","n":1000,"round":1,"ms":2385,"bytes":1414786},{"name":"Astro","n":1000,"round":2,"ms":6092,"bytes":1414786},{"name":"Next","n":1000,"round":2,"ms":17304,"bytes":4469572},{"name":"Eleventy","n":1000,"round":2,"ms":2455,"bytes":1414786},{"name":"Qwik","n":1000,"round":2,"ms":9877,"bytes":3194314},{"name":"Hugo","n":1000,"round":2,"ms":1882,"bytes":1436679},{"name":"Eleventy","n":1000,"round":3,"ms":2196,"bytes":1414786},{"name":"Qwik","n":1000,"round":3,"ms":8297,"bytes":3194270},{"name":"Hugo","n":1000,"round":3,"ms":1424,"bytes":1436679},{"name":"Astro","n":1000,"round":3,"ms":5876,"bytes":1414786},{"name":"Next","n":1000,"round":3,"ms":18643,"bytes":4469572},{"name":"Qwik","n":10000,"round":1,"ms":33754,"bytes":31962902},{"name":"Hugo","n":10000,"round":1,"ms":6357,"bytes":14396682},{"name":"Astro","n":10000,"round":1,"ms":25796,"bytes":14167788},{"name":"Next","n":10000,"round":1,"ms":31870,"bytes":44735576},{"name":"Eleventy","n":10000,"round":1,"ms":24248,"bytes":14167788},{"name":"Astro","n":10000,"round":2,"ms":29402,"bytes":14167788},{"name":"Next","n":10000,"round":2,"ms":47913,"bytes":44735576},{"name":"Eleventy","n":10000,"round":2,"ms":38376,"bytes":14167788},{"name":"Qwik","n":10000,"round":2,"ms":36533,"bytes":31962798},{"name":"Hugo","n":10000,"round":2,"ms":7779,"bytes":14396682},{"name":"Eleventy","n":10000,"round":3,"ms":26426,"bytes":14167788},{"name":"Qwik","n":10000,"round":3,"ms":34032,"bytes":31962650},{"name":"Hugo","n":10000,"round":3,"ms":6593,"bytes":14396682},{"name":"Astro","n":10000,"round":3,"ms":27639,"bytes":14167788},{"name":"Next","n":10000,"round":3,"ms":32658,"bytes":44735576}]}</script>
+        <script id="results" type="application/json">{"kujo":"kujo 1.11.0","date":"2026-12-28T02:25:10.698Z","node":"v24.22.1","platform":"darwin","release":"25.6.0","cpu":"Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz","threads":12,"ram":17179869184,"samples":[{"name":"Qwik","n":1000,"round":1,"ms":9837,"bytes":3194312},{"name":"Hugo","n":1000,"round":1,"ms":2064,"bytes":1436679},{"name":"Astro","n":1000,"round":1,"ms":6580,"bytes":1414786},{"name":"Next","n":1000,"round":1,"ms":21078,"bytes":4469572},{"name":"Eleventy","n":1000,"round":1,"ms":2385,"bytes":1414786},{"name":"Astro","n":1000,"round":2,"ms":6092,"bytes":1414786},{"name":"Next","n":1000,"round":2,"ms":17304,"bytes":4469572},{"name":"Eleventy","n":1000,"round":2,"ms":2455,"bytes":1414786},{"name":"Qwik","n":1000,"round":2,"ms":9877,"bytes":3194314},{"name":"Hugo","n":1000,"round":2,"ms":1882,"bytes":1436679},{"name":"Eleventy","n":1000,"round":3,"ms":2196,"bytes":1414786},{"name":"Qwik","n":1000,"round":3,"ms":8297,"bytes":3194270},{"name":"Hugo","n":1000,"round":3,"ms":1424,"bytes":1436679},{"name":"Astro","n":1000,"round":3,"ms":5876,"bytes":1414786},{"name":"Next","n":1000,"round":3,"ms":18643,"bytes":4469572},{"name":"Qwik","n":10000,"round":1,"ms":33754,"bytes":31962902},{"name":"Hugo","n":10000,"round":1,"ms":6357,"bytes":14396682},{"name":"Astro","n":10000,"round":1,"ms":25796,"bytes":14167788},{"name":"Next","n":10000,"round":1,"ms":31870,"bytes":44735576},{"name":"Eleventy","n":10000,"round":1,"ms":24248,"bytes":14167788},{"name":"Astro","n":10000,"round":2,"ms":29402,"bytes":14167788},{"name":"Next","n":10000,"round":2,"ms":47913,"bytes":44735576},{"name":"Eleventy","n":10000,"round":2,"ms":38376,"bytes":14167788},{"name":"Qwik","n":10000,"round":2,"ms":36533,"bytes":31962798},{"name":"Hugo","n":10000,"round":2,"ms":7779,"bytes":14396682},{"name":"Eleventy","n":10000,"round":3,"ms":26426,"bytes":14167788},{"name":"Qwik","n":10000,"round":3,"ms":34032,"bytes":31962650},{"name":"Hugo","n":10000,"round":3,"ms":6593,"bytes":14396682},{"name":"Astro","n":10000,"round":3,"ms":27639,"bytes":14167788},{"name":"Next","n":10000,"round":3,"ms":32658,"bytes":44735576},{"name":"Kujo","n":1000,"round":1,"ms":11542,"bytes":1415786},{"name":"Kujo","n":1000,"round":2,"ms":11041,"bytes":1415786},{"name":"Kujo","n":1000,"round":3,"ms":10295,"bytes":1415786},{"name":"Kujo","n":10000,"round":1,"ms":117733,"bytes":14177788},{"name":"Kujo","n":10000,"round":2,"ms":108374,"bytes":14177788},{"name":"Kujo","n":10000,"round":3,"ms":123192,"bytes":14177788}],"baselineDate":"2026-12-28T02:01:15.593Z"}</script>
         <script>
             const $ = (id) => document.getElementById(id);
             const data = JSON.parse($("results").textContent);
             if (data.platform === "darwin" && data.cpu.includes("Intel"))
                 $("optimizer").textContent =
                     "Qwik 1.20.5 uses the WebAssembly optimizer fallback on Intel Macs.";
-            const names = ["Qwik", "Hugo", "Astro", "Next.js", "Eleventy"];
+            const names = [
+                "Qwik",
+                "Hugo",
+                "Astro",
+                "Next.js",
+                "Eleventy",
+                "Kujo SSG",
+            ];
             $("host").textContent =
                 data.date.slice(0, 10) +
                 " UTC · " +
@@ -335,7 +354,16 @@
                 " " +
                 data.release +
                 " · Node " +
-                data.node;
+                data.node +
+                " · " +
+                data.kujo;
+            $("order").textContent = data.baselineDate
+                ? "Kujo SSG ran separately on the same machine after the five original generators. Baseline started " +
+                  data.baselineDate +
+                  " and the extension started " +
+                  data.date +
+                  "."
+                : "Build order rotates each round.";
             const table = (id, headers, rows) => {
                 $(id).innerHTML =
                     "<thead><tr>" +
@@ -346,7 +374,7 @@
             };
             const row = (label, values) =>
                 '<tr class="' +
-                (label === "Qwik" ? "focus" : "") +
+                (["Qwik", "Kujo SSG"].includes(label) ? "focus" : "") +
                 '"><th>' +
                 label +
                 "</th>" +
@@ -356,7 +384,10 @@
             const stats = names.map((name, i) => {
                 const times = [1000, 10000].map((n) => {
                     const samples = data.samples.filter(
-                        (s) => s.n === n && s.name === name.replace(".js", ""),
+                        (s) =>
+                            s.n === n &&
+                            s.name ===
+                                name.replace(".js", "").replace(" SSG", ""),
                     );
                     const values = samples.map((s) => s.ms / 1000);
                     raw.push(
@@ -377,6 +408,7 @@
                 ["Generator", "Pages", "Run 1", "Run 2", "Run 3", "Mean MB"],
                 raw,
             );
+            const kujo = stats.find((s) => s.name === "Kujo SSG");
             const min = [0, 1].map((j) =>
                 Math.min(...stats.map((s) => s.times[j])),
             );
@@ -423,47 +455,51 @@
             );
             const groups = {
                 "Verified output": [
-                    ["Standalone article HTML", "yyyyy"],
-                    ["Markdown headings, lists and links", "yyyyy"],
-                    ["Directory URLs with index.html", "yyyyy"],
+                    ["Standalone article HTML", "yyyyyy"],
+                    ["Markdown headings, lists and links", "yyyyyy"],
+                    ["Directory URLs with index.html", "yyyyyy"],
                 ],
                 "Editorial workflow": [
-                    ["Markdown file routes", "yyy+y"],
-                    ["YAML front matter", "yyy-y"],
-                    ["MDX pages", "y-++-"],
-                    ["Named content collections", "-yy-y"],
-                    ["Content schema validation hook", "--y-y"],
-                    ["Draft exclusion flag", "-y---"],
-                    ["Tag or taxonomy grouping", "-y--y"],
-                    ["Automatic taxonomy archive routes", "-y---"],
-                    ["Pagination helper", "-yy-y"],
+                    ["Markdown file routes", "yyy+yy"],
+                    ["YAML front matter", "yyy-yy"],
+                    ["MDX pages", "y-++--"],
+                    ["Named content collections", "-yy-yy"],
+                    ["Content schema validation hook", "--y-y-"],
+                    ["Draft exclusion flag", "-y---y"],
+                    ["Tag or taxonomy grouping", "-y--y-"],
+                    ["Automatic taxonomy archive routes", "-y----"],
+                    ["Pagination helper", "-yy-yy"],
                 ],
                 "Discovery and delivery": [
-                    ["RSS generator", "-y+-+"],
-                    ["Sitemap API or generator", "yy+y-"],
-                    ["Dedicated robots.txt API", "-y-y-"],
-                    ["Per-page alias redirects from metadata", "-y---"],
-                    ["Locale-aware routing for static sites", "-yy-+"],
-                    ["Build-time image resizing", "yyy-+"],
-                    ["Syntax highlighting for Markdown", "-yy-+"],
+                    ["RSS generator", "-y+-+y"],
+                    ["Sitemap API or generator", "yy+y-y"],
+                    ["Dedicated robots.txt API", "-y-y-y"],
+                    ["Per-page alias redirects from metadata", "-y----"],
+                    ["Locale-aware routing for static sites", "-yy-+-"],
+                    ["Build-time image resizing", "yyy-+-"],
+                    ["Syntax highlighting for Markdown", "-yy-+-"],
                 ],
                 "Site architecture": [
-                    ["Shared layouts or templates", "yyyyy"],
-                    ["Plain pages ship without client JS", "-yy-y"],
-                    ["Managed interactive components", "y-yy-"],
-                    ["Resumable component state", "y----"],
-                    ["Optional server-rendered routes outside export", "y-yy-"],
+                    ["Shared layouts or templates", "yyyyyy"],
+                    ["Plain pages can ship without client JS", "-yy-yy"],
+                    ["Managed interactive components", "y-yy--"],
+                    ["Resumable component state", "y-----"],
+                    [
+                        "Optional server-rendered routes outside export",
+                        "y-yy--",
+                    ],
                 ],
             };
             const checks = [];
             const rows = [];
             for (const [group, features] of Object.entries(groups)) {
                 rows.push(
-                    '<tr class="section"><th colspan="6">' +
+                    '<tr class="section"><th colspan="7">' +
                         group +
                         "</th></tr>",
                 );
                 for (const [label, bits] of features) {
+                    if (bits.length !== names.length) throw Error(label);
                     checks.push([...bits]);
                     rows.push(
                         row(
@@ -525,11 +561,17 @@
                         (j ? "10k" : "1k") +
                         ", Qwik ranks " +
                         rank +
-                        " of 5 at " +
+                        " of " +
+                        names.length +
+                        " at " +
                         t.toFixed(3) +
                         " s (" +
                         (t / min[j]).toFixed(2) +
-                        "× the fastest time)."
+                        "× the fastest time). Kujo SSG took " +
+                        kujo.times[j].toFixed(3) +
+                        " s (" +
+                        (kujo.times[j] / t).toFixed(2) +
+                        "× Qwik’s time)."
                     );
                 })
                 .join(" ");
@@ -584,9 +626,13 @@
                     )
                     .join("");
                 $("summary").textContent =
-                    "Qwik ranks " +
+                    "Kujo SSG ranks " +
+                    (ranked.findIndex((s) => s.name === kujo.name) + 1) +
+                    " and Qwik ranks " +
                     (ranked.findIndex((s) => s.i === 0) + 1) +
-                    " of 5 with " +
+                    " of " +
+                    names.length +
+                    " with " +
                     active.length +
                     " criteria selected.";
                 table(
