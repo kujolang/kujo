@@ -71,6 +71,7 @@ async function check() {
                     Buffer.from(png, 'base64'),
                 )
         }
+        await draw('comparison', ['delta'])
         await draw('primary', ['metric'])
         await draw('scale', ['scaleTask', 'scaleMetric'])
         await draw('parallel', ['parallelTask', 'parallelMetric'])
@@ -94,6 +95,7 @@ async function check() {
                 '-qXj',
                 'data.zip',
                 'results.json',
+                'project-reference.txt',
                 ...fs.readdirSync('.').filter((f) => f.endsWith('.csv')),
                 ...[
                     'samples',

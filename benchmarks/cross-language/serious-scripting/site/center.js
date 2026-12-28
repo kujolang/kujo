@@ -463,9 +463,9 @@ async function start() {
     }
     menu('stage', Object.fromEntries(['All', ...stages].map((t) => [t, t])))
     menu('devMetric', devOptions)
-    const score = (l, k, stage = 'All') =>
+    const score = (l, k, stage = 'All', source = dev) =>
         sum(
-            dev
+            source
                 .filter(
                     (r) =>
                         r.language === l &&
@@ -557,11 +557,117 @@ async function start() {
     $('stage').onchange = development
     $('devMetric').onchange = development
     development()
+    panel('comparison')
+    const control = d.pairControl
+    const last = control.at(-1)
+    const oldDev = d.before.development
+    const previous = d.before.manifest.revision.slice(0, 8)
+    $('revisionSummary').textContent =
+        '64,000 integers · Pair counting moved from ' +
+        fmt(last.before) +
+        ' to ' +
+        fmt(last.after) +
+        ' ms in alternating runs. Kujo solved ' +
+        score('kujo', 'passed', 'All', oldDev) +
+        '/3 development stages before and ' +
+        score('kujo', 'passed') +
+        '/3 now.'
+    menu('delta', {
+        pairs: 'Kujo pair counting · controlled',
+        scale: 'Pair counting · all six',
+        parallel: 'Parallel pair counting',
+        passed: 'Development · stages solved',
+        first: 'Development · first passes',
+        total: 'Development · tokens',
+        repairs: 'Development · repairs',
+    })
+    function compare() {
+        const k = $('delta').value
+        const suite = k === 'scale' || k === 'parallel'
+        const project = !suite && k !== 'pairs'
+        const metric = k === 'scale' ? 'wall_ms' : 'jobs_s'
+        const title = project
+            ? devOptions[k]
+            : k === 'parallel'
+              ? 'Pairs · jobs/s at 8 workers'
+              : 'Pair counting · ms'
+        const series =
+            k === 'pairs'
+                ? control.map((r) => [fmt(r.level) + '×', r.before, r.after])
+                : langs.map((l) => {
+                      const v = (src) =>
+                          project
+                              ? score(l, k, 'All', src.development)
+                              : src[k].find(
+                                    (r) =>
+                                        r.task === 'pairs' &&
+                                        r.language === l &&
+                                        r.level === (k === 'scale' ? 1000 : 8),
+                                )[metric]
+                      return [names[l], v(d.before), v(d)]
+                  })
+        const desc = project
+            ? 'One project per language · ' +
+              dev[0].model +
+              ' · All scored attempts included'
+            : suite
+              ? 'Separate runs · 5 measured batches or launches per setting'
+              : 'Same script and inputs · 10 alternating rounds · 2 warmups'
+        const { c, text } = frame(
+            'comparison',
+            'revision-' + k,
+            title,
+            previous +
+                ' → ' +
+                revision +
+                ' · ' +
+                (project
+                    ? 'Incident reporting CLI'
+                    : k === 'parallel'
+                      ? '100× input'
+                      : suite
+                        ? '64,000 integers'
+                        : '1× to 1,000× input'),
+            desc,
+        )
+        const peak = Math.max(...series.flatMap((r) => r.slice(1)), 1)
+        text('Before', 815, 192, 17, colors.before, 'right')
+        text('After', 1035, 192, 17, colors.after, 'right')
+        series.forEach(([label, a, b], i) => {
+            const y = 210 + ((i + 0.5) * 294) / series.length
+            text(label, 38, y + 6, 21)
+            for (const [v, offset, color, x] of [
+                [a, -13, colors.before, 815],
+                [b, 1, colors.after, 1035],
+            ]) {
+                c.fillStyle = color
+                c.fillRect(185, y + offset, (440 * v) / peak, 10)
+                text(fmt(v), x, y + 6, 22, color, 'right')
+            }
+        })
+        table(
+            'comparisonTable',
+            [k === 'pairs' ? 'Input' : 'Language', 'Before', 'After', 'Change'],
+            series.map(([name, a, b]) => [name, a, b, b - a]),
+        )
+        $('comparisonNote').textContent =
+            desc +
+            '. ' +
+            (project
+                ? 'All languages saw the new config_flag signature. Compare solved stages before token spend.'
+                : suite
+                  ? 'System load may differ between campaigns. Use the alternating Kujo control to compare VM revisions.'
+                  : 'Both binaries ran against identical fixtures on the same host. Lower times are better.')
+    }
+    $('delta').onchange = compare
+    compare()
     const both = Object.fromEntries(
-        Object.entries(metrics).filter(([k]) => k in d.before.rows[0]),
+        Object.entries(metrics).filter(
+            ([k]) => k in d.before.rows[0] && !(k in counts),
+        ),
     )
     menu('historyMetric', {
-        control: 'Controlled Go comparison',
+        control: 'Archived Go control · e43d1d39',
         warm_build_ms: 'Go warm builds · ms',
         binary_bytes: 'Go binary size · MiB',
         ...both,
@@ -601,7 +707,7 @@ async function start() {
             bars(
                 'history',
                 'control-go',
-                'Kujo and Go under the same load',
+                'Archived Go control · e43d1d39',
                 'Median task time · ms · 25 tasks · Rotating launch order',
                 '10 rounds · 2 warmups · Prebuilt Go and warm go run measured separately',
                 keys.map((key, i) => [
@@ -657,6 +763,12 @@ async function start() {
         Object.values(manifest.versions).join(' · ')
     const files = {
         'baseline.csv': '25-task metrics',
+        'runtime.csv': 'Current runtime samples',
+        'builds.csv': 'Current Go builds',
+        'pairs-control.csv': 'Alternating pair control',
+        'previous-development.csv': 'Previous project attempts',
+        'previous-scale.csv': 'Previous scale',
+        'previous-parallel.csv': 'Previous parallel',
         'scale-summary.csv': 'Scaling',
         'parallel-summary.csv': 'Concurrency',
         'development.csv': 'Project attempts',

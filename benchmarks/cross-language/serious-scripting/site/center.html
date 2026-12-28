@@ -21,12 +21,22 @@
             <h1>Kujo Benchmark Center</h1>
             <p id="status" role="status">Loading verified results…</p>
             <div class="stats" id="stats"></div>
+            <section id="revision">
+                <h2>Before and after</h2>
+                <p id="revisionSummary"></p>
+                <div class="controls">
+                    <label>Compare runs<select id="delta"></select></label>
+                </div>
+                <div id="comparison"></div>
+                <p id="comparisonNote"></p>
+            </section>
             <section id="overview">
                 <h2>01 &nbsp; Overall standings</h2>
                 <p>
-                    All 25 scripts, grouped by language. Select a measurement
-                    below to explore individual tasks. A highlighted cell marks
-                    the best value in that column.
+                    Runtime measurements are fresh. The 25-script agent scores
+                    and token counts are historical (gpt-5.6-sol, e43d1d39).
+                    Select a measurement below to explore individual tasks. A
+                    highlighted cell marks the best value in that column.
                 </p>
                 <div class="scroll" id="standings"></div>
                 <div class="controls">
@@ -96,6 +106,15 @@
             <section id="dev">
                 <h2>04 &nbsp; Agent development</h2>
                 <p id="devIntro"></p>
+                <p>
+                    All six languages received the same expanded API reference
+                    with config_flag. The project requirements and grading
+                    stayed fixed. A missing opt-in key disables the feature in
+                    an old policy even when a newly shipped file enables it. One
+                    trial cannot isolate model variation from the reference
+                    change.
+                    <a href="project-reference.txt">Technical reference</a>
+                </p>
                 <div class="scroll" id="stages"></div>
                 <p id="contextNote"></p>
                 <details>
