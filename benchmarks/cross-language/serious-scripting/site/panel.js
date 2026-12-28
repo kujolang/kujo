@@ -15,108 +15,123 @@ const languages = ['kujo', 'python']
 const formatted = (x) => x.toLocaleString('en-US')
 const selected = () =>
     rows.filter((r) => group.value === 'All' || group.value === r.group)
+const measureAt = (row, period) => (period === 'after' ? row.after : row)
+const periods = ['before', 'after']
+const label = { kujo: 'Kujo', python: 'Python' }
+const signed = (n) => (n > 0 ? '+' : '') + formatted(n)
 function update() {
+    const comparing =
+        location.hash === '#agents' && $('period').value === 'compare'
+    $('chart').classList.toggle('compare', comparing)
     if (location.hash !== '#agents') {
+        $('note').textContent = ''
         draw()
         return
     }
     const data = selected()
-    const total = (lang, key) =>
-        formatted(
-            data
-                .filter((r) => r.language === lang)
-                .reduce((s, r) => s + r[key], 0),
-        )
+    const count = data.length / 2
+    const total = (lang, period, key) =>
+        data
+            .filter((r) => r.language === lang)
+            .reduce((sum, r) => sum + measureAt(r, period)[key], 0)
+    $('highlights').innerHTML = [
+        ['First pass', 'first'],
+        ['Retries', 'retries'],
+        ['Output tokens', 'agent_output'],
+    ]
+        .map(([title, key]) => {
+            const pair = (lang) =>
+                periods
+                    .map(
+                        (p) =>
+                            formatted(total(lang, p, key)) +
+                            (key === 'first' ? '/' + count : ''),
+                    )
+                    .join(' → ')
+            return `<div><small>${title}</small><b class="kujo">${pair('kujo')}</b><small>Python ${pair('python')}</small></div>`
+        })
+        .join('')
+    const fields = [
+        'first',
+        'passed',
+        'retries',
+        'agent_input',
+        'agent_output',
+        'agent_total',
+    ]
     $('results').innerHTML =
-        '<table><tr><th>All attempts</th><th>First pass</th><th>Solved</th><th>Retries</th><th>Input</th><th>Output</th><th>Total</th></tr>' +
+        '<table><tr><th>Trial</th><th>First</th><th>Solved</th><th>Retries</th><th>Input</th><th>Output</th><th>Total</th></tr>' +
         languages
-            .map(
-                (lang, i) =>
-                    '<tr><td class="' +
-                    lang +
-                    '">' +
-                    ['Kujo', 'Python'][i] +
-                    '</td>' +
-                    [
-                        'first',
-                        'passed',
-                        'retries',
-                        'agent_input',
-                        'agent_output',
-                        'agent_total',
-                    ]
-                        .map(
-                            (k) =>
-                                '<td>' +
-                                total(lang, k) +
-                                (k === 'first' || k === 'passed'
-                                    ? ' / ' + data.length / 2
-                                    : '') +
-                                '</td>',
-                        )
-                        .join('') +
-                    '</tr>',
+            .map((lang) =>
+                periods
+                    .map(
+                        (p) =>
+                            `<tr><td class="${lang}">${label[lang]} ${p}</td>` +
+                            fields
+                                .map(
+                                    (k) =>
+                                        `<td>${formatted(total(lang, p, k))}</td>`,
+                                )
+                                .join('') +
+                            '</tr>',
+                    )
+                    .join(''),
             )
             .join('') +
         '</table>'
     const field = metric.value
+    const period = $('period').value
     const cell = (r) =>
-        '<td>' +
-        formatted(r[field]) +
-        '<small>' +
-        (r.passed ? 'Pass' : 'Failed') +
-        ' · ' +
-        r.attempts +
-        (r.attempts === 1 ? ' try' : ' tries') +
-        '</small></td>'
-    const bars = (a, b) =>
-        [a, b]
+        `<td>${formatted(r[field])}<small>${r.passed ? 'Pass' : 'Failed'} · ${r.attempts} ${r.attempts === 1 ? 'try' : 'tries'}</small></td>`
+    const change = (r) =>
+        `<td class="${r.language}">${formatted(r[field])} → ${formatted(r.after[field])}<span class="delta">Δ ${signed(r.after[field] - r[field])}</span><small>${r.passed ? 'Pass' : 'Failed'} → ${r.after.passed ? 'Pass' : 'Failed'}</small></td>`
+    const pairRow = (k, p) => {
+        if (comparing)
+            return `<tr><td>${k.task}</td>${change(k)}${change(p)}</tr>`
+        const a = measureAt(k, period),
+            b = measureAt(p, period)
+        const bars = [a, b]
             .map(
                 (r) =>
-                    '<i class="' +
-                    r.language +
-                    '" style="width:' +
-                    (100 * r[field]) / Math.max(1, a[field], b[field]) +
-                    '%"></i>',
+                    `<i class="${r.language}" style="width:${(100 * r[field]) / Math.max(1, a[field], b[field])}%"></i>`,
             )
             .join('')
+        return `<tr><td>${k.task}</td><td>${bars}</td>${cell(a)}${cell(b)}<td>${a[field] ? (b[field] / a[field]).toFixed(2) + '×' : '—'}</td></tr>`
+    }
+    const head = comparing
+        ? '<th>Task</th><th class="kujo">Kujo</th><th class="python">Python</th>'
+        : '<th>Task</th><th></th><th class="kujo">Kujo</th><th class="python">Python</th><th>P/K</th>'
     $('chart').innerHTML = groups
         .filter((g) => data.some((r) => r.group === g))
         .map(
             (g) =>
-                '<h2>' +
-                g +
-                '</h2><table><tr><th>Task</th><th></th><th class=kujo>Kujo</th><th class=python>Python</th><th>P/K</th></tr>' +
+                `<h2>${g}</h2><table><tr>${head}</tr>` +
                 data
                     .filter((r) => r.group === g && r.language === 'kujo')
-                    .map((a) => {
-                        const b = data.find(
-                            (r) => r.task === a.task && r.language === 'python',
-                        )
-                        return (
-                            '<tr><td>' +
-                            a.task +
-                            '</td><td>' +
-                            bars(a, b) +
-                            '</td>' +
-                            cell(a) +
-                            cell(b) +
-                            '<td>' +
-                            (a[field]
-                                ? (b[field] / a[field]).toFixed(2) + '×'
-                                : '—') +
-                            '</td></tr>'
-                        )
-                    })
+                    .map((r) =>
+                        pairRow(
+                            r,
+                            data.find(
+                                (p) =>
+                                    p.task === r.task &&
+                                    p.language === 'python',
+                            ),
+                        ),
+                    )
                     .join('') +
                 '</table>',
         )
         .join('')
+    $('note').textContent = comparing
+        ? 'Δ shows after minus before. Both values include all submitted attempts.'
+        : ''
 }
+$('period').onchange = update
 function switchView() {
     const agent = location.hash === '#agents'
     $('agents').setAttribute('aria-pressed', agent)
     $('runtime').setAttribute('aria-pressed', !agent)
+    document.querySelector('header p').hidden = agent
     $('agent-panel').hidden = !agent
     $('runtime-panel').hidden = agent
     metric.replaceChildren()
@@ -128,6 +143,9 @@ $('agents').onclick = () => (location.hash = 'agents')
 $('runtime').onclick = () => (location.hash = 'runtime')
 metric.onchange = group.onchange = update
 const cards = [
+    'changes',
+    'after-authoring',
+    ...groups.map((_, i) => 'change-' + (i + 1)),
     'overview',
     'source',
     'authoring',

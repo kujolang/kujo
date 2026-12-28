@@ -1,7 +1,7 @@
 <meta property="og:title" content="Kujo × Python · Serious scripting" />
 <meta
     property="og:image"
-    content="https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/preview.png"
+    content="https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/changes.png"
 />
 <meta name="twitter:card" content="summary_large_image" />
 <style>
@@ -169,6 +169,88 @@
             margin-top: 23px;
         }
     }
+
+    #results th,
+    #results td {
+        font-size: 14px;
+    }
+    #agent-panel h2 {
+        font-size: clamp(23px, 4vw, 38px);
+        margin: 30px 0 14px;
+    }
+    #highlights {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+        margin: 24px 0;
+    }
+    #highlights div {
+        border-top: 2px solid #70efbd;
+        padding: 14px 0;
+    }
+    #highlights b {
+        display: block;
+        font:
+            clamp(16px, 2.4vw, 25px) Departure,
+            monospace;
+        margin: 10px 0;
+    }
+    #highlights small {
+        font-size: 14px;
+    }
+    #results tr:nth-child(odd) td {
+        background: #13191e;
+    }
+    .delta {
+        display: block;
+        font-size: 12px;
+        color: #acb6c4;
+    }
+    #chart.compare td:nth-child(2) {
+        width: 20%;
+    }
+    #chart.compare td:nth-child(n + 2) {
+        white-space: nowrap;
+    }
+    .comparison {
+        margin-top: 20px;
+    }
+    #agent-panel summary {
+        margin: 16px 0;
+    }
+    @media (max-width: 650px) {
+        #highlights {
+            grid-template-columns: 1fr;
+            gap: 0;
+        }
+        #highlights div {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 0;
+            flex-wrap: wrap;
+        }
+        #highlights small {
+            font-size: 12px;
+        }
+        #chart.compare td:nth-child(2) {
+            width: auto;
+        }
+        #chart.compare small {
+            font-size: 10px;
+        }
+        #results table {
+            min-width: 0;
+        }
+        #results td,
+        #results th {
+            font-size: 11px;
+        }
+        #results th:nth-child(5),
+        #results td:nth-child(5) {
+            display: none;
+        }
+    }
 </style>
 <!--body-->
 <div class="links">
@@ -191,12 +273,32 @@
     </p>
 </div>
 <div id="agent-panel" hidden>
-    <h2>What did the agent spend?</h2>
+    <h2>Writing the same 25 scripts twice</h2>
     <p>
-        Codex CLI 0.144.4 · gpt-5.6-sol · Low reasoning effort · One trial per
-        task and language · Two retries maximum
+        gpt-5.6-sol · Low reasoning effort · Fresh sessions · Two retries
+        maximum
     </p>
+    <div id="highlights"></div>
     <div id="results"></div>
+    <p>
+        Before uses Kujo 848b6113. After uses
+        <a href="https://github.com/kujolang/kujo/commit/@REVISION">@SHORT</a>
+        with <code>--typed-builtins</code>. Both languages got the same update
+        to the reference explaining the Boolean result of <code>has_key</code>.
+        Python was rerun as a control.
+    </p>
+    <p>
+        One trial per language and task in each run. Differences can reflect
+        model variability, context and the reference change. The runtime and
+        source charts still show the original measurements.
+    </p>
+    <p>
+        <strong>Graph timing caveat.</strong> The new Kujo graph script passed
+        grading but exceeded the 15-second fixture limit on a repeat during
+        graphics rendering. An isolated recheck passed all 50 scripts. The
+        larger graph fixture took 12.72 seconds for Kujo on that recheck. The
+        scores use the original graded submissions.
+    </p>
     <p>
         Output includes reasoning. Input includes cached tokens, the Codex
         environment, task, reference and any retry feedback. Totals include
@@ -204,25 +306,61 @@
         with context and caching. Token counts are not prices.
     </p>
     <details>
+        <summary>What changed in Kujo and how existing scripts behave</summary>
+        <p>
+            The parser accepts <code>from</code> as a variable and still
+            recognizes imports. Invalid bindings point to the reserved name.
+            Vector errors identify a unique direct call when possible and
+            explain the expected count type. These changes apply by default.
+        </p>
+        <p>
+            With the flag, integer <code>min</code> and
+            <code>max</code> preserve integers. <code>has_key</code> and string
+            <code>contains</code> return Booleans. Use these predicates directly
+            instead of comparing them to 0 or 1 when migrating.
+        </p>
+        <p>
+            Replaying all 27 original Kujo submissions preserved all 25 prior
+            successes in default mode and fixed graph traversal. The flag fixed
+            both original failures, including retrieval, but three older scripts
+            relying on numeric predicates failed (group, index and replay).
+            Replay results are separate from fresh model scores.
+        </p>
+    </details>
+    <details>
         <summary>How the attempts were scored</summary>
         <p>
-            Both languages received the same bilingual reference and matched
-            prompts in fresh sessions. No shell or web research. Each submission
-            had to pass two local fixtures with exact JSON values and types. A
-            retry received the previous script and error category or execution
-            diagnostic. The trial ended at first success or after three
-            submissions. Transport errors without a generated answer or usage
-            receipt were excluded. An earlier pilot misstated the return type of
-            Kujo’s array contains function. We discarded that entire pilot and
-            reran every task in both languages with the corrected reference. The
-            challenge measures one model in one configuration. The scripts timed
-            in the runtime tab were written separately.
+            Codex CLI 0.144.4 gave both languages the same bilingual reference
+            within each run and matched prompts in fresh sessions. No shell or
+            web research. Each submission had to pass two local fixtures with
+            exact JSON values and types. A retry received the previous script
+            and error category or execution diagnostic. The trial ended at first
+            success or after three submissions. Transport errors without a
+            generated answer or usage receipt were excluded. An earlier pilot
+            misstated the return type of Kujo’s array contains function. We
+            discarded that entire pilot and reran every task in both languages
+            with the corrected reference. The challenge measures one model in
+            one configuration. The scripts timed in the runtime tab were written
+            separately.
         </p>
     </details>
     <div class="links">
-        <a href="agents.csv">Task totals ↓</a
-        ><a href="attempts.csv">All attempts ↓</a
-        ><a href="prompts.jsonl">Prompts</a
-        ><a href="reference.txt">Shared reference</a>
+        <a href="replay.csv">Original Kujo replay</a>
+        <a href="comparison.csv">Before &amp; after ↓</a>
+        <a href="agents.csv">Before totals</a
+        ><a href="agents-after.csv">After totals</a>
+        <a href="attempts.csv">Before attempts</a
+        ><a href="attempts-after.csv">After attempts</a>
+        <a href="prompts.jsonl">Prompts</a>
+        <a href="reference.txt">Before reference</a
+        ><a href="reference-after.txt">After reference</a>
     </div>
+    <label
+        >Show
+        <select id="period">
+            <option value="compare">Before → after</option>
+            <option value="before">Before only</option>
+            <option value="after">After only</option>
+        </select></label
+    >
 </div>

@@ -21,7 +21,7 @@ async function check() {
             await page.setViewportSize({ width, height: 925 })
             await page.goto(url + '#agents')
             await page.evaluate(() => document.fonts.ready)
-            assert.equal(await page.locator('#results tr').count(), 3)
+            assert.equal(await page.locator('#results tr').count(), 5)
             for (const tab of ['agents', 'runtime']) {
                 await page.locator('#' + tab).click()
                 await page.waitForSelector('#' + tab + '[aria-pressed=true]')
@@ -44,12 +44,41 @@ async function check() {
                         ),
                     )
                 }
+                if (tab === 'agents') {
+                    await page.selectOption('#metric', 'agent_output')
+                    assert.equal(await page.locator('.delta').count(), 50)
+                    for (const period of ['before', 'after', 'compare']) {
+                        await page.selectOption('#period', period)
+                        const expected = await page.evaluate((period) => {
+                            const row = rows.find(
+                                (r) =>
+                                    r.language === 'kujo' && r.task === 'graph',
+                            )
+                            return period === 'compare'
+                                ? row.agent_output +
+                                      ' → ' +
+                                      row.after.agent_output
+                                : String(
+                                      (period === 'after' ? row.after : row)
+                                          .agent_output,
+                                  )
+                        }, period)
+                        assert(
+                            (
+                                await page
+                                    .locator('#chart tr')
+                                    .filter({ hasText: 'graph' })
+                                    .innerText()
+                            ).includes(expected),
+                        )
+                    }
+                }
                 await page.selectOption('#group', 'Agent workflows')
                 assert.equal(await page.locator('#chart tr').count(), 6)
                 await page.selectOption('#group', 'All')
             }
             await page.locator('a[href="#gallery"]').click()
-            assert.equal(await page.locator('#gallery img').count(), 19)
+            assert.equal(await page.locator('#gallery img').count(), 26)
             await page.evaluate(() =>
                 Promise.all([...document.images].map((img) => img.decode())),
             )

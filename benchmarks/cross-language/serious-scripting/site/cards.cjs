@@ -36,6 +36,15 @@ strong{font-size:118px;font-weight:400;letter-spacing:-.08em}
 .overview section{display:flex;align-items:center;gap:40px;padding:32px 0}
 .overview section div{display:block}.overview p{font-size:25px}
 .overview header{font-size:35px}
+.shift{display:grid;grid-template-columns:200px 1fr 300px;align-items:center;margin:6px 0}
+.shift .track{height:14px;background:#1c2127;position:relative}
+.track i{position:absolute;height:100%;left:0}
+.track b{position:absolute;top:-4px;height:22px;width:4px;background:#fff}
+.shift>span:last-child{text-align:right}
+.shift>span{font-size:24px}
+.changes section{padding:11px 0}
+.changes section header{font-size:28px;margin-bottom:8px}
+.changes .key{margin:28px 0 20px;font-size:23px}
 `
 const runtime =
     '10 runs per script · Fresh processes include startup.<br>Intel Mac · Kujo main 848b6113 · CPython 3.10.5'
@@ -55,6 +64,26 @@ const bar = (x, y, c, label) =>
     '%"></i></div>' +
     label +
     '</div>'
+// The vertical tick is the baseline. Each pair shares a scale.
+function changeRow(label, before, after, statuses = ['', '']) {
+    const peak = Math.max(1, ...before, ...after)
+    return (
+        '<section><header>' +
+        label +
+        '</header>' +
+        ['Kujo', 'Python']
+            .map(
+                (lang, i) =>
+                    `<div class="shift ${i ? 'p' : 'k'}"><span>${lang}${statuses[i]}</span><div class="track"><i style="width:${(after[i] * 100) / peak}%"></i><b style="left:${(before[i] * 100) / peak}%"></b></div><span>${fmt(before[i])} → ${fmt(after[i])}</span></div>`,
+            )
+            .join('') +
+        '</section>'
+    )
+}
+const changeKey =
+    '<div class="key">White tick = before <em>Bar = after · Scale per pair</em></div>'
+const changeFoot =
+    'gpt-5.6-sol · 1 trial · Kujo --typed-builtins · Updated reference<br>Kujo graph passed grading but timed out on one repeat.'
 function compare(label, a, b, format = fmt, note = '', marks = ['', '']) {
     return (
         '<section><header>' +
@@ -217,7 +246,7 @@ async function render() {
             if (rows[0].agent_output != null) {
                 await card(
                     'agent-' + (i + 1),
-                    'AGENT 0' + (i + 1) + ' / 05',
+                    'BEFORE 0' + (i + 1) + ' / 05',
                     title(g, 'Agent output including reasoning and retries') +
                         key('Output tokens') +
                         selected
@@ -242,7 +271,7 @@ async function render() {
         if (rows[0].agent_output != null) {
             await card(
                 'authoring',
-                'AGENT TRIAL',
+                'BEFORE',
                 title(
                     'Writing 25 scripts',
                     'Same model and reference for both languages',
@@ -260,6 +289,74 @@ async function render() {
                         )
                         .join(''),
                 'gpt-5.6-sol · One trial per task · Up to 2 retries.<br>Totals include Codex context, cached input and failed attempts.',
+            )
+        }
+        const afterPairs = pairs.map((pair) => pair.map((r) => r.after))
+        const summary = [
+            ['First-pass solves', 'first'],
+            ['Final solves', 'passed'],
+            ['Retries', 'retries'],
+            ['Output tokens', 'agent_output'],
+            ['Input + output tokens', 'agent_total'],
+        ]
+        await card(
+            'changes',
+            'AGENT TRIAL',
+            title(
+                'Before and after',
+                '25 scripts · All submissions including retries',
+            ) +
+                '<div class="changes">' +
+                changeKey +
+                summary
+                    .map(([caption, field]) =>
+                        changeRow(
+                            caption,
+                            sum(pairs, field),
+                            sum(afterPairs, field),
+                        ),
+                    )
+                    .join('') +
+                '</div>',
+            changeFoot,
+        )
+        await card(
+            'after-authoring',
+            'AFTER',
+            title(
+                'Writing 25 scripts',
+                'Fresh agent trial with typed Kujo builtins',
+            ) +
+                key('All attempts') +
+                summary
+                    .map(([caption, field]) =>
+                        compare(caption, ...sum(afterPairs, field)),
+                    )
+                    .join(''),
+            changeFoot,
+        )
+        for (const [i, g] of groups.entries()) {
+            await card(
+                'change-' + (i + 1),
+                'CHANGE 0' + (i + 1) + ' / 05',
+                title(g, 'Output tokens before and after · Including retries') +
+                    '<div class="changes">' +
+                    changeKey +
+                    pairs
+                        .filter(([k]) => k.group === g)
+                        .map((pair) =>
+                            changeRow(
+                                pair[0].task,
+                                pair.map((r) => r.agent_output),
+                                pair.map((r) => r.after.agent_output),
+                                pair.map((r) =>
+                                    r.after.passed ? '' : ' (failed)',
+                                ),
+                            ),
+                        )
+                        .join('') +
+                    '</div>',
+                changeFoot,
             )
         }
         fs.rmSync('graphics.zip', { force: true })
