@@ -1,0 +1,64 @@
+# Six-language serious scripting comparison
+
+Use the same 25 contracts as the [Python comparison](README.md), with
+standard-library scripts for Kujo, Python, Go, Node.js JavaScript, Ruby
+and PHP. Each language runs from local files. All implementations are
+standalone. Go runs as a prebuilt executable. The other five measurements
+include their CLI and script loading. No Haskell toolchain was installed
+on the measurement host. Go supplies the compiled comparison.
+
+## Runtime and source
+
+The existing Python controller supplies deterministic fixtures, JSON
+validation and per-child POSIX wait4 accounting. The extension uses that
+same controller to avoid introducing different clocks or memory accounting.
+Use a clean main checkout with the original Python environment and
+tiktoken 0.9.0, all six toolchains on PATH and no other benchmark running.
+
+```sh
+python3 six_runtime.py output/six-runtime
+```
+
+Verify scale 2 seed 787 separately before two warmups and ten timed rounds
+at scale 1 seed 431. Shuffle task order and rotate the launch position within
+each group of six. Fail on any stderr, timeout, invalid JSON, wrong value,
+wrong type or changed fixture. Report median elapsed time and peak RSS
+per task, including startup. Retain samples, MAD and p90/p95 measurements.
+Source tokens count the entire checked-in file using o200k_base.
+Run Node as CommonJS, Ruby with --disable-gems, PHP with -n (no local ini),
+Python in the existing standard CLI mode and Kujo on the default VM.
+Build Go with local standard packages, modules and cgo disabled. After
+building each binary, record a second warm-cache build to a different
+destination separately. This excludes the toolchain install and cold build.
+The build number is one observation per program. Do not present the Go
+execution numbers as end-to-end go run timings.
+
+## Agent trial
+
+This is a fresh comparison across all six languages. Do not merge totals
+from previous two-language campaigns. Use Codex CLI 0.144.4, gpt-5.6-sol
+at low effort, no shell tool, fresh temporary working directories, and the
+[common reference](site/reference-six.txt) in every prompt. Language order
+rotates per task. Generate first attempts in separate sessions before
+sequential grading. Generation consumes model usage. For local reproduction
+use trusted CLI installations on a disposable isolated macOS host.
+The harness applies additional sandbox-exec restrictions to each candidate.
+Do not run unreviewed model output directly.
+
+```sh
+python3 six_agents.py output/six --generate --first-only --workers 3
+python3 six_agents.py output/six --generate
+```
+
+Kujo uses typed builtins and read-only file permission for generated
+scripts. Python uses -I -B. Go gets a separate local compilation step,
+no network or cgo and a dedicated cache. Each executed submission must
+pass scale 1 and scale 2 in 15 seconds per fixture. Go compilation has
+a separate 120-second infrastructure ceiling. The same two-repair limit
+applies after a compile error, execution error or incorrect result.
+Feedback includes the prior answer and error. Count usage for all scored
+submissions. Keep unmetered transport failures without a response separate.
+Report first passes, final solves, retries, output including reasoning,
+input including cached input and combined usage. One trial per task is
+descriptive. It cannot establish a general language ranking or a price.
+Keep raw prompts, responses, machine paths and request identifiers private.
