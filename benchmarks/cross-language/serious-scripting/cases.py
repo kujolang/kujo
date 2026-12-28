@@ -88,13 +88,13 @@ def cases(scale=1, seed=431):
     group = "Algorithms"
     yield task(
         "rolling",
-        "JSON integers. Return all width-16 sliding sums, stride one, no padding.",
+        "JSON array of integers. Return all width-16 sliding sums, stride one, no padding.",
         numbers,
         [sum(numbers[i : i + 16]) for i in range(len(numbers) - 15)],
     )
     yield task(
         "pairs",
-        "JSON integers. Count distinct pairs of positions i<j whose values sum to 999.",
+        "JSON array of integers. Count distinct pairs of positions i<j whose values sum to 999.",
         numbers,
         sum(numbers.count(x) * numbers.count(999 - x) for x in range(500)),
     )
@@ -114,14 +114,14 @@ def cases(scale=1, seed=431):
         dist[j] = min(dist[j], dist[i] + 1)
     yield task(
         "graph",
-        "JSON directed edge pairs with contiguous nodes from zero. Return minimum hops from 0 to highest node.",
+        "JSON array of directed edge pairs [from,to] with contiguous nodes from zero. Return minimum hops from 0 to highest node.",
         edges,
         dist[-1],
     )
     prices = numbers[:n]
     yield task(
         "drawdown",
-        "JSON prices. Return largest earlier peak minus later price, minimum 0.",
+        "JSON array of prices. Return largest earlier peak minus later price, minimum 0.",
         prices,
         max(a - b for a, b in zip(accumulate(prices, max), prices)),
     )
@@ -133,14 +133,14 @@ def cases(scale=1, seed=431):
     data = dict(query=query, rows=matrix)
     yield task(
         "dot",
-        "JSON query and rows. Return each row's dot product with query as an integer.",
+        "JSON object with query vector and rows matrix. Return each row's dot product with query as an integer.",
         data,
         dots,
     )
     ranked = sorted(range(n), key=lambda i: -dots[i] / math.hypot(*matrix[i]))
     yield task(
         "retrieve",
-        "JSON nonzero query and nonzero rows. Return indices of top 10 by cosine descending, ties by index.",
+        "JSON object with query vector and rows matrix, all vectors nonzero. Return indices of top 10 by cosine descending, ties by index.",
         data,
         ranked[:10],
     )
@@ -154,7 +154,7 @@ def cases(scale=1, seed=431):
     costs = [x % 60 + 1 for x in numbers[:n]]
     yield task(
         "context",
-        "JSON positive message token costs. Keep first (system) plus longest contiguous suffix of remaining messages within 512 total. Return retained costs in order.",
+        "JSON array of positive message token costs. Keep first (system) plus longest contiguous suffix of remaining messages within 512 total. Return retained costs in order.",
         costs,
         [costs[0]]
         + costs[next(i for i in range(1, n + 1) if sum(costs[i:]) + costs[0] <= 512) :],
@@ -178,7 +178,7 @@ def cases(scale=1, seed=431):
     ]
     yield task(
         "dispatch",
-        "JSON calls. Return ids for read or search with units <= 500 in order.",
+        "JSON array of {id, tool, units} objects. Return ids for read or search with units <= 500 in order.",
         calls,
         [i for i, x in enumerate(numbers[:n]) if x % 3 != 2 and x <= 500],
     )
@@ -192,20 +192,20 @@ def cases(scale=1, seed=431):
     samples = [c if i % 5 else {"tool": "read"} for i, c in enumerate(calls)]
     yield task(
         "schema",
-        "JSON schema and samples. Return zero-based valid indices. Support object type, required, property enum and integer minimum.",
+        "JSON object with schema and samples array. Return zero-based valid indices. Support object type, required, property enum and integer minimum.",
         dict(schema=schema, samples=samples),
         [i for i, x in enumerate(numbers[:n]) if i % 5 and x % 3 != 2 and x > 0],
     )
     tape = {f"k{i}": i * i for i in range(700)}
     yield task(
         "replay",
-        "JSON tape object and ordered keys. Return replayed values with -1 for misses.",
+        "JSON object with tape dictionary and ordered keys array. Return replayed values with -1 for misses.",
         dict(tape=tape, keys=[f"k{x}" for x in numbers]),
         [x * x if x < 700 else -1 for x in numbers],
     )
     yield task(
         "billing",
-        "JSON calls. Sum units times rate (read 2, search 5, delete 7) across all calls.",
+        "JSON array of {id, tool, units} objects. Sum units times rate (read 2, search 5, delete 7) across all calls.",
         calls,
         sum(x * [2, 5, 7][x % 3] for x in numbers[:n]),
     )
@@ -215,7 +215,7 @@ def cases(scale=1, seed=431):
     ]
     yield task(
         "retry",
-        "JSON events in time order. Return sorted run names whose last status is 429 or 503.",
+        "JSON array of {run, status} objects in time order. Return sorted run names whose last status is 429 or 503.",
         events,
         sorted(
             f"r{i % 73}"
