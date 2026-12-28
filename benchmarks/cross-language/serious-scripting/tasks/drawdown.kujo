@@ -5,4 +5,4 @@ for price in data {
     peak = max(peak, price)
     result = max(result, peak - price)
 }
-print(to_json(result))
+print(to_json(to_int(result)))
