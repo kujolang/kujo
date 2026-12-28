@@ -1,63 +1,114 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kujo × 5 | Serious scripting</title>
-<link rel="stylesheet" href="six.css">
-<header>
-<a class="brand" href="../"><img src="../k.svg" width="38" height="38" alt=""> Kujo</a>
-<a href="../#agents">Python deep dive ↗</a>
-<a href="#downloads">Downloads ↓</a>
-</header>
-<main>
-<div class="eyebrow">SERIOUS SCRIPTING &nbsp; / &nbsp; 25 TASKS × 6 LANGUAGES</div>
-<h1>Kujo across six languages</h1>
-<p id="intro">Loading verified measurements…</p>
-<nav aria-label="Measurement">
-<label>Measure<select id="metric"></select></label>
-<label>Workload<select id="group"><option value="">All workloads</option></select></label>
-<label>Compare with<select id="against"></select></label>
-</nav>
-<div id="summary" aria-live="polite"></div>
-<p id="note"></p>
-<section>
-<h2 id="title">All six languages</h2>
-<div class="scroll"><table id="overall"></table></div>
-<p id="explain"></p>
-</section>
-<section>
-<h2>Task results</h2>
-<p>Lowest value in each row is highlighted. Select a task to see all six measurements side by side.</p>
-<div class="scroll"><table id="tasks"></table></div>
-</section>
-<section id="scorecard">
-<h2>Agent scorecard</h2>
-<p>Fresh sessions for each script and repair. All graded submissions count. Output includes reasoning.</p>
-<div class="scroll"><table id="agents"></table></div>
-</section>
-<section>
-<h2>How to read the results</h2>
-<p id="host"></p>
-<p>Execution measures unchanged local programs in fresh processes, including startup. Each task has two warmups and ten measured rounds. The launch order rotates. Go runs as a compiled binary. Its separate build measurement uses a warm cache. PHP runs with -n and Ruby with --disable-gems. Source counts use o200k_base on the complete standalone files.</p>
-<p id="protocol">Agent trials use gpt-5.6-sol at low effort, one trial per task and language, the same six-language reference and up to two repairs. Kujo uses --typed-builtins for authoring and its default VM for runtime. Each submission must produce the expected typed JSON on two fixtures. Go compilation errors also count as attempts. Input includes cached tokens, system context and feedback. Output excluding reasoning is a usage difference, not a separate source tokenization.</p>
-<p>These measurements cover small scripts on one shared machine. Installed versions differ in age. A single generation trial can vary with context and sampling. The earlier Python-only comparison used a different reference and separate sessions.</p>
-<details><summary>Toolchains and source</summary><ul id="versions"></ul><a id="source">View the measured scripts on GitHub ↗</a></details>
-</section>
-<section id="downloads">
-<h2>Downloads</h2>
-<div id="links">
-<a href="graphics.zip">All graphics ↓</a>
-<a href="summary.csv">Runtime summary</a>
-<a href="samples.csv">Raw samples</a>
-<a href="go-builds.csv">Go builds</a>
-<a href="agents.csv" class="trial">Agent totals</a>
-<a href="attempts.csv" class="trial">Attempts</a>
-<a href="prompts.jsonl">Task prompts</a>
-<a href="reference.txt">Shared reference</a>
-<a href="data.json">All measurements</a>
-</div>
-<div id="gallery"></div>
-</section>
-</main>
-<script src="six.js"></script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kujo × 5 | Serious scripting</title>
+    <link rel="stylesheet" href="six.css" />
+    <header>
+        <a class="brand" href="../"
+            ><img src="../k.svg" width="38" height="38" alt="" /> Kujo</a
+        >
+        <a href="../#agents">Python deep dive ↗</a>
+        <a href="#compare">Head to head ↓</a>
+        <a href="#downloads">Downloads ↓</a>
+    </header>
+    <main>
+        <div class="eyebrow">
+            SERIOUS SCRIPTING &nbsp; / &nbsp; 25 TASKS × 6 LANGUAGES
+        </div>
+        <h1>Kujo across six languages</h1>
+        <p id="intro">Loading verified measurements…</p>
+        <nav aria-label="Measurement">
+            <label>Measure<select id="metric"></select></label>
+            <label
+                >Workload<select id="group">
+                    <option value="">All workloads</option>
+                </select></label
+            >
+            <label>Compare with<select id="against"></select></label>
+        </nav>
+        <div id="summary" aria-live="polite"></div>
+        <p id="note"></p>
+        <section>
+            <h2 id="title">All six languages</h2>
+            <div class="scroll"><table id="overall"></table></div>
+            <p id="explain"></p>
+        </section>
+        <section id="compare">
+            <h2>Kujo head to head</h2>
+            <p id="comparisonHelp"></p>
+            <div class="scroll"><table id="comparison"></table></div>
+            <p>
+                Time ratio divides the other language’s median by Kujo’s on each
+                task, then takes the median of those ratios. Above 1× favors
+                Kujo. Counts exclude ties.
+            </p>
+        </section>
+        <section>
+            <h2>Task results</h2>
+            <p>
+                Lowest value in each row is highlighted. Select a task to see
+                all six measurements side by side.
+            </p>
+            <div class="scroll"><table id="tasks"></table></div>
+        </section>
+        <section id="scorecard">
+            <h2>Agent scorecard</h2>
+            <p>
+                Fresh sessions for each script and repair. All graded
+                submissions count. Output includes reasoning.
+            </p>
+            <div class="scroll"><table id="agents"></table></div>
+        </section>
+        <section>
+            <h2>How to read the results</h2>
+            <p id="host"></p>
+            <p id="build"></p>
+            <p>
+                Execution measures unchanged local programs in fresh processes,
+                including startup. Each task has two warmups and ten measured
+                rounds. The launch order rotates. Go runs as a compiled binary.
+                Its separate build measurement uses a warm cache. PHP runs with
+                -n and Ruby with --disable-gems. Source counts use o200k_base on
+                the complete standalone files.
+            </p>
+            <p id="protocol">
+                Agent trials use gpt-5.6-sol at low effort, one trial per task
+                and language, the same six-language reference and up to two
+                repairs. Kujo uses --typed-builtins for authoring and its
+                default VM for runtime. Each submission must produce the
+                expected typed JSON on two fixtures. Go compilation errors also
+                count as attempts. Input includes cached tokens, system context
+                and feedback. Output excluding reasoning is a usage difference,
+                not a separate source tokenization.
+            </p>
+            <p>
+                These measurements cover small scripts on one shared machine.
+                Installed versions differ in age. A single generation trial can
+                vary with context and sampling. The earlier Python-only
+                comparison used a different reference and separate sessions.
+            </p>
+            <details>
+                <summary>Toolchains and source</summary>
+                <ul id="versions"></ul>
+                <a id="source">View the measured scripts on GitHub ↗</a>
+            </details>
+        </section>
+        <section id="downloads">
+            <h2>Downloads</h2>
+            <div id="links">
+                <a href="graphics.zip">All graphics ↓</a>
+                <a href="summary.csv">Runtime summary</a>
+                <a href="samples.csv">Raw samples</a>
+                <a href="go-builds.csv">Go builds</a>
+                <a href="agents.csv" class="trial">Agent totals</a>
+                <a href="attempts.csv" class="trial">Attempts</a>
+                <a href="prompts.jsonl">Task prompts</a>
+                <a href="reference.txt">Shared reference</a>
+                <a href="data.json">All measurements</a>
+            </div>
+            <div id="gallery"></div>
+        </section>
+    </main>
+    <script src="six.js"></script>
 </html>

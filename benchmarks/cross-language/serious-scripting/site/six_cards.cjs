@@ -1,33 +1,94 @@
-const fs=require('node:fs')
-const path=require('node:path')
-const {execFileSync}=require('node:child_process')
-const {chromium}=require('playwright-core')
-const assert=require('node:assert/strict')
-const out=path.resolve(__dirname,'../output/share/public/six')
+const fs = require('node:fs')
+const path = require('node:path')
+const { execFileSync } = require('node:child_process')
+const { chromium } = require('playwright-core')
+const assert = require('node:assert/strict')
+const out = path.resolve(__dirname, '../output/share/public/six')
 process.chdir(out)
-const {rows,manifest}=JSON.parse(fs.readFileSync('data.json'))
-const labels={kujo:'Kujo',python:'Python',go:'Go',javascript:'Node.js',ruby:'Ruby',php:'PHP'}
-const colors={kujo:'#70efbd',python:'#91a7ff',go:'#61dafb',javascript:'#f3d975',ruby:'#ff908c',php:'#c6a8ff'}
-const languages=Object.keys(labels)
-const encode=(f,m)=>'data:'+m+';base64,'+fs.readFileSync('../'+f).toString('base64')
-const logo=encode('k.svg','image/svg+xml')
-const font=encode('DepartureMono-Regular.woff2','font/woff2')
-const median=values=>values.sort((a,b)=>a-b)[12]
-const sum=values=>values.reduce((a,b)=>a+b,0)
-const complete=rows.every(r=>r.agent_output!=null)
-const runtime='Intel Mac · Fresh processes · 10 runs per task<br>Go precompiled. Startup included. Median across task medians.'
-const agent='gpt-5.6-sol · Low effort · One trial per task and language<br>All graded attempts included. Up to two repairs per task.'
-const cards=[
- ['speed','Execution time','Milliseconds per script · Lower is better','wall_ms',median,runtime],
- ['memory','Peak memory','Peak RSS in MiB · Lower is better','rss_bytes',median,runtime],
- ['source','Source tokens','25 standalone scripts · o200k_base','source_tokens',sum,'Checked-in examples, including imports and formatting.<br>Source size excludes agent context, reasoning and retries.'],
- ...(complete?[
- ['output','Output tokens','Writing 25 scripts · Includes reasoning','agent_output',sum,agent],
- ['total','Total tokens','Input + output · Includes cached input','agent_total',sum,agent],
- ['accuracy','First-pass solves','Correct on both fixtures · Higher is better','first',sum,agent]
- ]:[])
+const { rows, manifest } = JSON.parse(fs.readFileSync('data.json'))
+const labels = {
+    kujo: 'Kujo',
+    python: 'Python',
+    go: 'Go',
+    javascript: 'Node.js',
+    ruby: 'Ruby',
+    php: 'PHP',
+}
+const colors = {
+    kujo: '#70efbd',
+    python: '#91a7ff',
+    go: '#61dafb',
+    javascript: '#f3d975',
+    ruby: '#ff908c',
+    php: '#c6a8ff',
+}
+const languages = Object.keys(labels)
+const encode = (f, m) =>
+    'data:' + m + ';base64,' + fs.readFileSync('../' + f).toString('base64')
+const logo = encode('k.svg', 'image/svg+xml')
+const font = encode('DepartureMono-Regular.woff2', 'font/woff2')
+const median = (values) => values.sort((a, b) => a - b)[12]
+const sum = (values) => values.reduce((a, b) => a + b, 0)
+const complete = rows.every((r) => r.agent_output != null)
+const runtime =
+    'Intel Mac · Fresh processes · 10 runs per task<br>Go precompiled. Startup included. Median across task medians.'
+const agent =
+    'gpt-5.6-sol · Low effort · One trial per task and language<br>All graded attempts included. Up to two repairs per task.'
+const cards = [
+    [
+        'speed',
+        'Execution time',
+        'Milliseconds per script · Lower is better',
+        'wall_ms',
+        median,
+        runtime,
+    ],
+    [
+        'memory',
+        'Peak memory',
+        'Peak RSS in MiB · Lower is better',
+        'rss_bytes',
+        median,
+        runtime,
+    ],
+    [
+        'source',
+        'Source tokens',
+        '25 standalone scripts · o200k_base',
+        'source_tokens',
+        sum,
+        'Checked-in examples, including imports and formatting.<br>Source size excludes agent context, reasoning and retries.',
+    ],
+    ...(complete
+        ? [
+              [
+                  'output',
+                  'Output tokens',
+                  'Writing 25 scripts · Includes reasoning',
+                  'agent_output',
+                  sum,
+                  agent,
+              ],
+              [
+                  'total',
+                  'Total tokens',
+                  'Input + output · Includes cached input',
+                  'agent_total',
+                  sum,
+                  agent,
+              ],
+              [
+                  'accuracy',
+                  'First-pass solves',
+                  'Correct on both fixtures · Higher is better',
+                  'first',
+                  sum,
+                  agent,
+              ],
+          ]
+        : []),
 ]
-const style=`
+const style = `
 @font-face{font-family:Departure;src:url(${font})}
 *{box-sizing:border-box}body{margin:0;background:#090b0d;color:#f6f7f8;font:26px Departure;letter-spacing:-.035em;padding:55px 62px}
 header,footer,.line{display:flex;align-items:center;justify-content:space-between}
@@ -43,28 +104,112 @@ i{display:block;height:100%;background:currentColor}
 article{position:absolute;width:calc(100% - 124px);bottom:50px;font-size:22px;border-top:2px solid #39414c;padding-top:24px}
 footer{margin-top:19px;color:#c2cbd7}a{color:#70efbd}
 `
-async function render(){
- const browser=await chromium.launch({channel:'chrome',headless:true})
- try{
- const page=await browser.newPage({viewport:{width:1080,height:1200}})
- const files=[]
- for(const [file,heading,caption,key,reduce,foot] of cards){
- const series=languages.map(lang=>{
- const data=rows.filter(r=>r.language===lang)
- assert.equal(data.length,25)
- return {lang,x:reduce(data.map(r=>r[key]))/(key==='rss_bytes'?1048576:1),solved:sum(data.map(r=>r.passed??0))}
- }).sort((a,b)=>key==='first'?b.x-a.x:a.x-b.x)
- const max=Math.max(...series.map(r=>r.x))
- const lines=series.map(({lang,x,solved})=>`<section style="color:${colors[lang]}"><div class="line">${labels[lang]}${foot===agent?'<small>'+solved+'/25 solved</small>':''}<span>${x.toLocaleString('en-US',{maximumFractionDigits:2})}${key==='first'?'/25':''}</span></div><div class="bar"><i style="width:${100*x/max}%"></i></div></section>`).join('')
- await page.setContent(`<!doctype html><style>${style}</style><header><b><img src="${logo}">Kujo × 5</b><em>SERIOUS SCRIPTING / 25 TASKS</em></header><h1>${heading}</h1><p>${caption}</p><main>${lines}</main><article><p>${foot}</p><footer><a>kujolang.ai</a>Kujo main ${manifest.revision.slice(0,8)}</footer></article>`)
- await page.evaluate(()=>document.fonts.ready)
- assert(await page.evaluate(()=> document.fonts.check('26px Departure') && document.querySelector('img').naturalWidth>0 && document.documentElement.scrollWidth<=innerWidth && document.querySelector('article').getBoundingClientRect().top>document.querySelector('main').getBoundingClientRect().bottom+10),file)
- await page.screenshot({path:file+'.png'})
- files.push(file+'.png')
- }
- fs.rmSync('graphics.zip',{force:true})
- execFileSync('zip',['-qX','graphics.zip',...files])
- console.log(files.length,'cards verified')
- }finally{await browser.close()}
+async function render() {
+    const browser = await chromium.launch({ channel: 'chrome', headless: true })
+    try {
+        const page = await browser.newPage({
+            viewport: { width: 1080, height: 1200 },
+        })
+        const files = []
+        for (const [file, heading, caption, key, reduce, foot] of cards) {
+            const series = languages
+                .map((lang) => {
+                    const data = rows.filter((r) => r.language === lang)
+                    assert.equal(data.length, 25)
+                    return {
+                        lang,
+                        x:
+                            reduce(data.map((r) => r[key])) /
+                            (key === 'rss_bytes' ? 1048576 : 1),
+                        solved: sum(data.map((r) => r.passed ?? 0)),
+                    }
+                })
+                .sort((a, b) => (key === 'first' ? b.x - a.x : a.x - b.x))
+            const max = Math.max(...series.map((r) => r.x))
+            const lines = series
+                .map(
+                    ({ lang, x, solved }) =>
+                        `<section style="color:${colors[lang]}"><div class="line">${labels[lang]}${foot === agent ? '<small>' + solved + '/25 solved</small>' : ''}<span>${x.toLocaleString('en-US', { maximumFractionDigits: 2 })}${key === 'first' ? '/25' : ''}</span></div><div class="bar"><i style="width:${(100 * x) / max}%"></i></div></section>`,
+                )
+                .join('')
+            await page.setContent(
+                `<!doctype html><style>${style}</style><header><b><img src="${logo}">Kujo × 5</b><em>SERIOUS SCRIPTING / 25 TASKS</em></header><h1>${heading}</h1><p>${caption}</p><main>${lines}</main><article><p>${foot}</p><footer><a>kujolang.ai</a>Kujo main ${manifest.revision.slice(0, 8)}</footer></article>`,
+            )
+            await page.evaluate(() => document.fonts.ready)
+            assert(
+                await page.evaluate(
+                    () =>
+                        document.fonts.check('26px Departure') &&
+                        document.querySelector('img').naturalWidth > 0 &&
+                        document.documentElement.scrollWidth <= innerWidth &&
+                        document
+                            .querySelector('article')
+                            .getBoundingClientRect().top >
+                            document
+                                .querySelector('main')
+                                .getBoundingClientRect().bottom +
+                                10,
+                ),
+                file,
+            )
+            await page.screenshot({ path: file + '.png' })
+            files.push(file + '.png')
+        }
+        const rivals = languages.slice(1)
+        const score = rivals
+            .map((l) => {
+                const pairs = rows
+                    .filter((r) => r.language === l)
+                    .map((r) => [
+                        rows.find(
+                            (k) => k.task === r.task && k.language === 'kujo',
+                        ),
+                        r,
+                    ])
+                const wins = (k) => pairs.filter(([a, b]) => a[k] < b[k]).length
+                return (
+                    '<tr style="color:' +
+                    colors[l] +
+                    '"><td>' +
+                    labels[l] +
+                    '</td><td>' +
+                    wins('wall_ms') +
+                    '</td><td>' +
+                    wins('rss_bytes') +
+                    '</td><td>' +
+                    wins('source_tokens') +
+                    '</td></tr>'
+                )
+            })
+            .join('')
+        await page.setContent(`<!doctype html><style>${style}table{width:100%;border-collapse:collapse;font-size:37px}td,th{text-align:right;padding:28px 4px;border-bottom:2px solid #30383e}th{font-size:26px;color:#aebbc7;font-weight:400}td:first-child,th:first-child{text-align:left}</style>
+ <header><b><img src="${logo}">Kujo × 5</b><em>SERIOUS SCRIPTING / 25 TASKS</em></header>
+ <h1>Kujo head to head</h1><p>Tasks where Kujo led each opponent, out of 25</p><main>
+ <table><tr><th>Opponent</th><th>Faster</th><th>Less RSS</th><th>Fewer source<br>tokens</th></tr>${score}</table></main>
+ <article><p>Intel Mac · Median time and peak RSS · 10 runs per task<br>Go precompiled. Startup included. Source uses o200k_base.</p>
+ <footer><a>kujolang.ai</a>Kujo main ${manifest.revision.slice(0, 8)}</footer></article>`)
+        await page.evaluate(() => document.fonts.ready)
+        assert(
+            await page.evaluate(
+                () =>
+                    document.documentElement.scrollWidth <= innerWidth &&
+                    document.querySelector('main').getBoundingClientRect()
+                        .bottom <
+                        document
+                            .querySelector('article')
+                            .getBoundingClientRect().top,
+            ),
+        )
+        await page.screenshot({ path: 'matchups.png' })
+        files.push('matchups.png')
+        fs.rmSync('graphics.zip', { force: true })
+        execFileSync('zip', ['-qX', 'graphics.zip', ...files])
+        console.log(files.length, 'cards verified')
+    } finally {
+        await browser.close()
+    }
 }
-render().catch(e=>{console.error(e);process.exitCode=1})
+render().catch((e) => {
+    console.error(e)
+    process.exitCode = 1
+})

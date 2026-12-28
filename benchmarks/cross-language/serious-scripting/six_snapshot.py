@@ -5,6 +5,7 @@ import csv
 import json
 import math
 import shutil
+from statistics import median
 from collections import Counter
 from pathlib import Path
 
@@ -69,6 +70,10 @@ def verify_runtime(folder):
                     raise ValueError(k)
     if keys:
         raise ValueError("missing tasks")
+    builds = read(folder / "go-builds.csv")
+    if len(builds) != 25 or {r["task"] for r in builds} != set(inputs):
+        raise ValueError("missing builds")
+    manifest["go_build_median_ms"] = median(float(r["warm_build_ms"]) for r in builds)
     return rows, manifest
 
 
