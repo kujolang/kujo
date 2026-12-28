@@ -1,0 +1,70 @@
+const fs=require('node:fs')
+const path=require('node:path')
+const {execFileSync}=require('node:child_process')
+const {chromium}=require('playwright-core')
+const assert=require('node:assert/strict')
+const out=path.resolve(__dirname,'../output/share/public/six')
+process.chdir(out)
+const {rows,manifest}=JSON.parse(fs.readFileSync('data.json'))
+const labels={kujo:'Kujo',python:'Python',go:'Go',javascript:'Node.js',ruby:'Ruby',php:'PHP'}
+const colors={kujo:'#70efbd',python:'#91a7ff',go:'#61dafb',javascript:'#f3d975',ruby:'#ff908c',php:'#c6a8ff'}
+const languages=Object.keys(labels)
+const encode=(f,m)=>'data:'+m+';base64,'+fs.readFileSync('../'+f).toString('base64')
+const logo=encode('k.svg','image/svg+xml')
+const font=encode('DepartureMono-Regular.woff2','font/woff2')
+const median=values=>values.sort((a,b)=>a-b)[12]
+const sum=values=>values.reduce((a,b)=>a+b,0)
+const complete=rows.every(r=>r.agent_output!=null)
+const runtime='Intel Mac · Fresh processes · 10 runs per task<br>Go precompiled. Startup included. Median across task medians.'
+const agent='gpt-5.6-sol · Low effort · One trial per task and language<br>All graded attempts included. Up to two repairs per task.'
+const cards=[
+ ['speed','Execution time','Milliseconds per script · Lower is better','wall_ms',median,runtime],
+ ['memory','Peak memory','Peak RSS in MiB · Lower is better','rss_bytes',median,runtime],
+ ['source','Source tokens','25 standalone scripts · o200k_base','source_tokens',sum,'Checked-in examples, including imports and formatting.<br>Source size excludes agent context, reasoning and retries.'],
+ ...(complete?[
+ ['output','Output tokens','Writing 25 scripts · Includes reasoning','agent_output',sum,agent],
+ ['total','Total tokens','Input + output · Includes cached input','agent_total',sum,agent],
+ ['accuracy','First-pass solves','Correct on both fixtures · Higher is better','first',sum,agent]
+ ]:[])
+]
+const style=`
+@font-face{font-family:Departure;src:url(${font})}
+*{box-sizing:border-box}body{margin:0;background:#090b0d;color:#f6f7f8;font:26px Departure;letter-spacing:-.035em;padding:55px 62px}
+header,footer,.line{display:flex;align-items:center;justify-content:space-between}
+img{width:62px;background:white;filter:invert(1);margin-right:18px}
+b{display:flex;align-items:center;font-weight:400;font-size:42px}em{font-style:normal;border:2px solid #39414c;color:#b4bdca;padding:12px 19px;border-radius:30px;font-size:22px}
+h1{font-size:76px;line-height:1.1;letter-spacing:-.06em;font-weight:400;margin:49px 0 18px}
+p{margin:0;color:#b4bdca;line-height:1.5}
+main{margin-top:36px}
+section{border-top:2px solid #2a3036;padding:17px 0}
+.line{font-size:32px}small{color:#b4bdca;font-size:22px;margin-left:auto;margin-right:24px}
+.bar{height:17px;background:#1c2127;margin-top:12px}
+i{display:block;height:100%;background:currentColor}
+article{position:absolute;width:calc(100% - 124px);bottom:50px;font-size:22px;border-top:2px solid #39414c;padding-top:24px}
+footer{margin-top:19px;color:#c2cbd7}a{color:#70efbd}
+`
+async function render(){
+ const browser=await chromium.launch({channel:'chrome',headless:true})
+ try{
+ const page=await browser.newPage({viewport:{width:1080,height:1200}})
+ const files=[]
+ for(const [file,heading,caption,key,reduce,foot] of cards){
+ const series=languages.map(lang=>{
+ const data=rows.filter(r=>r.language===lang)
+ assert.equal(data.length,25)
+ return {lang,x:reduce(data.map(r=>r[key]))/(key==='rss_bytes'?1048576:1),solved:sum(data.map(r=>r.passed??0))}
+ }).sort((a,b)=>key==='first'?b.x-a.x:a.x-b.x)
+ const max=Math.max(...series.map(r=>r.x))
+ const lines=series.map(({lang,x,solved})=>`<section style="color:${colors[lang]}"><div class="line">${labels[lang]}${foot===agent?'<small>'+solved+'/25 solved</small>':''}<span>${x.toLocaleString('en-US',{maximumFractionDigits:2})}${key==='first'?'/25':''}</span></div><div class="bar"><i style="width:${100*x/max}%"></i></div></section>`).join('')
+ await page.setContent(`<!doctype html><style>${style}</style><header><b><img src="${logo}">Kujo × 5</b><em>SERIOUS SCRIPTING / 25 TASKS</em></header><h1>${heading}</h1><p>${caption}</p><main>${lines}</main><article><p>${foot}</p><footer><a>kujolang.ai</a>Kujo main ${manifest.revision.slice(0,8)}</footer></article>`)
+ await page.evaluate(()=>document.fonts.ready)
+ assert(await page.evaluate(()=> document.fonts.check('26px Departure') && document.querySelector('img').naturalWidth>0 && document.documentElement.scrollWidth<=innerWidth && document.querySelector('article').getBoundingClientRect().top>document.querySelector('main').getBoundingClientRect().bottom+10),file)
+ await page.screenshot({path:file+'.png'})
+ files.push(file+'.png')
+ }
+ fs.rmSync('graphics.zip',{force:true})
+ execFileSync('zip',['-qX','graphics.zip',...files])
+ console.log(files.length,'cards verified')
+ }finally{await browser.close()}
+}
+render().catch(e=>{console.error(e);process.exitCode=1})

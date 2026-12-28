@@ -74,7 +74,10 @@ def generate(stem, prompt):
         except ValueError:
             raw = path.read_text()
             if (
-                "429 Too Many Requests" not in raw
+                (
+                    "429 Too Many Requests" not in raw
+                    and "Selected model is at capacity" not in raw
+                )
                 or "agent_message" in raw
                 or '"usage"' in raw
             ):

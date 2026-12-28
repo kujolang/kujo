@@ -1,5 +1,7 @@
 # Serious scripting · Kujo main × Python 3
 
+See the [six-language comparison](SIX_LANGUAGES.md) for Go, Node.js, Ruby and PHP alongside Kujo and Python.
+
 This local lab compares 25 pairs of standalone scripts. Use each task's name to
 open the [Kujo and Python versions](tasks/) side by side. The question is what
 it costs to run a correct local script and, separately, to have an agent write

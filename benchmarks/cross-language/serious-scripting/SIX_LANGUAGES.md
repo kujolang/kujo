@@ -62,3 +62,23 @@ Report first passes, final solves, retries, output including reasoning,
 input including cached input and combined usage. One trial per task is
 descriptive. It cannot establish a general language ranking or a price.
 Keep raw prompts, responses, machine paths and request identifiers private.
+
+## Build and verify the public page
+
+Run the existing Python comparison snapshot and card builders first to
+supply the parent Worker, font, license and K mark. Then run the following
+in the same environment with playwright-core and Chrome available.
+
+```sh
+python3 six_snapshot.py --regrade
+node site/six_cards.cjs
+python3 -m http.server 17934 -b 127.0.0.1 --directory output/share/public
+# In another shell
+node site/six_check.cjs http://127.0.0.1:17934/six/ full
+```
+
+Use `six_snapshot.py --runtime-only` and omit the final `full` argument
+for a runtime preview before model results are available. The final page
+includes downloadable source and process measurements, per-attempt token
+subsets, task contracts, chart images and Go build observations. A task
+marked with an asterisk in an agent measurement remained unsolved.
