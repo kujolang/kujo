@@ -8418,6 +8418,7 @@ impl VM {
                     | "io_open_update"
                     | "io_try_open_update"
                     | "io_handle_size"
+                    | "io_handle_copy_mode"
                     | "io_handle_matches"
                     | "io_handle_read_at"
                     | "io_range_lock"

@@ -231,6 +231,7 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         | "io_open_new"
         | "io_open_temporary"
         | "io_open_update"
+        | "io_handle_copy_mode"
         | "io_try_open_update"
         | "io_handle_write_at"
         | "io_handle_sync"
@@ -372,6 +373,7 @@ pub fn additional_capabilities_for_native_function(name: &str) -> &'static [Nati
         | "io_open_new"
         | "io_open_temporary"
         | "io_open_update"
+        | "io_handle_copy_mode"
         | "io_try_open_update"
         | "io_private_spool_write_file_range" => &[NativeCapability::FilesystemRead],
         "http_get_file_response" | "http_download_file" => &[NativeCapability::FilesystemWrite],

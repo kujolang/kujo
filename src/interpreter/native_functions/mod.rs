@@ -593,6 +593,7 @@ mod tests {
             "io_handle_fence",
             "io_handle_truncate",
             "io_handle_size",
+            "io_handle_copy_mode",
             "io_handle_matches",
             "io_range_lock",
             "io_handle_read_at",

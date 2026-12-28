@@ -15,6 +15,7 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
         | "io_handle_sync"
         | "io_handle_sync_mode"
         | "io_handle_size"
+        | "io_handle_copy_mode"
         | "io_handle_matches"
         | "io_range_lock"
         | "io_handle_store_u16"
@@ -60,7 +61,7 @@ mod unix {
     use std::fs::{self, File, OpenOptions};
     use std::io::{self, ErrorKind};
     use std::os::fd::AsRawFd;
-    use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
+    use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
     use std::sync::{Arc, Mutex};
     use std::sync::{LazyLock, Weak};
 
@@ -289,6 +290,26 @@ mod unix {
                 path: Some(path.as_str().into()),
                 groups: HashMap::new(),
             })))));
+        }
+        if name == "io_handle_copy_mode" {
+            let [Value::FileHandle(target), Value::FileHandle(source)] = args else {
+                return Err(invalid());
+            };
+            // Snapshot before taking the target lock. Aliases and opposite-direction
+            // copies must never require two close guards at the same time.
+            let mode = {
+                let guard = source.lock().map_err(|_| io::Error::other("poisoned file handle"))?;
+                let src = guard.as_ref().ok_or_else(|| io::Error::other("closed file handle"))?;
+                src.metadata()?.mode() & 0o777
+            };
+            let guard = target.lock().map_err(|_| io::Error::other("poisoned file handle"))?;
+            let dst = guard.as_ref().ok_or_else(|| io::Error::other("closed file handle"))?;
+            require_update(dst)?;
+            dst.set_permissions(fs::Permissions::from_mode(mode))?;
+            if dst.metadata()?.mode() & 0o7777 != mode {
+                return Err(io::Error::other("mode verification failed"));
+            }
+            return Ok(Value::Bool(true));
         }
         let [Value::FileHandle(handle), rest @ ..] = args else { return Err(invalid()) };
         let mut guard = handle.lock().map_err(|_| io::Error::other("poisoned file handle"))?;

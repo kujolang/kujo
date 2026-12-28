@@ -62,6 +62,7 @@ fn disabled_effects_reject_even_existing_handles() {
     for (func, args) in [
         ("io_open_update", vec![name.clone()]),
         ("io_handle_sync", vec![open.clone()]),
+        ("io_handle_copy_mode", vec![open.clone(), open.clone()]),
         ("io_handle_store_u16", vec![open.clone(), Value::Int(0), Value::Int(1)]),
         ("io_handle_store_u32", vec![open.clone(), Value::Int(0), Value::Int(1)]),
         ("io_handle_fence", vec![open.clone()]),
@@ -417,4 +418,43 @@ fn grouped_shared_locks_keep_independent_viewers_visible() {
     interpreter.eval_stmts(&parsed.stmts);
     assert!(interpreter.return_value.is_none(), "{:?}", interpreter.return_value);
     assert!(dir.path().join("second.raw").exists());
+}
+
+#[test]
+fn copy_palette_permissions_by_descriptor() {
+    use std::os::unix::fs::PermissionsExt;
+    let program = include_str!("fixtures/io/copy_palette_mode.kujo");
+    for vm in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let seed = dir.path().join("palette.seed");
+        std::fs::write(&seed, []).unwrap();
+        std::fs::set_permissions(&seed, std::fs::Permissions::from_mode(0o4755)).unwrap();
+        if vm {
+            let output = Command::new(env!("CARGO_BIN_EXE_kujo-run"))
+                .current_dir(dir.path())
+                .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/io/copy_palette_mode.kujo"))
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert_eq!(output.stdout, b"palette permissions passed\n");
+        } else {
+            let mut source = program.to_string();
+            for name in ["palette.seed", "palette.raw", "old.seed", "old.raw"] {
+                source = source.replace(
+                    &format!("{name:?}"),
+                    &serde_json::to_string(&dir.path().join(name)).unwrap(),
+                );
+            }
+            let mut parser = kujo::parser::Parser::new(kujo::lexer::tokenize(&source).unwrap());
+            let parsed = parser.parse_with_diagnostics();
+            assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+            let mut host = Interpreter::new();
+            host.eval_stmts(&parsed.stmts);
+            assert!(host.return_value.is_none(), "{:?}", host.return_value);
+        }
+        let file = dir.path().join("old.raw");
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o7777, 0o777);
+        assert_eq!(std::fs::read(file).unwrap(), [0, 127, 255]);
+    }
+    assert_eq!(Interpreter::native_function_capabilities("io_handle_copy_mode").len(), 2);
 }

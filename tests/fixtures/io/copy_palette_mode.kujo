@@ -1,0 +1,46 @@
+// Run in an empty disposable directory, umask 077. Provide an empty
+// palette.seed with mode 04755. Only the low nine bits should transfer.
+func mode(path) {
+    return io_file_metadata(path)["mode"]
+}
+func rejected(target,source) {
+    mut failed := false
+    try { io_handle_copy_mode(target,source) } except err { failed = true }
+    assert_equal(failed,true)
+}
+
+assert_equal(mode("palette.seed"),2541)
+let seed := io_open_read("palette.seed")
+let sample := io_open_new("palette.raw")
+assert_equal(mode("palette.raw"),384)
+assert_equal(io_handle_write_at(sample,bytes([0,127,255]),0),true)
+assert_equal(rename_file("palette.seed","old.seed"),true)
+assert_equal(rename_file("palette.raw","old.raw"),true)
+let other := io_open_new("palette.seed")
+let replacement := io_open_new("palette.raw")
+assert_equal(io_handle_copy_mode(sample,seed),true)
+assert_equal(mode("old.raw"),493)
+assert_equal(mode("old.seed"),2541)
+assert_equal(mode("palette.seed"),384)
+assert_equal(mode("palette.raw"),384)
+assert_equal(io_handle_read_at(sample,0,3),bytes([0,127,255]))
+
+// Explicit permissions must survive the restrictive process umask.
+for bits in [420,438,384,511] {
+    assert_equal(io_set_permissions("palette.seed",bits)["verified"],true)
+    assert_equal(io_handle_copy_mode(sample,other),true)
+    assert_equal(mode("old.raw"),bits)
+    assert_equal(mode("palette.raw"),384)
+}
+assert_equal(io_handle_copy_mode(sample,sample),true)
+rejected(seed,other)
+assert_equal(mode("old.seed"),2541)
+assert_equal(io_handle_close(other),true)
+rejected(replacement,other)
+assert_equal(mode("palette.raw"),384)
+assert_equal(io_handle_close(sample),true)
+rejected(sample,seed)
+assert_equal(mode("old.raw"),511)
+assert_equal(io_handle_close(seed),true)
+assert_equal(io_handle_close(replacement),true)
+print("palette permissions passed")

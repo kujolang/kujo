@@ -2986,6 +2986,13 @@ impl TypeChecker {
             },
         );
         self.functions.insert(
+            "io_handle_copy_mode".to_string(),
+            FunctionSignature {
+                param_types: vec![None, None],
+                return_type: Some(TypeAnnotation::Bool),
+            },
+        );
+        self.functions.insert(
             "io_handle_matches".to_string(),
             FunctionSignature {
                 param_types: vec![None, Some(TypeAnnotation::String)],

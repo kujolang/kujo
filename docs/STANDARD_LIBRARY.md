@@ -331,6 +331,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `io_handle_sync` | `io_handle_sync(handle)` | exact 1 | bool | See retained files below. | `filesystem-write` | `io_handle_sync(handle)` |
 | `io_handle_truncate` | `io_handle_truncate(handle, size)` | exact 2 | bool | Sets the retained file length in bytes to a nonnegative integer. Requires a writable handle. Sync separately. | `filesystem-write` | `io_handle_truncate(handle, 32)` |
 | `io_handle_size` | `io_handle_size(handle)` | exact 1 | int | Returns the current length of the open file in bytes. Errors on a closed handle or an out-of-range length. | `filesystem-read` | `io_handle_size(handle)` |
+| `io_handle_copy_mode` | `io_handle_copy_mode(target, source)` | exact 2 | bool | Copy ordinary Unix mode bits between retained descriptors. | `filesystem-write`, `filesystem-read` | `io_handle_copy_mode(output, input)` |
 | `io_handle_matches` | `io_handle_matches(handle, path)` | exact 2 | bool | See retained files below. | `filesystem-read` | `io_handle_matches(handle, path)` |
 | `io_range_lock` | `io_range_lock(handle, start, count, mode)` | exact 4 | bool | See retained files below. | `filesystem-write` | `io_range_lock(handle, start, count, mode)` |
 | `io_handle_read_at` | `io_handle_read_at(handle, offset, count)` | exact 3 | bytes | See retained files below. | `filesystem-read` | `io_handle_read_at(handle, offset, count)` |
@@ -951,6 +952,14 @@ Close a successful handle with `io_handle_close` as usual.
 On macOS and Linux, `io_open_read(path)` and `io_open_update(path)` retain an
 existing regular file without following a final symlink. Clones share a handle.
 `io_handle_close(handle)` invalidates every alias and returns false on repeat.
+
+On Linux and macOS, `io_handle_copy_mode(target, source)` snapshots the
+source permission bits (0777 mask) and applies them to an update handle.
+It returns true after verifying the resulting mode. Neither pathname is
+reopened. Aliases are allowed. Special bits are cleared. Ownership and ACLs
+are not copied. Explicit modes bypass umask. A verification error can occur
+after the metadata has changed. Sync separately for durability.
+
 Final release also closes the file. `io_handle_matches(handle, path)` checks
 device and inode at that instant. It cannot prevent a later rename.
 `io_handle_size(handle)` reads the open descriptor directly, so renaming or
