@@ -199,3 +199,18 @@ binary and separately via `go run` using a warm local build cache. The
 control reports elapsed time only because the Go driver launches a child.
 The main six-language comparison always uses prebuilt Go. The CSV includes
 warmups as negative rounds. Only rounds 0 through 9 contribute to medians.
+
+### Separate signature experiment
+
+Keep the fixed-reference result as the primary comparison. Before generating
+another answer, fix the only edit to the reference as
+`vec_dot(a,b) -> Float, vec_dot_int(a,b) -> Int (integer vectors)` in place
+of `vec_dot(a,b)`. Show that same expanded text to all six languages for
+all 25 tasks. Keep every other instruction, toolchain, fixture, timeout,
+effort level, repair rule and model unchanged. Run one fresh campaign and
+report it separately regardless of outcome. No answers carry over.
+
+```sh
+python3 six_agents.py output/integer-api --generate --integer-api --first-only --workers 2
+python3 six_agents.py output/integer-api --generate --integer-api
+```

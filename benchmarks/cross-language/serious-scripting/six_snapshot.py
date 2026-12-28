@@ -11,7 +11,7 @@ from pathlib import Path
 
 from run import HERE, cases, digest, write_csv, canonical
 from six_agents import SETTINGS, REPAIR, completion
-from six_prompts import LANG, EXT, prompts, MODEL, REFERENCE
+from six_prompts import LANG, EXT, prompts, MODEL, REFERENCE, shared_reference
 from site_snapshot import aggregate, FIELDS
 
 OUT = HERE / "output"
@@ -77,11 +77,11 @@ def verify_runtime(folder):
     return rows, manifest
 
 
-def authoring(directory, regrade=False):
+def authoring(directory, regrade=False, integer_api=False):
     ids = set()
     attempts = []
     totals = {}
-    reference = REFERENCE.read_text()
+    reference = shared_reference(integer_api)
     pending = set(directory.glob("*.sol"))
     receipts = set(directory.glob("*.receipt"))
     for job in prompts():

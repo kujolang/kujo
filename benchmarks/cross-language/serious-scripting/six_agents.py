@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 import run
-from six_prompts import EXT, MODEL, REFERENCE, prompts
+from six_prompts import EXT, MODEL, shared_reference, prompts
 
 SETTINGS = "low-six-v1"
 CLI = [
@@ -87,9 +87,9 @@ def generate(stem, prompt):
     raise RuntimeError("rate limit persisted")
 
 
-def solve(job, directory, first_only):
+def solve(job, directory, first_only, integer_api=False):
     task, lang = job["task"], job["language"]
-    base = job["prompt"] + "\n" + REFERENCE.read_text()
+    base = job["prompt"] + "\n" + shared_reference(integer_api)
     prompt = base
     for attempt in (1, 2, 3):
         stem = directory / f"{task}-{lang}-{attempt}"
@@ -130,6 +130,11 @@ if __name__ == "__main__":
     cli.add_argument("--first-only", action="store_true")
     cli.add_argument("--generate", action="store_true", required=True)
     cli.add_argument("--workers", type=int, default=1, choices=(1, 2, 3))
+    cli.add_argument(
+        "--integer-api",
+        action="store_true",
+        help="Separate trial with both dot signatures in every language's shared reference",
+    )
     args = cli.parse_args()
     if not args.first_only and args.workers != 1:
         cli.error("grade sequentially")
@@ -137,6 +142,9 @@ if __name__ == "__main__":
     with concurrent.futures.ThreadPoolExecutor(args.workers) as pool:
         list(
             pool.map(
-                lambda p: solve(p, args.directory.resolve(), args.first_only), prompts()
+                lambda p: solve(
+                    p, args.directory.resolve(), args.first_only, args.integer_api
+                ),
+                prompts(),
             )
         )

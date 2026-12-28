@@ -17,6 +17,18 @@ REFERENCE = Path(__file__).with_name("site") / "reference-six.txt"
 MODEL = "gpt-5.6-sol"
 
 
+def shared_reference(integer_api=False):
+    reference = REFERENCE.read_text()
+    if not integer_api:
+        return reference
+    signature = "vec_dot(a,b),"
+    if reference.count(signature) != 1:
+        raise ValueError("unexpected vector reference")
+    return reference.replace(
+        signature, "vec_dot(a,b) -> Float, vec_dot_int(a,b) -> Int (integer vectors),"
+    )
+
+
 def prompts():
     names = list(LANG)
     for i, base in enumerate(p for p in agents.prompts() if p["language"] == "kujo"):
