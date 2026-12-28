@@ -114,6 +114,7 @@ For new Kujo-language projects, keep the implementation Kujo-native:
 - Use `kujo init`, `kujo package-add`, `kujo package-install`, and `kujo package-install --frozen` for deterministic local manifest and lockfile workflows.
 - Commit `kujo.toml` and `kujo.lock` when package determinism matters.
 - Prefer explicit JSON config and schema validation over implicit environment behavior.
+- For opt-in flags and policy migrations see [Reading versioned configuration](docs/AGENT_CONFIGURATION.md).
 - Use replay cassettes for AI examples and tests instead of live provider calls.
 - Keep adapters and connectors in Kujo unless they need to modify the Rust runtime itself.
 - Avoid Python bridge scripts for Kujo project behavior. If a non-Kujo helper is unavoidable, prefer Rust for runtime/tooling internals and explain the exception in docs.

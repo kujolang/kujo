@@ -28,7 +28,7 @@ Source of truth:
 
 - runtime registration and dispatch are implemented in `src/interpreter/mod.rs`
 - builtin name inventory is returned by `Interpreter::get_builtin_names()`
-- as of 2026-12-28, the runtime registers 504 builtin names plus `PI`, `E`, and the legacy `null` value binding
+- as of 2026-12-28, the runtime registers 505 builtin names plus `PI`, `E`, and the legacy `null` value binding
 - arity and capability metadata are contract-tested against [STANDARD_LIBRARY.md](STANDARD_LIBRARY.md)
 
 Recently promoted helper surfaces worth calling out:
@@ -846,6 +846,7 @@ See [graph and record contracts](STANDARD_LIBRARY.md#directed-graphs-and-record-
 | --- | --- | --- |
 | `graph_bfs` | preview | `graph_bfs([[0, 1], [0, 2]], 0)` |
 | `shortest_path` | preview | `shortest_path([[0, 1], [1, 2]], 0, 2)` |
+| `config_flag` | preview | `config_flag({"verbose": true}, "verbose")` |
 | `lookup_many` | preview | `lookup_many({"a": 3}, ["a", "b"], 0)` |
 | `where_eq` | preview | `where_eq(rows, "status", "ok")` |
 | `sum_field` | preview | `sum_field(where_eq(rows, "status", "ok"), "cost")` |
