@@ -43,6 +43,8 @@ def main():
     write_csv(PUBLIC / "signature-agents.csv", rows)
     write_csv(PUBLIC / "signature-attempts.csv", receipts)
     (PUBLIC / "signature-reference.txt").write_text(shared_reference(True))
+    data.pop("partial", None)
+    (PUBLIC / "partial-first.csv").unlink(missing_ok=True)
     data["signatures"] = rows
     page.write_text(json.dumps(data, ensure_ascii=False))
     for src, dest in [("six.html", "index.html"), ("six.js", "six.js")]:

@@ -8,6 +8,25 @@ from run import HERE, digest
 
 
 class Six(unittest.TestCase):
+    def test_partial_requires_all_languages_even_when_a_script_fails(self):
+        from six_partial import matched
+
+        rows = [
+            dict(task="x", language=lang, passed=lang != "python", input=13, output=9)
+            for lang in LANG
+        ]
+        with self.assertRaises(ValueError):
+            matched(rows[:-1])
+        with self.assertRaises(ValueError):
+            matched(rows + rows[:1])
+        sample = matched(rows + [dict(rows[0], task="y", input=91)])
+        self.assertEqual(sample["received"], 7)
+        self.assertEqual(sample["tasks"], ["x"])
+        self.assertEqual(sample["scores"]["kujo"]["input"], 13)
+        self.assertEqual(sample["scores"]["python"]["passed"], 0)
+        with self.assertRaises(ValueError):
+            matched([dict(r, task=str(i)) for i in range(25) for r in rows])
+
     def test_matched_prompts_and_sources(self):
         jobs = list(prompts())
         self.assertEqual(len(jobs), 150)
