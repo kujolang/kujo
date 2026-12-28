@@ -1,6 +1,8 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn unique_temp_dir(prefix: &str) -> PathBuf {
@@ -23,7 +25,7 @@ fn unsafe_inventory_script_generates_expected_artifacts() {
     let output_md = dir.join("unsafe_inventory.md");
     let output_csv = dir.join("unsafe_inventory.csv");
 
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .arg(script_path())
         .arg("--output-md")
         .arg(&output_md)
@@ -61,7 +63,7 @@ fn unsafe_inventory_script_is_deterministic_for_repo_scan() {
     let output_csv_b = dir.join("unsafe_inventory_b.csv");
 
     let run_once = |output_md: &PathBuf, output_csv: &PathBuf| {
-        let output = Command::new("bash")
+        let output = bash::bash_command()
             .arg(script_path())
             .arg("--output-md")
             .arg(output_md)
@@ -98,7 +100,7 @@ fn unsafe_inventory_enforces_current_executable_budget() {
     let output_md = dir.join("unsafe_inventory_budget.md");
     let output_csv = dir.join("unsafe_inventory_budget.csv");
 
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .arg(script_path())
         .arg("--output-md")
         .arg(&output_md)

@@ -34,6 +34,73 @@ jobs:
           npm ci
           npm run check
 
+  validate-windows-build-and-installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build kujo.exe
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate Windows upgrade tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo test --locked --lib upgrade::tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate README and repo hygiene contracts
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo test --locked --test readme_contracts --test repo_hygiene_contract
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify installer release manifests (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/install_release_manifest.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify installer release manifests (PowerShell 7)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          pwsh -NoProfile -File tests/install_release_manifest.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke-test built runtime and installer CLI
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = Join-Path (Get-Location) 'target\release\kujo.exe'
+          & $bin --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $bin run examples/hello.kujo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $bin doctor --json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 -List
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 -DryRun -NoModifyPath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pwsh -NoProfile -File install.ps1 -DryRun -NoModifyPath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   validate-npm-runtime:
     runs-on: ${{ matrix.os }}
     strategy:

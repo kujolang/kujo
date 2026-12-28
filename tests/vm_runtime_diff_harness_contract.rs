@@ -1,6 +1,8 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn unique_temp_dir(prefix: &str) -> PathBuf {
@@ -21,7 +23,7 @@ fn script_path() -> PathBuf {
 
 #[test]
 fn runtime_diff_harness_normalization_self_check_succeeds() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .arg(script_path())
         .arg("--normalization-self-check-only")
         .current_dir(env!("CARGO_MANIFEST_DIR"))
@@ -46,7 +48,7 @@ fn runtime_diff_harness_generates_expected_columns_and_summary() {
     let output_md = dir.join("diff.md");
     let output_csv = dir.join("diff.csv");
 
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .arg(script_path())
         .arg("--tests-dir")
         .arg("tests")

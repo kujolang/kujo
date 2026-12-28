@@ -1,6 +1,8 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn repo_root() -> PathBuf {
@@ -38,7 +40,7 @@ fn unresolved_inventory_generator_produces_table_for_all_master_items() {
     let generated_dir = unique_temp_dir("pre_v1_inventory_success");
     let output_path = generated_dir.join("inventory.md");
 
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(&root)
         .args([
             "scripts/generate_pre_v1_unresolved_inventory.sh",
@@ -125,7 +127,7 @@ fn unresolved_inventory_generator_fails_on_unmapped_item_id() {
     )
     .expect("failed to write synthetic checklist");
 
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(&root)
         .args([
             "scripts/generate_pre_v1_unresolved_inventory.sh",
@@ -160,7 +162,7 @@ fn unresolved_inventory_generator_fails_on_duplicate_item_ids() {
     )
     .expect("failed to write duplicate synthetic checklist");
 
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(&root)
         .args([
             "scripts/generate_pre_v1_unresolved_inventory.sh",

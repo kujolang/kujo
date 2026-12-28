@@ -1,5 +1,7 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::path::PathBuf;
-use std::process::Command;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -7,7 +9,7 @@ fn repo_root() -> PathBuf {
 
 #[test]
 fn release_candidate_gate_help_includes_modes() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/release_candidate_gate.sh", "--help"])
         .output()
@@ -21,7 +23,7 @@ fn release_candidate_gate_help_includes_modes() {
 
 #[test]
 fn release_candidate_gate_roadmap_only_mode_succeeds() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/release_candidate_gate.sh", "--roadmap-only"])
         .output()

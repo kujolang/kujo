@@ -1,6 +1,8 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn unique_temp_dir(prefix: &str) -> PathBuf {
@@ -25,7 +27,7 @@ fn v1_code_todo_triage_script_generates_expected_repo_artifacts() {
     let output_md = dir.join("triage.md");
     let output_csv = dir.join("triage.csv");
 
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .arg(script_path())
         .arg("--source-root")
         .arg("src")
@@ -76,7 +78,7 @@ fn v1_code_todo_triage_script_fails_strict_mode_for_unclassified_paths() {
     let output_md = dir.join("triage.md");
     let output_csv = dir.join("triage.csv");
 
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .arg(script_path())
         .arg("--source-root")
         .arg(&source_root)
@@ -103,7 +105,7 @@ fn v1_code_todo_triage_script_is_deterministic_for_repo_scan() {
     let output_csv_b = dir.join("triage_b.csv");
 
     let run_once = |output_md: &PathBuf, output_csv: &PathBuf| {
-        let output = Command::new("bash")
+        let output = bash::bash_command()
             .arg(script_path())
             .arg("--source-root")
             .arg("src")
