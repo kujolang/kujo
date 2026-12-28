@@ -133,3 +133,26 @@ graph. Exact integer `min` fixed retrieval in typed mode. Both fixes were
 verified on the VM and interpreter. Three old numeric predicate consumers
 (group, index and replay) failed under the flag. Migrate these comparisons
 before opting in. This replay uses old code and is separate from model scores.
+
+## Scripting helpers on main at 751ac779
+
+The [scored rerun](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/#agents)
+compares the typed trial above with fresh requests after the runtime changes.
+All 50 first attempts passed both fixtures and a separate recheck. The
+earlier ungraded development batch is listed separately on the dashboard.
+
+| Language | Input | Cached within input | Reasoning | Other output | Output | Input + output |
+|---|---:|---:|---:|---:|---:|---:|
+| Kujo | 444,596 | 361,472 | 737 | 1,455 | 2,192 | 446,788 |
+| Python | 443,245 | 361,344 | 794 | 1,951 | 2,745 | 445,990 |
+
+Kujo used 20.1% fewer output tokens than Python. Relative to its own prior
+run it saved 725 output tokens, but input rose by 3,386. This increased
+total usage by 2,661, triggering the total-token review in the efficiency
+gate. Both the model context and revised reference contribute to input.
+One trial cannot isolate how much each change contributed.
+
+Compatibility replays preserved all 25 passing typed submissions and all
+25 previously successful default submissions. Runtime timing uses separate
+unchanged sources. Kujo led on 24 tasks by median wall time and 24 by median
+peak RSS. Python led on primes for time and dot for memory.

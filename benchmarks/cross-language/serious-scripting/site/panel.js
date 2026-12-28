@@ -51,6 +51,30 @@ function update() {
             return `<div><small>${title}</small><b class="kujo">${pair('kujo')}</b><small>Python ${pair('python')}</small></div>`
         })
         .join('')
+    const delta = (key) =>
+        total('kujo', 'after', key) - total('python', 'after', key)
+    const output = total('python', 'after', 'agent_output')
+    const campaignDelta = (key) =>
+        total('kujo', 'after', key) - total('kujo', 'before', key)
+    const relative = output
+        ? ((100 * Math.abs(delta('agent_output'))) / output).toFixed(1) +
+          '% ' +
+          (delta('agent_output') < 0 ? 'fewer' : 'more')
+        : ''
+    $('comparison-summary').textContent =
+        (output && delta('agent_output')
+            ? 'Kujo used ' +
+              relative +
+              ' output tokens than Python in the new trial. '
+            : '') +
+        'Including input, the Kujo difference versus Python was ' +
+        signed(delta('agent_total')) +
+        ' tokens. ' +
+        'Compared with its previous run, Kujo input changed by ' +
+        signed(campaignDelta('agent_input')) +
+        ' and output by ' +
+        signed(campaignDelta('agent_output')) +
+        '.'
     const fields = [
         'first',
         'passed',
