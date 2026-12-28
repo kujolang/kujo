@@ -1,0 +1,9 @@
+---
+import {readFileSync,readdirSync} from 'node:fs'
+import {marked} from 'marked'
+export function getStaticPaths(){
+  return readdirSync('content').map(file=>({params:{slug:file.slice(0,-3)}}))
+}
+const html=marked.parse(readFileSync('content/'+Astro.params.slug+'.md','utf8'))
+---
+<!doctype html><html><body><main set:html={html}/></body></html>

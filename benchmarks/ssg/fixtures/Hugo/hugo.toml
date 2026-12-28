@@ -1,0 +1,2 @@
+baseURL = "https://example.org/"
+disableKinds = ["home","section","taxonomy","term","RSS","sitemap","404"]
