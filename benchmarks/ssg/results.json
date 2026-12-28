@@ -1,0 +1,221 @@
+{
+  "date": "2026-12-28T02:01:15.593Z",
+  "node": "v24.22.1",
+  "platform": "darwin",
+  "release": "25.6.0",
+  "cpu": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz",
+  "threads": 12,
+  "ram": 17179869184,
+  "samples": [
+    {
+      "name": "Qwik",
+      "n": 1000,
+      "round": 1,
+      "ms": 9837,
+      "bytes": 3194312
+    },
+    {
+      "name": "Hugo",
+      "n": 1000,
+      "round": 1,
+      "ms": 2064,
+      "bytes": 1436679
+    },
+    {
+      "name": "Astro",
+      "n": 1000,
+      "round": 1,
+      "ms": 6580,
+      "bytes": 1414786
+    },
+    {
+      "name": "Next",
+      "n": 1000,
+      "round": 1,
+      "ms": 21078,
+      "bytes": 4469572
+    },
+    {
+      "name": "Eleventy",
+      "n": 1000,
+      "round": 1,
+      "ms": 2385,
+      "bytes": 1414786
+    },
+    {
+      "name": "Astro",
+      "n": 1000,
+      "round": 2,
+      "ms": 6092,
+      "bytes": 1414786
+    },
+    {
+      "name": "Next",
+      "n": 1000,
+      "round": 2,
+      "ms": 17304,
+      "bytes": 4469572
+    },
+    {
+      "name": "Eleventy",
+      "n": 1000,
+      "round": 2,
+      "ms": 2455,
+      "bytes": 1414786
+    },
+    {
+      "name": "Qwik",
+      "n": 1000,
+      "round": 2,
+      "ms": 9877,
+      "bytes": 3194314
+    },
+    {
+      "name": "Hugo",
+      "n": 1000,
+      "round": 2,
+      "ms": 1882,
+      "bytes": 1436679
+    },
+    {
+      "name": "Eleventy",
+      "n": 1000,
+      "round": 3,
+      "ms": 2196,
+      "bytes": 1414786
+    },
+    {
+      "name": "Qwik",
+      "n": 1000,
+      "round": 3,
+      "ms": 8297,
+      "bytes": 3194270
+    },
+    {
+      "name": "Hugo",
+      "n": 1000,
+      "round": 3,
+      "ms": 1424,
+      "bytes": 1436679
+    },
+    {
+      "name": "Astro",
+      "n": 1000,
+      "round": 3,
+      "ms": 5876,
+      "bytes": 1414786
+    },
+    {
+      "name": "Next",
+      "n": 1000,
+      "round": 3,
+      "ms": 18643,
+      "bytes": 4469572
+    },
+    {
+      "name": "Qwik",
+      "n": 10000,
+      "round": 1,
+      "ms": 33754,
+      "bytes": 31962902
+    },
+    {
+      "name": "Hugo",
+      "n": 10000,
+      "round": 1,
+      "ms": 6357,
+      "bytes": 14396682
+    },
+    {
+      "name": "Astro",
+      "n": 10000,
+      "round": 1,
+      "ms": 25796,
+      "bytes": 14167788
+    },
+    {
+      "name": "Next",
+      "n": 10000,
+      "round": 1,
+      "ms": 31870,
+      "bytes": 44735576
+    },
+    {
+      "name": "Eleventy",
+      "n": 10000,
+      "round": 1,
+      "ms": 24248,
+      "bytes": 14167788
+    },
+    {
+      "name": "Astro",
+      "n": 10000,
+      "round": 2,
+      "ms": 29402,
+      "bytes": 14167788
+    },
+    {
+      "name": "Next",
+      "n": 10000,
+      "round": 2,
+      "ms": 47913,
+      "bytes": 44735576
+    },
+    {
+      "name": "Eleventy",
+      "n": 10000,
+      "round": 2,
+      "ms": 38376,
+      "bytes": 14167788
+    },
+    {
+      "name": "Qwik",
+      "n": 10000,
+      "round": 2,
+      "ms": 36533,
+      "bytes": 31962798
+    },
+    {
+      "name": "Hugo",
+      "n": 10000,
+      "round": 2,
+      "ms": 7779,
+      "bytes": 14396682
+    },
+    {
+      "name": "Eleventy",
+      "n": 10000,
+      "round": 3,
+      "ms": 26426,
+      "bytes": 14167788
+    },
+    {
+      "name": "Qwik",
+      "n": 10000,
+      "round": 3,
+      "ms": 34032,
+      "bytes": 31962650
+    },
+    {
+      "name": "Hugo",
+      "n": 10000,
+      "round": 3,
+      "ms": 6593,
+      "bytes": 14396682
+    },
+    {
+      "name": "Astro",
+      "n": 10000,
+      "round": 3,
+      "ms": 27639,
+      "bytes": 14167788
+    },
+    {
+      "name": "Next",
+      "n": 10000,
+      "round": 3,
+      "ms": 32658,
+      "bytes": 44735576
+    }
+  ]
+}

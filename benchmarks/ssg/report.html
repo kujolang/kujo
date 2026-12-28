@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Static build trials · Qwik and peers</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            margin: auto;
+            overflow-wrap: anywhere;
+            max-width: 1100px;
+            padding: 4vw 3vw 7vw;
+            color: #172b33;
+            background: #faf9f5;
+            font: 16px/1.5 system-ui;
+        }
+        h1,
+        h2,
+        p {
+            margin: 0 0 0.6em;
+        }
+        h1 {
+            font-size: clamp(34px, 5vw, 62px);
+            letter-spacing: -0.05em;
+            line-height: 1.08;
+        }
+        h2 {
+            margin-top: 2em;
+            letter-spacing: -0.03em;
+        }
+        small,
+        .meta,
+        summary {
+            color: #50616a;
+        }
+        small {
+            display: block;
+            font-size: 13px;
+            font-weight: 400;
+        }
+        .kicker {
+            font: bold 13px monospace;
+            letter-spacing: 0.14em;
+            color: #00675d;
+        }
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin: 24px 0;
+        }
+        article {
+            background: #142f39;
+            color: white;
+            border-radius: 10px;
+            padding: 18px;
+            border-top: 6px solid var(--metal);
+        }
+        article strong {
+            display: block;
+            font-size: clamp(20px, 3vw, 32px);
+        }
+        article b {
+            color: var(--metal);
+            letter-spacing: 0.1em;
+            font-size: 12px;
+        }
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        input {
+            accent-color: #00675d;
+            vertical-align: middle;
+        }
+        input[type="range"] {
+            width: 200px;
+        }
+        button {
+            padding: 7px 14px;
+            background: white;
+            border: 1px solid #8b9a9a;
+            border-radius: 6px;
+            color: inherit;
+            cursor: pointer;
+        }
+        .wrap {
+            overflow: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            background: white;
+        }
+        th,
+        td {
+            text-align: right;
+            border-bottom: 1px solid #d9dfde;
+            padding: 9px 12px;
+        }
+        th:first-child,
+        td:first-child {
+            text-align: left;
+            position: sticky;
+            left: 0;
+            background: inherit;
+        }
+        thead tr,
+        .section {
+            background: #e6ecea;
+        }
+        tbody tr {
+            background: white;
+        }
+        tr.focus {
+            background: #def3ef;
+        }
+        #matrix td {
+            text-align: center;
+            font-weight: 700;
+        }
+        #matrix thead th:not(:first-child) {
+            text-align: center;
+        }
+        .yes,
+        a {
+            color: #00675d;
+        }
+        .no {
+            color: #a34630;
+        }
+        sup {
+            font-size: 10px;
+        }
+        summary {
+            cursor: pointer;
+        }
+        details {
+            margin: 18px 0;
+        }
+        .bar {
+            background: linear-gradient(
+                90deg,
+                #d9eaea var(--w),
+                transparent var(--w)
+            );
+        }
+        @media (max-width: 620px) {
+            .cards {
+                gap: 4px;
+            }
+            article {
+                padding: 8px;
+                font-size: 13px;
+            }
+            td,
+            th {
+                padding: 8px;
+                font-size: 14px;
+            }
+            #matrix th:first-child {
+                white-space: normal;
+                min-width: 155px;
+            }
+        }
+        @media print {
+            body {
+                padding: 0;
+                font-size: 11px;
+            }
+            .wrap {
+                overflow: visible;
+            }
+            article {
+                color: black;
+            }
+            h2 {
+                break-after: avoid;
+            }
+            tr {
+                break-inside: avoid;
+            }
+        }
+
+        #matrix button {
+            padding: 3px 12px;
+            font-size: 16px;
+            font-weight: bold;
+            border-color: transparent;
+            background: transparent;
+        }
+        #matrix button:hover {
+            border-color: #00675d;
+        }
+        #matrix button.changed {
+            background: #fff1ba;
+            border-color: #aa792a;
+        }
+        #matrix tr:has(input:not(:checked)) {
+            background: #f2f2f2;
+            color: #5f696d;
+        }
+        #matrix th {
+            font-weight: 500;
+        }
+        #matrix tr.section th {
+            font-weight: 700;
+        }
+        #summary {
+            margin-top: 12px;
+        }
+        #compare {
+            font-weight: 600;
+            color: #00675d;
+        }
+    </style>
+    <body>
+        <p class="kicker">STATIC SITE GENERATORS &nbsp; · &nbsp; 01</p>
+        <h1>Static build trials</h1>
+        <p id="host" class="meta"></p>
+        <p>
+            Five generators. Two sizes. Three clean builds per size. Every
+            expected article checked.
+        </p>
+        <div class="cards" id="podium" aria-live="polite"></div>
+        <div class="controls">
+            <label
+                >Speed
+                <input type="range" id="weight" min="0" max="100" value="50"
+            /></label>
+            <b id="split"></b><button id="reset">Reset grading</button>
+        </div>
+        <p id="summary"></p>
+        <div class="wrap"><table id="scores"></table></div>
+        <details open>
+            <summary>How grades work</summary>
+            <p>
+                Each size gets half the speed weight. Fastest median earns 100,
+                then each doubling costs 15 points, down to zero. Features earn
+                the percentage of selected checks supported. Adjust the slider
+                or uncheck criteria below. With no checks selected, only speed
+                counts. Changes last until reload.
+            </p>
+            <p>
+                A ≥ 90 · B ≥ 80 · C ≥ 70 · D ≥ 60 · F below 60. Rank uses
+                unrounded points, then lower 10k time, then 1k. These are
+                relative grades for this workload.
+            </p>
+        </details>
+        <h2>Clean build speed</h2>
+        <p id="compare"></p>
+        <p>
+            Seconds, lower is better. Bars compare medians within each size.
+            Throughput uses the 10k median. Growth shows the time multiplier for
+            ten times the content.
+        </p>
+        <div class="wrap"><table id="speed"></table></div>
+        <details>
+            <summary>All 30 timings and HTML volume</summary>
+            <div class="wrap"><table id="raw"></table></div>
+            <p>
+                HTML volume sums the article documents only. It excludes
+                scripts, data files, styles and other assets.
+            </p>
+        </details>
+        <h2>Publishing features</h2>
+        <p>
+            ✓ built in &nbsp; ✓<sup>+</sup> official integration &nbsp; ✕ needs
+            custom work, third-party support or lacks a verified first-party
+            path. Both checks earn full credit. Uncheck a criterion to exclude
+            it for everyone. Click a check or cross to change one grade. Gold
+            outlines mark your edits. Reset grading restores the review.
+        </p>
+        <p class="meta">
+            Documentation review across each product, including Next.js App
+            Router. Only the first group was tested in every build. An ✕ does
+            not imply a feature is impossible.
+        </p>
+        <div class="wrap"><table id="matrix"></table></div>
+        <h2>What the clock includes</h2>
+        <p>
+            Every site starts in a fresh project directory with identical
+            Markdown files. Each article has a unique heading, eight paragraphs
+            with bold text and a link, and a list with a unique final marker.
+            Timing covers the production CLI through exit, including bundling
+            and export. Installation, fixture writing and validation are
+            excluded. OS caches remain warm. Build order rotates each round.
+        </p>
+        <p>
+            Hugo and Eleventy render Markdown directly. Astro, Qwik City and
+            Next.js Pages Router use dynamic routes and Marked. Qwik includes
+            client and SSR builds with the static adapter.
+            <span id="optimizer"></span> Next uses Webpack with static export.
+            Default worker counts and incidental output differ, including Qwik’s
+            sitemap. Hugo’s extra output kinds are disabled. These measurements
+            cover article generation, not feature-complete blogs, incremental
+            edits, browser speed or remote server performance.
+        </p>
+        <h2>Evidence and versions</h2>
+        <p>
+            Next.js and Eleventy appear in the
+            <a href="https://runacap.com/data/ssg-index/">Runa SSG index</a>.
+            They add a React framework and a content-first generator. Popularity
+            earns no points.
+        </p>
+        <ul id="sources"></ul>
+        <p class="meta">
+            See results.json for machine-readable samples and README.md for
+            reproduction.
+        </p>
+        <script id="results" type="application/json">{"date":"2026-12-28T02:01:15.593Z","node":"v24.22.1","platform":"darwin","release":"25.6.0","cpu":"Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz","threads":12,"ram":17179869184,"samples":[{"name":"Qwik","n":1000,"round":1,"ms":9837,"bytes":3194312},{"name":"Hugo","n":1000,"round":1,"ms":2064,"bytes":1436679},{"name":"Astro","n":1000,"round":1,"ms":6580,"bytes":1414786},{"name":"Next","n":1000,"round":1,"ms":21078,"bytes":4469572},{"name":"Eleventy","n":1000,"round":1,"ms":2385,"bytes":1414786},{"name":"Astro","n":1000,"round":2,"ms":6092,"bytes":1414786},{"name":"Next","n":1000,"round":2,"ms":17304,"bytes":4469572},{"name":"Eleventy","n":1000,"round":2,"ms":2455,"bytes":1414786},{"name":"Qwik","n":1000,"round":2,"ms":9877,"bytes":3194314},{"name":"Hugo","n":1000,"round":2,"ms":1882,"bytes":1436679},{"name":"Eleventy","n":1000,"round":3,"ms":2196,"bytes":1414786},{"name":"Qwik","n":1000,"round":3,"ms":8297,"bytes":3194270},{"name":"Hugo","n":1000,"round":3,"ms":1424,"bytes":1436679},{"name":"Astro","n":1000,"round":3,"ms":5876,"bytes":1414786},{"name":"Next","n":1000,"round":3,"ms":18643,"bytes":4469572},{"name":"Qwik","n":10000,"round":1,"ms":33754,"bytes":31962902},{"name":"Hugo","n":10000,"round":1,"ms":6357,"bytes":14396682},{"name":"Astro","n":10000,"round":1,"ms":25796,"bytes":14167788},{"name":"Next","n":10000,"round":1,"ms":31870,"bytes":44735576},{"name":"Eleventy","n":10000,"round":1,"ms":24248,"bytes":14167788},{"name":"Astro","n":10000,"round":2,"ms":29402,"bytes":14167788},{"name":"Next","n":10000,"round":2,"ms":47913,"bytes":44735576},{"name":"Eleventy","n":10000,"round":2,"ms":38376,"bytes":14167788},{"name":"Qwik","n":10000,"round":2,"ms":36533,"bytes":31962798},{"name":"Hugo","n":10000,"round":2,"ms":7779,"bytes":14396682},{"name":"Eleventy","n":10000,"round":3,"ms":26426,"bytes":14167788},{"name":"Qwik","n":10000,"round":3,"ms":34032,"bytes":31962650},{"name":"Hugo","n":10000,"round":3,"ms":6593,"bytes":14396682},{"name":"Astro","n":10000,"round":3,"ms":27639,"bytes":14167788},{"name":"Next","n":10000,"round":3,"ms":32658,"bytes":44735576}]}</script>
+        <script>
+            const $ = (id) => document.getElementById(id);
+            const data = JSON.parse($("results").textContent);
+            if (data.platform === "darwin" && data.cpu.includes("Intel"))
+                $("optimizer").textContent =
+                    "Qwik 1.20.5 uses the WebAssembly optimizer fallback on Intel Macs.";
+            const names = ["Qwik", "Hugo", "Astro", "Next.js", "Eleventy"];
+            $("host").textContent =
+                data.date.slice(0, 10) +
+                " UTC · " +
+                data.cpu +
+                " · " +
+                data.threads +
+                " threads · " +
+                data.ram / 2 ** 30 +
+                " GiB · " +
+                data.platform +
+                " " +
+                data.release +
+                " · Node " +
+                data.node;
+            const table = (id, headers, rows) => {
+                $(id).innerHTML =
+                    "<thead><tr>" +
+                    headers.map((h) => "<th>" + h + "</th>").join("") +
+                    "</tr></thead><tbody>" +
+                    rows.join("") +
+                    "</tbody>";
+            };
+            const row = (label, values) =>
+                '<tr class="' +
+                (label === "Qwik" ? "focus" : "") +
+                '"><th>' +
+                label +
+                "</th>" +
+                values.map((v) => "<td>" + v + "</td>").join("") +
+                "</tr>";
+            const raw = [];
+            const stats = names.map((name, i) => {
+                const times = [1000, 10000].map((n) => {
+                    const samples = data.samples.filter(
+                        (s) => s.n === n && s.name === name.replace(".js", ""),
+                    );
+                    const values = samples.map((s) => s.ms / 1000);
+                    raw.push(
+                        row(name, [
+                            n,
+                            ...values.map((v) => v.toFixed(3)),
+                            (
+                                samples.reduce((a, s) => a + s.bytes, 0) / 3e6
+                            ).toFixed(2),
+                        ]),
+                    );
+                    return values.sort((a, b) => a - b)[1];
+                });
+                return { name, i, times };
+            });
+            table(
+                "raw",
+                ["Generator", "Pages", "Run 1", "Run 2", "Run 3", "Mean MB"],
+                raw,
+            );
+            const min = [0, 1].map((j) =>
+                Math.min(...stats.map((s) => s.times[j])),
+            );
+            const max = [0, 1].map((j) =>
+                Math.max(...stats.map((s) => s.times[j])),
+            );
+            for (const s of stats)
+                s.speed = s.times.reduce(
+                    (a, t, j) =>
+                        a + Math.max(0, 100 - 15 * Math.log2(t / min[j])) / 2,
+                    0,
+                );
+            table(
+                "speed",
+                [
+                    "Generator",
+                    "1k median",
+                    "10k median",
+                    "Pages/s",
+                    "Growth",
+                    "10k vs Qwik¹",
+                ],
+                [...stats]
+                    .sort((a, b) => a.times[1] - b.times[1])
+                    .map(({ name, times: [x, y] }) =>
+                        row(name, [
+                            ...[x, y].map(
+                                (t, j) =>
+                                    '<div class="bar" style="--w:' +
+                                    (100 * t) / max[j] +
+                                    '%">' +
+                                    t.toFixed(3) +
+                                    " s</div>",
+                            ),
+                            Math.round(10000 / y),
+                            (y / x).toFixed(2) + "×",
+                            (y / stats[0].times[1]).toFixed(2) + "×",
+                        ]),
+                    ),
+            );
+            $("speed").insertAdjacentHTML(
+                "afterend",
+                "<small>¹ Generator time divided by Qwik time. Below 1× means faster than Qwik.</small>",
+            );
+            const groups = {
+                "Verified output": [
+                    ["Standalone article HTML", "yyyyy"],
+                    ["Markdown headings, lists and links", "yyyyy"],
+                    ["Directory URLs with index.html", "yyyyy"],
+                ],
+                "Editorial workflow": [
+                    ["Markdown file routes", "yyy+y"],
+                    ["YAML front matter", "yyy-y"],
+                    ["MDX pages", "y-++-"],
+                    ["Named content collections", "-yy-y"],
+                    ["Content schema validation hook", "--y-y"],
+                    ["Draft exclusion flag", "-y---"],
+                    ["Tag or taxonomy grouping", "-y--y"],
+                    ["Automatic taxonomy archive routes", "-y---"],
+                    ["Pagination helper", "-yy-y"],
+                ],
+                "Discovery and delivery": [
+                    ["RSS generator", "-y+-+"],
+                    ["Sitemap API or generator", "yy+y-"],
+                    ["Dedicated robots.txt API", "-y-y-"],
+                    ["Per-page alias redirects from metadata", "-y---"],
+                    ["Locale-aware routing for static sites", "-yy-+"],
+                    ["Build-time image resizing", "yyy-+"],
+                    ["Syntax highlighting for Markdown", "-yy-+"],
+                ],
+                "Site architecture": [
+                    ["Shared layouts or templates", "yyyyy"],
+                    ["Plain pages ship without client JS", "-yy-y"],
+                    ["Managed interactive components", "y-yy-"],
+                    ["Resumable component state", "y----"],
+                    ["Optional server-rendered routes outside export", "y-yy-"],
+                ],
+            };
+            const checks = [];
+            const rows = [];
+            for (const [group, features] of Object.entries(groups)) {
+                rows.push(
+                    '<tr class="section"><th colspan="6">' +
+                        group +
+                        "</th></tr>",
+                );
+                for (const [label, bits] of features) {
+                    checks.push([...bits]);
+                    rows.push(
+                        row(
+                            '<label><input type="checkbox" checked> ' +
+                                label +
+                                "</label>",
+
+                            [...bits].map(
+                                (bit, i) =>
+                                    '<button data-index="' +
+                                    (checks.length - 1) +
+                                    '" data-col="' +
+                                    i +
+                                    '" data-original="' +
+                                    bit +
+                                    '" aria-label="' +
+                                    names[i] +
+                                    " · " +
+                                    label +
+                                    '"></button>',
+                            ),
+                        ),
+                    );
+                }
+            }
+            table("matrix", ["Criterion", ...names], rows);
+            const boxes = [...document.querySelectorAll("#matrix input")];
+
+            const cells = [...document.querySelectorAll("#matrix button")];
+            function paint(cell) {
+                const { index, col, original } = cell.dataset;
+                const bit = checks[index][col];
+                cell.className =
+                    (bit === "-" ? "no" : "yes") +
+                    (bit === original ? "" : " changed");
+                cell.setAttribute("aria-pressed", bit !== "-");
+                cell.innerHTML =
+                    bit === "-" ? "✕" : bit === "+" ? "✓<sup>+</sup>" : "✓";
+            }
+            cells.forEach((cell) => {
+                paint(cell);
+                cell.onclick = () => {
+                    const { index, col, original } = cell.dataset;
+                    checks[index][col] =
+                        checks[index][col] === "-"
+                            ? original === "-"
+                                ? "y"
+                                : original
+                            : "-";
+                    paint(cell);
+                    update();
+                };
+            });
+            $("compare").textContent = stats[0].times
+                .map((t, j) => {
+                    const rank = 1 + stats.filter((s) => s.times[j] < t).length;
+                    return (
+                        "At " +
+                        (j ? "10k" : "1k") +
+                        ", Qwik ranks " +
+                        rank +
+                        " of 5 at " +
+                        t.toFixed(3) +
+                        " s (" +
+                        (t / min[j]).toFixed(2) +
+                        "× the fastest time)."
+                    );
+                })
+                .join(" ");
+            function update() {
+                const active = checks.filter((_, i) => boxes[i].checked);
+                const w = active.length ? Number($("weight").value) : 100;
+                $("split").textContent =
+                    w + "% speed · " + (100 - w) + "% features";
+                const ranked = stats
+                    .map((s) => {
+                        const count = active.filter(
+                            (bits) => bits[s.i] !== "-",
+                        ).length;
+                        const score =
+                            (s.speed * w +
+                                ((100 - w) * 100 * count) /
+                                    (active.length || 1)) /
+                            100;
+                        const grade =
+                            score >= 90
+                                ? "A"
+                                : score >= 80
+                                  ? "B"
+                                  : score >= 70
+                                    ? "C"
+                                    : score >= 60
+                                      ? "D"
+                                      : "F";
+                        return { ...s, count, score, grade };
+                    })
+                    .sort(
+                        (a, b) =>
+                            b.score - a.score ||
+                            a.times[1] - b.times[1] ||
+                            a.times[0] - b.times[0],
+                    );
+                $("podium").innerHTML = ranked
+                    .slice(0, 3)
+                    .map(
+                        (s, i) =>
+                            '<article style="--metal:' +
+                            ["#ffcf66", "#d3dfe6", "#f6ac79"][i] +
+                            '"><b>' +
+                            ["GOLD", "SILVER", "BRONZE"][i] +
+                            "</b><strong>" +
+                            s.name +
+                            "</strong>" +
+                            s.score.toFixed(1) +
+                            " / 100 · " +
+                            s.grade +
+                            "</article>",
+                    )
+                    .join("");
+                $("summary").textContent =
+                    "Qwik ranks " +
+                    (ranked.findIndex((s) => s.i === 0) + 1) +
+                    " of 5 with " +
+                    active.length +
+                    " criteria selected.";
+                table(
+                    "scores",
+                    [
+                        "Generator",
+                        "Rank",
+                        "Speed / 100",
+                        "Checks",
+                        "Points",
+                        "Grade",
+                    ],
+                    ranked.map((s, i) =>
+                        row(s.name, [
+                            i + 1,
+                            s.speed.toFixed(1),
+                            s.count + " / " + active.length,
+                            s.score.toFixed(1),
+                            s.grade,
+                        ]),
+                    ),
+                );
+            }
+            $("weight").oninput = update;
+            $("matrix").onchange = update;
+            $("reset").onclick = () => {
+                boxes.forEach((b) => (b.checked = true));
+                cells.forEach((cell) => {
+                    const { index, col, original } = cell.dataset;
+                    checks[index][col] = original;
+                    paint(cell);
+                });
+                $("weight").value = 50;
+                update();
+            };
+            update();
+            const refs = [
+                [
+                    "Qwik City 1.20.5",
+                    "https://qwik.dev/docs/",
+                    {
+                        "Static adapter": "deployments/static",
+                        Sitemap: "advanced/sitemaps",
+                        MDX: "guides/mdx",
+                        Images: "integrations/image-optimization",
+                        Resumability: "concepts/resumable",
+                        Routes: "routing",
+                    },
+                ],
+                [
+                    "Hugo 0.173.2",
+                    "https://gohugo.io/",
+                    {
+                        RSS: "templates/rss",
+                        Sitemap: "templates/sitemap",
+                        Robots: "templates/robots",
+                        Taxonomies: "content-management/taxonomies",
+                        Pagination: "templates/pagination",
+                        "Front matter": "content-management/front-matter",
+                        Images: "content-management/image-processing",
+                        Aliases: "content-management/urls",
+                        Locales: "content-management/multilingual",
+                        Code: "content-management/syntax-highlighting",
+                    },
+                ],
+                [
+                    "Astro 7.5.3",
+                    "https://docs.astro.build/en/",
+                    {
+                        RSS: "recipes/rss",
+                        Sitemap: "guides/integrations-guide/sitemap",
+                        Collections: "guides/content-collections",
+                        Routing: "guides/routing",
+                        Images: "guides/images",
+                        Markdown: "guides/markdown-content",
+                        Locales: "guides/internationalization",
+                        MDX: "guides/integrations-guide/mdx",
+                    },
+                ],
+                [
+                    "Next.js 16.5.3",
+                    "https://nextjs.org/docs/",
+                    {
+                        "Export limits": "pages/guides/static-exports",
+                        MDX: "app/guides/mdx",
+                        Sitemap:
+                            "app/api-reference/file-conventions/metadata/sitemap",
+                        Robots: "app/api-reference/file-conventions/metadata/robots",
+                    },
+                ],
+                [
+                    "Eleventy 3.2.0",
+                    "https://www.11ty.dev/docs/",
+                    {
+                        RSS: "plugins/rss",
+                        Tags: "collections",
+                        Validation: "data-validate",
+                        Pagination: "pagination",
+                        Images: "plugins/image",
+                        "Front matter": "data-frontmatter",
+                        Locales: "plugins/i18n",
+                        Code: "plugins/syntaxhighlight",
+                    },
+                ],
+            ];
+            $("sources").innerHTML = refs
+                .map(
+                    ([name, base, links]) =>
+                        "<li><b>" +
+                        name +
+                        "</b> · " +
+                        Object.entries(links)
+                            .map(
+                                ([label, path]) =>
+                                    '<a href="' +
+                                    base +
+                                    path +
+                                    (name.startsWith("Next") ? "" : "/") +
+                                    '">' +
+                                    label +
+                                    "</a>",
+                            )
+                            .join(" · ") +
+                        "</li>",
+                )
+                .join("");
+        </script>
+    </body>
+</html>
