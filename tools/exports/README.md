@@ -1281,6 +1281,12 @@ signed decimal values separated by commas. For example,
 `exchange32:0:3,5` accepts selector 3 or 5 and ignores 4. The generator
 validates each value as an i32 before emitting the match.
 
+An optional last field lists output-only selectors. With
+`exchange32:0:3:5,7`, selector 3 exchanges an integer as above. Selectors
+5 and 7 pass null to Kujo and may store a returned integer without reading
+the caller’s buffer. Other selectors leave it untouched. A null result or
+pointer skips the store. The two lists must be disjoint.
+
 ### Synchronous visitor lifetime
 
 Use `named_predicate` and `tagged_object` after an initial handle in a

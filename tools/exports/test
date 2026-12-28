@@ -19,6 +19,11 @@ if test "${1:-}" = --dynamic-only; then
     rm "$d/standalone"
     cp counter.kujo "$d/program.kujo"
     rustc --edition=2021 generate.rs -o "$d/generate"
+    for tags in 3 5,5 2147483648 bad; do
+        sed "s/exchange32:0:3:5,7/exchange32:0:3:$tags/" counter.kujo >"$d/rejected.kujo"
+        if "$d/generate" "$d/rejected.kujo" >/dev/null 2>"$d/error"; then exit 1; fi
+        grep -Eq "overlapping selectors|write-only selector" "$d/error"
+    done
     if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
     "$d/generate" "$d/program.kujo" >"$d/lib.rs"
     "$d/generate" "$d/program.kujo" --variadic >"$d/variadic.c"
@@ -1351,6 +1356,7 @@ int main(void) {
         paint_release(v);
         assert(paint_total()==before);
         extern int paint_palette_bytes(int,int*,void**);
+        extern int paint_level(int,int*);
         extern int paint_swatches(int,int*,const void*,int,const char*,int);
         extern int paint_send(void*,int(*)(void*,const void*,int),void*);
         int calls=0;
@@ -1423,6 +1429,13 @@ int main(void) {
         assert(paint_tint_packet(&visits,choose_label,&sample,&size)==-12 && visits==6);
         assert(size==3 && sample && !memcmp(sample,(unsigned char[]){5,0,8},3));
         paint_release(sample);
+        int level = 8;
+        assert(!paint_level(3,&level) && level==9);
+        assert(!paint_level(7,&level) && level==9);
+        assert(!paint_level(4,&level) && level==9);
+        assert(!paint_level(5,&level) && level==83);
+        assert(!paint_level(3,NULL) && !paint_level(5,NULL));
+        assert(!paint_level(4,(int *)(uintptr_t)1));
         int sw=4;
         const unsigned char colors[]={1,0,3};
         assert(!paint_swatches(3,&sw,colors,3,"a\0b",3) && sw==7);

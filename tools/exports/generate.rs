@@ -979,13 +979,22 @@ macro_rules! export_state {
                     let (slot, tag) = token[11..].split_once(':').expect("exchange selector");
                     let slot = slot.parse::<usize>().expect("selector index");
                     assert!(slot < i && arguments[slot] == "i32");
-                    let tags = tag.split(',').map(|s| {
+                    let (tag, write_only) = tag.split_once(':').map_or((tag, None), |(r, w)| (r, Some(w)));
+                    let mut tags = tag.split(',').map(|s| {
                         s.parse::<i32>().expect("selector value").to_string()
                     }).collect::<Vec<_>>().join("|");
                     let index = outputs.len();
                     outputs.push(arg.clone());
                     layout.push('o');
                     inputs.push(format!("if matches!(a{slot},{tags}) && !{arg}.is_null() {{Value::Int(i64::from(unsafe {{ {arg}.read_unaligned() }}))}} else {{Value::Null}}"));
+                    if let Some(extra) = write_only {
+                        for value in extra.split(',') {
+                            let value = value.parse::<i32>().expect("write-only selector").to_string();
+                            assert!(!tags.split('|').any(|v| v == value), "overlapping selectors");
+                            tags.push('|');
+                            tags.push_str(&value);
+                        }
+                    }
                     store += &format!("if matches!(a{slot},{tags}) && !{arg}.is_null() && values[{index}] != i64::MIN {{unsafe {{ {arg}.write_unaligned(values[{index}] as i32); }} }}");
                     "*mut i32"
                 }

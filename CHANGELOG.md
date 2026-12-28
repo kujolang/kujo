@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Native exports can declare output-only selectors alongside bidirectional integer selectors without reading uninitialized caller storage.
 - Added exact-range shared lock groups and non-mutating conflict queries to retained files on Linux and macOS. The Rust FileHandle payload now wraps the file with its group memberships.
 - The native export generator indexes Kujo declarations once per input when validating entry points, guards and continuations.
 - Linked record exports support a signed integer method with owner checks via `step@N`.

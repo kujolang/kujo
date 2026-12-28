@@ -1248,3 +1248,11 @@ export func palette_drop(state,handle,phase) {
     if phase==2 {return [phase,8]}
     return [phase,0]
 }
+
+// @abi paint_level -71 i32 exchange32:0:3:5,7
+export func paint_level(state,tag,level) {
+    if tag==3 && level!=null {return [state,0,level+1]}
+    if level!=null {return [state,9,null]}
+    if tag==7 {return [state,0,null]}
+    return [state,0,83]
+}
