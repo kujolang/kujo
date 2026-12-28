@@ -1,4 +1,4 @@
-//! Linux drivers/net probe. Counts mandatory-literal candidates, never search results.
+//! Linux drivers/net probe. Measures transfer or mandatory-literal filtering, never search results.
 #![forbid(unsafe_code)]
 
 #[cfg(target_os = "linux")]
@@ -73,19 +73,49 @@ mod linux {
         }
     }
 
+    // Only for the transfer control. A nonzero short send cannot establish EOF.
+    fn transfer(file: &File, sink: &File) -> usize {
+        let mut offset = 0;
+        loop {
+            match rustix::fs::sendfile(sink, file, Some(&mut offset), BLOCK) {
+                Ok(0) => return offset.try_into().unwrap(),
+                Ok(_) | Err(rustix::io::Errno::INTR) => {}
+                Err(error) => panic!("sendfile failed: {error}"),
+            }
+        }
+    }
+
+    fn check_transfer() {
+        use std::io::{Seek, Write};
+
+        let mut source = tempfile::tempfile().unwrap();
+        let sink = File::options().write(true).open("/dev/null").unwrap();
+        assert_eq!(transfer(&source, &sink), 0);
+        source.write_all(&vec![b'x'; BLOCK + 17]).unwrap();
+        source.rewind().unwrap();
+        assert_eq!(transfer(&source, &sink), BLOCK + 17);
+        assert_eq!(source.stream_position().unwrap(), 0);
+    }
+
     pub fn run() {
         let args: Vec<_> = std::env::args_os().skip(1).filter(|a| a != "--bench").collect();
         if args.is_empty() || (args.len() == 1 && args[0] == "--check") {
             check_boundaries();
+            check_transfer();
             return;
         }
         assert_eq!(args.len(), 4, "ROOT NEEDLE JOBS POLICY");
         let root = PathBuf::from(&args[0]).canonicalize().unwrap();
         let needle = args[1].as_bytes();
-        assert!(matches!(needle, b"TODO" | b"_SUSPEND"));
         let jobs: usize = args[2].to_str().unwrap().parse().unwrap();
         let policy = args[3].to_str().unwrap();
-        assert!(matches!(policy, "buffer" | "stream" | "stripe" | "pin" | "steal"));
+        let transfer_only = matches!(policy, "read" | "sendfile");
+        if transfer_only {
+            assert_eq!(needle, b"-", "use - instead of a needle for transfer controls");
+        } else {
+            assert!(matches!(needle, b"TODO" | b"_SUSPEND"));
+            assert!(matches!(policy, "buffer" | "stream" | "stripe" | "pin" | "steal"));
+        }
         let allowed = sched_getaffinity(None).unwrap();
         let cpus: Vec<_> = (0..CpuSet::MAX_CPU).filter(|&i| allowed.is_set(i)).collect();
         assert!((1..=cpus.len()).contains(&jobs));
@@ -109,6 +139,8 @@ mod linux {
                 mask.set(cpus[id]);
                 sched_setaffinity(None, &mask).unwrap();
             }
+            let sink = (policy == "sendfile")
+                .then(|| File::options().write(true).open("/dev/null").unwrap());
             let finder = Finder::new(needle);
             let mut buf = vec![0; BLOCK];
             let mut all = Vec::new();
@@ -139,6 +171,11 @@ mod linux {
                         FileType::RegularFile
                     );
                     let mut file = File::from(fd);
+                    if let Some(sink) = &sink {
+                        totals[0] += 1;
+                        totals[1] += transfer(&file, sink);
+                        continue;
+                    }
                     let mut probe = Probe::default();
                     all.clear();
                     loop {
@@ -153,7 +190,7 @@ mod linux {
                         if policy == "buffer" {
                             assert!(all.len() + n <= 16 * 1024 * 1024);
                             all.extend_from_slice(&buf[..n]);
-                        } else {
+                        } else if !transfer_only {
                             probe.feed(&finder, &buf[..n]);
                         }
                     }
@@ -192,7 +229,12 @@ mod linux {
                 }
             }
         });
-        assert_eq!(sum, [6255, 151880057, if needle == b"TODO" { 398 } else { 198 }]);
+        assert_eq!(&sum[..2], &[6255, 151880057]);
+        if transfer_only {
+            println!("{} {} -", sum[0], sum[1]);
+            return;
+        }
+        assert_eq!(sum[2], if needle == b"TODO" { 398 } else { 198 });
         println!("{} {} {}", sum[0], sum[1], sum[2]);
     }
 }
