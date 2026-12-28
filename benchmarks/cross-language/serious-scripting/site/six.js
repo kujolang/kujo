@@ -43,7 +43,53 @@ const row = (cells, tag = 'td') =>
 const head = (cells) => row(cells, 'th')
 const bar = (lang, v, max) =>
     `<div class="bar"><i style="background:${colors[lang]};width:${(100 * v) / Math.max(max, 0.001)}%"></i></div>`
-function show({ rows, manifest, before, replays, control, archive }) {
+function show({
+    rows,
+    manifest,
+    before,
+    replays,
+    control,
+    archive,
+    signatures,
+}) {
+    if (signatures) {
+        $('signatures').hidden = false
+        const columns = [
+            'first',
+            'passed',
+            'retries',
+            'agent_output',
+            'agent_total',
+        ]
+        $('signatureTable').innerHTML =
+            head([
+                'Language',
+                'First',
+                'Solved',
+                'Retries',
+                'Output',
+                'Total',
+                'Dot attempts',
+            ]) +
+            langs
+                .map((l) => {
+                    const select = (source) =>
+                        source.filter((r) => r.language === l)
+                    const value = (source, k) =>
+                        fmt(select(source).reduce((n, r) => n + r[k], 0))
+                    const dot = (source) =>
+                        select(source).find((r) => r.task === 'dot').attempts
+                    return row([
+                        title(l),
+                        ...columns.map(
+                            (k) =>
+                                value(rows, k) + ' → ' + value(signatures, k),
+                        ),
+                        dot(rows) + ' → ' + dot(signatures),
+                    ])
+                })
+                .join('')
+    }
     if (archive === 'six-five') $('archive').href = '../six-five/'
     if (control) {
         $('driver').hidden = false
@@ -137,6 +183,7 @@ function show({ rows, manifest, before, replays, control, archive }) {
         ...(before ? ['progress'] : []),
         ...(replays ? ['timeouts'] : []),
         ...(control ? ['go'] : []),
+        ...(signatures ? ['signatures'] : []),
         'matchups',
         'speed',
         'memory',

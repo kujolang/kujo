@@ -117,3 +117,22 @@ class Six(unittest.TestCase):
         self.assertEqual(summarize(samples, ["t"])[0]["after"], 4.5)
         with self.assertRaisesRegex(ValueError, "unmatched"):
             summarize(samples[:-1], ["t"])
+
+    def test_signature_trial_changes_one_shared_fragment_only(self):
+        from six_prompts import shared_reference
+        from six_signatures import check_fresh
+
+        expanded = shared_reference(True)
+        self.assertEqual(
+            expanded.replace(
+                "vec_dot(a,b) -> Float, vec_dot_int(a,b) -> Int (integer vectors),",
+                "vec_dot(a,b),",
+            ),
+            shared_reference(),
+        )
+        self.assertIn("vec_dot_int", expanded)
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / "a.receipt").write_text('{"request_id":"same"}')
+            with self.assertRaisesRegex(ValueError, "reused"):
+                check_fresh(directory, directory)

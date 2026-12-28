@@ -15,7 +15,18 @@ async function verify() {
             await page.waitForSelector('#overall tr')
             await page.evaluate(() => document.fonts.ready)
             const complete = (await page.locator('#agents tr').count()) === 7
-            const driver = process.argv[3] === 'control'
+            const expanded = process.argv[3] === 'signatures'
+            if (expanded) {
+                assert.equal(
+                    await page.locator('#signatureTable tr').count(),
+                    7,
+                )
+                assert.match(
+                    await page.locator('#signatureTable').innerText(),
+                    /→/,
+                )
+            }
+            const driver = expanded || process.argv[3] === 'control'
             const paired = driver || process.argv[3] === 'paired'
             if (driver)
                 assert.equal(await page.locator('#control tr').count(), 27)
@@ -69,7 +80,9 @@ async function verify() {
             assert.equal(
                 await page.locator('#gallery img').count(),
                 driver
-                    ? 9
+                    ? expanded
+                        ? 10
+                        : 9
                     : paired
                       ? (await page.locator('#fixed tr').count()) === 9
                           ? 9

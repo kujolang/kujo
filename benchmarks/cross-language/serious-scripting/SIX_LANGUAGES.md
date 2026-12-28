@@ -214,3 +214,17 @@ report it separately regardless of outcome. No answers carry over.
 python3 six_agents.py output/integer-api --generate --integer-api --first-only --workers 2
 python3 six_agents.py output/integer-api --generate --integer-api
 ```
+
+The Dec 28 fixed-reference run recorded 446,230 Kujo tokens on first
+attempts and 18,279 on the dot repair. Python used 446,446 overall.
+The separate signature trial stopped after 98 of 150 first submissions
+when Codex rejected the pinned model. The new Kujo dot submission changed
+only the function name and passed both fixtures. This observation does
+not establish a new aggregate score.
+
+Resume with the two generation commands above in the original directory.
+Keep all metered answers. Once complete, run `python3 six_signatures.py`
+then `node site/six_cards.cjs` and pass `signatures` as the argument after
+the dashboard URL to `node site/six_check.cjs`. The export checks session
+independence, the release binary digest, the original scores and the
+expanded prompts, and regrades the supplemental submissions.

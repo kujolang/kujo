@@ -101,6 +101,28 @@
                 hints. First attempts and repairs count in full. A fresh
                 generation can change the algorithm, context size and token
                 count.
+                Kujo’s one repair cost 18,279 tokens. The reference listed
+                vec_dot, which returns a float. The task required an integer.
+                In a separate trial listing both return types, the first
+                script changed only the call to vec_dot_int and passed both
+                fixtures. Only complete campaigns contribute to the tables.
+            </p>
+        </section>
+        <section id="signatures" hidden>
+            <h2>Does showing the return type help?</h2>
+            <p>
+                Separate experiment on all 25 tasks. Every language received the
+                same expanded reference listing vec_dot(a,b) → Float and
+                vec_dot_int(a,b) → Int for integer vectors. Each cell compares
+                the original reference with the expanded one. Both runs include
+                all retries. Sampling and context vary, so one run cannot
+                establish causation.
+            </p>
+            <div class="scroll"><table id="signatureTable"></table></div>
+            <p>
+                <a href="signature-reference.txt">Expanded reference</a> ·
+                <a href="signature-agents.csv">Scores by task</a> ·
+                <a href="signature-attempts.csv">All attempts</a>
             </p>
         </section>
         <section>

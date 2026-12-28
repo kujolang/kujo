@@ -5,7 +5,7 @@ const { chromium } = require('playwright-core')
 const assert = require('node:assert/strict')
 const out = path.resolve(__dirname, '../output/share/public/six')
 process.chdir(out)
-const { rows, manifest, before, replays, control } = JSON.parse(
+const { rows, manifest, before, replays, control, signatures } = JSON.parse(
     fs.readFileSync('data.json'),
 )
 const labels = {
@@ -311,6 +311,46 @@ async function render() {
             )
             await page.screenshot({ path: 'go.png' })
             files.push('go.png')
+        }
+        if (signatures) {
+            const cells = languages
+                .map((l) => {
+                    const total = (set, k) =>
+                        sum(
+                            set
+                                .filter((r) => r.language === l)
+                                .map((r) => r[k]),
+                        ).toLocaleString('en-US')
+                    const change = (k) =>
+                        total(rows, k) + ' → ' + total(signatures, k)
+                    return `<tr style="color:${colors[l]}"><td>${labels[l]}</td><td>${change('first')}</td><td>${change('agent_total')}</td></tr>`
+                })
+                .join('')
+            await page.setContent(`<!doctype html><style>${style}
+            table{width:100%;border-collapse:collapse;font-size:31px}
+            th,td{padding:22px 3px;text-align:right;border-bottom:2px solid #30383e}
+            th{font-size:24px;color:#aebbc7;font-weight:400}
+            td:first-child,th:first-child{text-align:left}
+            </style><header><b><img src="${logo}">Kujo × 5</b><em>AGENT TRIAL / 25 TASKS</em></header>
+            <h1>Showing return types</h1><p>Original → expanded vector API reference</p>
+            <main><table><tr><th>Language</th><th>First / 25</th><th>Total tokens</th></tr>${cells}</table></main>
+            <article><p>gpt-5.6-sol · One fresh trial per task per reference<br>Includes cached input, reasoning and all repairs.</p>
+            <footer><a>kujolang.ai</a>Kujo main ${manifest.revision.slice(0, 8)}</footer></article>`)
+            await page.evaluate(() => document.fonts.ready)
+            assert(
+                await page.evaluate(
+                    () =>
+                        document.documentElement.scrollWidth <= innerWidth &&
+                        document.querySelector('main').getBoundingClientRect()
+                            .bottom +
+                            10 <
+                            document
+                                .querySelector('article')
+                                .getBoundingClientRect().top,
+                ),
+            )
+            await page.screenshot({ path: 'signatures.png' })
+            files.push('signatures.png')
         }
         const rivals = languages.slice(1)
         const score = rivals
