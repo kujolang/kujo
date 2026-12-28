@@ -90,15 +90,21 @@ macro_rules! export_state {
         assert!(selector.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'));
         assert!(exports.contains(selector));
         let mut retire = false;
+        let mut retirement = None;
         let mut slots = Vec::new();
         for token in parts {
             if token == "retire" {
+                assert!(!retire && retirement.is_none(), "duplicate guard retirement");
                 retire = true;
+            } else if let Some(post) = token.strip_prefix("retire_if:") {
+                assert!(!retire && retirement.is_none(), "duplicate guard retirement");
+                assert!(exports.contains(post), "unknown retirement selector");
+                retirement = Some(post);
             } else {
                 slots.push(token.parse::<usize>().expect("guard handle index"));
             }
         }
-        assert!(!slots.is_empty() && guards.insert(export, (selector, slots, retire)).is_none());
+        assert!(!slots.is_empty() && guards.insert(export, (selector, slots, retire, retirement)).is_none());
     }
     let mut gate_paths = std::collections::BTreeMap::new();
     for spec in source.lines().filter_map(|s| s.strip_prefix("// @guard_live ")) {
@@ -328,8 +334,8 @@ macro_rules! export_state {
             gather+=&format!("resolve_loan({resolve:?}, {name:?}, &args)?;");
         }
         let mut acquire = String::new();
-        let mut release = "";
-        if let Some((selector, slots, retire)) = guards.remove(name) {
+        let mut release = String::new();
+        if let Some((selector, slots, retire, retirement)) = guards.remove(name) {
             let mut handles = Vec::new();
             for index in slots {
                 assert!(matches!(arguments[index], "handle" | "dispose" | "forget" | "invalidate" | "unlease" | "slot0" | "takeleases"));
@@ -340,7 +346,10 @@ macro_rules! export_state {
             prelude.insert_str(0, "let _held = _guards.as_ref()?;");
             if retire {
                 assert_eq!(kind, "i32");
-                release = "if code == 0 { _guards.as_ref()?.1.store(true,std::sync::atomic::Ordering::Relaxed); }";
+                release = "if code == 0 { _guards.as_ref()?.1.store(true,std::sync::atomic::Ordering::Relaxed); }".into();
+            } else if let Some(post) = retirement {
+                assert_eq!(kind, "i32");
+                release = format!("_held.retire_if({post:?});");
             }
         }
         let mut unpin = String::new();

@@ -1059,6 +1059,13 @@ lifetimes and must avoid cycles between callbacks acquiring different locks.
 The palette test checks ownership inside a callback, recursive entry,
 retirement, and rejection of thread-local guarded declarations.
 
+For deferred release use `retire_if:palette_unused` in place of `retire`.
+On each completed i32 invocation, including nonzero status, the named pure
+selector receives post-call state and the sorted unique keys still held by
+this call. It returns the keys whose owners have ended. An empty guard set
+skips the selector. Invalid results or keys outside the set retain all
+locks for ordinary release. Other keys retain their original identity.
+
 For an opt-in selector, `// @guard_live palette_watch_keys 0 0` declares
 the array path containing active registrations. Missing array indices or
 an empty array at that path mean no guards apply. Other values fall back

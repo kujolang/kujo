@@ -42,7 +42,7 @@ fn guard_names(selector: &str, live: &[usize], handles: &[i64]) -> Option<Vec<i6
     })
 }
 
-struct CallGuards(Vec<i64>, std::sync::atomic::AtomicBool);
+struct CallGuards(Vec<(i64, i64)>, std::sync::atomic::AtomicBool);
 
 impl CallGuards {
     fn acquire(selector: &str, live: &[usize], handles: &[i64]) -> Option<Self> {
@@ -53,7 +53,7 @@ impl CallGuards {
             if id == 0 || lock_operation("enter", id, false)? != 1 {
                 return None;
             }
-            held.0.push(id);
+            held.0.push((name, id));
         }
         if !names.is_empty() && guard_names(selector, live, handles)? != names {
             return None;
@@ -64,11 +64,30 @@ impl CallGuards {
 
 impl Drop for CallGuards {
     fn drop(&mut self) {
-        for &id in self.0.iter().rev() {
+        for &(_, id) in self.0.iter().rev() {
             if self.1.load(std::sync::atomic::Ordering::Relaxed) {
                 let _ = lock_operation("retire", id, false);
             }
             let _ = lock_operation("leave", id, false);
+        }
+    }
+}
+
+// A successful close can leave borrowed objects live. A final release
+// can report an earlier error. Decide from post-call ownership, under
+// the original locks, and never retire a key outside this guard set.
+impl CallGuards {
+    fn retire_if(&self, selector: &str) {
+        if self.0.is_empty() { return; }
+        let keys: Vec<_> = self.0.iter().map(|&(name, _)| name).collect();
+        let Some(retired) = guard_names(selector, &[], &keys) else { return };
+        if retired.iter().any(|name| keys.binary_search(name).is_err()) {
+            return;
+        }
+        for &(name, id) in &self.0 {
+            if retired.binary_search(&name).is_ok() {
+                let _ = lock_operation("retire", id, false);
+            }
         }
     }
 }

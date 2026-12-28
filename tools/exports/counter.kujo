@@ -1234,3 +1234,17 @@ export func measure_pair_resume(previous,key,value) {
     if value == 0 { return [previous,0,99,2147483648] }
     return [previous,17,value,-value]
 }
+
+// A palette can return success before its last sample has been freed.
+// @guard palette_drop palette_pair 0 retire_if:palette_unused
+export func palette_pair(state,handles) { return [936,935,936] }
+export func palette_unused(state,names) {
+    if state==1 { return [names[0],937] }
+    if state==2 { return [names[0]] }
+    return []
+}
+// @abi palette_drop -1 handle i32
+export func palette_drop(state,handle,phase) {
+    if phase==2 {return [phase,8]}
+    return [phase,0]
+}

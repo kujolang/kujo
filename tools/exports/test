@@ -1288,6 +1288,14 @@ int main(void) {
     assert(!stop_labels(owner,NULL,NULL) && percentage(owner)==-1);
     assert(!release_brush(owner));
 
+    extern int palette_drop(void*,int);
+    void *left_ink=palette_lock(935,1), *right_ink=palette_lock(936,1);
+    assert(left_ink && right_ink && left_ink!=right_ink);
+    assert(!palette_drop(owner,0) && palette_lock(935,1)==left_ink);
+    assert(!palette_drop(owner,1) && palette_lock(935,1)==left_ink);
+    assert(palette_drop(owner,2)==8);
+    assert(palette_lock(935,1)!=left_ink && palette_lock(936,1)==right_ink);
+
     extern int palette_watch(int),palette_watched(void*);
     void *watched=palette_lock(984,1);
     assert(watched && !palette_watch(0) && palette_watched(watched)==0);
