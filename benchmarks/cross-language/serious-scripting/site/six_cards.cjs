@@ -33,7 +33,7 @@ const complete = rows.every((r) => r.agent_output != null)
 const runtime =
     'Intel Mac · Fresh processes · 10 runs per task<br>Go precompiled. Startup included. Median across task medians.'
 const agent =
-    'gpt-5.6-sol · Low effort · One trial per task and language<br>All graded attempts included. Up to two repairs per task.'
+    'gpt-5.6-sol · Low effort · One trial per task and language<br>Original scores include retries. 15 s per fixture on a shared Mac.'
 const cards = [
     [
         'speed',

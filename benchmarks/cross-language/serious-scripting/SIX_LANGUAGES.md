@@ -82,3 +82,35 @@ for a runtime preview before model results are available. The final page
 includes downloadable source and process measurements, per-attempt token
 subsets, task contracts, chart images and Go build observations. A task
 marked with an asterisk in an agent measurement remained unsolved.
+
+## December 28 run on main
+
+[Dashboard and downloads](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/six/)
+for revision `a4a770fc` on one shared Intel Mac. Time and peak RSS are
+medians across the 25 task medians for the checked-in scripts. The agent
+columns summarize independent model submissions including all repairs.
+
+| Language | ms | MiB | First pass / 25 | Repairs | Output tokens | Total tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Go (precompiled) | 27.55 | 2.96 | 25 | 0 | 5,735 | 451,439 |
+| Kujo | 34.89 | 5.44 | 22 | 4 | 3,466 | 521,562 |
+| Ruby | 55.08 | 8.63 | 25 | 0 | 2,403 | 447,255 |
+| Python | 137.07 | 9.76 | 25 | 0 | 2,675 | 449,053 |
+| PHP | 175.69 | 19.61 | 24 | 1 | 3,858 | 466,913 |
+| Node.js | 185.33 | 40.42 | 25 | 0 | 3,415 | 448,304 |
+
+All six solved 25 tasks during scoring. Kujo used 2,300 output tokens
+on first attempts. The prime counter, graph traversal and two tape replay
+attempts exceeded the 15-second fixture limit. Those repairs added 72,777
+input and 1,166 output tokens. PHP retried the index task after a JSON
+mismatch. Each new request includes the CLI context. These totals depend
+on the installed CLI environment and the shared reference, which devotes
+more space to Kujo syntax and builtins. All languages saw the same text.
+
+Regrading the same 155 submissions independently reproduced 152 outcomes.
+The repaired Kujo prime counter crossed the time limit on recheck. Both
+earlier Kujo replay scripts finished in time on recheck. The strict
+`--regrade` check therefore fails on this host when deadlines move.
+The dashboard preserves the original metered attempts and flags the
+discrepancies. Timing sensitivity limits conclusions about first-pass
+accuracy and token efficiency. No repair requests were removed or replaced.
