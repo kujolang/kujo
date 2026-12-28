@@ -9,6 +9,7 @@ import run
 from center_load import CONCURRENT, TASKS, WIDTHS, SIZES, ROUNDS, DEST, fixture
 from center_dev import (
     DEST as DEVELOPMENT,
+    GUIDED,
     STAGES,
     MODEL,
     fixtures,
@@ -76,8 +77,9 @@ def load_summary(rows, parallel):
     return output
 
 
-def development():
-    rows = read(DEVELOPMENT / "development.csv")
+def development(guided=False):
+    dest = GUIDED if guided else DEVELOPMENT
+    rows = read(dest / "development.csv")
     found = set()
     ids = set()
     out = []
@@ -87,9 +89,9 @@ def development():
             group = [r for r in rows if r["language"] == lang and r["stage"] == stage]
             if not 1 <= len(group) <= 3:
                 raise ValueError("missing stage")
-            base = prompt(lang, version, code)
+            base = prompt(lang, version, code, guided)
             for n, r in enumerate(group, 1):
-                path = DEVELOPMENT / f"{lang}-{version}-{n}"
+                path = dest / f"{lang}-{version}-{n}"
                 receipt = json.loads(path.with_suffix(".receipt").read_text())
                 source, session, usage = completion(path.with_suffix(".sol"))
                 text = path.with_suffix(".txt").read_text()
@@ -131,7 +133,7 @@ def development():
                 found.add(path.with_suffix(".sol"))
                 code = source
                 out.append(expected)
-    if len(out) != len(rows) or set(DEVELOPMENT.glob("*.sol")) != found:
+    if len(out) != len(rows) or set(dest.glob("*.sol")) != found:
         raise ValueError("unexpected answers")
     return out
 
@@ -192,15 +194,22 @@ def main():
     data["parallel"] = load_summary(read(DEST / "parallel.csv"), True)
     data["development"] = development()
     oldids = {
-        json.loads(p.read_text())["request_id"]
-        for p in (OUT / "center-before/center-dev").glob("*.receipt")
+        completion(p)[1] for p in (OUT / "center-before/center-dev").glob("*.sol")
     }
-    newids = {
-        json.loads(p.read_text())["request_id"] for p in DEVELOPMENT.glob("*.receipt")
-    }
+    newids = {completion(p)[1] for p in DEVELOPMENT.glob("*.sol")}
     if oldids & newids or len(oldids) != len(previous["development"]):
         raise ValueError("unverified independent sessions")
+    data["guided"] = development(True)
+    guide_ids = {completion(p)[1] for p in GUIDED.glob("*.sol")}
+    if guide_ids & (oldids | newids):
+        raise ValueError("reused guided sessions")
+    data["variant"] = summarize(read(DEST / "local-control.csv"))
     CENTER.mkdir(exist_ok=True)
+    run.write_csv(CENTER / "guided.csv", data["guided"])
+    (CENTER / "guide.txt").write_text(project_reference(True))
+    shutil.copyfile(DEST / "local-control.csv", CENTER / "local-control.csv")
+    for file in ["incident.kujo", "pairs-local.kujo"]:
+        shutil.copyfile(run.HERE / "variants" / file, CENTER / (file + ".txt"))
     (CENTER / "project-reference.txt").write_text(project_reference())
     for src, name in [
         (RUNTIME / "samples.csv", "runtime.csv"),

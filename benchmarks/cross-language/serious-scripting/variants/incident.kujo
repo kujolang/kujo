@@ -1,0 +1,24 @@
+let payload := read_json("input")
+let policy := read_json("policy.json")
+mut events := payload
+if !is_array(payload) {
+    events = payload["events"]
+}
+let dedup := config_flag(policy, "dedup")
+let limits := get(policy, "overrides", {})
+mut seen := {}
+mut totals := {}
+for event in events {
+    let id := event["id"]
+    if !dedup || !has_key(seen, id) {
+        if dedup {
+            seen[id] = true
+        }
+        let team := event["team"]
+        let cost := event["cost"]
+        if contains(policy["teams"], team) && cost >= get(limits, team, policy["min"]) {
+            totals[team] = get(totals, team, 0) + cost
+        }
+    }
+}
+print_json(totals)

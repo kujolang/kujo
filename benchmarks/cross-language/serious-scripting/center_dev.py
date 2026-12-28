@@ -23,9 +23,12 @@ SPEC = [
 ]
 
 
-def project_reference():
+GUIDED = OUT / "center-dev-guide"
+
+
+def project_reference(guided=False):
     # One shared reference, including the new API signature, for every language.
-    return (
+    reference = (
         shared_reference(True)
         .split("\n", 1)[1]
         .replace(
@@ -34,12 +37,16 @@ def project_reference():
         )
     )
 
+    if guided:
+        reference += "\n" + (run.ROOT / "docs/AGENT_CONFIGURATION.md").read_text()
+    return reference
 
-def prompt(lang, stage, prior):
+
+def prompt(lang, stage, prior, guided=False):
     return (
         f"""Write a standalone {LANG[lang]} project, standard library only, no tools. Return the entire source, then a line containing exactly ---POLICY--- then the complete default policy.json. No markdown. The default policy must include the defaults from all stages. Your program runs in the directory with both files.
 Technical reference:
-{project_reference()}
+{project_reference(guided)}
 Requirements through this version:
 """
         + "\n".join(SPEC[: stage + 1])
@@ -166,18 +173,19 @@ def grade(lang, stage, code):
     return ""
 
 
-def main():
-    DEST.mkdir(exist_ok=True)
+def main(guided=False):
+    dest = GUIDED if guided else DEST
+    dest.mkdir(exist_ok=True)
     history = {lang: "" for lang in LANG}
     seen = set()
     rows = []
     for stage in range(3):
         langs = list(LANG)
         for lang in langs[stage:] + langs[:stage]:
-            base = prompt(lang, stage, history[lang])
+            base = prompt(lang, stage, history[lang], guided)
             text = base
             for n in range(1, 4):
-                stem = DEST / f"{lang}-{stage}-{n}"
+                stem = dest / f"{lang}-{stage}-{n}"
                 code, request, usage = ask(stem, text)
                 if not request or request in seen:
                     raise ValueError("duplicate session")
@@ -212,11 +220,11 @@ def main():
                     + "\nFeedback: "
                     + error
                 )
-    run.write_csv(DEST / "development.csv", rows)
+    run.write_csv(dest / "development.csv", rows)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--generate", required=True, action="store_true")
-    parser.parse_args()
-    main()
+    parser.add_argument("--guide", action="store_true")
+    main(parser.parse_args().guide)

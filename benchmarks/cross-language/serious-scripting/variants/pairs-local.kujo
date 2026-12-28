@@ -1,0 +1,11 @@
+func count_pairs(data, target) {
+    mut counts := {}
+    mut total := 0
+    for n in data {
+        total += get(counts, target - n, 0)
+        counts[n] = get(counts, n, 0) + 1
+    }
+    return total
+}
+
+print_json(count_pairs(read_json("input"), 999))

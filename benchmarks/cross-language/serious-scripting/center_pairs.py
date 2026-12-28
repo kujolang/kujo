@@ -23,6 +23,13 @@ def main(old):
         if run.digest(path.read_bytes()) != record["sha256"]["kujo"]:
             raise ValueError("runtime drift")
     source = run.HERE / "tasks/pairs.kujo"
+    paired(
+        {mode: [str(exe), "run", str(source)] for mode, exe in commands.items()},
+        "pairs-control.csv",
+    )
+
+
+def paired(commands, file):
     samples = []
     cwd = Path.cwd()
     signal.signal(signal.SIGALRM, run.timeout)
@@ -36,9 +43,7 @@ def main(old):
                     for pos, mode in enumerate(
                         list(commands)[:: 1 if cycle % 2 == 0 else -1]
                     ):
-                        result = run.measure(
-                            [str(commands[mode]), "run", str(source)], ENV, want
-                        )
+                        result = run.measure(commands[mode], ENV, want)
                         if Path("input").read_bytes() != raw:
                             raise ValueError("input changed")
                         samples.append(
@@ -54,8 +59,8 @@ def main(old):
         finally:
             os.chdir(cwd)
     DEST.mkdir(exist_ok=True)
-    run.write_csv(DEST / "pairs-control.csv", samples)
-    print(summarize(read(DEST / "pairs-control.csv")))
+    run.write_csv(DEST / file, samples)
+    print(summarize(read(DEST / file)))
 
 
 def summarize(rows):

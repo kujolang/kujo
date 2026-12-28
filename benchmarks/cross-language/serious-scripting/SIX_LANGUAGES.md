@@ -356,3 +356,27 @@ sizes, two warmups and ten timed rounds per binary and size. Each output
 must match the independent fixture oracle. Use the paired control for
 revision effects. Independent campaigns can differ in host load. The
 archived Go control is explicitly historical.
+
+### Additional controls for the flags campaign
+
+The initial signature-only results remain in the primary development
+table. After observing both Kujo failures, run a separate guided project
+campaign from scratch. Give the complete text of
+`docs/AGENT_CONFIGURATION.md` to every language in addition to the same
+reference. Keep the grading contract and all attempts. This is a
+post-hoc experiment, not evidence of an unassisted first pass.
+The example in `variants/incident.kujo` runs against the same fixtures
+with the appropriate default policy for each stage, outside scoring.
+
+The additional source comparison uses the same current binary for
+`tasks/pairs.kujo` and `variants/pairs-local.kujo`. It follows the same
+alternating protocol. The local variant uses integer keys and local
+variables instead of top-level string lookups. It does not enter the
+six-language tables. Before the export and render steps, run:
+
+```sh
+python3 center_variant.py
+python3 center_dev.py --generate --guide
+CHECK_PAIRS="$PWD/../../../target/release/kujo" python3 -m unittest test_center
+python3 center_export.py
+```

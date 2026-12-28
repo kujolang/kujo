@@ -114,3 +114,64 @@ class RevisionTests(unittest.TestCase):
         ]:
             with self.assertRaises((KeyError, ValueError)):
                 summarize(bad)
+
+    def test_guidance_shared_across_languages(self):
+        from center_dev import project_reference
+
+        text = project_reference(True)
+        self.assertTrue(text.startswith(project_reference()))
+        for lang in LANG:
+            self.assertIn(text, prompt(lang, 2, "existing", True))
+            self.assertNotIn(text, prompt(lang, 2, "existing"))
+
+    def test_reference_migrations_and_pair_variants(self):
+        import json
+        import os
+        import sys
+
+        if sys.platform != "darwin" or not os.environ.get("CHECK_PAIRS"):
+            self.skipTest("requires the release CLI and macOS sandbox")
+        from center_dev import grade, CMDS
+        from six_grade import execute
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        self.assertEqual(
+            Path(CMDS["kujo"][0]).resolve(), Path(os.environ["CHECK_PAIRS"]).resolve()
+        )
+        example = (run.HERE / "variants/incident.kujo").read_text()
+        for stage in range(3):
+            self.assertEqual(
+                grade(
+                    "kujo",
+                    stage,
+                    example + "---POLICY---\n" + json.dumps(policy(stage)),
+                ),
+                "",
+            )
+        with TemporaryDirectory() as tmp:
+            work = Path(tmp).resolve()
+            script = work / "pairs.kujo"
+            for src in ["tasks/pairs.kujo", "variants/pairs-local.kujo"]:
+                script.write_bytes((run.HERE / src).read_bytes())
+                for values in [
+                    [],
+                    [1],
+                    [500, 499, 500, 499],
+                    [1, 998, 998, 1, 1],
+                    [0, 0, 999],
+                    [-1, 1000, 500, 499],
+                ]:
+                    (work / "input").write_text(json.dumps(values))
+                    proc = execute(
+                        [CMDS["kujo"][0], "run", "--allow-fs-read", str(script)], work
+                    )
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    run.check(
+                        proc.stdout,
+                        sum(
+                            x + y == 999
+                            for i, x in enumerate(values)
+                            for y in values[i + 1 :]
+                        ),
+                    )
