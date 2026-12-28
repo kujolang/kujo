@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Speed up top-level array reads, indexed assignments and array append guards. Preserve snapshot and shadowing behavior.
+
 - Add single-loop array and dictionary comprehensions and mutable array
   append statements. Keep functional push and two-argument windows.
 - Add JSON and JSONL conveniences, record aggregation and ranking, word

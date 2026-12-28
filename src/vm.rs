@@ -2697,6 +2697,7 @@ impl VM {
                 | "str"
                 | "slice"
                 | "type"
+                | "is_array"
                 | "has_key"
                 | "contains"
                 | "parse_json"
@@ -3158,6 +3159,33 @@ impl VM {
             return None;
         }
         integer_leaf::evaluate(chunk, args)
+    }
+
+    // Script bindings have no call frame. Borrow only direct values under
+    // one lock, falling back for deferred writes, captures and computed indices.
+    fn script_array_read(&self) -> Option<Result<Value, String>> {
+        let [OpCode::LoadVar(name) | OpCode::LoadGlobal(name), index, OpCode::IndexGet, ..] =
+            &self.chunk.instructions[self.ip..]
+        else {
+            return None;
+        };
+        let globals = self.globals.lock().unwrap();
+        let array = globals.direct_binding(name)?;
+        if !matches!(array, Value::Array(_)) {
+            return None;
+        }
+        let n = match index {
+            OpCode::LoadConst(i) => match self.chunk.constants.get(*i)? {
+                Constant::Int(n) => *n,
+                _ => return None,
+            },
+            OpCode::LoadGlobal(k) | OpCode::LoadVar(k) => match globals.direct_binding(k)? {
+                Value::Int(n) => *n,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(Self::get_indexed_value(array, &Value::Int(n)))
     }
 
     fn execute_named_load(&mut self, debug_vm: bool) -> Result<(), String> {
@@ -3891,6 +3919,16 @@ impl VM {
                         && self.try_named_native_call(None)?
                     {
                         continue;
+                    }
+                    if !debug_vm
+                        && self.call_frames.is_empty()
+                        && self.interpreter.task_cancellation.is_none()
+                    {
+                        if let Some(result) = self.script_array_read() {
+                            self.ip += 3;
+                            self.push_arithmetic_result(result)?;
+                            continue;
+                        }
                     }
                     self.execute_named_load(debug_vm)?;
                     continue;
@@ -5907,6 +5945,12 @@ impl VM {
                     // evaluating the index; legacy bytecode may retain an older root.
                     // Genuine snapshots must remain on the ordinary detachment path.
                     let mut operands = Some((object, index, value));
+                    // A checked mutation already publishes its write. For script
+                    // statements discard the redundant store and its temporary alias.
+                    let discard = !debug_vm
+                        && self.call_frames.is_empty()
+                        && self.interpreter.task_cancellation.is_none()
+                        && matches!(self.chunk.instructions.get(self.ip + 1), Some(OpCode::Pop));
                     let mut fast_result = None;
                     let global_target = match self.chunk.instructions.get(self.ip) {
                         Some(OpCode::StoreGlobal(name)) => Some(name),
@@ -5955,7 +5999,7 @@ impl VM {
                                     value,
                                     cache,
                                 )
-                                .map(|()| root.clone())
+                                .map(|()| (!discard).then(|| root.clone()))
                                 .map_err(|error| {
                                     error.replace("updating nested assignment", context)
                                 }),
@@ -5968,7 +6012,8 @@ impl VM {
                     }
                     if let Some(result) = fast_result {
                         match result {
-                            Ok(updated) => self.stack.push(updated),
+                            Ok(Some(updated)) => self.stack.push(updated),
+                            Ok(None) => self.ip += 2,
                             Err(error) => {
                                 self.throw_runtime_value(Value::Error(error))?;
                             }
@@ -8847,6 +8892,7 @@ impl VM {
                     | "to_string"
                     | "str"
                     | "type"
+                    | "is_array"
                     | "bytes"
                     | "utf8_encode"
                     | "utf8_decode"

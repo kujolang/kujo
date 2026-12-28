@@ -172,3 +172,23 @@ fn append_paths_evaluate_subscripts_once() {
             .success());
     }
 }
+
+#[test]
+fn script_array_reads_and_writes_preserve_snapshots_and_callbacks() {
+    verify(
+        r#"
+mut a := []
+for i in range(0,128) { a.append(i) }
+let snapshot := a
+let last := -1
+a[last] = 42
+mut caught := 0
+try { a[128] = 7 } except e { caught += 1 }
+try { print(a[128]) } except e { caught += 1 }
+func observe() { return a[last] }
+print_json([a[0],a[last],snapshot[last],observe(),caught])
+"#,
+        "[0,42,127,42,2]",
+    );
+    verify("func is_array(x) { return 1 } mut a := [] a.append(2) print_json(a)", "[2]");
+}
