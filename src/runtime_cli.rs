@@ -161,6 +161,10 @@ struct RunCommandArgs {
     #[arg(long, default_value_t = false, conflicts_with = "scheduler_timeout_ms")]
     scheduler_no_timeout: bool,
 
+    /// Preserve integer min/max and return booleans for membership predicates.
+    #[arg(long)]
+    typed_builtins: bool,
+
     /// Emit runtime failures for `kujo run` as machine-readable JSON on stdout.
     #[arg(long, default_value_t = false)]
     json_runtime_diagnostics: bool,
@@ -1547,6 +1551,27 @@ pub fn run_bytecode() {
     stacker::grow(VM_EXECUTION_STACK_SIZE, || run_script_mode::<true>(args));
 }
 
+/// Resolve a unique direct vector call on the failure path only. Never choose
+/// between multiple calls or treat strings and comments as executable code.
+fn vector_error_location(message: &str, code: &str, file: &str) -> errors::SourceLocation {
+    use lexer::TokenKind;
+    let unknown = errors::SourceLocation::unknown();
+    let Some((name, _)) = message.split_once("() ") else { return unknown };
+    if !matches!(name, "vec_top_k" | "vec_dot" | "vec_cosine" | "vec_norm" | "vec_normalize") {
+        return unknown;
+    }
+    let Ok(tokens) = lexer::tokenize(code) else { return unknown };
+    let mut sites = tokens
+        .windows(2)
+        .filter(|pair| matches!(&pair[0].kind, TokenKind::Identifier(id) if id == name));
+    let Some(site) = sites.next() else { return unknown };
+    if sites.next().is_some() || site[1].kind != TokenKind::Punctuation('(') {
+        return unknown;
+    }
+    let (line, column) = errors::line_column_from_byte_offset(code, site[0].byte_offset);
+    errors::SourceLocation::with_file(line, column, file.to_owned())
+}
+
 fn run_script(args: RunCommandArgs) {
     run_script_mode::<false>(args)
 }
@@ -1568,9 +1593,13 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
         measurements,
         scheduler_no_timeout,
         json_runtime_diagnostics,
+        typed_builtins,
         capabilities,
         script_args,
     } = args;
+    if typed_builtins {
+        let _ = crate::builtins::TYPED_BUILTINS.set(());
+    }
     if kill_children_on_exit {
         if let Err(error) = process_lifetime::own_descendants() {
             report_cli_error_and_exit(error.to_string(), CliExitCode::RuntimeError);
@@ -1690,7 +1719,7 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
         };
         #[cfg(unix)]
         drop(cache);
-        drop((stmts, code, filename));
+        drop(stmts);
         match compile_result {
             Ok(chunk) => {
                 // The CLI already owns a dedicated large stack outside any
@@ -1765,10 +1794,9 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
                     }
                     Ok((Err(e), call_stack)) => {
                         // Create a proper error with call stack
-                        use crate::errors::{
-                            DiagnosticSubsystem, KujoError, SourceLocation, DIAGNOSTIC_CODE_VM,
-                        };
-                        let error = KujoError::runtime_error(e, SourceLocation::unknown())
+                        use crate::errors::{DiagnosticSubsystem, KujoError, DIAGNOSTIC_CODE_VM};
+                        let location = vector_error_location(&e, &code, &filename);
+                        let error = KujoError::runtime_error(e, location)
                             .with_diagnostic_code(DIAGNOSTIC_CODE_VM)
                             .with_subsystem(DiagnosticSubsystem::Vm)
                             .with_call_stack(call_stack);
@@ -1839,7 +1867,7 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
                 for search_path in module::entry_script_search_paths(&file) {
                     interpreter.module_loader.add_search_path(search_path);
                 }
-                interpreter.set_source(filename, &code);
+                interpreter.set_source(filename.clone(), &code);
                 interpreter.eval_stmts(&stmts);
 
                 if let Some(ref val) = interpreter.return_value {
@@ -1848,7 +1876,7 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
                         interpreter::Value::Error(msg) => {
                             let err = KujoError::runtime_error(
                                 msg.clone(),
-                                crate::errors::SourceLocation::unknown(),
+                                vector_error_location(msg, &code, &filename),
                             )
                             .with_call_stack(interpreter.get_call_stack());
                             report_run_runtime_error_and_exit(
@@ -1860,7 +1888,7 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
                         interpreter::Value::ErrorObject { message, .. } => {
                             let err = KujoError::runtime_error(
                                 message.clone(),
-                                crate::errors::SourceLocation::unknown(),
+                                vector_error_location(message, &code, &filename),
                             )
                             .with_call_stack(interpreter.get_call_stack());
                             report_run_runtime_error_and_exit(

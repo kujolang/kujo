@@ -302,7 +302,12 @@ impl<'a> Eval<'a, '_> {
             }
             Field(v, key) => self.fields(self.operand(v)?)?.iter().find(|(k, _)| k == key)?.1,
             Has(v, key) => {
-                Number(i64::from(self.fields(self.operand(v)?)?.iter().any(|(k, _)| k == key)))
+                let present = self.fields(self.operand(v)?)?.iter().any(|(k, _)| k == key);
+                if crate::builtins::typed_builtins() {
+                    Bool(present)
+                } else {
+                    Number(i64::from(present))
+                }
             }
             Size(v) => Number(self.fields(self.operand(v)?)?.len() as i64),
             Kind(v) => {

@@ -45,6 +45,22 @@ mod json_decode;
 mod json_serialize;
 mod jwt_crypto;
 
+/// The CLI runs one program per process. Worker threads and imported modules
+/// must observe the same immutable choice. Embedders retain the 1.x defaults.
+pub(crate) static TYPED_BUILTINS: OnceLock<()> = OnceLock::new();
+
+pub(crate) fn typed_builtins() -> bool {
+    TYPED_BUILTINS.get().is_some()
+}
+
+pub(crate) fn membership_result(present: bool) -> Value {
+    if typed_builtins() {
+        Value::Bool(present)
+    } else {
+        Value::Int(i64::from(present))
+    }
+}
+
 /// Global seeded RNG for deterministic testing
 /// When set, all random functions use this instead of thread_rng()
 static SEEDED_RNG: Mutex<Option<StdRng>> = Mutex::new(None);

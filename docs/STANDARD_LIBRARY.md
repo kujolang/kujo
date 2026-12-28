@@ -20,6 +20,27 @@ Capability key:
 - `none`: no capability gate
 - other values map to `NativeCapability::as_str()` and require explicit allow flags in restricted mode
 
+### Typed builtins
+
+Use `kujo run --typed-builtins file.kujo` with either runtime. The opt-in
+applies to the whole program, including imported modules. The inventory
+below describes defaults unless otherwise noted.
+
+| Call | Default | With `--typed-builtins` |
+|---|---|---|
+| `min(int, int)`, `max(int, int)` | float | exact integer comparison and result |
+| `min` or `max` with a float, `pow` | float | float |
+| `has_key(dict, key)`, `contains(string, part)` | integer 0 or 1 | Boolean |
+| `contains(array, item)`, `contains(dict, string)`, `starts_with`, `ends_with` | Boolean | Boolean |
+
+For migration, use predicates directly in conditions. Replace comparisons
+against 0 or 1 with Boolean logic in typed mode. Review arithmetic, type tests,
+JSON consumers and dependency code that expects the default return types.
+Use a float operand when a floating-point result is intentional. The count
+in `vec_top_k(query, rows, min(10, len(rows)))` is an integer in typed mode.
+Passing 10 directly works in both modes because the result is capped by the
+number of rows. Negative and floating-point counts remain errors.
+
 Collection and numeric diagnostic contracts:
 
 - Representation coverage and deliberate limits are mapped to executable tests in the [native API parity inventory](audits/native-api-representation-parity.md).

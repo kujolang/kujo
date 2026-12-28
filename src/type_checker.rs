@@ -577,7 +577,11 @@ impl TypeChecker {
                 name.to_string(),
                 FunctionSignature {
                     param_types: vec![Some(TypeAnnotation::Float), Some(TypeAnnotation::Float)],
-                    return_type: Some(TypeAnnotation::Float),
+                    return_type: Some(if *name != "pow" && crate::builtins::typed_builtins() {
+                        TypeAnnotation::Union(vec![TypeAnnotation::Int, TypeAnnotation::Float])
+                    } else {
+                        TypeAnnotation::Float
+                    }),
                 },
             );
         }
@@ -1107,7 +1111,11 @@ impl TypeChecker {
                     None,
                     Some(TypeAnnotation::Union(vec![TypeAnnotation::String, TypeAnnotation::Int])),
                 ], // Dict, key
-                return_type: Some(TypeAnnotation::Int),
+                return_type: Some(if crate::builtins::typed_builtins() {
+                    TypeAnnotation::Bool
+                } else {
+                    TypeAnnotation::Int
+                }),
             },
         );
 
@@ -5160,6 +5168,9 @@ impl TypeChecker {
             return Some(TypeAnnotation::Any);
         }
         let (result, string_needle) = match types[0].as_ref() {
+            Some(TypeAnnotation::String) if crate::builtins::typed_builtins() => {
+                (TypeAnnotation::Bool, true)
+            }
             Some(TypeAnnotation::String) => (TypeAnnotation::Int, true),
             Some(TypeAnnotation::Array(_)) => (TypeAnnotation::Bool, false),
             Some(TypeAnnotation::Dict { .. }) => (TypeAnnotation::Bool, true),

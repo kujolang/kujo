@@ -426,6 +426,10 @@ detached spawn now performs its body and can produce effects.
 ### 5.10 Module import resolution and caching semantics
 
 - Kujo supports `import module_name`, `from module_name import symbol1, symbol2`, and dotted `from` module paths such as `from src.util import value` and `from src.core.math import add`.
+- `from` is contextual. At statement start before a module identifier it introduces
+  a selective import. Elsewhere it can name a binding, parameter or expression,
+  including `let from := edge[0]` and `from += 1`. Other reserved keywords remain
+  unavailable as binding names.
 - Dotted `from` paths must use identifier segments separated by `.`; malformed paths (for example `from src..util import value`) are parse errors.
 - Import resolution searches for module files in deterministic order:
   - the importing module's package root (for nested imports),
@@ -515,6 +519,10 @@ The following compatibility classes apply to language and tooling behavior:
 - Grammar additions must be backward compatible within a minor line unless explicitly documented as breaking.
 
 2. Runtime compatibility
+- `kujo run --typed-builtins script.kujo` opts the whole invocation, including
+  imports and worker threads, into the numeric and membership rules in the
+  [standard library](STANDARD_LIBRARY.md#typed-builtins). The default execution
+  contract and embedding defaults are unchanged. The option is per invocation.
 - Existing successful programs should preserve observable behavior across patch releases.
 - Error-message wording may be improved, but machine-readable error fields must remain compatible.
 

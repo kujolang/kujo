@@ -6,6 +6,12 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Accept `from` as an identifier outside selective import syntax. Report invalid
+  keyword bindings at the name and improve vector argument diagnostics and
+  source locations without changing the runtime diagnostic schema.
+- Add `kujo run --typed-builtins` for exact integer min/max and Boolean string
+  and dictionary membership predicates. Existing commands retain the 1.x
+  return types. See the [migration notes](docs/STANDARD_LIBRARY.md#typed-builtins).
 - Check optional process dictionaries in strict and editor modes, index
   diagnostic locations and API aliases, and read record batches on demand.
 - Preserve CLI option boundaries and empty values, validate pipeline controls,

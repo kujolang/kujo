@@ -302,10 +302,18 @@ fn finite_number(
 
 fn non_negative_usize(function: &str, arg_name: &str, value: &Value) -> Result<usize, Value> {
     match value {
-        Value::Int(n) if *n >= 0 => Ok(*n as usize),
-        _ => Err(Value::Error(format!(
-            "{function}() expects '{arg_name}' to be a non-negative integer"
-        ))),
+        // A count beyond the address space still means all available rows.
+        Value::Int(n) if *n >= 0 => Ok(usize::try_from(*n).unwrap_or(usize::MAX)),
+        _ => {
+            let actual = match value {
+                Value::Float(n) => format!("float ({n:?})"),
+                Value::Int(n) => format!("int ({n})"),
+                other => super::super::Interpreter::value_type_name(other).to_owned(),
+            };
+            Err(Value::Error(format!(
+                "{function}() expects '{arg_name}' to be a non-negative integer (argument 3), got {actual}. The count is capped at the number of rows."
+            )))
+        }
     }
 }
 

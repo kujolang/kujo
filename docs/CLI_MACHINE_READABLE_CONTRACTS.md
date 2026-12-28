@@ -218,6 +218,14 @@ Top-level object fields:
 - `runtime_kind` (string, optional; present when runtime error kind metadata is available)
 - `call_stack` (array of strings, optional; present for runtime errors surfaced with stack context)
 
+For direct vector builtin errors the CLI can fill the existing file, line
+and column fields when the entry script has a single identifiable call.
+Repeated references, aliases without a direct call and bytecode without
+source retain unknown coordinates. Invalid `vec_top_k` counts identify the
+argument and actual type. The JSON envelope and exit codes are unchanged.
+`run --typed-builtins` is opt-in for both engines and changes script values
+as documented in [the standard library](STANDARD_LIBRARY.md#typed-builtins).
+
 ### LSP CLI helper surfaces (`--json`)
 
 Covered commands:
