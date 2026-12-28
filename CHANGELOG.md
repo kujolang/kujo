@@ -6,6 +6,12 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add single-loop array and dictionary comprehensions and mutable array
+  append statements. Keep functional push and two-argument windows.
+- Add JSON and JSONL conveniences, record aggregation and ranking, word
+  chunks, strided windows, batches and prefix-preserving budget selection.
+- Add `kujo reference` compact text, agent examples and versioned JSON.
+
 - Accept `from` as an identifier outside selective import syntax. Report invalid
   keyword bindings at the name and improve vector argument diagnostics and
   source locations without changing the runtime diagnostic schema.

@@ -191,6 +191,15 @@ struct FastRunCli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Print compact scripting signatures and syntax, optionally as JSON.
+    Reference {
+        #[arg(long, conflicts_with = "agent")]
+        compact: bool,
+        #[arg(long)]
+        agent: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Search files using the native Kujo search engine
     Grep,
     /// Discover files and directories using the native Kujo discovery engine
@@ -2020,6 +2029,46 @@ async fn async_main(cli: Cli) {
                 Ok(Err(error)) => report_cli_error_and_exit(error, CliExitCode::RuntimeError),
                 Err(error) => {
                     report_cli_error_and_exit(error.to_string(), CliExitCode::InternalError)
+                }
+            }
+        }
+        Commands::Reference { agent, json, .. } => {
+            let mut entries = Vec::new();
+            for &(name, args, result) in
+                crate::interpreter::native_functions::authoring::HELP.iter().chain(&[
+                    ("windows", "items,size,stride,partial", "array of arrays"),
+                    ("get", "dict,key,default", "value"),
+                    ("push", "array,value", "new array"),
+                    ("vec_top_k", "query,rows,k", "cosine hits with index and score"),
+                    ("json_schema_validate", "value,schema", "report with valid flag"),
+                ])
+            {
+                let signature = format!("{name}({args})");
+                if json {
+                    entries.push(serde_json::json!({"signature":signature,"result":result}));
+                } else {
+                    println!("{signature} -> {result}");
+                }
+            }
+            let examples = if agent {
+                vec![
+                    "let rows := read_jsonl(\"input\")",
+                    "mut ids := []",
+                    "for row in rows { ids.append(row[\"id\"]) }",
+                    "print_json([id for id in ids if id > 0])",
+                    "let by_id := {r[\"id\"]: r for r in rows}",
+                ]
+            } else {
+                vec![]
+            };
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({"version":1,"functions":entries,"examples":examples})
+                );
+            } else {
+                for line in examples {
+                    println!("{line}");
                 }
             }
         }

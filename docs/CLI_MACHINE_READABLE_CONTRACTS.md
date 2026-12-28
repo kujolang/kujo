@@ -604,3 +604,13 @@ invocation without script arguments yields an empty array even with host flags
 such as `--interpreter`. A non-isolated invocation with no supplied arguments
 still honors the legacy `KUJO_SCRIPT_ARGS` environment override. See the
 [CLI module](CLI_PARSER_PACKAGE.md) for typed conversion.
+
+### Scripting reference
+
+`kujo reference` and `kujo reference --compact` print a curated scripting
+reference. `--agent` includes example syntax and excludes `--compact`.
+Either form accepts `--json` to print one object with integer `version` 1,
+`functions` (ordered objects with string `signature` and `result`) and
+`examples` (an array of source lines, empty without agent mode).
+This command requires no files or network. The full inventory remains
+in [the standard library](STANDARD_LIBRARY.md).

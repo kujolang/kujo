@@ -1,0 +1,174 @@
+use std::process::{Command, Output};
+fn execute(code: &str, backend: &str, flags: &[&str]) -> Output {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("example.kujo"), code).unwrap();
+    std::fs::write(dir.path().join("helper.kujo"), "export func append(x) { print(x) }").unwrap();
+    std::fs::write(dir.path().join("records"), "{\"id\":1}\r\n{\"id\":2}\r\n").unwrap();
+    Command::new(env!("CARGO_BIN_EXE_kujo"))
+        .current_dir(dir.path())
+        .args(["run", backend])
+        .args(flags)
+        .arg("example.kujo")
+        .output()
+        .unwrap()
+}
+fn verify(code: &str, want: &str) {
+    for backend in ["--vm", "--interpreter", "--safe-backend"] {
+        let o = execute(code, backend, &[]);
+        assert!(o.status.success(), "{backend}: {}", String::from_utf8_lossy(&o.stderr));
+        let got: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(got, serde_json::from_str::<serde_json::Value>(want).unwrap(), "{backend}");
+    }
+}
+#[test]
+fn comprehensions_are_scoped_and_capture_once() {
+    verify(
+        r#"
+ let x := 20
+ let factor := 3
+ let a := [x * factor for x in [1,2,3] if x > 1 && x < 4]
+ let b := {str(x): x + 1 for x in a if x > 6}
+ let c := [[i+j for i in [1,2]] for j in [10,20]]
+ print_json([a,b,x,c,[x for x in []]])
+ "#,
+        r#"[[6,9],{"9":10},20,[[11,12],[21,22]],[]]"#,
+    );
+}
+#[test]
+fn append_is_statement_only_and_preserves_previous_value() {
+    verify(
+        "mut a := [1] let b := a a.append(2) let c := push(a,3) print_json([a,b,c])",
+        "[[1,2],[1],[1,2,3]]",
+    );
+    for backend in ["--vm", "--interpreter"] {
+        assert!(!execute("let a := [] a.append(1)", backend, &[]).status.success());
+    }
+}
+#[test]
+fn existing_user_function_and_module_method_still_work() {
+    verify("func read_json(x) { return x } print(read_json(34))", "34");
+    verify("import helper helper.append(9)", "9");
+}
+#[test]
+fn record_operators_are_stable_and_typed() {
+    verify(
+        r#"
+ let rows := [{"id":"b","n":2},{"id":"a","n":1},{"id":"b","n":3}]
+ let groups := group_by(rows,"id")
+ let last := index_by(rows,"id")
+ print_json([pluck(groups["b"],"n"), count_by(rows,"id"), sum_by(rows,"id","n"),
+ last["b"]["n"],pluck(distinct_by(rows,"id"),"n"),pluck(sort_by_key(rows,"id"),"n"),
+ pluck(top_k(rows,"n",2),"n"),pluck(weighted_rank(rows,{"n": -1}),"n")])
+ "#,
+        r#"[[2,3],{"a":1,"b":2},{"a":1,"b":5},3,[2,1],[1,2,3],[3,2],[1,2,3]]"#,
+    );
+}
+#[test]
+fn windows_and_message_budget_keep_boundaries() {
+    verify(
+        r#"
+ let items := [1,2,3,4,5]
+ print_json([windows(items,2),windows(items,3,2,true),windows(items,3,2,false),
+ batches(items,2),text_chunks("a b c d e",3,2),fit_budget([2,1,9,2,1],5,1),fit_budget([],0,0)])
+ "#,
+        r#"[[[1,2],[2,3],[3,4],[4,5]],[[1,2,3],[3,4,5],[5]],[[1,2,3],[3,4,5]],[[1,2],[3,4],[5]],["a b c","c d e","e"],[2,2,1],[]]"#,
+    );
+}
+#[test]
+fn files_round_trip_and_respect_permissions() {
+    verify(
+        r#"
+ let rows := read_jsonl("records")
+ write_json("a",rows)
+ write_jsonl("b",read_json("a"))
+ print_json([r["id"] for r in read_jsonl("b")])
+ "#,
+        "[1,2]",
+    );
+    for backend in ["--vm", "--interpreter"] {
+        for source in [
+            r#"read_json("records")"#,
+            r#"read_jsonl("records")"#,
+            r#"write_json("a",1)"#,
+            r#"write_jsonl("b",[1])"#,
+        ] {
+            let o = execute(source, backend, &["--untrusted"]);
+            assert!(!o.status.success());
+            assert!(
+                String::from_utf8_lossy(&o.stderr).to_lowercase().contains("capability"),
+                "{}",
+                String::from_utf8_lossy(&o.stderr)
+            );
+        }
+    }
+}
+#[test]
+fn invalid_inputs_do_not_silently_change_results() {
+    for code in [
+        r#"count_by([{}],"absent")"#,
+        r#"fit_budget([3],2,1)"#,
+        "windows([1],1,0,true)",
+        "windows([1],2,1)",
+        "batches([],0)",
+        r#"write_json("records",1)"#,
+        r#"sum_by([{"k":"x","n":9223372036854775807},{"k":"x","n":1}],"k","n")"#,
+    ] {
+        for backend in ["--vm", "--interpreter"] {
+            assert!(!execute(code, backend, &[]).status.success(), "{backend}: {code}");
+        }
+    }
+}
+#[test]
+fn reference_has_versioned_signatures_and_runnable_examples() {
+    for mode in ["--compact", "--agent"] {
+        let o = Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .args(["reference", mode, "--json"])
+            .output()
+            .unwrap();
+        assert!(o.status.success());
+        let doc: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(doc["version"], 1);
+        assert!(doc["functions"].as_array().unwrap().len() >= 17);
+        if mode == "--agent" {
+            let code = doc["examples"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_str().unwrap())
+                .collect::<Vec<_>>()
+                .join("\n")
+                .replace("\"input\"", "\"records\"");
+            verify(&code, "[1,2]");
+        }
+    }
+}
+
+#[test]
+fn append_paths_evaluate_subscripts_once() {
+    verify(
+        r#"
+        mut group := {"key": [[0]]}
+        let old := group
+        group["key"][0].append(1)
+        print_json([old["key"][0],group["key"][0]])
+    "#,
+        "[[0],[0,1]]",
+    );
+    for backend in ["--vm", "--interpreter", "--safe-backend"] {
+        let out = execute(
+            r#"
+            func lookup() { print(1) return "key" }
+            mut group := {"key": []}
+            group[lookup()].append(2)
+            print_json(group["key"])
+        "#,
+            backend,
+            &[],
+        );
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), "1\n[2]");
+        assert!(!execute(r#"let group := {"key": []} group["key"].append(1)"#, backend, &[])
+            .status
+            .success());
+    }
+}
