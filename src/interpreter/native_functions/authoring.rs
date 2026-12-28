@@ -13,6 +13,11 @@ pub(crate) const HELP: &[(&str, &str, &str)] = &[
     ("print_json", "value", "prints one JSON value"),
     ("write_json", "path,value", "bool; create only"),
     ("write_jsonl", "path,rows", "bool; create only"),
+    ("graph_bfs", "edges,start", "array of reachable integer nodes in breadth-first order"),
+    ("shortest_path", "edges,start,end", "array of nodes or empty if unreachable"),
+    ("lookup_many", "mapping,keys,fallback", "array in key order with defaults for missing keys"),
+    ("where_eq", "rows,field,value", "matching rows in input order"),
+    ("sum_field", "rows,field", "checked numeric total"),
     ("group_by", "rows,field", "dict of arrays"),
     ("count_by", "rows,field", "dict of counts"),
     ("sum_by", "rows,field,amountField", "dict of sums"),
@@ -182,9 +187,90 @@ fn windows<T>(
     Ok(Value::array(out))
 }
 
+// Sparse integer labels avoid allocating by maximum node ID. The queue
+// doubles as deterministic discovery order, independent of hash iteration.
+fn traverse(edges: &[Value], start: i64, target: Option<i64>) -> Result<Value, String> {
+    use std::collections::HashMap;
+    if edges.len() > MAX_GENERATED_SEQUENCE_ITEMS {
+        return Err("too many edges".into());
+    }
+    let mut next = HashMap::<i64, Vec<i64>>::new();
+    for edge in edges {
+        let Value::Array(pair) = edge else { return Err("expected edge pairs".into()) };
+        let [Value::Int(a), Value::Int(b)] = pair.as_slice() else {
+            return Err("expected pairs of integer nodes".into());
+        };
+        next.entry(*a).or_default().push(*b);
+    }
+    let mut parent = HashMap::from([(start, start)]);
+    let mut order = vec![start];
+    let mut head = 0;
+    while head < order.len() {
+        let node = order[head];
+        head += 1;
+        if Some(node) == target {
+            let mut path = vec![Value::Int(node)];
+            let mut cursor = node;
+            while cursor != start {
+                cursor = parent[&cursor];
+                path.push(Value::Int(cursor));
+            }
+            path.reverse();
+            return Ok(Value::array(path));
+        }
+        for &dest in next.get(&node).into_iter().flatten() {
+            if let std::collections::hash_map::Entry::Vacant(slot) = parent.entry(dest) {
+                if order.len() >= MAX_GENERATED_SEQUENCE_ITEMS {
+                    return Err("too many reachable nodes".into());
+                }
+                slot.insert(node);
+                order.push(dest);
+            }
+        }
+    }
+    if target.is_some() {
+        return Ok(Value::array(vec![]));
+    }
+    Ok(Value::array(order.into_iter().map(Value::Int).collect()))
+}
+
 fn run(interp: &mut Interpreter, name: &str, args: &[Value]) -> Result<Value, String> {
     use Value::{Array, Bool, Int, Str};
     match (name, args) {
+        ("graph_bfs", [Array(edges), Int(start)]) => traverse(edges, *start, None),
+        ("shortest_path", [Array(edges), Int(start), Int(end)]) => {
+            traverse(edges, *start, Some(*end))
+        }
+        ("lookup_many", [map, Array(keys), fallback]) if map.dictionary_len().is_some() => {
+            if keys.len() > MAX_GENERATED_SEQUENCE_ITEMS {
+                return Err("too many keys".into());
+            }
+            let mut out = Vec::with_capacity(keys.len());
+            for key in keys.iter() {
+                let v = match key {
+                    Str(s) => map.dictionary_get(s),
+                    Int(i) => map.dictionary_get(&i.to_string()),
+                    _ => return Err("expected text or integer keys".into()),
+                };
+                out.push(v.unwrap_or_else(|| fallback.clone()));
+            }
+            Ok(Value::array(out))
+        }
+        ("where_eq", [Array(rows), Str(key), expected]) => {
+            let mut out = Vec::new();
+            for row in rows.iter() {
+                if Value::equals(&field(row, key)?, expected) {
+                    if out.len() >= MAX_GENERATED_SEQUENCE_ITEMS {
+                        return Err("too many matches".into());
+                    }
+                    out.push(row.clone());
+                }
+            }
+            Ok(Value::array(out))
+        }
+        ("sum_field", [Array(rows), Str(key)]) => {
+            rows.iter().try_fold(Int(0), |sum, row| add(&sum, &field(row, key)?))
+        }
         ("read_json" | "read_jsonl", [Str(path)]) => {
             let data = filesystem::read_text_value(path);
             let Str(text) = data else { return Ok(data) };

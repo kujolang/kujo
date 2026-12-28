@@ -192,3 +192,41 @@ print_json([a[0],a[last],snapshot[last],observe(),caught])
     );
     verify("func is_array(x) { return 1 } mut a := [] a.append(2) print_json(a)", "[2]");
 }
+
+#[test]
+fn directed_traversals_use_discovery_order_and_sparse_nodes() {
+    verify(
+        r#"
+let edges := [[0,5],[0,2],[0,5],[5,9],[2,9],[9,0],[9,-7],[-7,-7]]
+print_json([graph_bfs(edges,0),shortest_path(edges,0,9),shortest_path(edges,-7,0),
+ shortest_path([],42,42),graph_bfs([],100000000000)])
+"#,
+        "[[0,5,2,9,-7],[0,5,9],[],[42],[100000000000]]",
+    );
+}
+
+#[test]
+fn collection_queries_keep_order_missing_and_null_distinct() {
+    verify(
+        r#"
+let rows := [{"x":1,"n":3},{"x":2,"n":4},{"x":1,"n":0.5}]
+let selected := where_eq(rows,"x",1)
+print_json([lookup_many({"a":null,"2":3},[2,"a","b",2],-1),
+pluck(selected,"n"),sum_field(selected,"n"),sum_field([],"n")])
+"#,
+        "[[3,null,-1,3],[3,0.5],3.5,0]",
+    );
+    verify("func shortest_path(x) { return x } print(shortest_path(9))", "9");
+    for code in [
+        "shortest_path([[1]],1,1)",
+        "graph_bfs([[0,true]],0)",
+        "lookup_many({},[[]],0)",
+        r#"where_eq([{}],"x",null)"#,
+        r#"sum_field([{"n":9223372036854775807},{"n":1}],"n")"#,
+        r#"sum_field([{"n":"x"}],"n")"#,
+    ] {
+        for backend in ["--vm", "--interpreter", "--safe-backend"] {
+            assert!(!execute(code, backend, &[]).status.success(), "{backend}: {code}");
+        }
+    }
+}

@@ -468,6 +468,15 @@ impl TypeChecker {
             ("write_json", vec![Some(Text), Some(Any)], Bool),
             ("write_jsonl", vec![Some(Text), Some(rows.clone())], Bool),
             ("print_json", vec![Some(Any)], Any),
+            ("graph_bfs", vec![Some(Array(Box::new(costs.clone()))), Some(Int)], costs.clone()),
+            (
+                "shortest_path",
+                vec![Some(Array(Box::new(costs.clone()))), Some(Int), Some(Int)],
+                costs.clone(),
+            ),
+            ("lookup_many", vec![Some(dict.clone()), Some(rows.clone()), Some(Any)], rows.clone()),
+            ("where_eq", vec![Some(rows.clone()), Some(Text), Some(Any)], rows.clone()),
+            ("sum_field", vec![Some(rows.clone()), Some(Text)], Any),
             ("group_by", vec![Some(rows.clone()), Some(Text)], dict.clone()),
             (
                 "count_by",

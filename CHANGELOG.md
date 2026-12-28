@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add directed graph traversal and shortest paths, ordered bulk lookups, record filtering and field totals.
 - Speed up top-level array reads, indexed assignments and array append guards. Preserve snapshot and shadowing behavior.
 
 - Add single-loop array and dictionary comprehensions and mutable array

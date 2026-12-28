@@ -65,3 +65,4 @@ partial	The pipeline returns byte buffers, flags and an array of per-stage statu
 partial	The cursor combines format-dependent rows, a byte offset and an end marker.	read_records
 partial	JSON values and lines preserve the shape supplied by the caller.	read_json read_jsonl write_json write_jsonl print_json
 partial	Row fields and element types depend on the source collection.	group_by count_by index_by sum_by distinct_by pluck sort_by_key top_k weighted_rank batches
+partial	Lookup keys, row fields and numeric types depend on the supplied data.	lookup_many where_eq sum_field
