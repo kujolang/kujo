@@ -181,3 +181,6 @@ node site/check.cjs
 The Worker serves only `output/share/public`. The graphics reuse the repository
 utility comparison's K icon and Departure Mono assets. The CSV files, chart
 images and ZIP are derived artifacts and stay out of Git.
+
+See the [authoring analysis](AUTHORING_ANALYSIS.md) for the retry breakdown,
+minimal reproductions and proposed language changes.

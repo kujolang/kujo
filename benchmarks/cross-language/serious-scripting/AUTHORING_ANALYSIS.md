@@ -1,0 +1,106 @@
+# Why the Kujo agent used more tokens
+
+In the corrected [25-pair campaign](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/#agents),
+both languages solved all 25 tasks. Kujo needed 27 submissions and Python
+needed 25. Two extra requests accounted for **36,023 of the 36,368 additional
+tokens**. Each retry ran in a fresh Codex context with the earlier script and
+diagnostic. This explains the large input count. It does not measure the
+price of those requests.
+
+## Accounting
+
+These figures sum the [attempt records](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/attempts.csv).
+Each language had one trial per task with gpt-5.6-sol at low reasoning effort.
+See the [campaign protocol](README.md#shared-campaign-for-848b6113) for the
+shared reference and exclusion of the incorrect pilot.
+
+| Submissions | Input | Cached within input | Reasoning | Other output | Total output | Input + output |
+|---|---:|---:|---:|---:|---:|---:|
+| Python first attempts | 437,069 | 385,280 | 590 | 1,903 | 2,493 | 439,562 |
+| Kujo first attempts | 437,072 | 376,064 | 972 | 1,863 | 2,835 | 439,907 |
+| Kujo graph retry | 17,876 | 15,616 | 44 | 222 | 266 | 18,142 |
+| Kujo retrieval retry | 17,775 | 15,872 | 32 | 74 | 106 | 17,881 |
+| Kujo all attempts | 472,723 | 407,552 | 1,048 | 2,159 | 3,207 | 475,930 |
+
+- Of the 714 extra output tokens, 372 came from retries. On the first attempt
+  Kujo used 382 more reasoning tokens and 40 fewer other output tokens.
+  Reasoning is a usage counter. It cannot identify why the model spent more.
+- On the 23 tasks both languages solved immediately, Kujo used 2,294 output
+  tokens versus 2,151. Of these, 1,580 and 1,608 respectively were non-reasoning
+  output. The data gives little support for a general syntax-shortening effort.
+- The first-attempt totals include two failed Kujo submissions. Subtracting
+  retries describes recorded usage, not a prediction of performance after a fix.
+  The dashboard's source counts use separately written runtime examples.
+
+## Reproduced failures
+
+The archived submissions matched their source hashes. Both originals failed on
+both fixtures (scale 1 seed 431 and scale 2 seed 787) in both the VM and the
+interpreter. The single changes below passed all eight corrected executions.
+Runtime source at main 22faae09 matches campaign revision 848b6113.
+
+### Graph traversal
+
+```kujo
+for edge in [[0, 1]] {
+    let from := edge[0]
+    print(from)
+}
+```
+
+The task used the conventional pair label `[from,to]`. The lexer reserves
+`from` for imports. The pattern parser returns no binding and the enclosing
+loop reports an expected closing brace, followed by unrelated import errors.
+Renaming only `from` to `src` fixed the whole submission. Neither `to` nor
+`next` needed changing.
+
+**Recommendation** — give `from` contextual meaning in an import or other
+grammar production that requires it. Otherwise permit it as an ordinary
+identifier. Cover declarations, reads, reassignment at statement start,
+destructuring, imports, malformed imports and tooling before adopting this
+change. Independently, diagnose invalid bindings at the offending name and
+suppress the secondary brace and import errors. An actionable diagnostic for
+the existing grammar would be “Cannot bind reserved word 'from'. Try 'src'.”
+
+Relevant code lives in [the lexer](../../../src/lexer.rs) and
+[parse_let, parse_pattern and parse_import](../../../src/parser.rs).
+
+### Vector retrieval
+
+```kujo
+let rows := [[1]]
+print(to_json(vec_top_k([1], rows, min(10, len(rows)))))
+```
+
+The numeric helper converts both operands to floats. The vector helper
+requires a nonnegative integer and reports the error at 0:0. Passing 10
+directly fixed the whole submission, since the API already limits results to
+the available rows. Casting result indices was unnecessary.
+
+**Highest priority** — compare two integer operands as integers and return
+an integer from both `min` and `max`. Preserve existing mixed and float
+behavior. Keep integer counts strict. Converting after a floating-point
+comparison cannot recover lost precision. On both runtimes,
+`min(9007199254740993, 9007199254740994)` returned
+`9007199254740992.0`, a value smaller than either operand.
+
+Treat this as an observable compatibility change. Check JSON output, division,
+type inspection, integer boundaries, mixed inputs and compiled execution paths.
+Add call-site spans and expected versus actual types to native errors.
+Document that the vector API caps the requested count. A diagnostic could read
+“vec_top_k argument 3 (k) expects a nonnegative integer, got Float(10.0).”
+Avoid showing arbitrary argument contents in type errors.
+
+See [math dispatch](../../../src/interpreter/native_functions/math.rs) and
+[vector limits and validation](../../../src/interpreter/native_functions/vector.rs).
+
+## How to verify improvements
+
+1. Freeze both original failures as local regression cases. Test the unchanged
+   sources against candidate runtimes before asking a model to write new code.
+2. Compare a runtime-only change with a separate reference-only change. For
+   the reference control, label edges `[src,dst]` and document the built-in
+   count cap. Keep the same model, paired order, error feedback and retry limit.
+3. Repeat matched trials across several replicates. Report first-pass solves,
+   final solves, output, cached input, uncached input and retry totals separately.
+   Coverage of these two examples alone cannot establish a future success rate.
