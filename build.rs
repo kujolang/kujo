@@ -2,6 +2,7 @@ use std::{env, path::PathBuf};
 
 fn main() {
     cache_abi();
+    delay_macos_frameworks();
     println!("cargo:rustc-check-cfg=cfg(kujo_data)");
     // The standalone data profile must never narrow a normal or all-features build.
     println!("cargo:rerun-if-env-changed=KUJO_DATA_PROFILE");
@@ -73,4 +74,37 @@ fn cache_abi() {
         hash.update([0]);
     }
     println!("cargo:rustc-env=KUJO_CACHE_ABI={:x}", hash.finalize());
+}
+
+// Probe the native driver rather than requiring a particular Xcode version.
+// Older dyld versions retain normal eager initialization.
+fn delay_macos_frameworks() {
+    use std::{fs, process::Command};
+    println!("cargo:rerun-if-env-changed=KUJO_EAGER_FRAMEWORKS");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos")
+        || env::var_os("HOST") != env::var_os("TARGET")
+        || env::var_os("CARGO_FEATURE_RUNTIME_NETWORK").is_none()
+        || env::var_os("KUJO_EAGER_FRAMEWORKS").is_some()
+    {
+        return;
+    }
+    const FLAGS: &str = "-Wl,-delay_framework,CoreFoundation,-delay_framework,Security,-delay_framework,SystemConfiguration";
+    let dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let source = dir.join("framework_probe.c");
+    let bin = dir.join("framework_probe");
+    if fs::write(&source, "int main(void) { return 0; }\n").is_err() {
+        return;
+    }
+    let supported = Command::new(env::var_os("RUSTC_LINKER").unwrap_or_else(|| "cc".into()))
+        .arg(&source)
+        .arg(FLAGS)
+        .arg("-o")
+        .arg(&bin)
+        .output()
+        .is_ok_and(|out| out.status.success());
+    let _ = fs::remove_file(source);
+    let _ = fs::remove_file(bin);
+    if supported {
+        println!("cargo:rustc-link-arg-bin=kujo={FLAGS}");
+    }
 }

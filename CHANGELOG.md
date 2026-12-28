@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Defer initialization of networking frameworks on supported native macOS
+  builds of the full CLI. Set KUJO_EAGER_FRAMEWORKS=1 at build time to
+  retain eager loading.
+
 - Skip unused compiler identifier scans and speed up integer JSON arrays
   and private script reductions. Keep normal execution for observable
   containers, ambiguous inputs and arithmetic failures.
