@@ -271,6 +271,10 @@ path = "benchmarks/cross-language/native-runtime/phase18/retention.rs"
 name = "v1_perf_benchmarks"
 harness = false
 
+[[bench]]
+name = "grep_floor"
+harness = false
+
 [profile.release]
 lto = "fat"
 codegen-units = 1
