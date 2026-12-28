@@ -7,7 +7,7 @@ class Authoring(unittest.TestCase):
         row = dict(
             model="gpt-5.6-sol",
             trial="1",
-            settings="low-bilingual-v1",
+            settings="low-bilingual-v2",
             success=passed,
             input_tokens=110,
             cached_input_tokens=90,

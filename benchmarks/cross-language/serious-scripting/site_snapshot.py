@@ -29,7 +29,7 @@ def aggregate(attempts):
         if (
             row["model"] != MODEL
             or row["trial"] != "1"
-            or row["settings"] != "low-bilingual-v1"
+            or row["settings"] != "low-bilingual-v2"
         ):
             raise ValueError("different campaign")
         if type(row["success"]) is not bool or (
@@ -78,7 +78,7 @@ def build():
         sha, name = line.split()
         if digest((base / name).read_bytes()) != sha:
             raise ValueError(name)
-    author = OUT / "author"
+    author = OUT / "corrected"
     usage = author / "usage.jsonl"
     usage.write_text(
         "".join(f.read_text().strip() + "\n" for f in sorted(author.glob("*.receipt")))
