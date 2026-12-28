@@ -43,7 +43,20 @@ const row = (cells, tag = 'td') =>
 const head = (cells) => row(cells, 'th')
 const bar = (lang, v, max) =>
     `<div class="bar"><i style="background:${colors[lang]};width:${(100 * v) / Math.max(max, 0.001)}%"></i></div>`
-function show({ rows, manifest }) {
+function show({ rows, manifest, before }) {
+    const prior = new Map(
+        before?.rows.map((r) => [r.language + '/' + r.task, r]),
+    )
+    const prev = (r) => prior.get(r.language + '/' + r.task)
+    if (before) {
+        $('change').hidden = $('audit').hidden = false
+        $('revisions').textContent =
+            'Main ' +
+            before.manifest.revision.slice(0, 8) +
+            ' → ' +
+            manifest.revision.slice(0, 8) +
+            ' · Each row compares the same tasks in the two runs.'
+    }
     const complete = rows.every((r) => r.agent_output != null)
     $('build').textContent =
         'The median warm-cache Go build took ' +
@@ -74,6 +87,7 @@ function show({ rows, manifest }) {
     for (const el of document.querySelectorAll('#scorecard,#protocol,.trial'))
         el.hidden = !complete
     const cards = [
+        ...(before ? ['progress'] : []),
         'matchups',
         'speed',
         'memory',
@@ -128,6 +142,44 @@ function show({ rows, manifest }) {
         const items = langs
             .map((l) => [l, aggregate(series(l))])
             .sort((a, b) => a[1] - b[1])
+        if (before) {
+            const tally = (l, k) =>
+                pairs.reduce((n, p) => n + prev(p[l])[k], 0) +
+                ' → ' +
+                totals(l, k)
+            $('deltas').innerHTML =
+                head([
+                    'Language',
+                    'Before',
+                    'After',
+                    'Change',
+                    'First pass',
+                    'Retries',
+                ]) +
+                items
+                    .map(([l, x]) => {
+                        const was = aggregate(pairs.map((p) => v(prev(p[l]))))
+                        const delta =
+                            was === 0
+                                ? x === 0
+                                    ? '0%'
+                                    : '—'
+                                : (x > was ? '+' : '') +
+                                  fmt((100 * (x - was)) / was, 2) +
+                                  '%'
+                        return row([
+                            title(l),
+                            fmt(was, digits),
+                            fmt(x, digits),
+                            delta,
+                            tally(l, 'first'),
+                            tally(l, 'retries'),
+                        ])
+                    })
+                    .join('')
+            $('change').querySelector('h2').textContent =
+                'Before and after · ' + metrics[metric]
+        }
         $('overall').innerHTML =
             head([
                 'Language',
@@ -240,7 +292,17 @@ function show({ rows, manifest }) {
                                                     ...Object.values(p).map(v),
                                                 ),
                                             ),
-                                            fmt(v(p[l]), digits),
+                                            ...(before
+                                                ? [
+                                                      'Before ' +
+                                                          fmt(
+                                                              v(prev(p[l])),
+                                                              digits,
+                                                          ),
+                                                  ]
+                                                : []),
+                                            (before ? 'After ' : '') +
+                                                fmt(v(p[l]), digits),
                                             complete
                                                 ? (p[l].passed
                                                       ? 'Pass'

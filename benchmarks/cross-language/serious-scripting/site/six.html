@@ -27,6 +27,18 @@
             >
             <label>Compare with<select id="against"></select></label>
         </nav>
+        <section id="change" hidden>
+            <h2>Before and after</h2>
+            <p id="revisions"></p>
+            <div class="scroll"><table id="deltas"></table></div>
+            <p>
+                First passes and retries reflect the selected workload. Each
+                language was generated again. Timing includes startup and
+                excludes Go compilation.
+                <a href="../six-before/">Original dashboard ↗</a> ·
+                <a href="changes.csv">Paired measurements ↓</a>
+            </p>
+        </section>
         <div id="summary" aria-live="polite"></div>
         <p id="note"></p>
         <section>
@@ -59,14 +71,13 @@
                 submissions count. Output includes reasoning.
             </p>
             <div class="scroll"><table id="agents"></table></div>
-            <p>
-                <strong>December 28 timing check.</strong> Scores retain the
-                original 15-second limit per fixture on a shared Mac. Kujo
-                retried primes and graph once each and replay twice after
-                timeouts. PHP retried index after a JSON mismatch.
-                An independent rerun matched 152 of 155 outcomes. Kujo’s
-                repaired prime counter timed out, while its first two replay
-                scripts passed. Timing affected the retry and token rankings.
+            <p id="audit" hidden>
+                In the original run, three Kujo outcomes changed on a timing
+                check. The original scores include every retry. Both campaigns
+                use the same 15-second limit per fixture, model, effort and
+                reference. The unchanged reference does not teach the new
+                helpers. A fresh generation can change the algorithm, context
+                size and token count.
             </p>
         </section>
         <section>

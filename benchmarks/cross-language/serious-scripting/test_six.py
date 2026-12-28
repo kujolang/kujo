@@ -45,3 +45,35 @@ class Six(unittest.TestCase):
                 p.write_text(raw)
                 with self.assertRaises(ValueError):
                     completion(p)
+
+    def test_comparison_pairs_by_identity_and_rejects_drift(self):
+        from six_snapshot import comparison
+
+        def entry(i):
+            r = dict(
+                task=str(i),
+                language="kujo",
+                group="files",
+                source_sha256="a",
+                expected_sha256="b",
+                input_sha256="c",
+            )
+            for k in (
+                "wall_ms wall_ms_p95 rss_bytes source_tokens first passed retries "
+                "agent_input agent_output agent_reasoning agent_text agent_cached "
+                "agent_total retry_tokens"
+            ).split():
+                r[k] = i
+            return r
+
+        current = [entry(i) for i in range(150)]
+        old = [entry(i) for i in reversed(range(150))]
+        old[0]["agent_total"] += 5
+        delta = comparison(current, old)
+        self.assertEqual(delta[-1]["before_agent_total"], 154)
+        self.assertEqual(delta[-1]["after_agent_total"], 149)
+        with self.assertRaises(ValueError):
+            comparison(current, old[:-1])
+        old[0]["input_sha256"] = "different"
+        with self.assertRaisesRegex(ValueError, "input_sha256"):
+            comparison(current, old)

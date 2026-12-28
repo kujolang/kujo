@@ -5,7 +5,7 @@ const { chromium } = require('playwright-core')
 const assert = require('node:assert/strict')
 const out = path.resolve(__dirname, '../output/share/public/six')
 process.chdir(out)
-const { rows, manifest } = JSON.parse(fs.readFileSync('data.json'))
+const { rows, manifest, before } = JSON.parse(fs.readFileSync('data.json'))
 const labels = {
     kujo: 'Kujo',
     python: 'Python',
@@ -118,6 +118,13 @@ async function render() {
                     assert.equal(data.length, 25)
                     return {
                         lang,
+                        was: before
+                            ? reduce(
+                                  before.rows
+                                      .filter((r) => r.language === lang)
+                                      .map((r) => r[key]),
+                              ) / (key === 'rss_bytes' ? 1048576 : 1)
+                            : undefined,
                         x:
                             reduce(data.map((r) => r[key])) /
                             (key === 'rss_bytes' ? 1048576 : 1),
@@ -128,8 +135,8 @@ async function render() {
             const max = Math.max(...series.map((r) => r.x))
             const lines = series
                 .map(
-                    ({ lang, x, solved }) =>
-                        `<section style="color:${colors[lang]}"><div class="line">${labels[lang]}${foot === agent ? '<small>' + solved + '/25 solved</small>' : ''}<span>${x.toLocaleString('en-US', { maximumFractionDigits: 2 })}${key === 'first' ? '/25' : ''}</span></div><div class="bar"><i style="width:${(100 * x) / max}%"></i></div></section>`,
+                    ({ lang, x, solved, was }) =>
+                        `<section style="color:${colors[lang]}"><div class="line">${labels[lang]}<small>${foot === agent ? solved + '/25 solved · ' : ''}${before ? 'Before ' + was.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' →' : ''}</small><span>${x.toLocaleString('en-US', { maximumFractionDigits: 2 })}${key === 'first' ? '/25' : ''}</span></div><div class="bar"><i style="width:${(100 * x) / max}%"></i></div></section>`,
                 )
                 .join('')
             await page.setContent(
@@ -154,6 +161,61 @@ async function render() {
             )
             await page.screenshot({ path: file + '.png' })
             files.push(file + '.png')
+        }
+        if (before) {
+            const kujo = (source) => source.filter((r) => r.language === 'kujo')
+            const headings = [
+                ['Median time (ms)', 'wall_ms', median],
+                ['Peak RSS (MiB)', 'rss_bytes', (a) => median(a) / 1048576],
+                ['First pass / 25', 'first', sum],
+                ['Solved / 25', 'passed', sum],
+                ['Retries', 'retries', sum],
+                ['Output tokens', 'agent_output', sum],
+                ['Total tokens', 'agent_total', sum],
+            ]
+            const entries = headings
+                .map(([label, k, reduce]) => {
+                    const metric = (source) =>
+                        reduce(kujo(source).map((r) => r[k])).toLocaleString(
+                            'en-US',
+                            { maximumFractionDigits: 2 },
+                        )
+                    return (
+                        '<tr><td>' +
+                        label +
+                        '</td><td>' +
+                        metric(before.rows) +
+                        '</td><td>' +
+                        metric(rows) +
+                        '</td></tr>'
+                    )
+                })
+                .join('')
+            await page.setContent(`<!doctype html><style>${style}
+            table{width:100%;border-collapse:collapse;font-size:32px}
+            th,td{padding:19px 3px;text-align:right;border-bottom:2px solid #30383e}
+            th{font-size:24px;color:#aebbc7;font-weight:400}
+            td:first-child,th:first-child{text-align:left}td:last-child{color:#70efbd}
+            </style><header><b><img src="${logo}">Kujo</b><em>SERIOUS SCRIPTING / 25 TASKS</em></header>
+            <h1>Kujo before and after</h1><p>Same tasks · Same prompts · Fresh generations</p>
+            <main><table><tr><th>Measure</th><th>Before</th><th>After</th></tr>${entries}</table></main>
+            <article><p>Intel Mac · Process medians across 25 hand-written scripts<br>gpt-5.6-sol · One trial per task · All retries included</p>
+            <footer><a>kujolang.ai</a>main ${before.manifest.revision.slice(0, 8)} → ${manifest.revision.slice(0, 8)}</footer></article>`)
+            await page.evaluate(() => document.fonts.ready)
+            assert(
+                await page.evaluate(
+                    () =>
+                        document.documentElement.scrollWidth <= innerWidth &&
+                        document.querySelector('main').getBoundingClientRect()
+                            .bottom +
+                            10 <
+                            document
+                                .querySelector('article')
+                                .getBoundingClientRect().top,
+                ),
+            )
+            await page.screenshot({ path: 'progress.png' })
+            files.push('progress.png')
         }
         const rivals = languages.slice(1)
         const score = rivals

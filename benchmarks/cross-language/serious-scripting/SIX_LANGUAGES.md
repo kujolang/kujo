@@ -85,7 +85,7 @@ marked with an asterisk in an agent measurement remained unsolved.
 
 ## December 28 run on main
 
-[Dashboard and downloads](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/six/)
+[Dashboard and downloads](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/six-before/)
 for revision `a4a770fc` on one shared Intel Mac. Time and peak RSS are
 medians across the 25 task medians for the checked-in scripts. The agent
 columns summarize independent model submissions including all repairs.
@@ -114,3 +114,28 @@ earlier Kujo replay scripts finished in time on recheck. The strict
 The dashboard preserves the original metered attempts and flags the
 discrepancies. Timing sensitivity limits conclusions about first-pass
 accuracy and token efficiency. No repair requests were removed or replaced.
+
+## Comparing two runs
+
+Archive the prior private `output/six`, `output/six-runtime` and published
+`output/share/public/six` directories under `output/before-five/` as
+`six`, `six-runtime` and `public` respectively. Start with empty output
+directories for the new run. Use the original commands above, keeping
+the model, shared reference, prompt order, effort, fixture limits and
+handwritten scripts fixed. The unchanged reference gives no new hints
+about the additional APIs. Independently regrade the new submissions.
+
+```sh
+python3 six_snapshot.py --before output/before-five --regrade
+node site/six_cards.cjs
+# With the local server from the preceding section running
+node site/six_check.cjs http://127.0.0.1:17934/six/ paired
+```
+
+The comparison verifies both sets of receipts, original prompts, source
+and fixture hashes and the archived dashboard data. It leaves the original
+scores intact at `/six-before/`, creates `changes.csv` with one matched
+row per language and task and adds the previous values to the charts.
+The timing and agent measurements use different programs. One generation
+per task and changing background load limit causal conclusions. Count
+every scored attempt even when later replays finish at a different speed.

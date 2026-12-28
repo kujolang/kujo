@@ -154,14 +154,88 @@ def authoring(directory, regrade=False):
     return totals, attempts
 
 
-def build(runtime_only=False, regrade=False):
-    base = OUT / "six-runtime"
+def comparison(rows, baseline):
+    """Pair the campaigns by task and language regardless of execution order."""
+    previous = {(r["task"], r["language"]): r for r in baseline}
+    if len(rows) != 150 or len(previous) != 150 or len(baseline) != 150:
+        raise ValueError("incomplete comparison")
+    changes = []
+    for r in rows:
+        old = previous.pop((r["task"], r["language"]))
+        for key in ("source_sha256", "input_sha256", "expected_sha256", "group"):
+            if old[key] != r[key]:
+                raise ValueError(f"unmatched {key}")
+        entry = dict(task=r["task"], language=r["language"])
+        for key in (
+            "wall_ms",
+            "wall_ms_p95",
+            "rss_bytes",
+            "source_tokens",
+            "first",
+            "passed",
+            "retries",
+            "agent_input",
+            "agent_output",
+            "agent_reasoning",
+            "agent_text",
+            "agent_cached",
+            "agent_total",
+            "retry_tokens",
+        ):
+            entry["before_" + key] = old[key]
+            entry["after_" + key] = r[key]
+        changes.append(entry)
+    return changes
+
+
+def campaign(base, directory, regrade):
     rows, manifest = verify_runtime(base)
-    if not runtime_only:
-        totals, attempts = authoring(OUT / "six", regrade)
-        for r in rows:
-            r.update(totals[r["task"], r["language"]])
+    totals, attempts = authoring(directory, regrade)
+    for r in rows:
+        r.update(totals[r["task"], r["language"]])
+    return rows, manifest, totals, attempts
+
+
+def build(runtime_only=False, regrade=False, before=None):
+    base = OUT / "six-runtime"
+    history = {}
+    if runtime_only:
+        if before:
+            raise ValueError("before requires agent results")
+        rows, manifest = verify_runtime(base)
+    else:
+        rows, manifest, totals, attempts = campaign(base, OUT / "six", regrade)
+        if before:
+            old, earlier, _, prior = campaign(
+                before / "six-runtime", before / "six", False
+            )
+            saved = json.loads((before / "public/data.json").read_text())
+            if saved != dict(rows=old, manifest=earlier, model=MODEL):
+                raise ValueError("baseline differs from published data")
+
+            def first(records):
+                return {
+                    (r["task"], r["language"]): r["full_prompt_sha256"]
+                    for r in records
+                    if r["attempt"] == 1
+                }
+
+            if first(prior) != first(attempts):
+                raise ValueError("first prompts changed")
+            changes = comparison(rows, old)
+            history["before"] = saved
     PUBLIC.mkdir(exist_ok=True, parents=True)
+    if before:
+        write_csv(PUBLIC / "changes.csv", changes)
+        # Copy only files from the previously published allowlist.
+        archive = PUBLIC.parent / "six-before"
+        archive.mkdir(exist_ok=True)
+        for f in (
+            "index.html six.css six.js data.json agents.csv attempts.csv samples.csv "
+            "summary.csv go-builds.csv reference.txt prompts.jsonl graphics.zip "
+            "matchups.png speed.png memory.png source.png output.png total.png accuracy.png"
+        ).split():
+            shutil.copyfile(before / "public" / f, archive / f)
     if not runtime_only:
         write_csv(PUBLIC / "attempts.csv", attempts)
         write_csv(
@@ -179,7 +253,10 @@ def build(runtime_only=False, regrade=False):
         "".join(json.dumps(p) + "\n" for p in prompts())
     )
     (PUBLIC / "data.json").write_text(
-        json.dumps(dict(rows=rows, manifest=manifest, model=MODEL), ensure_ascii=False)
+        json.dumps(
+            dict(rows=rows, manifest=manifest, model=MODEL, **history),
+            ensure_ascii=False,
+        )
     )
     for suffix in ["html", "js", "css"]:
         shutil.copyfile(
@@ -192,5 +269,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--runtime-only", action="store_true")
     parser.add_argument("--regrade", action="store_true")
+    parser.add_argument("--before", type=Path)
     args = parser.parse_args()
-    build(args.runtime_only, args.regrade)
+    build(args.runtime_only, args.regrade, args.before)

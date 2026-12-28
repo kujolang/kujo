@@ -15,7 +15,13 @@ async function verify() {
             await page.waitForSelector('#overall tr')
             await page.evaluate(() => document.fonts.ready)
             const complete = (await page.locator('#agents tr').count()) === 7
-            if (process.argv[3] === 'full') assert(complete)
+            const paired = process.argv[3] === 'paired'
+            if (paired || process.argv[3] === 'full') assert(complete)
+            if (paired) {
+                assert.equal(await page.locator('#deltas tr').count(), 7)
+                assert.match(await page.locator('#revisions').innerText(), /→/)
+                assert.match(await page.locator('#deltas').innerText(), /→/)
+            }
             const metrics = await page
                 .locator('#metric option')
                 .evaluateAll((options) => options.map((o) => o.value))
@@ -59,7 +65,7 @@ async function verify() {
             )
             assert.equal(
                 await page.locator('#gallery img').count(),
-                complete ? 7 : 4,
+                paired ? 8 : complete ? 7 : 4,
             )
             await page.evaluate(() => window.scrollTo(0, 0))
             await page.screenshot({ path: '/tmp/k6dash' + width + '.png' })

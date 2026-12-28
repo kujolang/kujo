@@ -228,3 +228,18 @@ button {
         font-size: 15px;
     }
 }
+#change {
+    padding: 20px;
+    margin: 16px 0 24px;
+    border: 1px solid var(--rule);
+    background: var(--panel);
+}
+#change p {
+    max-width: none;
+}
+#deltas td:nth-child(3) {
+    color: var(--green);
+}
+#change h2 {
+    font-size: clamp(17px, 3vw, 24px);
+}
