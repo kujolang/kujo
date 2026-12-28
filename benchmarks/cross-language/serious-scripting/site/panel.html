@@ -256,8 +256,9 @@
 <div class="links">
     <a href="graphics.zip" download>Download graphics ↓</a>
     <a href="#gallery">View cards</a>
+    <a href="archive/#agents">Previous dashboard</a>
     <a
-        href="https://github.com/kujolang/kujo/tree/848b61139ca6697cb7f11a1dc3b98e5115d3e4ca/benchmarks/cross-language/serious-scripting"
+        href="https://github.com/kujolang/kujo/tree/@REVISION/benchmarks/cross-language/serious-scripting"
         >Method and scripts</a
     >
 </div>
@@ -281,23 +282,24 @@
     <div id="highlights"></div>
     <div id="results"></div>
     <p>
-        Before uses Kujo 848b6113. After uses
-        <a href="https://github.com/kujolang/kujo/commit/@REVISION">@SHORT</a>
-        with <code>--typed-builtins</code>. Both languages got the same update
-        to the reference explaining the Boolean result of <code>has_key</code>.
-        Python was rerun as a control.
+        Before uses Kujo 54858031. After uses
+        <a href="https://github.com/kujolang/kujo/commit/@REVISION">@SHORT</a>.
+        Both use <code>--typed-builtins</code>. Each language received the same
+        bilingual reference within each run. The new reference introduces the
+        scripting helpers. Python was rerun as a control.
     </p>
     <p>
-        One trial per language and task in each run. Differences can reflect
-        model variability, context and the reference change. The runtime and
-        source charts still show the original measurements.
+        An earlier development batch exposed a limitation in indexed append.
+        After adding support for mutable paths we generated all 50 submissions
+        again in new sessions. The separate
+        <a href="development-usage.csv">ungraded development usage</a>
+        is excluded from both scores.
     </p>
     <p>
-        <strong>Graph timing caveat.</strong> The new Kujo graph script passed
-        grading but exceeded the 15-second fixture limit on a repeat during
-        graphics rendering. An isolated recheck passed all 50 scripts. The
-        larger graph fixture took 12.72 seconds for Kujo on that recheck. The
-        scores use the original graded submissions.
+        One trial per language and task. Differences can reflect the model, the
+        reference and the runtime. The runtime tab times the unchanged
+        hand-written scripts on the new build. The previous Kujo graph
+        submission passed grading but timed out once during a separate check.
     </p>
     <p>
         Output includes reasoning. Input includes cached tokens, the Codex
@@ -308,23 +310,19 @@
     <details>
         <summary>What changed in Kujo and how existing scripts behave</summary>
         <p>
-            The parser accepts <code>from</code> as a variable and still
-            recognizes imports. Invalid bindings point to the reserved name.
-            Vector errors identify a unique direct call when possible and
-            explain the expected count type. These changes apply by default.
+            This run adds JSON and JSONL file helpers, record grouping and
+            ranking, batches, overlapping word chunks, budget selection,
+            comprehensions and mutable array append statements. The CLI can
+            print a short reference and examples with
+            <code>kujo reference --agent</code>.
         </p>
         <p>
-            With the flag, integer <code>min</code> and
-            <code>max</code> preserve integers. <code>has_key</code> and string
-            <code>contains</code> return Booleans. Use these predicates directly
-            instead of comparing them to 0 or 1 when migrating.
-        </p>
-        <p>
-            Replaying all 27 original Kujo submissions preserved all 25 prior
-            successes in default mode and fixed graph traversal. The flag fixed
-            both original failures, including retrieval, but three older scripts
-            relying on numeric predicates failed (group, index and replay).
-            Replay results are separate from fresh model scores.
+            The replay checks the previous Kujo scripts in their original typed
+            mode and separately records default behavior. The default still
+            returns numeric values for some predicates and floating point
+            results for integer min and max. Replay uses a longer timeout to
+            test correctness independently of the 15-second grading limit.
+            Replay does not add model tokens.
         </p>
     </details>
     <details>
@@ -345,7 +343,8 @@
         </p>
     </details>
     <div class="links">
-        <a href="replay.csv">Original Kujo replay</a>
+        <a href="replay.csv">Previous Kujo replay</a>
+        <a href="gate.csv">Efficiency checks</a>
         <a href="comparison.csv">Before &amp; after ↓</a>
         <a href="agents.csv">Before totals</a
         ><a href="agents-after.csv">After totals</a>

@@ -46,8 +46,14 @@ strong{font-size:118px;font-weight:400;letter-spacing:-.08em}
 .changes section header{font-size:28px;margin-bottom:8px}
 .changes .key{margin:28px 0 20px;font-size:23px}
 `
+const revision = fs
+    .readFileSync('index.html', 'utf8')
+    .match(/commit\/([a-f0-9]{40})/)[1]
+    .slice(0, 8)
 const runtime =
-    '10 runs per script · Fresh processes include startup.<br>Intel Mac · Kujo main 848b6113 · CPython 3.10.5'
+    '10 runs per script · Fresh processes include startup.<br>Intel Mac · Kujo main ' +
+    revision +
+    ' · CPython 3.10.5'
 const agent =
     'gpt-5.6-sol · One trial per language and task · Up to 2 retries.<br>Includes failed attempts. Asterisk marks an unsolved task.'
 const fmt = (n) => n.toLocaleString('en-US')
@@ -83,7 +89,7 @@ function changeRow(label, before, after, statuses = ['', '']) {
 const changeKey =
     '<div class="key">White tick = before <em>Bar = after · Scale per pair</em></div>'
 const changeFoot =
-    'gpt-5.6-sol · 1 trial · Kujo --typed-builtins · Updated reference<br>Kujo graph passed grading but timed out on one repeat.'
+    'gpt-5.6-sol · 1 trial · Kujo --typed-builtins · Updated reference<br>Includes retries. New sessions for both languages.'
 function compare(label, a, b, format = fmt, note = '', marks = ['', '']) {
     return (
         '<section><header>' +
@@ -292,6 +298,33 @@ async function render() {
             )
         }
         const afterPairs = pairs.map((pair) => pair.map((r) => r.after))
+        await card(
+            'efficiency',
+            'TOKEN BREAKDOWN',
+            title(
+                'Writing 25 scripts',
+                'Output tokens by component · Including retries',
+            ) +
+                '<div class="changes">' +
+                changeKey +
+                [
+                    ['Output excluding reasoning', 'agent_text'],
+                    ['Reasoning tokens', 'agent_reasoning'],
+                    ['Retry output (subset)', 'retry_output'],
+                    ['Total output', 'agent_output'],
+                    ['First-pass solves', 'first'],
+                ]
+                    .map(([caption, field]) =>
+                        changeRow(
+                            caption,
+                            sum(pairs, field),
+                            sum(afterPairs, field),
+                        ),
+                    )
+                    .join('') +
+                '</div>',
+            changeFoot,
+        )
         const summary = [
             ['First-pass solves', 'first'],
             ['Final solves', 'passed'],

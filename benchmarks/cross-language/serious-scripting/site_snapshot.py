@@ -1,4 +1,4 @@
-"""Compare two reviewed authoring trials against the 848b6113 runtime snapshot. Publish only allowlisted measurements."""
+"""Compare two reviewed authoring trials on main. Publish only allowlisted measurements."""
 
 import csv
 import json
@@ -147,7 +147,7 @@ def compare(before, after):
         yield result
 
 
-def checked_replay(records, path):
+def checked_replay(records, path, mode="default"):
     """Join offline replay outcomes to the verified original Kujo sources."""
     by_key = {
         (r["task"], str(r["attempt"])): r for r in records if r["language"] == "kujo"
@@ -161,7 +161,7 @@ def checked_replay(records, path):
                 raise ValueError("replay source mismatch")
             if any(check[key] not in ("True", "False") for key in ("default", "typed")):
                 raise ValueError("invalid outcome")
-            if row["success"] and check["default"] != "True":
+            if row["success"] and check[mode] != "True":
                 raise ValueError("legacy regression")
             yield {
                 k: check[k]
@@ -178,50 +178,94 @@ def checked_replay(records, path):
         raise ValueError("missing replay records")
 
 
+def development_usage(directory, reference, ids):
+    """Preserve the complete ungraded pilot separately from scored attempts."""
+    for task in agents.prompts():
+        stem = directory / f"{task['task']}-{task['language']}-1"
+        prompt = stem.with_suffix(".txt").read_text()
+        events = [
+            json.loads(line)
+            for line in stem.with_suffix(".sol").read_text().splitlines()
+        ]
+        request = events[0]["thread_id"]
+        if (
+            request in ids
+            or prompt != task["prompt"] + "\n" + reference
+            or events[-1]["type"] != "turn.completed"
+        ):
+            raise ValueError("development request mismatch")
+        ids.add(request)
+        usage = events[-1]["usage"]
+        yield dict(
+            task=task["task"],
+            language=task["language"],
+            full_prompt_sha256=digest(prompt.encode()),
+            **{k: usage[k] for k in FIELDS},
+        )
+
+
 def build():
-    base = OUT / "main"
+    base = OUT / "runtime-efficient"
+    trial = OUT / "efficient"
+    revision = (trial / "revision.txt").read_text().strip()
+    if not re.fullmatch("[a-f0-9]{40}", revision):
+        raise ValueError("missing runtime revision")
     manifest = json.loads((base / "manifest.json").read_text())
     if (
-        manifest["revision"][:8],
+        manifest["revision"],
         manifest["rounds"],
         manifest["scale"],
         manifest["seed"],
-    ) != ("848b6113", 10, 1, 431):
+    ) != (revision, 10, 1, 431):
         raise ValueError("unexpected runtime campaign")
     for line in (base / "SHA256SUMS").read_text().splitlines():
         sha, name = line.split()
         if digest((base / name).read_bytes()) != sha:
             raise ValueError(name)
     before, records, ids = campaign(
-        OUT / "corrected", (SITE / "reference.txt").read_text(), "low-bilingual-v2"
-    )
-    after, fresh, other_ids = campaign(
         OUT / "after",
         (SITE / "reference-after.txt").read_text(),
         "low-bilingual-typed-v1",
     )
+    after, fresh, other_ids = campaign(
+        trial,
+        (SITE / "reference-efficient.txt").read_text(),
+        "low-bilingual-efficient-v1",
+    )
     if ids & other_ids:
         raise ValueError("reused request IDs")
     comparison = list(compare(before, after))
-    replay = list(checked_replay(records, OUT / "after/replay.csv"))
-    revision = (OUT / "after/revision.txt").read_text().strip()
-    if not re.fullmatch("[a-f0-9]{40}", revision):
-        raise ValueError("missing runtime revision")
-    PUBLIC.mkdir(parents=True, exist_ok=True)
+    replay = list(checked_replay(records, trial / "replay.csv", "typed"))
+    archive = PUBLIC / "archive"
+    archive.mkdir(parents=True, exist_ok=True)
+    for line in (SITE / "archive.sha256").read_text().splitlines():
+        sha, name = line.split()
+        src = trial / "archive" / name
+        if Path(name).name != name or digest(src.read_bytes()) != sha:
+            raise ValueError("archive mismatch")
+        shutil.copyfile(src, archive / name)
+    pilot = list(
+        development_usage(
+            OUT / "development",
+            (SITE / "reference-efficient.txt").read_text(),
+            ids | other_ids,
+        )
+    )
+    write_csv(PUBLIC / "development-usage.csv", pilot)
     write_csv(PUBLIC / "attempts.csv", records)
     write_csv(PUBLIC / "agents.csv", before)
     write_csv(PUBLIC / "attempts-after.csv", fresh)
     write_csv(PUBLIC / "agents-after.csv", after)
     write_csv(PUBLIC / "comparison.csv", comparison)
     write_csv(PUBLIC / "replay.csv", replay)
-    shutil.copyfile(SITE / "reference-after.txt", PUBLIC / "reference-after.txt")
+    shutil.copyfile(SITE / "reference-efficient.txt", PUBLIC / "reference-after.txt")
     for name in ["summary.csv", "samples.csv"]:
         shutil.copyfile(base / name, PUBLIC / name)
     for name in ["k.svg", "DepartureMono-Regular.woff2", "DepartureMono-LICENSE.txt"]:
         shutil.copyfile(
             ROOT.parents[1] / "utility-comparison/site/public" / name, PUBLIC / name
         )
-    shutil.copyfile(SITE / "reference.txt", PUBLIC / "reference.txt")
+    shutil.copyfile(SITE / "reference-after.txt", PUBLIC / "reference.txt")
     (PUBLIC / "prompts.jsonl").write_text(
         "".join(json.dumps(p) + "\n" for p in agents.prompts())
     )

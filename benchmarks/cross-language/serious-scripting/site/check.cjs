@@ -78,7 +78,7 @@ async function check() {
                 await page.selectOption('#group', 'All')
             }
             await page.locator('a[href="#gallery"]').click()
-            assert.equal(await page.locator('#gallery img').count(), 26)
+            assert.equal(await page.locator('#gallery img').count(), 27)
             await page.evaluate(() =>
                 Promise.all([...document.images].map((img) => img.decode())),
             )

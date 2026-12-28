@@ -1,6 +1,6 @@
 # Why the Kujo agent used more tokens
 
-In the corrected [25-pair campaign](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/#agents),
+In the corrected [25-pair campaign](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/archive/#agents),
 both languages solved all 25 tasks. Kujo needed 27 submissions and Python
 needed 25. Two extra requests accounted for **36,023 of the 36,368 additional
 tokens**. Each retry ran in a fresh Codex context with the earlier script and
@@ -9,7 +9,7 @@ price of those requests.
 
 ## Accounting
 
-These figures sum the [attempt records](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/attempts.csv).
+These figures sum the [attempt records](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/archive/attempts.csv).
 Each language had one trial per task with gpt-5.6-sol at low reasoning effort.
 See the [campaign protocol](README.md#shared-campaign-for-848b6113) for the
 shared reference and exclusion of the incorrect pilot.
@@ -107,7 +107,7 @@ See [math dispatch](../../../src/interpreter/native_functions/math.rs) and
 
 ## Follow-up on main at 54858031
 
-The [fresh campaign](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/comparison.csv)
+The [fresh campaign](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/archive/comparison.csv)
 used the same model and low effort with the [matched rerun protocol](README.md#matched-authoring-rerun).
 Both languages solved all 25 scripts on the first attempt.
 
@@ -127,7 +127,7 @@ build. A separate isolated replay verified all 50 outcomes, with 12.72 seconds
 on the larger Kujo graph fixture. Keep original grades and report this timing
 sensitivity separately. Neither verification replay requested model output.
 
-The [unchanged source replay](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/replay.csv)
+The [unchanged source replay](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/archive/replay.csv)
 preserved all 25 original successes by default. Contextual `from` also fixed
 graph. Exact integer `min` fixed retrieval in typed mode. Both fixes were
 verified on the VM and interpreter. Three old numeric predicate consumers

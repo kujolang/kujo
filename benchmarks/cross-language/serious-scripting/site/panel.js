@@ -143,6 +143,7 @@ $('agents').onclick = () => (location.hash = 'agents')
 $('runtime').onclick = () => (location.hash = 'runtime')
 metric.onchange = group.onchange = update
 const cards = [
+    'efficiency',
     'changes',
     'after-authoring',
     ...groups.map((_, i) => 'change-' + (i + 1)),
