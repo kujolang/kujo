@@ -126,3 +126,58 @@ success rates, attempt counts, and input/output totals including failed trials.
 For tokens per success divide total spend across all trials by successes, leaving
 zero-success cells undefined. Compare only complete matched campaigns. Source
 tokens alone cannot answer how many tokens an agent spent.
+
+## Shared campaign for 848b6113
+
+The [dashboard](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/#agents)
+separates runtime measurements from a single matched authoring trial for each
+of the 25 tasks. The runtime tab measures the repository scripts. The agent tab
+measures independently generated submissions. Compare correctness alongside
+token usage. A short failed answer can be cheaper than a working solution.
+
+The authoring campaign used Codex CLI 0.144.4 with the following invocation in
+an empty temporary directory for every submission.
+
+```sh
+codex exec --ignore-user-config --ephemeral --skip-git-repo-check \
+  --disable shell_tool -s read-only -m gpt-5.6-sol \
+  -c 'model_reasoning_effort="low"' --json - < prompt.txt
+```
+
+Each initial prompt was the corresponding agents.py prompt, a newline and
+[the same bilingual reference](site/reference.txt). Each fresh retry appended
+the last script and a request for a corrected complete script with the execution
+diagnostic, timeout or generic JSON mismatch feedback. No expected answers were
+provided. Limit of three submissions per task and language. Each submission
+ran with restricted local host access, no network and a 15-second fixture
+timeout. The two fixtures, JSON checks and first-success rule are described
+above. The final run was sequential. Requests rejected without a completion or usage
+receipt are excluded. A model transport error is distinct from a script retry.
+
+An earlier pilot incorrectly described the array contains result as integer
+1/0. The pinned VM returns a Boolean. We excluded the entire pilot, verified
+the revised reference against that build and repeated all 50 trials.
+
+Use the task totals and per-attempt CSVs to audit counts. The CLI turn usage
+includes its own environment and cached context. Reasoning is part of output
+and cached input is part of input. Adding these subsets again would inflate
+totals. Agent text is output minus reasoning. Compare only within the campaign.
+These are observed token counts, not prices or estimates of future usage.
+
+To rebuild the snapshot locally with the retained private evidence, place
+the checksummed runtime bundle in `output/main` and reviewed receipt JSON,
+source, prompt (.txt) and CLI event (.sol) siblings in `output/corrected` with
+matching stems and .receipt extensions for the JSON records. Use Python 3.10+,
+Node, Chrome, playwright-core 1.65.1 and zip. The builder checks task coverage,
+hashes, model, usage and stop rules. Review grading independently. Keep the
+model transcripts and machine manifest private.
+
+```sh
+python3 site_snapshot.py
+node site/cards.cjs
+node site/check.cjs
+```
+
+The Worker serves only `output/share/public`. The graphics reuse the repository
+utility comparison's K icon and Departure Mono assets. The CSV files, chart
+images and ZIP are derived artifacts and stay out of Git.

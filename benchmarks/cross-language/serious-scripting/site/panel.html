@@ -1,0 +1,228 @@
+<meta property="og:title" content="Kujo × Python · Serious scripting" />
+<meta
+    property="og:image"
+    content="https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/preview.png"
+/>
+<meta name="twitter:card" content="summary_large_image" />
+<style>
+    @font-face {
+        font-family: Departure;
+        src: url(DepartureMono-Regular.woff2) format('woff2');
+        font-display: swap;
+    }
+    :root {
+        color-scheme: dark;
+    }
+    body {
+        background: #090b0d;
+        color: #f6f7f8;
+        margin: 45px auto;
+        font-family: system-ui;
+    }
+    h1,
+    h2,
+    h3,
+    header b,
+    td,
+    th,
+    button,
+    select,
+    .links,
+    .number {
+        font:
+            normal 15px Departure,
+            monospace;
+    }
+    header {
+        border: 0;
+        padding: 0;
+    }
+    header img {
+        filter: invert(1);
+        background: white;
+        vertical-align: middle;
+        margin-right: 12px;
+    }
+    header b {
+        color: #aeb9c6;
+        font-size: 13px;
+    }
+    h1 {
+        font-size: clamp(32px, 7vw, 78px);
+        margin: 26px 0 8px;
+    }
+    h2 {
+        font-size: 23px;
+        margin-top: 36px;
+    }
+    p,
+    small,
+    details {
+        color: #b4bdca;
+    }
+    p {
+        line-height: 1.6;
+    }
+    a,
+    .kujo {
+        color: #70efbd;
+    }
+    .python {
+        color: #a6b8ff;
+    }
+    i.kujo {
+        background: #70efbd;
+    }
+    i.python {
+        background: #91a7ff;
+    }
+    i {
+        border-radius: 0;
+    }
+    td,
+    th {
+        border-bottom: 1px solid #2a3036;
+        padding: 12px 8px;
+    }
+    td:nth-child(2) {
+        width: auto;
+    }
+    #chart td:nth-child(2) {
+        width: 36%;
+    }
+    #results {
+        overflow: auto;
+    }
+    #results table {
+        min-width: 635px;
+    }
+    button,
+    select {
+        background: #171c22;
+        border: 1px solid #424d5a;
+        border-radius: 5px;
+        color: inherit;
+        padding: 12px;
+        max-width: 100%;
+        cursor: pointer;
+    }
+    button[aria-pressed='true'] {
+        background: #70efbd;
+        color: #090b0d;
+        border-color: #70efbd;
+    }
+    .links,
+    #tabs {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 24px 0;
+        align-items: center;
+    }
+    .links {
+        font-size: 14px;
+        line-height: 1.6;
+    }
+    summary {
+        cursor: pointer;
+        color: #f6f7f8;
+    }
+    #cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+        gap: 15px;
+        margin: 20px 0;
+    }
+    #cards img {
+        width: 100%;
+        border: 1px solid #39414c;
+    }
+    #cards a {
+        font-size: 14px;
+    }
+    #chart td small {
+        display: block;
+        font: 12px system-ui;
+        margin-top: 4px;
+    }
+    #agent-panel[hidden],
+    #runtime-panel[hidden] {
+        display: none;
+    }
+    @media (max-width: 650px) {
+        td,
+        th {
+            font-size: 12px;
+            padding: 9px 3px;
+        }
+        #chart td:nth-child(2) {
+            width: 15%;
+        }
+        header b {
+            font-size: 11px;
+        }
+        button {
+            font-size: 14px;
+            padding: 10px;
+        }
+        body {
+            margin-top: 23px;
+        }
+    }
+</style>
+<!--body-->
+<div class="links">
+    <a href="graphics.zip" download>Download graphics ↓</a>
+    <a href="#gallery">View cards</a>
+    <a
+        href="https://github.com/kujolang/kujo/tree/848b61139ca6697cb7f11a1dc3b98e5115d3e4ca/benchmarks/cross-language/serious-scripting"
+        >Method and scripts</a
+    >
+</div>
+<div id="tabs">
+    <button id="runtime">Runtime &amp; source</button
+    ><button id="agents">Agent tokens</button>
+</div>
+<div id="runtime-panel">
+    <p>
+        Shared Intel i7-9750H Mac. The timings include startup, which accounts
+        for much of the gap on short scripts. Source tokens count the checked-in
+        examples.
+    </p>
+</div>
+<div id="agent-panel" hidden>
+    <h2>What did the agent spend?</h2>
+    <p>
+        Codex CLI 0.144.4 · gpt-5.6-sol · Low reasoning effort · One trial per
+        task and language · Two retries maximum
+    </p>
+    <div id="results"></div>
+    <p>
+        Output includes reasoning. Input includes cached tokens, the Codex
+        environment, task, reference and any retry feedback. Totals include
+        every submitted attempt, even if the task remained unsolved. Costs vary
+        with context and caching. Token counts are not prices.
+    </p>
+    <details>
+        <summary>How the attempts were scored</summary>
+        <p>
+            Both languages received the same bilingual reference and matched
+            prompts in fresh sessions. No shell or web research. Each submission
+            had to pass two local fixtures with exact JSON values and types. A
+            retry received the previous script and error category or execution
+            diagnostic. The trial ended at first success or after three
+            submissions. Transport errors without a generated answer or usage
+            receipt were excluded. An earlier pilot misstated the return type of
+            Kujo’s array contains function. We discarded that entire pilot and
+            reran every task in both languages with the corrected reference. The
+            challenge measures one model in one configuration. The scripts timed
+            in the runtime tab were written separately.
+        </p>
+    </details>
+    <div class="links">
+        <a href="agents.csv">Task totals ↓</a
+        ><a href="attempts.csv">All attempts ↓</a
+        ><a href="prompts.jsonl">Prompts</a
+        ><a href="reference.txt">Shared reference</a>
+    </div>
+</div>
