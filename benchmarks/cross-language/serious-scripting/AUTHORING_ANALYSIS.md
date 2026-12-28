@@ -156,3 +156,61 @@ Compatibility replays preserved all 25 passing typed submissions and all
 25 previously successful default submissions. Runtime timing uses separate
 unchanged sources. Kujo led on 24 tasks by median wall time and 24 by median
 peak RSS. Python led on primes for time and dot for memory.
+
+## Where the extra input came from
+
+Audit of the scored 751ac779 campaign, using all 25 pairs. The
+[attempt receipts](https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/attempts-after.csv)
+matched the archived CLI usage events and SHA-256 hashes of the submitted
+prompts. Each pair differed only in the language label. The shared
+[reference](site/reference-efficient.txt) was identical for both languages.
+
+| Measure | Kujo | Python | Kujo minus Python |
+|---|---:|---:|---:|
+| Reported input | 444,596 | 443,245 | +1,351 |
+| Cached subset | 361,472 | 361,344 | +128 |
+| Uncached input | 83,124 | 81,901 | +1,223 |
+| Visible prompts, local estimate | 13,550 | 13,575 | −25 |
+| Output including reasoning | 2,192 | 2,745 | −553 |
+| Reported total | 446,788 | 445,990 | +798 |
+
+Reconstruct each visible prompt with the task's prompt string from
+`agents.prompts()`, one LF and the entire reference file, including its
+terminal LF. Hash the UTF-8 bytes and compare to `full_prompt_sha256`.
+Tokenize each separately with tiktoken 0.9.0 and o200k_base. These estimates
+do not identify exact server-side token boundaries. Each Kujo prompt was
+one token shorter. About 97% of reported input is outside this estimate.
+The reference grew from 399 to 481 estimated tokens for **both** languages
+since the previous trial. That accounts for about 2,050 more visible tokens
+per language over 25 requests, with no change to the paired difference.
+
+The median paired input difference was +1. Attachment alone used 19,277
+versus 17,730 input tokens (+1,547), with 533 versus 534 estimated visible
+tokens. The other 24 pairs sum to −196 input tokens. This decomposition
+retains every task. Neither the input file nor any tool result was supplied
+to the authoring model. Both attachment requests reported shortened skill
+descriptions. The receipts lack a complete serialized model context, so
+they cannot identify the exact source of the spike. Cache hits are already
+included in input. The previous scored trial had a Kujo input difference
+of −211, so there is no consistent direction across these two runs.
+
+### Next controlled comparison
+
+1. Preserve the published trial. Freeze model, CLI, effort, scripts, fixtures,
+   reference, retry policy and scoring. Run a separate minimal-context lane
+   with the same tool-free environment for both languages. Disable unrelated
+   integrations and skills equally. Record the context configuration hash
+   and actual input, cached input, reasoning and output on every attempt.
+2. Predeclare repeated paired runs with balanced order and fresh sessions.
+   Include all scored attempts and any failed tasks. Report the raw totals,
+   paired differences and uncertainty across repeats. Test attachment across
+   both orders. Keep unusual receipts and report infrastructure events.
+3. Change one factor at a time. First compare the identical full reference
+   against a shorter shared one. Separately test equal documentation budgets
+   for language-specific references, counting every lookup. Include held-out
+   workflows. Keep raw provider totals primary in every lane.
+4. For a controlled diagnostic, hold paired input equal and keep measured
+   output unchanged. Kujo would lead by 553 tokens. This is a sensitivity
+   calculation, not an observed win. Cutting the same number of tokens from
+   both prompts alone leaves the gap unchanged. At this run's output levels
+   the input excess must fall to 552 or less for Kujo to win outright.
