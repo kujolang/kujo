@@ -105,3 +105,15 @@ class Six(unittest.TestCase):
             self.assertEqual(r["after_passes"], 2)
         with self.assertRaises(ValueError):
             summarize(rows[1:])
+
+    def test_go_control_excludes_warmups_and_requires_complete_pairs(self):
+        from six_control import summarize
+
+        samples = [
+            dict(task="t", mode=mode, round=i, wall_ms=9999 if i < 0 else i)
+            for mode in ("before", "after", "go", "go_run")
+            for i in range(-2, 10)
+        ]
+        self.assertEqual(summarize(samples, ["t"])[0]["after"], 4.5)
+        with self.assertRaisesRegex(ValueError, "unmatched"):
+            summarize(samples[:-1], ["t"])

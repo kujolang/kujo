@@ -171,3 +171,31 @@ four scripts and both fixtures for three trials each. The public CSV
 leaves elapsed time blank for deadline misses. Two or more misses in a
 group put its median at or above the deadline. This independent control
 does not consume model tokens or modify the original scores.
+
+### Integer vectors and Go launch costs
+
+To repeat the next comparison, keep the d60c400c campaign in
+`output/before-dot/{six,six-runtime,public}` with the matching optimized
+binary at `output/before-dot/kujo`. Keep the original shared reference even
+though it predates `vec_dot_int`. The trial measures fresh generations with
+identical hints. Check the new integer API independently on both dot-product
+fixtures. Neither the supplied scripts nor grading rules change.
+
+Use the same pinned executables as the previous campaign. After the
+standard generation, grading and timing commands, run the following.
+
+```sh
+python3 six_snapshot.py --before output/before-dot --regrade
+python3 six_control.py
+node site/six_cards.cjs
+node site/six_check.cjs http://127.0.0.1:17934/six/ control
+```
+
+The snapshot retains the previous dashboard at `/six-five/`. The additional
+control alternates four launches on the same inputs with task shuffling,
+a second fixture check, two warmups and ten timed rounds. Both Kujo
+versions run the same files from source. Go runs once from a prebuilt
+binary and separately via `go run` using a warm local build cache. The
+control reports elapsed time only because the Go driver launches a child.
+The main six-language comparison always uses prebuilt Go. The CSV includes
+warmups as negative rounds. Only rounds 0 through 9 contribute to medians.

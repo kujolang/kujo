@@ -210,7 +210,9 @@ def build(runtime_only=False, regrade=False, before=None):
                 before / "six-runtime", before / "six", False
             )
             saved = json.loads((before / "public/data.json").read_text())
-            if saved != dict(rows=old, manifest=earlier, model=MODEL):
+            if {k: saved[k] for k in ("rows", "manifest", "model")} != dict(
+                rows=old, manifest=earlier, model=MODEL
+            ):
                 raise ValueError("baseline differs from published data")
 
             def first(records):
@@ -223,12 +225,20 @@ def build(runtime_only=False, regrade=False, before=None):
             if first(prior) != first(attempts):
                 raise ValueError("first prompts changed")
             changes = comparison(rows, old)
-            history["before"] = saved
+            history["before"] = dict(rows=old, manifest=earlier, model=MODEL)
+            if before.name == "before-dot":
+                if any(
+                    earlier["sha256"][lang] != manifest["sha256"][lang]
+                    for lang in LANG
+                    if lang != "kujo"
+                ):
+                    raise ValueError("non-Kujo binary changed")
+                history["archive"] = "six-five"
     PUBLIC.mkdir(exist_ok=True, parents=True)
     if before:
         write_csv(PUBLIC / "changes.csv", changes)
         # Copy only files from the previously published allowlist.
-        archive = PUBLIC.parent / "six-before"
+        archive = PUBLIC.parent / history.get("archive", "six-before")
         archive.mkdir(exist_ok=True)
         for f in (
             "index.html six.css six.js data.json agents.csv attempts.csv samples.csv "
@@ -236,6 +246,11 @@ def build(runtime_only=False, regrade=False, before=None):
             "matchups.png speed.png memory.png source.png output.png total.png accuracy.png"
         ).split():
             shutil.copyfile(before / "public" / f, archive / f)
+        if "archive" in history:
+            for f in ("progress.png", "timeouts.png", "changes.csv", "replay.csv"):
+                shutil.copyfile(before / "public" / f, archive / f)
+            for f in ("replay.csv", "timeouts.png"):
+                (PUBLIC / f).unlink(missing_ok=True)
     if not runtime_only:
         write_csv(PUBLIC / "attempts.csv", attempts)
         write_csv(

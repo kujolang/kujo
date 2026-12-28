@@ -5,7 +5,7 @@ const { chromium } = require('playwright-core')
 const assert = require('node:assert/strict')
 const out = path.resolve(__dirname, '../output/share/public/six')
 process.chdir(out)
-const { rows, manifest, before, replays } = JSON.parse(
+const { rows, manifest, before, replays, control } = JSON.parse(
     fs.readFileSync('data.json'),
 )
 const labels = {
@@ -271,6 +271,46 @@ async function render() {
             )
             await page.screenshot({ path: 'timeouts.png' })
             files.push('timeouts.png')
+        }
+        if (control) {
+            const ms = (k) => median(control.map((r) => r[k])).toFixed(2)
+            const entries = [
+                ['Kujo before', 'before'],
+                ['Kujo after', 'after'],
+                ['Go binary', 'go'],
+                ['go run', 'go_run'],
+            ]
+                .map(
+                    ([name, k]) =>
+                        `<tr><td>${name}</td><td>${ms(k)} ms</td><td>${control.filter((r) => r[k] === Math.min(r.go, r.go_run, r.after, r.before)).length}/25</td></tr>`,
+                )
+                .join('')
+            await page.setContent(`<!doctype html><style>${style}
+            table{width:100%;border-collapse:collapse;font-size:33px}
+            th,td{padding:27px 3px;text-align:right;border-bottom:2px solid #30383e}
+            th{font-size:26px;color:#aebbc7;font-weight:400}
+            td:first-child,th:first-child{text-align:left}tr:nth-child(3){color:#70efbd}
+            </style><header><b><img src="${logo}">Kujo × Go</b><em>SERIOUS SCRIPTING / 25 TASKS</em></header>
+            <h1>From launch to exit</h1><p>Median across 25 task medians · Lower is faster</p>
+            <main><table><tr><th>Command</th><th>Elapsed</th><th>Fastest</th></tr>${entries}</table>
+            <p style="margin-top:36px">Kujo runs source. Go binary excludes build time.<br>go run uses a warm build cache.</p></main>
+            <article><p>Intel Mac · Rotating order · 10 fresh launches per task<br>All outputs checked against identical fixtures.</p>
+            <footer><a>kujolang.ai</a>main ${before.manifest.revision.slice(0, 8)} → ${manifest.revision.slice(0, 8)}</footer></article>`)
+            await page.evaluate(() => document.fonts.ready)
+            assert(
+                await page.evaluate(
+                    () =>
+                        document.documentElement.scrollWidth <= innerWidth &&
+                        document.querySelector('main').getBoundingClientRect()
+                            .bottom +
+                            10 <
+                            document
+                                .querySelector('article')
+                                .getBoundingClientRect().top,
+                ),
+            )
+            await page.screenshot({ path: 'go.png' })
+            files.push('go.png')
         }
         const rivals = languages.slice(1)
         const score = rivals

@@ -43,7 +43,27 @@ const row = (cells, tag = 'td') =>
 const head = (cells) => row(cells, 'th')
 const bar = (lang, v, max) =>
     `<div class="bar"><i style="background:${colors[lang]};width:${(100 * v) / Math.max(max, 0.001)}%"></i></div>`
-function show({ rows, manifest, before, replays }) {
+function show({ rows, manifest, before, replays, control, archive }) {
+    if (archive === 'six-five') $('archive').href = '../six-five/'
+    if (control) {
+        $('driver').hidden = false
+        const modes = ['before', 'after', 'go', 'go_run']
+        $('control').innerHTML =
+            head([
+                'Script',
+                'Kujo before',
+                'Kujo after',
+                'Go binary',
+                'go run',
+            ]) +
+            row([
+                'Median',
+                ...modes.map((k) => fmt(median(control.map((r) => r[k])), 2)),
+            ]) +
+            control
+                .map((r) => row([r.task, ...modes.map((k) => fmt(r[k], 2))]))
+                .join('')
+    }
     if (replays) {
         $('replays').hidden = false
         const ms = (x) => (x == null ? '≥15,000' : fmt(x, 1))
@@ -116,6 +136,7 @@ function show({ rows, manifest, before, replays }) {
     const cards = [
         ...(before ? ['progress'] : []),
         ...(replays ? ['timeouts'] : []),
+        ...(control ? ['go'] : []),
         'matchups',
         'speed',
         'memory',

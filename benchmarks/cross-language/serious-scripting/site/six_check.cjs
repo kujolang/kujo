@@ -15,7 +15,10 @@ async function verify() {
             await page.waitForSelector('#overall tr')
             await page.evaluate(() => document.fonts.ready)
             const complete = (await page.locator('#agents tr').count()) === 7
-            const paired = process.argv[3] === 'paired'
+            const driver = process.argv[3] === 'control'
+            const paired = driver || process.argv[3] === 'paired'
+            if (driver)
+                assert.equal(await page.locator('#control tr').count(), 27)
             if (paired || process.argv[3] === 'full') assert(complete)
             if (paired) {
                 assert.equal(await page.locator('#deltas tr').count(), 7)
@@ -65,13 +68,15 @@ async function verify() {
             )
             assert.equal(
                 await page.locator('#gallery img').count(),
-                paired
-                    ? (await page.locator('#fixed tr').count()) === 9
-                        ? 9
-                        : 8
-                    : complete
-                      ? 7
-                      : 4,
+                driver
+                    ? 9
+                    : paired
+                      ? (await page.locator('#fixed tr').count()) === 9
+                          ? 9
+                          : 8
+                      : complete
+                        ? 7
+                        : 4,
             )
             await page.evaluate(() => window.scrollTo(0, 0))
             await page.screenshot({ path: '/tmp/k6dash' + width + '.png' })

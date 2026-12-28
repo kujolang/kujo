@@ -34,9 +34,8 @@
             <p>
                 First passes and retries reflect the selected workload. Each
                 language was generated again. Timing includes startup and
-                excludes Go compilation. All six languages ran faster in the
-                second campaign. Host conditions varied between runs.
-                <a href="../six-before/">Original dashboard ↗</a> ·
+                excludes Go compilation. Host conditions varied between runs.
+                <a id="archive" href="../six-before/">Previous dashboard ↗</a> ·
                 <a href="changes.csv">Paired measurements ↓</a>
             </p>
         </section>
@@ -58,6 +57,18 @@
             </p>
             <div class="scroll"><table id="fixed"></table></div>
             <a href="replay.csv">All 48 replay measurements ↓</a>
+        </section>
+        <section id="driver" hidden>
+            <h2>Kujo and Go under the same load</h2>
+            <p>
+                Separate timing run with a rotating launch order. Both Kujo
+                versions run identical source files. The Go binary is already
+                built. The go run column includes compilation and launch with a
+                warm build cache. Each value is the median of ten fresh
+                processes in milliseconds.
+            </p>
+            <div class="scroll"><table id="control"></table></div>
+            <p><a href="control.csv">Raw timings and launch order ↓</a></p>
         </section>
         <section id="compare">
             <h2>Kujo head to head</h2>
@@ -85,12 +96,11 @@
             </p>
             <div class="scroll"><table id="agents"></table></div>
             <p id="audit" hidden>
-                In the original run, three Kujo outcomes changed on a timing
-                check. The original scores include every retry. Both campaigns
-                use the same 15-second limit per fixture, model, effort and
-                reference. The unchanged reference does not teach the new
-                helpers. A fresh generation can change the algorithm, context
-                size and token count.
+                The same 15-second limit per fixture, model, effort, and
+                reference apply to both campaigns. New APIs receive no extra
+                hints. First attempts and repairs count in full. A fresh
+                generation can change the algorithm, context size and token
+                count.
             </p>
         </section>
         <section>
