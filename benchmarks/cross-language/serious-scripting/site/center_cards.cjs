@@ -71,6 +71,14 @@ async function check() {
                     Buffer.from(png, 'base64'),
                 )
         }
+        const hasReductions = await page.locator('#reductions').isVisible()
+        if (hasReductions) {
+            await draw('reductionPlot', ['reduceInput', 'reduceMetric'])
+            assert.equal(
+                await page.locator('#reduceTasks tbody tr').count(),
+                25,
+            )
+        }
         await draw('comparison', ['delta'])
         await draw('local', [])
         await draw('guided', ['guideMetric'])

@@ -233,6 +233,115 @@ function curve(id, data, options) {
         rows.map((r, j) => [label(langs[j]), ...r, fmt(r.at(-1) / r[0]) + '×']),
     )
 }
+function reductions(data) {
+    const current = data.revision.slice(0, 8)
+    const previous = data.previous.slice(0, 8)
+    const cases = {
+        1: '64 integers',
+        10: '640 integers',
+        100: '6,400 integers',
+        1000: '64,000 integers',
+        repeated: '64,000 · repeated',
+        signed: '64,000 · signed',
+        sparse: '64,000 · sparse',
+    }
+    const units = {
+        wall: 'Median time · ms',
+        memory: 'Peak RSS · MiB',
+        cpu: 'CPU time · ms',
+        mad: 'Time MAD · ms',
+    }
+    const trials = data.trials
+    const { kujo, go, before } = trials.find((t) => t.case === '1000').stats
+    const rank =
+        1 +
+        langs.filter(
+            (k) =>
+                trials.find((t) => t.case === '1000').stats[k].wall < kujo.wall,
+        ).length
+    $('reduceSummary').textContent =
+        '64,000 integers · Kujo ' +
+        previous +
+        ' took ' +
+        fmt(before.wall) +
+        ' ms. ' +
+        current +
+        ' took ' +
+        fmt(kujo.wall) +
+        ' ms and ranked ' +
+        rank +
+        ' of 6. Go took ' +
+        fmt(go.wall) +
+        ' ms. Both Kujo builds ran the same script.'
+    menu('reduceInput', cases, '1000')
+    menu('reduceMetric', units)
+    panel('reductionPlot')
+    function render() {
+        const key = $('reduceInput').value
+        const metric = $('reduceMetric').value
+        const { stats, rounds } = trials.find((t) => t.case === key)
+        const list = Object.entries(stats).map(([l, measures]) => [
+            l,
+            l === 'before' ? 'Kujo prior' : names[l],
+            measures[metric],
+        ])
+        bars(
+            'reductionPlot',
+            'reductions-' + key + '-' + metric,
+            'Pair counting · ' + units[metric],
+            cases[key] + ' · ' + rounds + ' measured runs each · Go prebuilt',
+            'Kujo ' +
+                previous +
+                ' → ' +
+                current +
+                ' · Same sources · Includes startup, input and output',
+            list,
+        )
+        table(
+            'reductionPlotTable',
+            ['Build', 'Median ms', 'MAD ms', 'CPU ms', 'Peak MiB'],
+            list.map(([l, name]) => [
+                name,
+                stats[l].wall,
+                stats[l].mad,
+                stats[l].cpu,
+                stats[l].memory,
+            ]),
+        )
+    }
+    $('reduceInput').onchange = render
+    $('reduceMetric').onchange = render
+    render()
+    const suite = trials.filter((t) => t.case === 'suite')
+    const slower = suite.filter(
+        (t) => t.stats.kujo.wall > t.stats.before.wall,
+    ).length
+    $('reduceSuite').textContent =
+        slower +
+        ' of 25 tasks had higher median elapsed time. Two warmups and ten alternating measurements per build. Small differences can reflect host noise. Negative changes mean less elapsed time.'
+    table(
+        'reduceTasks',
+        [
+            'Script',
+            previous + ' ms',
+            current + ' ms',
+            'Time change',
+            'Prior MiB',
+            'Current MiB',
+        ],
+        suite.map(({ task, stats: { before, kujo } }) => [
+            task,
+            before.wall,
+            kujo.wall,
+            fmt(100 * (kujo.wall / before.wall - 1)) + '%',
+            before.memory,
+            kujo.memory,
+        ]),
+    )
+    $('reductions').hidden = false
+    $('archiveTitle').hidden = false
+}
+
 async function start() {
     const response = await fetch('results.json')
     if (!response.ok) throw Error('results unavailable')
@@ -902,6 +1011,13 @@ async function start() {
     $('links').innerHTML = Object.entries(files)
         .map(([f, t]) => '<a download href="' + f + '">' + t + ' ↓</a>')
         .join('')
+    if (d.reductions) {
+        reductions(d.reductions)
+        $('archiveTitle').textContent =
+            'Previous six-language campaign · ' + revision
+        $('status').textContent =
+            'Current pair-counting trial and 25-script Kujo comparison · Historical six-language campaign below.'
+    }
     document.body.dataset.ready = 'yes'
 }
 start().catch((e) => {

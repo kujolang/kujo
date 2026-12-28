@@ -20,6 +20,36 @@
             </div>
             <h1>Kujo Benchmark Center</h1>
             <p id="status" role="status">Loading verified results…</p>
+            <section id="reductions" hidden>
+                <h2>Pair counting · latest main trial</h2>
+                <p id="reduceSummary"></p>
+                <div class="controls">
+                    <label>Input<select id="reduceInput"></select></label>
+                    <label
+                        >Measurement<select id="reduceMetric"></select
+                    ></label>
+                </div>
+                <div id="reductionPlot"></div>
+                <p>
+                    Each fresh process reads JSON, counts position pairs with
+                    sum 999 and prints its result. Every output is checked. Go
+                    is prebuilt. Launch order rotates after two warmups. The
+                    extra distributions compare both Kujo builds with Go outside
+                    the original input range or frequency mix.
+                </p>
+                <details>
+                    <summary>
+                        All 25 Kujo scripts · improvements and regressions
+                    </summary>
+                    <p id="reduceSuite"></p>
+                    <div class="scroll" id="reduceTasks"></div>
+                </details>
+                <div class="links">
+                    <a href="reductions.csv" download>Raw samples ↓</a
+                    ><a href="results.json" download>Results and hashes ↓</a>
+                </div>
+            </section>
+            <h2 id="archiveTitle" hidden>Previous six-language campaign</h2>
             <div class="stats" id="stats"></div>
             <section id="revision">
                 <h2>Before and after</h2>
@@ -46,10 +76,11 @@
             <section id="overview">
                 <h2>01 &nbsp; Overall standings</h2>
                 <p>
-                    Runtime measurements are fresh. The 25-script agent scores
-                    and token counts are historical (gpt-5.6-sol, e43d1d39).
-                    Select a measurement below to explore individual tasks. A
-                    highlighted cell marks the best value in that column.
+                    Runtime measurements use the campaign revision above. The
+                    25-script agent scores and token counts are historical
+                    (gpt-5.6-sol, e43d1d39). Select a measurement below to
+                    explore individual tasks. A highlighted cell marks the best
+                    value in that column.
                 </p>
                 <div class="scroll" id="standings"></div>
                 <div class="controls">
