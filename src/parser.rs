@@ -637,6 +637,17 @@ impl Parser {
             TokenKind::Keyword(k) if k == "func" => self.parse_func_with_async(false),
             TokenKind::Keyword(k) if k == "enum" => self.parse_enum(),
             TokenKind::Keyword(k) if k == "struct" => self.parse_struct(),
+            // Only a statement-leading "from" followed by a module name
+            // introduces an import. All other positions accept ordinary names.
+            TokenKind::Identifier(k)
+                if k == "from"
+                    && matches!(
+                        self.tokens.get(self.pos + 1).map(|token| &token.kind),
+                        Some(TokenKind::Identifier(_))
+                    ) =>
+            {
+                self.parse_import()
+            }
             TokenKind::Keyword(k) if k == "import" || k == "from" => self.parse_import(),
             TokenKind::Keyword(k) if k == "export" => self.parse_export(),
             TokenKind::Keyword(k) if k == "return" => {
@@ -839,7 +850,16 @@ impl Parser {
         };
 
         // Parse pattern (identifier, array destructuring, or dict destructuring)
-        let pattern = self.parse_pattern()?;
+        let pattern = if let TokenKind::Keyword(name) = self.peek() {
+            // Keep parsing the RHS to avoid a spurious missing brace diagnostic.
+            self.push_diagnostic(format!(
+                "Cannot bind reserved keyword '{name}'. Choose a different variable name."
+            ));
+            self.advance();
+            crate::ast::Pattern::Ignore
+        } else {
+            self.parse_pattern()?
+        };
 
         // Parse optional type annotation (: type)
         let type_annotation = self.parse_type_annotation();
@@ -1353,7 +1373,8 @@ impl Parser {
         // 1. import module
         // 2. from module import symbol1, symbol2
 
-        let is_from = matches!(self.peek(), TokenKind::Keyword(k) if k == "from");
+        let is_from =
+            matches!(self.peek(), TokenKind::Keyword(k) | TokenKind::Identifier(k) if k == "from");
         self.advance(); // import or from
 
         if is_from {
