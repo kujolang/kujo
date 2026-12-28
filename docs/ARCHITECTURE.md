@@ -408,3 +408,17 @@ negative zero, mixed input, unchecked effects, overflow, shadowing,
 observable arrays or maps, unsupported control flow and instrumentation
 fall back to ordinary execution. No partial result is published. Profiling
 with VM measurements deliberately observes the ordinary bytecode path.
+
+### Full CLI startup
+
+Native macOS builds of `kujo` probe the linker for delayed initialization of
+CoreFoundation, Security and SystemConfiguration. Unsupported toolchains,
+cross builds and builds with `KUJO_EAGER_FRAMEWORKS` set use standard linking.
+The deployment target and network features stay unchanged. On supported hosts,
+compare `dyld_info -linked_dylibs` and `DYLD_PRINT_INITIALIZERS=1` on a plain
+script and a network workload separately from timed measurements.
+
+A plain single script consumes its OS path directly. Options and invalid paths
+still use clap. The ordered builtin catalog is stored as one NUL-delimited
+string, while membership dispatch still uses literal matching. The safe VM
+allocates its bounded plan cache only for functions containing calls or loops.

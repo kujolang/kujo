@@ -1464,10 +1464,13 @@ fn simple_file_command(args: &[std::ffi::OsString]) -> Option<Cli> {
 
 // Only a bare path, optionally followed by an explicit argument separator,
 // is unambiguous. Leave all options, diagnostics and OS string edge cases to clap.
+fn is_plain_path(file: &std::ffi::OsStr) -> bool {
+    file.to_str().is_some_and(|path| !path.is_empty() && !path.starts_with('-'))
+}
+
 fn plain_script(args: &[std::ffi::OsString]) -> Option<RunCommandArgs> {
     let (file, rest) = args.split_first()?;
-    let path = file.to_str()?;
-    if path.is_empty() || path.starts_with('-') {
+    if !is_plain_path(file) {
         return None;
     }
     let script_args = match rest {
@@ -1485,6 +1488,13 @@ fn parse_fast_run_cli() -> Option<RunCommandArgs> {
     let executable = raw_args.next()?;
     if raw_args.next().as_deref() != Some(std::ffi::OsStr::new("run")) {
         return None;
+    }
+    if raw_args.len() == 1 {
+        let file = raw_args.next()?;
+        if is_plain_path(&file) {
+            return Some(RunCommandArgs { file: file.into(), ..Default::default() });
+        }
+        return Some(FastRunCli::parse_from([executable, file]).args);
     }
     let args: Vec<_> = raw_args.collect();
     Some(

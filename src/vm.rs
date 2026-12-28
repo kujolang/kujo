@@ -120,7 +120,7 @@ pub struct VM {
 
     /// JIT enabled flag (can be disabled for debugging)
     jit_enabled: bool,
-    safe_backend: Option<Box<safe_backend::Backend>>,
+    safe_backend: Option<safe_backend::Backend>,
     pub(crate) checked_dispatches: Option<Box<std::collections::BTreeMap<String, u64>>>,
     warmup: Option<Box<tiering::Warmup>>,
     grouped_indices: Mutex<borrowed_fold::IndexView>,
@@ -680,7 +680,7 @@ impl VM {
             exception_handlers: Vec::new(),
             jit_compiler: None,
             jit_enabled: false,
-            safe_backend: Some(Box::default()),
+            safe_backend: Some(Default::default()),
             checked_dispatches: None,
             warmup: None,
             grouped_indices: Default::default(),
@@ -915,7 +915,7 @@ impl VM {
     /// Select guarded Rust plans with ordinary bytecode fallback. No native entry is used.
     pub fn enable_safe_backend(&mut self) {
         self.set_jit_enabled(false);
-        self.safe_backend = Some(Box::default());
+        self.safe_backend = Some(Default::default());
     }
 
     /// Number of function calls completed by the current safe backend.

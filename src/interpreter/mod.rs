@@ -469,7 +469,13 @@ pub struct Interpreter {
 // Rust can dispatch by length without hashing or allocating on first use.
 macro_rules! builtin_catalog {
     ($($name:literal),+ $(,)?) => {
-        const BUILTIN_NAMES: &'static [&'static str] = &[$($name),+];
+        // Keep one packed string in the image instead of a relocatable
+        // pointer per name. Discovery order is the declaration order.
+        const BUILTIN_COUNT: usize = [$($name),+].len();
+
+        fn builtin_names() -> impl Iterator<Item = &'static str> {
+            concat!($($name, "\0",)+).split_terminator('\0')
+        }
 
         pub fn is_builtin_name(name: &str) -> bool {
             matches!(name, $($name)|+)
@@ -1256,7 +1262,9 @@ impl Interpreter {
 
     /// Preserve public discovery order without building an index at startup.
     pub fn get_builtin_names() -> Vec<&'static str> {
-        Self::BUILTIN_NAMES.to_vec()
+        let mut names = Vec::with_capacity(Self::BUILTIN_COUNT);
+        names.extend(Self::builtin_names());
+        names
     }
 
     fn preloaded_name(name: &str) -> &str {
@@ -1272,8 +1280,8 @@ impl Interpreter {
         // Only called on a fresh environment, before any user bindings,
         // captures, or immutable declarations can exist.
         let globals = &mut self.env.scopes[0];
-        globals.reserve(Self::BUILTIN_NAMES.len() + 3);
-        for &name in Self::BUILTIN_NAMES {
+        globals.reserve(Self::BUILTIN_COUNT + 3);
+        for name in Self::builtin_names() {
             globals.insert(name.into(), Value::NativeFunction(Self::preloaded_name(name).into()));
         }
         self.register_constants();

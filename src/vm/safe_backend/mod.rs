@@ -26,7 +26,7 @@ impl Plan {
 
 #[derive(Default)]
 pub(super) struct Backend {
-    plans: HashMap<u64, Option<Plan>>,
+    plans: Option<Box<HashMap<u64, Option<Plan>>>>,
     pub(super) calls: u64,
 }
 
@@ -46,10 +46,11 @@ impl Backend {
         }
         let id = chunk.code_identity();
         // Bound both positive and negative entries. Mutation issues a fresh identity.
-        if self.plans.len() >= 64 && !self.plans.contains_key(&id) {
+        let plans = self.plans.get_or_insert_with(Box::default);
+        if plans.len() >= 64 && !plans.contains_key(&id) {
             return None;
         }
-        let plan = self.plans.entry(id).or_insert_with(|| Plan::lower(chunk)).as_ref()?;
+        let plan = plans.entry(id).or_insert_with(|| Plan::lower(chunk)).as_ref()?;
         let result = match plan {
             Plan::Recursion(p) if same_binding(chunk, globals) => {
                 recursion::run(p, args, depth, None)?
