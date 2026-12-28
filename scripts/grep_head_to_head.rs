@@ -18,7 +18,13 @@ const LABELS: [&str; 7] = [
     "rawgrep_no_cache",
 ];
 
-fn command(id: usize, args: &[String], pattern: &str, cache: &Path) -> Command {
+fn command(
+    id: usize,
+    args: &[String],
+    pattern: &str,
+    cache: &Path,
+    jobs: Option<std::num::NonZeroUsize>,
+) -> Command {
     let mut cmd = Command::new(&args[[1, 2, 3, 3, 3, 4, 4][id]]);
     cmd.env_remove("RIPGREP_CONFIG_PATH")
         .env_remove("RIPGREP_THREADS")
@@ -27,6 +33,9 @@ fn command(id: usize, args: &[String], pattern: &str, cache: &Path) -> Command {
         .stdin(Stdio::null());
     if id < 5 {
         cmd.arg("grep");
+    }
+    if let Some(n) = jobs {
+        cmd.arg(if id < 5 { "-j" } else { "-t" }).arg(n.to_string());
     }
     if id == 3 || id == 4 {
         cmd.env("KUJO_GREP_CACHE", cache);
@@ -117,6 +126,15 @@ fn main() {
     let ids: &[usize] = if uncached { &[0, 1, 2, 5, 6] } else { &[0, 1, 2, 3, 4, 5, 6] };
     let runs: usize = env::var("RUNS").unwrap_or_else(|_| "75".into()).parse().unwrap();
     assert!(runs > 0);
+    let jobs = env::var_os("GREP_BENCH_JOBS").map(|value| {
+        value
+            .to_str()
+            .and_then(|n| n.parse::<std::num::NonZeroUsize>().ok())
+            .expect("GREP_BENCH_JOBS must be a positive integer")
+    });
+    if let Some(n) = jobs {
+        eprintln!("requesting {n} workers from both tools");
+    }
     let require_win = env::var_os("REQUIRE_WIN").is_some_and(|s| s == "1");
     assert!(!require_win || uncached, "REQUIRE_WIN=1 requires --uncached");
     let homes = env::var_os("GREP_BENCH_FRESH_HOMES").map(std::path::PathBuf::from);
@@ -130,7 +148,7 @@ fn main() {
     println!("pattern,run,tool,ms");
     for pattern in ["TODO", "[A-Z]+_SUSPEND"] {
         let mut make = |id| {
-            let mut cmd = command(id, &args, pattern, cache);
+            let mut cmd = command(id, &args, pattern, cache, jobs);
             if let Some(root) = &homes {
                 isolate_home(&mut cmd, root, invocation);
                 invocation += 1;
@@ -293,4 +311,17 @@ fn fresh_homes_separate_processes_and_cache_directories() {
         assert!(home.read_dir().unwrap().next().is_none());
     }
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn worker_limit_is_optional_and_applies_to_both_tools() {
+    let args = vec![String::from("fixture"); 7];
+    for id in 0..LABELS.len() {
+        let flag = if id < 5 { "-j" } else { "-t" };
+        let make = |jobs| command(id, &args, "TODO", Path::new("cache"), jobs);
+        assert!(!make(None).get_args().any(|arg| arg == flag));
+        let cmd = make(std::num::NonZeroUsize::new(4));
+        let mut args = cmd.get_args().skip_while(|arg| *arg != flag);
+        assert_eq!(args.nth(1).unwrap(), "4");
+    }
 }
