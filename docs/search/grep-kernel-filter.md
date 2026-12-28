@@ -166,3 +166,17 @@ reads from the second device. It confirmed all 6,255 verdicts per
 query, including 398 and 198 possible hits. All traces were outside
 timing. Diagnostics used a pipe or /dev/null because regular-file
 stdout can select a different walker.
+
+### Focused tests
+
+With the second device loaded, the temporary candidate passed 114/115
+Linux tests. The [streaming walker test](../../src/search/walk.rs)
+expects a 65,540-byte nonmatching file just beyond the ordinary probe
+window to reach the reader callback. The kernel filter inspected the
+entire file and rejected it earlier. The test file containing a late
+match still reached the reader. We kept the assertion unchanged.
+Unloading the module restored all 115 passing tests on the candidate's
+fallback. The retained search sources separately passed 115/115 in
+the focused guest project with optimizations disabled for the test
+crate. The five comparison harness tests, transfer self-check and
+repository formatting check also passed.
