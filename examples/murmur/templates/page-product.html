@@ -1,0 +1,57 @@
+<main class="inside product">
+    <section class="mast">
+        <div class="plate" aria-hidden="true"></div>
+        <div>
+            <small>{{title}}</small>
+            <h1>Inside the<br />swarm.</h1>
+            <p>{{description}}</p>
+            <a class="pill" href="#explore"
+                >Try the demo
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#arrow-down" /></svg
+            ></a>
+        </div>
+    </section>
+    <section id="explore" class="paper split">
+        <div>
+            <small>Interactive demo</small>
+            <h2>Review a flagged invoice.</h2>
+            <p>
+                Follow one sample invoice through the swarm. Your decision stays
+                in this browser.
+            </p>
+        </div>
+        <div class="console">
+            <div class="signal">
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#topology-star" />
+                </svg>
+                Invoice 23
+            </div>
+            <ol>
+                <li>
+                    <b>Reader</b>Invoice total of $1,285 includes an $85
+                    handling fee.
+                </li>
+                <li>
+                    <b>Matcher</b>Purchase order 412 authorizes $1,200. No fee
+                    appears on the order.
+                </li>
+                <li>
+                    <b>Reviewer</b>Hold the invoice or ask the buyer for a
+                    signed change order.
+                </li>
+            </ol>
+            <div class="decision">
+                <button class="pill">Hold invoice</button
+                ><button class="pill">Request evidence</button>
+            </div>
+            <p role="status"></p>
+            <button class="reset" hidden>Reset demo ↻</button>
+        </div>
+    </section>
+    <section class="next">
+        <h2>Choose your workflow.</h2>
+        <a class="pill" href="/solutions/">View solutions ↗</a>
+    </section>
+</main>

@@ -10,25 +10,29 @@ kujo run ../../../ssg/build.kujo -- --no-aliases
 kujo serve output --port 8826
 ```
 
-The homepage comes from the SSG home listing template with zero posts.
-Edit the project email in `templates/page-home.html`. The three sample runs
-use scripted data in `assets/site.js` and send no requests to AI providers.
-Anton and DM Sans are self-hosted with their OFL licenses.
+Restart the preview server after rebuilding if the output directory changed.
+After verification, publish with `npx wrangler deploy` from this directory.
 
-Check the three workflow links, replay each simulation, and test the
-scroll sequence with and without reduced motion. The project link should
-open a pre-addressed email draft.
+The shared layout provides navigation and a layered canvas landscape. Pages
+select their templates through frontmatter in `content/pages`. The blog index
+uses SSG listing cards for the Markdown articles under `content/posts`.
 
-After rebuilding, publish the generated assets from this directory with
-`npx wrangler deploy` using the intended Cloudflare account.
+The homepage simulator and Product invoice review use local examples. Pricing
+passes a scope to Contact. Contact prepares a mail draft or copies the brief.
+No form server or AI credentials are needed. The email destination appears in
+`templates/layout.html`, `templates/page-contact.html` and `assets/studio.js`.
 
-The opening zoom, illuminated circle, rotating role names, particle
-formations, portrait cards and sunset reveal follow scroll position in
-both directions. Check the sequence on a phone and a desktop. With reduced
-motion or a viewport under 590px tall, the chapters stack and the
-scroll-driven effects switch off. Restart the preview server after
-rebuilding if the output directory was replaced.
+## Browser checks
 
-The three portraits share one WebP and illustrate the sample workflows.
-The SVG sprite contains outline icons from [Tabler Icons](https://tabler.io/icons)
-3.64.0 under the [MIT license](assets/tabler-license.txt).
+- At phone, tablet and desktop widths, open all five sections and the three
+  articles. Check the menu, its Escape shortcut, links and return to top.
+- Scroll both ways through the opening, role wheel, particles, portrait cards
+  and sunset. Replay each workflow and try both invoice decisions.
+- Confirm each pricing scope arrives in Contact. Check required fields and
+  copy a synthetic brief. Leave email drafts unsent.
+- Check the mountain layers, forest, lettering and bird flight. With reduced
+  motion the chapters stack, the landscape stays still and all links work.
+
+Anton and DM Sans are self-hosted with their OFL licenses. The SVG sprite
+contains [Tabler Icons](https://tabler.io/icons) 3.64.0 under the
+[MIT license](assets/tabler-license.txt). Portraits illustrate sample workflows.
