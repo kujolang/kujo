@@ -54,7 +54,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--kujo", type=Path)
+    parser.add_argument("--available", action="store_true", help="check only archived cases")
     args = parser.parse_args()
+    if args.kujo and args.available:
+        parser.error("use --available for verification only")
+    checked = set()
     if args.kujo:
         binary = args.kujo.resolve()
         args.folder.mkdir(parents=True, exist_ok=True)
@@ -68,6 +72,9 @@ def main():
         n = case.sizes[tier]
         name = f"{number}-{n}-{c}-{profile}"
         path = args.folder / (name + ".json")
+        if args.available and not path.exists():
+            print(name, "unmeasured")
+            continue
         hashes = {"original": tree(original), "candidate": tree(candidate)}
         if not path.exists() and args.kujo:
             with tempfile.TemporaryDirectory() as d:
@@ -79,6 +86,8 @@ def main():
                            environment=environment, config=name, samples=[])
                 for i in range(-2, 16):
                     for v in order(i):
+                        if shutil.disk_usage(scratch_root := tempfile.gettempdir()).free < 3 * 2**30:
+                            raise RuntimeError("Insufficient free space on " + scratch_root)
                         lang, program = v.split(".")
                         root = original if program == "original" else candidate
                         cmd = ([str(binary), "run", str(root / "main.kujo")] if lang == "kujo"
@@ -97,6 +106,9 @@ def main():
         if args.kujo and (doc["environment"] != environment or sha(binary) not in environment["executables"].values()):
             raise ValueError("runtime drift")
         print(name, json.dumps(summarize(doc)), flush=True)
+        checked.add(path)
+    if not checked or checked != set(args.folder.glob("*.json")):
+        raise ValueError("empty or unexpected case set")
 
 
 if __name__ == "__main__":
