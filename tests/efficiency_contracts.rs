@@ -368,3 +368,19 @@ fn large_json_folds_match_the_interpreter_and_keep_fallback_behavior() {
     let bad = code.replace("31,4000000000,11]", "31,4000000000,11,]");
     assert!(!execute(&bad, "--vm", &[]).status.success());
 }
+
+#[test]
+fn nested_appends_preserve_snapshots_for_inline_and_deep_paths() {
+    verify(
+        r#"
+mut doc := {"a": [[[[[1]]]]]}
+let original := doc
+doc["a"][0][0][0][0] = push(doc["a"][0][0][0][0], 2)
+mut rows := {"items": [1]}
+let copy := rows
+rows["items"] = push(rows["items"], 3)
+print_json([original["a"][0][0][0][0], doc["a"][0][0][0][0], copy["items"], rows["items"]])
+"#,
+        "[[1],[1,2],[1],[1,3]]",
+    );
+}

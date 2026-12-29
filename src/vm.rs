@@ -3423,8 +3423,10 @@ impl VM {
         use crate::interpreter::assignment::{self, Access};
         let instruction = &self.chunk.instructions[self.ip];
         self.ip += 1;
+        let append = matches!(instruction, OpCode::AppendBindingPath(..));
         let (binding, root, shape) = match instruction {
-            OpCode::UpdateBindingPath(binding, shape) => (Some(binding.clone()), None, shape),
+            OpCode::AppendBindingPath(binding, shape)
+            | OpCode::UpdateBindingPath(binding, shape) => (Some(binding.clone()), None, shape),
             OpCode::UpdatePath(shape) => {
                 (None, Some(self.stack.pop().ok_or("Stack underflow")?), shape)
             }
@@ -3437,6 +3439,27 @@ impl VM {
                 Some(field) => Access::Field(field.clone()),
                 None => Access::Index(self.stack.pop().ok_or("Stack underflow")?),
             };
+        }
+        if append {
+            let binding = binding.expect("append path is binding-rooted");
+            let function = self.stack.pop().ok_or("Stack underflow")?;
+            let item = self.stack.pop().ok_or("Stack underflow")?;
+            let original = self.stack.pop().ok_or("Stack underflow")?;
+            let mut cache = std::mem::take(&mut self.path_depth_valid);
+            let result = self.mutate_binding(&binding, |root| {
+                if matches!(&function, Value::NativeFunction(name) if name == "concat") {
+                    assignment::concat_bytes_path(root, path, original, item, Some(&mut cache))
+                } else {
+                    assignment::append_path(root, path, original, item, Some(&mut cache))
+                }
+            });
+            self.path_depth_valid = cache;
+            if let Err(error) = result {
+                self.throw_runtime_value(Value::Error(error))?;
+            } else {
+                self.stack.push(Value::Null);
+            }
+            return Ok(());
         }
         let value = self.stack.pop().ok_or("Stack underflow")?;
         if let Some(binding) = binding {
@@ -4068,7 +4091,9 @@ impl VM {
                     self.execute_named_load(debug_vm)?;
                     continue;
                 }
-                OpCode::UpdateBindingPath(_, _) | OpCode::UpdatePath(_) => {
+                OpCode::UpdateBindingPath(_, _)
+                | OpCode::UpdatePath(_)
+                | OpCode::AppendBindingPath(_, _) => {
                     self.execute_path_update()?;
                     continue;
                 }
@@ -6345,41 +6370,6 @@ impl VM {
                         continue;
                     }
                 }
-                OpCode::AppendBindingPath(binding, shape) => {
-                    use crate::interpreter::assignment::{self, Access};
-                    let mut path = Vec::new();
-                    for access in shape.into_iter().rev() {
-                        path.push(match access {
-                            Some(field) => Access::Field(field),
-                            None => Access::Index(self.stack.pop().ok_or("Stack underflow")?),
-                        });
-                    }
-                    path.reverse();
-                    let function = self.stack.pop().ok_or("Stack underflow")?;
-                    let item = self.stack.pop().ok_or("Stack underflow")?;
-                    let original = self.stack.pop().ok_or("Stack underflow")?;
-                    let mut cache = std::mem::take(&mut self.path_depth_valid);
-                    let result = self.mutate_binding(&binding, |root| {
-                        if matches!(&function, Value::NativeFunction(name) if name == "concat") {
-                            assignment::concat_bytes_path(
-                                root,
-                                &path,
-                                original,
-                                item,
-                                Some(&mut cache),
-                            )
-                        } else {
-                            assignment::append_path(root, &path, original, item, Some(&mut cache))
-                        }
-                    });
-                    self.path_depth_valid = cache;
-                    if let Err(error) = result {
-                        self.throw_runtime_value(Value::Error(error))?;
-                        continue;
-                    }
-                    self.stack.push(Value::Null);
-                }
-
                 OpCode::TryStringAppendAssign(binding, end) => {
                     let suffix = self.stack.pop().ok_or("Stack underflow")?;
                     let mut original = Some(self.stack.pop().ok_or("Stack underflow")?);
@@ -6424,7 +6414,9 @@ impl VM {
                     self.stack.push(function);
                 }
 
-                OpCode::UpdateBindingPath(_, _) | OpCode::UpdatePath(_) => {
+                OpCode::UpdateBindingPath(_, _)
+                | OpCode::UpdatePath(_)
+                | OpCode::AppendBindingPath(_, _) => {
                     unreachable!("assignment paths are handled before opcode cloning")
                 }
 
