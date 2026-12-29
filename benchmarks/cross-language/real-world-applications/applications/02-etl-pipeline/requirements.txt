@@ -1,0 +1,6 @@
+pandas==2.3.3
+numpy==1.23.5
+python-dateutil==2.8.2
+pytz==2025.1
+tzdata==2025.1
+six==1.16.0

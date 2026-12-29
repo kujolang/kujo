@@ -20,3 +20,20 @@ Default bounded input uses the database for deduplication. Change catalog
 mode from stream to memory before either invocation for full input retention.
 Use 10k, 100k and 1M rows for process-level scaling. Larger runs need a
 separate disk and oracle memory budget. The controller case is stream only.
+
+## Optional Track B
+
+Use a separate CPython 3.10 environment for pandas, isolated from the
+NumPy retrieval environment. From the suite directory on POSIX run
+
+```sh
+python3.10 -m venv /tmp/kujo-pandas
+/tmp/kujo-pandas/bin/python -m pip install -r applications/02-etl-pipeline/requirements.txt
+/tmp/kujo-pandas/bin/python campaign.py smoke --apps 02 --track B --out output/pandas
+```
+
+The comparison includes pandas import and DataFrame operations. Both
+input readers use 4,096-row chunks. pandas validates, filters, joins
+and transforms records. The primary key, transaction, duplicate policy,
+outputs and exhaustive validation match Track A. The Python runtime
+and packages must be reported with each result.
