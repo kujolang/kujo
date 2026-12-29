@@ -8,6 +8,7 @@ use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constan
 use crate::optimizer::Optimizer;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+mod script_slots;
 
 /// Only the compiler owns this append-only view. Public bytecode mutation
 /// and optimizer rewrites cannot stale the index or retain it at runtime.

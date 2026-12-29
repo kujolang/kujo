@@ -1726,8 +1726,24 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
         let compile_result = if let Some(chunk) = cached {
             Ok(chunk)
         } else {
-            let compiler = compiler::Compiler::new();
+            let mut compiler = compiler::Compiler::new();
             let started = benchmarks::profiler::runtime::clock();
+            // Private root slots are transient. Keep the public chunk ABI,
+            // persisted cache, explicit runtime controls and debug traces unchanged.
+            #[cfg(unix)]
+            let cacheable = cache.is_some();
+            #[cfg(not(unix))]
+            let cacheable = false;
+            if !ARTIFACT
+                && !cacheable
+                && !jit
+                && !auto_jit
+                && !vm_only
+                && std::env::var_os("DEBUG_VM").is_none()
+                && std::env::var_os("DEBUG_AST").is_none()
+            {
+                compiler.promote_script_slots(&stmts);
+            }
             let result = compiler.compile_script(&stmts);
             benchmarks::profiler::runtime::elapsed(
                 benchmarks::profiler::runtime::Metric::BytecodeCompileWallNs,

@@ -22,6 +22,7 @@ pub(crate) mod local_ops;
 mod packed;
 pub(crate) mod safe_backend;
 mod scheduler_wake;
+mod script_slots;
 mod string_map;
 use crate::ast::Pattern;
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constant, OpCode};
@@ -2660,7 +2661,15 @@ impl VM {
         // Nested generator/callback entry can arrive on a small embedding stack.
         // Keep the large dispatch frame behind the growth check.
         stacker::maybe_grow(512 * 1024, 2 * 1024 * 1024, || {
-            self.execute_dispatch(chunk, DispatchEntry::Script)
+            if self.disposable_cli
+                && chunk.local_count > 0
+                && !self.skip_execute_reset_once
+                && self.call_frames.is_empty()
+            {
+                self.execute_script_slots(chunk)
+            } else {
+                self.execute_dispatch(chunk, DispatchEntry::Script)
+            }
         })
     }
 
@@ -2870,6 +2879,19 @@ impl VM {
             return false;
         };
         let Some(frame) = self.call_frames.last() else { return false };
+        if self.disposable_cli && self.chunk.name.is_none() && self.chunk.local_count > 0 {
+            if let (Some(Value::Int(stop)), Some(Value::Int(index))) =
+                (frame.local_slots.get(*a), frame.local_slots.get(*i))
+            {
+                if index < stop {
+                    self.stack.push(Value::Int(*index));
+                    self.ip += 3;
+                } else {
+                    self.ip = *end;
+                }
+                return true;
+            }
+        }
         let (Some(Value::Array(items)), Some(Value::Int(index))) =
             (frame.local_slots.get(*a), frame.local_slots.get(*i))
         else {
@@ -4075,6 +4097,12 @@ impl VM {
                     continue;
                 }
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
+                    if entry == DispatchEntry::DetachedSlots
+                        && self.disposable_cli
+                        && self.try_script_range()
+                    {
+                        continue;
+                    }
                     if !debug_vm
                         && self.interpreter.task_cancellation.is_none()
                         && self.try_named_native_call(None)?

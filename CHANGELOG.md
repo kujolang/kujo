@@ -6,6 +6,11 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Use private VM slots for eligible closed script loops, iterate bounded
+  integer ranges directly and fuse checked arithmetic branches and indexed
+  updates. Preserve the public bytecode format and use ordinary dispatch
+  for unsupported cases.
+
 - Defer initialization of networking frameworks on supported native macOS
   builds of the full CLI. Set KUJO_EAGER_FRAMEWORKS=1 at build time to
   retain eager loading.
