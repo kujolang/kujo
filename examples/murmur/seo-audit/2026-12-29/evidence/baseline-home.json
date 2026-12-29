@@ -1,0 +1,102 @@
+{
+  "version": "13.9.1",
+  "url": "http://127.0.0.1:8836/",
+  "time": "2026-12-29T23:42:23.747Z",
+  "lcp": 5182.0973,
+  "cls": 0.00006617315240545004,
+  "ttfb": 3,
+  "requests": [
+    {
+      "url": "http://127.0.0.1:8836/",
+      "transferSize": 9735,
+      "resourceSize": 9171,
+      "statusCode": 200,
+      "resourceType": "Document"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/anton.woff2",
+      "transferSize": 20191,
+      "resourceSize": 19640,
+      "statusCode": 200,
+      "resourceType": "Font"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/site.css?v=4",
+      "transferSize": 14428,
+      "resourceSize": 13864,
+      "statusCode": 200,
+      "resourceType": "Stylesheet"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/studio.css?v=4",
+      "transferSize": 20815,
+      "resourceSize": 20251,
+      "statusCode": 200,
+      "resourceType": "Stylesheet"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/mark.svg",
+      "transferSize": 711,
+      "resourceSize": 161,
+      "statusCode": 200,
+      "resourceType": "Image"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/flight.webp",
+      "transferSize": 441587,
+      "resourceSize": 441034,
+      "statusCode": 200,
+      "resourceType": "Image"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/site.js?v=4",
+      "transferSize": 13905,
+      "resourceSize": 13327,
+      "statusCode": 200,
+      "resourceType": "Script"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/studio.js?v=4",
+      "transferSize": 14208,
+      "resourceSize": 13630,
+      "statusCode": 200,
+      "resourceType": "Script"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/icons.svg",
+      "transferSize": 9729,
+      "resourceSize": 9176,
+      "statusCode": 200,
+      "resourceType": "Other"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/people.webp",
+      "transferSize": 296483,
+      "resourceSize": 295930,
+      "statusCode": 200,
+      "resourceType": "Image"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/dusk.webp",
+      "transferSize": 250199,
+      "resourceSize": 249646,
+      "statusCode": 200,
+      "resourceType": "Image"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/dm.woff2",
+      "transferSize": 36771,
+      "resourceSize": 36220,
+      "statusCode": 200,
+      "resourceType": "Font"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/mark.svg",
+      "transferSize": 0,
+      "resourceSize": 161,
+      "statusCode": 200,
+      "resourceType": "Other"
+    }
+  ],
+  "warnings": []
+}

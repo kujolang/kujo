@@ -1,0 +1,90 @@
+{
+  "version": "13.9.1",
+  "url": "http://127.0.0.1:8836/pricing/",
+  "time": "2026-12-29T23:42:35.097Z",
+  "lcp": 4436.17335,
+  "cls": 0.0004085902124373827,
+  "ttfb": 1,
+  "requests": [
+    {
+      "url": "http://127.0.0.1:8836/pricing/",
+      "transferSize": 10667,
+      "resourceSize": 10102,
+      "statusCode": 200,
+      "resourceType": "Document"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/anton.woff2",
+      "transferSize": 20191,
+      "resourceSize": 19640,
+      "statusCode": 200,
+      "resourceType": "Font"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/site.css?v=4",
+      "transferSize": 14428,
+      "resourceSize": 13864,
+      "statusCode": 200,
+      "resourceType": "Stylesheet"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/studio.css?v=4",
+      "transferSize": 20815,
+      "resourceSize": 20251,
+      "statusCode": 200,
+      "resourceType": "Stylesheet"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/mark.svg",
+      "transferSize": 711,
+      "resourceSize": 161,
+      "statusCode": 200,
+      "resourceType": "Image"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/studio.js?v=4",
+      "transferSize": 14208,
+      "resourceSize": 13630,
+      "statusCode": 200,
+      "resourceType": "Script"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/icons.svg",
+      "transferSize": 9729,
+      "resourceSize": 9176,
+      "statusCode": 200,
+      "resourceType": "Other"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/studio.webp",
+      "transferSize": 470645,
+      "resourceSize": 470092,
+      "statusCode": 200,
+      "resourceType": "Image"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/dusk.webp",
+      "transferSize": 250199,
+      "resourceSize": 249646,
+      "statusCode": 200,
+      "resourceType": "Image"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/dm.woff2",
+      "transferSize": 36771,
+      "resourceSize": 36220,
+      "statusCode": 200,
+      "resourceType": "Font"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/mark.svg",
+      "transferSize": 0,
+      "resourceSize": 161,
+      "statusCode": 200,
+      "resourceType": "Other"
+    }
+  ],
+  "warnings": [
+    "The tested device appears to have a slower CPU than  Lighthouse expects. This can negatively affect your performance score. Learn more about [calibrating an appropriate CPU slowdown multiplier](https://github.com/GoogleChrome/lighthouse/blob/main/docs/throttling.md#cpu-throttling)."
+  ]
+}

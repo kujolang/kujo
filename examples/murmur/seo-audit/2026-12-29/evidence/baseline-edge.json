@@ -1,0 +1,1471 @@
+[
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "bingbot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a52a63bd4a-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.272482",
+  "size": "10285",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "bingbot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a5fa699de8-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.365255",
+  "size": "11216",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Pricing | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "bingbot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/plain; charset=utf-8",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "server: cloudflare",
+    "cf-ray: a71ca9a42ac0b5b3-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.267426",
+  "size": "1248",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "bingbot",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a46850cf5b-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.230114",
+  "size": "4439",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "ChatGPT-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a83d45452a-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.252892",
+  "size": "10285",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "ChatGPT-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:42 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a939f54b67-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.253289",
+  "size": "11216",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Pricing | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "ChatGPT-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/plain; charset=utf-8",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "server: cloudflare",
+    "cf-ray: a71ca9a79ed62a83-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.183966",
+  "size": "1248",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "ChatGPT-User",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a7d9a64afc-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.227967",
+  "size": "4439",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "Claude-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:42 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9ac7a040c7b-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.335835",
+  "size": "10285",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "Claude-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:42 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9acec37cf3f-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.264704",
+  "size": "11216",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Pricing | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "Claude-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:42 GMT",
+    "content-type: text/plain; charset=utf-8",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "server: cloudflare",
+    "cf-ray: a71ca9abab5b2f31-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.319972",
+  "size": "1248",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "Claude-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:42 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9ac7d932e5c-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.300690",
+  "size": "4439",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "Claude-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:43 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9b07eb8386c-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.369363",
+  "size": "10285",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "Claude-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:43 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9b0ca2624f4-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.188250",
+  "size": "11216",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Pricing | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "Claude-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:43 GMT",
+    "content-type: text/plain; charset=utf-8",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "server: cloudflare",
+    "cf-ray: a71ca9afce928a31-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.336594",
+  "size": "1248",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "Claude-User",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:43 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9b058d151a8-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.327527",
+  "size": "4439",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "ClaudeBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:42 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9ae1aa40ecd-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.218543",
+  "size": "10285",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "ClaudeBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:43 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9aed8fbc77b-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.332314",
+  "size": "11216",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Pricing | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "ClaudeBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:42 GMT",
+    "content-type: text/plain; charset=utf-8",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "server: cloudflare",
+    "cf-ray: a71ca9ad5d75a594-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.192535",
+  "size": "1248",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "ClaudeBot",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:42 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9adcc5dcf84-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.263172",
+  "size": "4439",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "Googlebot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a3381c5cd4-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.271106",
+  "size": "10285",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "Googlebot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a34b765e37-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.256885",
+  "size": "11216",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Pricing | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "Googlebot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:40 GMT",
+    "content-type: text/plain; charset=utf-8",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "server: cloudflare",
+    "cf-ray: a71ca9a15b10fad4-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.182161",
+  "size": "1248",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "Googlebot",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a29d0e910d-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.306100",
+  "size": "4439",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "GPTBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:42 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9aa3f2bc69c-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.228155",
+  "size": "10285",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "GPTBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:42 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9aade8697fe-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.245326",
+  "size": "11216",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Pricing | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "GPTBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:42 GMT",
+    "content-type: text/plain; charset=utf-8",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "server: cloudflare",
+    "cf-ray: a71ca9a97a3b4afc-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.313683",
+  "size": "1248",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "GPTBot",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:42 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a9dd7177be-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.329100",
+  "size": "4439",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "http://murmur.robertdevore.com/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/1.1 301 Moved Permanently",
+    "Content-Type: text/html; charset=UTF-8",
+    "Date: Tue, 29 Dec 2026 23:42:40 GMT",
+    "Location: https://murmur.robertdevore.com/",
+    "Server: cloudflare",
+    "Cf-Ray: a71ca99f4e61cf83-CMH"
+   ],
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:40 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a09b035094-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.502557",
+  "size": "10285",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "http://murmur.robertdevore.com/pricing/?src=audit",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/1.1 301 Moved Permanently",
+    "Content-Type: text/html; charset=UTF-8",
+    "Date: Tue, 29 Dec 2026 23:42:40 GMT",
+    "Location: https://murmur.robertdevore.com/pricing/?src=audit",
+    "Server: cloudflare",
+    "Cf-Ray: a71ca99e78eefc85-CMH"
+   ],
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:40 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca99ffca7d937-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/?src=audit",
+  "ttfb": "0.451527",
+  "size": "11216",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Pricing | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:38 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca992dfedd319-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.236006",
+  "size": "10285",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/assets/flight.webp",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:40 GMT",
+    "content-type: image/webp",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca99c09210555-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/assets/flight.webp",
+  "ttfb": "0.279922",
+  "size": "441034",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/assets/pilot-scorecard.csv",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:40 GMT",
+    "content-type: text/csv",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca99cec34f557-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/assets/pilot-scorecard.csv",
+  "ttfb": "0.204247",
+  "size": "541",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/assets/share.png",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:40 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca99e88a1a8fe-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/assets/share.png",
+  "ttfb": "0.317071",
+  "size": "3325",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/assets/studio.css",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:40 GMT",
+    "content-type: text/css",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca99cad2fcfc3-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/assets/studio.css",
+  "ttfb": "0.259770",
+  "size": "20251",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/assets/studio.js",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:40 GMT",
+    "content-type: text/javascript",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca99c6e4a332c-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/assets/studio.js",
+  "ttfb": "0.252214",
+  "size": "13630",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/blog/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:38 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca99569e66bf7-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/blog/",
+  "ttfb": "0.313845",
+  "size": "7816",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Blog | Murmur",
+  "canon": "https://murmur.robertdevore.com/blog/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/blog/approval/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9965a5b3191-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/blog/approval/",
+  "ttfb": "0.208462",
+  "size": "7822",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Put approval next to the action | Murmur",
+  "canon": "https://murmur.robertdevore.com/blog/approval/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/blog/replay?from=review",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 307 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "location: /blog/replay/?from=review",
+    "server: cloudflare",
+    "cf-ray: a71ca99a5b48cf7d-CMH"
+   ],
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca99adb6fcf7d-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/blog/replay/?from=review",
+  "ttfb": "0.278013",
+  "size": "7896",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Replay the slow checkout | Murmur",
+  "canon": "https://murmur.robertdevore.com/blog/replay/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/blog/replay/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9962f7624d3-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/blog/replay/",
+  "ttfb": "0.281972",
+  "size": "7896",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Replay the slow checkout | Murmur",
+  "canon": "https://murmur.robertdevore.com/blog/replay/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/blog/supplier/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:38 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9957ad9cf70-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/blog/supplier/",
+  "ttfb": "0.291935",
+  "size": "7845",
+  "ssl": "0",
+  "stderr": "",
+  "title": "When the cheapest bid is missing a cost | Murmur",
+  "canon": "https://murmur.robertdevore.com/blog/supplier/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/contact/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:38 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9948db12c38-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/contact/",
+  "ttfb": "0.264842",
+  "size": "9363",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Contact | Murmur",
+  "canon": "https://murmur.robertdevore.com/contact/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/contact/?scope=Pilot",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca99a9f45cf4a-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/contact/?scope=Pilot",
+  "ttfb": "0.201189",
+  "size": "9363",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Contact | Murmur",
+  "canon": "https://murmur.robertdevore.com/contact/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/feed.xml",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca998ea8b15db-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/feed.xml",
+  "ttfb": "0.350129",
+  "size": "4439",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/index.html",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 307 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "location: /",
+    "server: cloudflare",
+    "cf-ray: a71ca99a9a43b965-CMH"
+   ],
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca99afa5bb965-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.332834",
+  "size": "10285",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/llms.txt",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca997eb7d2877-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/llms.txt",
+  "ttfb": "0.281572",
+  "size": "3325",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/missing-murmur-page/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9992c04ecfa-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/missing-murmur-page/",
+  "ttfb": "0.250949",
+  "size": "4439",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 307 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "location: /pricing/",
+    "server: cloudflare",
+    "cf-ray: a71ca999af7177be-CMH"
+   ],
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca99a1fb477be-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.261204",
+  "size": "11216",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Pricing | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:38 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9939ecc99f0-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.357486",
+  "size": "11216",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Pricing | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/product/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:38 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9935df6554f-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/product/",
+  "ttfb": "0.287959",
+  "size": "10626",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Product | Murmur",
+  "canon": "https://murmur.robertdevore.com/product/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "content-type: text/plain; charset=utf-8",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "server: cloudflare",
+    "cf-ray: a71ca996d99dcf43-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.271789",
+  "size": "1248",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/rss.xml",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9992b6d21ca-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/rss.xml",
+  "ttfb": "0.238448",
+  "size": "4439",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:39 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca996fa961cc4-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.259895",
+  "size": "4439",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/solutions/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:38 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9932f4c07b2-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/solutions/",
+  "ttfb": "0.272763",
+  "size": "11612",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Solutions | Murmur",
+  "canon": "https://murmur.robertdevore.com/solutions/",
+  "schema": 0
+ },
+ {
+  "url": "https://robertdevore.com/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "server: cloudflare",
+    "content-type: text/html; charset=utf-8",
+    "cf-cache-status: EXPIRED",
+    "cache-control: max-age=600",
+    "date: Tue, 29 Dec 2026 23:42:40 GMT",
+    "cf-ray: a71ca9a0ddf2b36e-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://robertdevore.com/",
+  "ttfb": "0.364130",
+  "size": "16516",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Robert DeVore",
+  "schema": 1
+ },
+ {
+  "url": "https://www.murmur.robertdevore.com/",
+  "agent": "",
+  "chain": [],
+  "code": "000",
+  "final": "https://www.murmur.robertdevore.com/",
+  "ttfb": "0.000000",
+  "size": "0",
+  "ssl": "0",
+  "stderr": "curl: (6) Could not resolve host: www.murmur.robertdevore.com\n",
+  "schema": 0
+ },
+ {
+  "url": "https://www.robertdevore.com/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 301 ",
+    "content-type: text/html; charset=UTF-8",
+    "date: Tue, 29 Dec 2026 23:42:40 GMT",
+    "location: https://robertdevore.com/",
+    "server: cloudflare",
+    "cf-ray: a71ca9a1186990ce-CMH"
+   ],
+   [
+    "HTTP/2 200 ",
+    "server: cloudflare",
+    "content-type: text/html; charset=utf-8",
+    "cf-cache-status: HIT",
+    "cache-control: max-age=600",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "cf-ray: a71ca9a29fcbcf5a-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://robertdevore.com/",
+  "ttfb": "0.545031",
+  "size": "16516",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Robert DeVore",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "OAI-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a6cf101293-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.192106",
+  "size": "10285",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "OAI-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a77b2e7fd8-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.188843",
+  "size": "11216",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Pricing | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "OAI-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/plain; charset=utf-8",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "server: cloudflare",
+    "cf-ray: a71ca9a6390d5cd4-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.218304",
+  "size": "1248",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "OAI-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:42:41 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71ca9a64c8a452a-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.249619",
+  "size": "4439",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 0
+ }
+]

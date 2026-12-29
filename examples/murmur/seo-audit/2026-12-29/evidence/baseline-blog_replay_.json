@@ -1,0 +1,83 @@
+{
+  "version": "13.9.1",
+  "url": "http://127.0.0.1:8836/blog/replay/",
+  "time": "2026-12-29T23:42:46.339Z",
+  "lcp": 3770.976,
+  "cls": 0,
+  "ttfb": 2,
+  "requests": [
+    {
+      "url": "http://127.0.0.1:8836/blog/replay/",
+      "transferSize": 7346,
+      "resourceSize": 6782,
+      "statusCode": 200,
+      "resourceType": "Document"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/anton.woff2",
+      "transferSize": 20191,
+      "resourceSize": 19640,
+      "statusCode": 200,
+      "resourceType": "Font"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/site.css?v=4",
+      "transferSize": 14428,
+      "resourceSize": 13864,
+      "statusCode": 200,
+      "resourceType": "Stylesheet"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/studio.css?v=4",
+      "transferSize": 20815,
+      "resourceSize": 20251,
+      "statusCode": 200,
+      "resourceType": "Stylesheet"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/mark.svg",
+      "transferSize": 711,
+      "resourceSize": 161,
+      "statusCode": 200,
+      "resourceType": "Image"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/studio.js?v=4",
+      "transferSize": 14208,
+      "resourceSize": 13630,
+      "statusCode": 200,
+      "resourceType": "Script"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/icons.svg",
+      "transferSize": 9729,
+      "resourceSize": 9176,
+      "statusCode": 200,
+      "resourceType": "Other"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/studio.webp",
+      "transferSize": 470645,
+      "resourceSize": 470092,
+      "statusCode": 200,
+      "resourceType": "Image"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/dm.woff2",
+      "transferSize": 36771,
+      "resourceSize": 36220,
+      "statusCode": 200,
+      "resourceType": "Font"
+    },
+    {
+      "url": "http://127.0.0.1:8836/assets/mark.svg",
+      "transferSize": 0,
+      "resourceSize": 161,
+      "statusCode": 200,
+      "resourceType": "Other"
+    }
+  ],
+  "warnings": [
+    "The tested device appears to have a slower CPU than  Lighthouse expects. This can negatively affect your performance score. Learn more about [calibrating an appropriate CPU slowdown multiplier](https://github.com/GoogleChrome/lighthouse/blob/main/docs/throttling.md#cpu-throttling)."
+  ]
+}
