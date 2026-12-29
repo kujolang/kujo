@@ -653,27 +653,17 @@ form p {
     );
 }
 @media (prefers-reduced-motion: no-preference) {
-    @view-transition {
-        navigation: auto;
-    }
-    ::view-transition-old(root) {
-        animation: shrink 0.52s ease both;
-    }
-    ::view-transition-new(root) {
-        animation: unveil 0.58s cubic-bezier(0.4, 0, 0.2, 1) both;
-    }
-    @keyframes shrink {
-        to {
-            transform: scale(0.94);
-            opacity: 0.65;
-        }
+    .mast .plate {
+        animation: unveil 0.9s cubic-bezier(0.22, 0.8, 0.2, 1) both;
     }
     @keyframes unveil {
         from {
-            clip-path: circle(0% at 72% 48%);
+            clip-path: circle(0%);
+            opacity: 0;
         }
         to {
-            clip-path: circle(120% at 72% 48%);
+            clip-path: circle(85%);
+            opacity: 1;
         }
     }
 }

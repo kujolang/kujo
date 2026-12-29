@@ -139,7 +139,15 @@ function paint() {
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     width = layers[0].clientWidth;
     height = layers[0].clientHeight;
-    const ratio = Math.min(2, devicePixelRatio);
+    const ratio = Math.min(2, devicePixelRatio, 2400 / width);
+    const dots = document.createElement("canvas");
+    dots.width = dots.height = 6;
+    const pattern = dots.getContext("2d");
+    pattern.fillStyle = "#fff4";
+    pattern.fillRect(0, 0, 1, 1);
+    pattern.fillRect(1, 3, 1, 1);
+    pattern.fillRect(3, 0, 1, 1);
+    pattern.fillRect(4, 3, 1, 1);
     layers.forEach((canvas, index) => {
         canvas.width = width * ratio;
         canvas.height = height * ratio;
@@ -195,9 +203,8 @@ function paint() {
         ctx.lineTo(width, height);
         ctx.fill();
         ctx.globalCompositeOperation = "source-atop";
-        ctx.fillStyle = "#fff4";
-        for (let y = 0; y < height; y += 3)
-            for (let x = y % 2; x < width; x += 3) ctx.fillRect(x, y, 1, 1);
+        ctx.fillStyle = ctx.createPattern(dots, "repeat");
+        ctx.fillRect(0, 0, width, height);
     });
 }
 function birds(t) {
@@ -238,7 +245,10 @@ function render(ms) {
             : -progress * 32 + "% 0";
     }
     const rect = valley.getBoundingClientRect();
-    if (rect.top > innerHeight || rect.bottom < 0) return;
+    if (rect.top > innerHeight * 1.75 || rect.bottom < 0) return;
+    if (width !== layers[0].clientWidth || height !== layers[0].clientHeight)
+        paint();
+    if (rect.top > innerHeight) return;
     const depth = still ? 0 : 1 - clamp((innerHeight - rect.top) / rect.height);
     panX += (mouseX - panX) * 0.07;
     panY += (mouseY - panY) * 0.07;
@@ -277,19 +287,14 @@ valley.addEventListener("pointermove", (e) => {
 valley.onpointerleave = () => {
     mouseX = mouseY = 0;
 };
-function resize() {
-    if (width !== layers[0].clientWidth || height !== layers[0].clientHeight)
-        paint();
-    queue();
-}
-addEventListener("resize", resize);
+addEventListener("resize", queue);
 addEventListener("scroll", queue, { passive: true });
 motion.addEventListener("change", () => {
     mouseX = mouseY = panX = panY = 0;
     queue();
 });
 new IntersectionObserver(queue).observe(valley);
-resize();
+queue();
 
 // Leave the paper seam fixed while the landscape moves behind it.
 const edge = [];
