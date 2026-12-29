@@ -137,7 +137,7 @@ header {
 .next {
     background: var(--paper);
     color: var(--ink);
-    padding: clamp(70px, 10vw, 180px) var(--pad);
+    padding: clamp(56px, 6vw, 110px) var(--pad);
 }
 .inside h2 {
     font-size: clamp(44px, 6.3vw, 136px);
@@ -188,7 +188,7 @@ header {
 }
 .split {
     align-items: start;
-    min-height: 87svh;
+    min-height: 0;
 }
 .split > div:first-child {
     position: sticky;
@@ -259,13 +259,6 @@ summary {
 }
 summary::-webkit-details-marker {
     display: none;
-}
-summary:after {
-    content: "+";
-    float: right;
-}
-[open] summary:after {
-    content: "−";
 }
 details p {
     margin-top: 1em;
@@ -345,7 +338,12 @@ form p {
     isolation: isolate;
     overflow: hidden;
     color: #0a1025;
-    background: linear-gradient(var(--paper), #f6f7ff 53%, #bbcff9);
+    background: linear-gradient(
+        var(--paper),
+        #eef2fd 38%,
+        #dfe9ff 74%,
+        #b9cdff
+    );
     padding: 0;
     z-index: 1;
 }
@@ -354,7 +352,7 @@ form p {
     display: grid;
     grid-template-columns: 2fr 1fr 1fr 1.3fr;
     gap: 24px;
-    padding: 6vw var(--pad) 0;
+    padding: clamp(36px, 4vw, 80px) var(--pad) 0;
     z-index: 2;
 }
 .directory > div {
@@ -371,6 +369,7 @@ form p {
     font-size: 16px;
 }
 .valley {
+    mask-image: linear-gradient(transparent, black 33%);
     position: relative;
     height: clamp(340px, 37vw, 900px);
     perspective: 1100px;
@@ -422,11 +421,7 @@ form p {
         background: #060e3f33;
         font-size: 15px;
     }
-    .toggle i {
-        width: 17px;
-        border-block: 1.5px solid;
-        height: 8px;
-    }
+
     #links {
         display: none;
         position: absolute;
@@ -603,18 +598,6 @@ form p {
         animation: rise 0.4s both;
     }
 }
-.land {
-    overflow: visible;
-}
-.land:before {
-    content: "";
-    position: absolute;
-    bottom: calc(100% - 1px);
-    width: 100%;
-    height: clamp(44px, 5vw, 102px);
-    background: var(--paper);
-    clip-path: var(--tear);
-}
 .word {
     transform-style: preserve-3d;
 }
@@ -690,4 +673,68 @@ form p {
     .intro .pitch {
         font-size: 14px;
     }
+}
+/* Keep the sky continuous as the distant peaks slide under the directory. */
+.land {
+    overflow: visible;
+}
+.land:before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: auto 0 calc(100% - 1px);
+    height: clamp(50px, 7vw, 130px);
+    background: linear-gradient(transparent, var(--paper) 99%);
+}
+main.inside:not(.product) + .land:before {
+    display: none;
+}
+.inside > .paper:last-child {
+    padding-bottom: clamp(32px, 4vw, 80px);
+}
+summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+summary svg {
+    width: 1em;
+    height: 1em;
+    flex-shrink: 0;
+}
+.plans a,
+.reset,
+.copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    font-weight: 650;
+    min-height: 44px;
+}
+.reset[hidden] {
+    display: none;
+}
+.plans a svg,
+.pill svg,
+.copy svg,
+.reset svg,
+.story .mast a svg,
+li.done b svg {
+    width: 1.2em;
+    height: 1.2em;
+    stroke-width: 2;
+}
+.plans a:hover svg {
+    transform: translate(3px, -3px);
+}
+li.done b svg {
+    margin-left: 0.4em;
+}
+.toggle svg {
+    width: 19px;
+    height: 19px;
+}
+.decision .pill {
+    gap: 0.55em;
 }

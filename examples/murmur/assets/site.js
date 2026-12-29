@@ -99,6 +99,10 @@ run.onclick = () => {
     function step() {
         const row = $("ol").children[i];
         row.lastChild.textContent = selected[++i][2];
+        row.querySelector("b").insertAdjacentHTML(
+            "beforeend",
+            '<svg aria-hidden="true"><use href="/assets/icons.svg#check"/></svg>',
+        );
         row.className = "done";
         if (i < 3) timer = setTimeout(step, reduced.matches ? 0 : 900);
         else runLabel("Replay simulation", "repeat");

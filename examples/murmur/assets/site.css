@@ -261,9 +261,7 @@ li b {
 li.done {
     color: #123aca;
 }
-li.done b:after {
-    content: " ✓";
-}
+
 .end i {
     font-family: Georgia;
 }
@@ -552,11 +550,7 @@ article:nth-of-type(3) small svg {
 li.done {
     color: var(--blue);
 }
-li.done b:after {
-    display: inline-block;
-    margin-left: 0.4em;
-    animation: rise 0.35s;
-}
+
 .demo {
     scroll-margin-top: 15vh;
 }

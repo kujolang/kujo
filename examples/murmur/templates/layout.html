@@ -13,8 +13,8 @@
             type="font/woff2"
             crossorigin
         />
-        <link rel="stylesheet" href="/assets/site.css?v=3" />
-        <link rel="stylesheet" href="/assets/studio.css" />
+        <link rel="stylesheet" href="/assets/site.css?v=4" />
+        <link rel="stylesheet" href="/assets/studio.css?v=4" />
     </head>
     <body id="top">
         <header>
@@ -22,7 +22,10 @@
                 ><img src="/assets/mark.svg" alt="" />Murmur</a
             >
             <button class="toggle" aria-controls="links" aria-expanded="false">
-                Menu <i></i>
+                Menu
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#menu-2" />
+                </svg>
             </button>
             <div id="links" role="navigation" aria-label="Main">
                 <a href="/solutions/">Solutions</a
@@ -69,6 +72,6 @@
                 <canvas></canvas>
             </div>
         </footer>
-        <script type="module" src="/assets/studio.js"></script>
+        <script type="module" src="/assets/studio.js?v=4"></script>
     </body>
 </html>

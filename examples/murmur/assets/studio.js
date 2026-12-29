@@ -4,6 +4,9 @@ const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const toggle = $(".toggle");
 function menu(open) {
     toggle.setAttribute("aria-expanded", open);
+    toggle
+        .querySelector("use")
+        .setAttribute("href", "/assets/icons.svg#" + (open ? "x" : "menu-2"));
     toggle.firstChild.textContent = open ? "Close " : "Menu ";
 }
 toggle.onclick = () => menu(toggle.getAttribute("aria-expanded") !== "true");
@@ -29,7 +32,18 @@ for (const link of all(".listing-card-image-link")) {
         link.nextElementSibling.querySelector("h2").textContent,
     );
 }
-for (const plan of all("details")) plan.name = "scope";
+for (const plan of all(".plans details")) plan.name = "scope";
+for (const details of all("details")) {
+    const sync = () =>
+        details
+            .querySelector("summary use")
+            ?.setAttribute(
+                "href",
+                "/assets/icons.svg#" + (details.open ? "minus" : "plus"),
+            );
+    details.addEventListener("toggle", sync);
+    sync();
+}
 const decision = $(".decision");
 if (decision) {
     const result = $(".console p"),
@@ -257,7 +271,7 @@ function render(ms) {
         layer.style.setProperty("--x", panX * shift * width + "px");
         layer.style.setProperty(
             "--y",
-            height * (depth * (i - 2) * 0.16 + panY * shift * 0.45) + "px",
+            height * (depth * (i - 2) * 0.065 + panY * shift * 0.45) + "px",
         );
     });
     word.style.transform =
@@ -295,20 +309,3 @@ motion.addEventListener("change", () => {
 });
 new IntersectionObserver(queue).observe(valley);
 queue();
-
-// Leave the paper seam fixed while the landscape moves behind it.
-const edge = [];
-for (let x = 0; x <= 500; x++) {
-    const y =
-        48 +
-        13 * sin(x * 0.049) +
-        8 * sin(x * 0.14) +
-        6 * cos(x * 0.52) +
-        5 * sin(12 * x) +
-        6 * cos(13 * x);
-    edge.push(x / 5 + "% " + y + "%");
-}
-$(".land").style.setProperty(
-    "--tear",
-    "polygon(0 100%," + edge.join(",") + ",100% 100%)",
-);
