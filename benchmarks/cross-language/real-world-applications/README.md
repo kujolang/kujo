@@ -63,3 +63,15 @@ two trees. The runner bounds size, workers and process duration but does
 not impose an OS memory sandbox. Run only reviewed cases. Use resource
 isolation before large tiers. See [methodology](METHODOLOGY.md),
 [results](RESULTS.md) and application READMEs.
+
+### Release matrix
+
+Set MODERN and HISTORICAL to absolute paths of virtual environment
+interpreters and PACKAGES to a directory prefix such as /tmp/track-B-
+with virtual environments ending in 01, 02, 04 and 05. Then run
+`./suite matrix baseline`, `./suite matrix profiles`,
+`./suite matrix historical`, `./suite matrix ecosystem` and
+`./suite matrix soak` sequentially. DEST defaults to output/release.
+Set SECONDS_PER_SERVER for extended endurance. Do not reuse a result
+directory if changing revisions. Check the output against RESULTS.md
+for the subset actually collected.

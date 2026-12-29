@@ -19,7 +19,7 @@ the parser. Broken syntax and unknown catalog references are fatal.
 Default bounded input uses the database for deduplication. Change catalog
 mode from stream to memory before either invocation for full input retention.
 Use 10k, 100k and 1M rows for process-level scaling. Larger runs need a
-separate disk and oracle memory budget. The controller case is stream only.
+separate disk and oracle memory budget. Select --profile memory for full retention.
 
 ## Optional Track B
 

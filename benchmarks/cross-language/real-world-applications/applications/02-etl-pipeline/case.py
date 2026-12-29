@@ -1,3 +1,4 @@
+from contextlib import closing
 import csv
 import json
 import sqlite3
@@ -28,7 +29,7 @@ def validate(path, n, c, result):
     totals = Counter()
     seen = set()
     rejects = []
-    with sqlite3.connect(path / "sales.db") as db, (path / "sales.csv").open() as f:
+    with closing(sqlite3.connect(path / "sales.db")) as db, (path / "sales.csv").open() as f:
         sql = iter(db.execute("select id,name,day,cents from sales order by id"))
         rows = csv.reader(f)
         assert next(rows) == ["cents", "day", "id", "name"]

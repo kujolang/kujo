@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 py=${PYTHON:-python3}
 export KUJO_BIN=${KUJO_BIN:-"$PWD/../../../target/release/kujo"}
 case "$1" in
+  matrix) shift; exec ./matrix.sh "$@";;
   build) (cd ../../.. && cargo build --release --locked --bin kujo);;
   check)
     "$py" -B -m unittest test_campaign test_oracles

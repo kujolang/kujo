@@ -19,5 +19,5 @@ extensions and unique output directories. Permission races are outside
 the comparison. Large cache reloads can exceed Kujo's read limit.
 
 Controller measures a fresh scan with cache creation at 1k/10k/100k files.
-case.validate checks every CSV and cache entry and summary. Incremental
-and metadata commands have correctness checks only.
+case.validate checks every CSV and cache entry and summary. Select --profile rescan for incremental scans.
+Metadata commands have correctness checks only.
