@@ -1,0 +1,45 @@
+let pattern := parse_json(read_file("config.json"))["pattern"]
+mut counts := {}
+mut lines := 0
+for name in sort(list_dir("logs")) {
+    let structured := ends_with(name,".jsonl")
+    for line in read_lines("logs/" + name) {
+        lines += 1
+        mut row := []
+        if structured {
+            try { row = parse_json(line) } except e { row = [] }
+        } else { row = split(trim(line)," ") }
+        if len(row) < 5 {
+            if has_key(counts,"bad") == 0 { counts["bad"] = 0 }
+            counts["bad"] = counts["bad"] + 1
+            continue
+        }
+        if row[1] == "ERROR" && regex_match(row[4],pattern) {
+            let minute := substring(row[0],11,16)
+            mut category := row[4]
+            if structured { category = split(category," ")[0] }
+            for key in ["ip:"+row[2],"status:"+row[3],"minute:"+minute,category] {
+                if has_key(counts,key) == 0 { counts[key] = 0 }
+                counts[key] += 1
+            }
+        }
+    }
+}
+mut top := []
+mut report := ""
+let labels := sort(keys(counts))
+while len(top) < 5 {
+    mut best := ""
+    mut high := 0
+    for label in labels {
+        if starts_with(label,"ip:") && counts[label] > high && !contains(top,label) {
+            best = label
+            high = counts[label]
+        }
+    }
+    if best == "" { break }
+    top = push(top,best)
+    report += best + " " + to_string(high) + "\n"
+}
+write_file("report.txt",report)
+print(to_json({"counts":counts,"top":top,"lines":lines}))

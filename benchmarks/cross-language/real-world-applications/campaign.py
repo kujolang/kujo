@@ -296,6 +296,9 @@ def run(args, folder, case, n, c, env):
     reserve = 3 * 2**30 + 2 * n * (1 if folder.name.startswith("08") else 8192)
     if shutil.disk_usage(tempfile.gettempdir()).free < reserve:
         raise RuntimeError("3 GiB reserve")
+    programs = HERE / "optimizations" / folder.name if args.track == "C" else folder
+    if not programs.is_dir():
+        raise ValueError("no optimized pair")
     cfg = dict(
         app=folder.name,
         n=n,
@@ -305,6 +308,7 @@ def run(args, folder, case, n, c, env):
         profile=args.profile,
         environment=env,
         sources=tree(folder),
+        variants=tree(programs) if args.track == "C" else {},
         rounds=args.rounds,
         warmups=args.warmups,
     )
@@ -361,9 +365,9 @@ def run(args, folder, case, n, c, env):
                     continue
                 entry = "ecosystem.py" if args.track == "B" else "main.py"
                 cmd = (
-                    [str(args.kujo), "run", str(folder / "main.kujo")]
+                    [str(args.kujo), "run", str(programs / "main.kujo")]
                     if lang == "kujo"
-                    else [sys.executable, str(folder / entry)]
+                    else [sys.executable, str(programs / entry)]
                 )
                 row = dict(round=r, language=lang, ok=False)
                 try:
@@ -429,9 +433,10 @@ def main():
     p.add_argument("--tier", type=int, choices=range(3), default=0)
     p.add_argument("--n", type=int)
     p.add_argument("--clients", default="1")
+    p.add_argument("--runtime-reference", type=Path)
     p.add_argument("--profile", default="default")
     p.add_argument("--seconds", type=int, default=0)
-    p.add_argument("--track", choices=["A", "B"], default="A")
+    p.add_argument("--track", choices=["A", "B", "C"], default="A")
     p.add_argument("--rounds", type=int, default=15)
     p.add_argument("--warmups", type=int, default=2)
     p.add_argument("--resume", action="store_true")
@@ -460,6 +465,10 @@ def main():
         for f in files:
             d = json.loads(f.read_text())
             verify(d)
+            if d["config"]["track"] == "C" and d["config"]["variants"] != tree(
+                HERE / "optimizations" / d["config"]["app"]
+            ):
+                raise ValueError("variant drift")
             if d["config"]["sources"] != tree(APPS / d["config"]["app"]):
                 raise ValueError("source drift " + str(f))
         if args.mode == "report":
@@ -469,6 +478,20 @@ def main():
         print(json.dumps({"verified": len(files)}))
         return
     env = env_info(args.kujo)
+    # A preserved release may be replayed from a newer source checkout.
+    if args.runtime_reference:
+        ref = json.loads(args.runtime_reference.read_text())
+        verify(ref)
+        old = ref["config"]["environment"]
+        if sha(args.kujo) not in [
+            v for k, v in old["executables"].items() if k.endswith("/kujo")
+        ]:
+            p.error("binary does not match reference")
+        for key in ("runtime_source", "rust", "cargo", "lock", "build_command"):
+            env[key] = old[key]
+        env["runtime_revision"] = ref["revision"]
+    else:
+        env["runtime_revision"] = shell("git", "rev-parse", "HEAD")
     if args.mode == "inspect":
         print(json.dumps(env))
         return

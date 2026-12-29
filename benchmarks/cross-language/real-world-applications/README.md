@@ -75,3 +75,12 @@ with virtual environments ending in 01, 02, 04 and 05. Then run
 Set SECONDS_PER_SERVER for extended endurance. Do not reuse a result
 directory if changing revisions. Check the output against RESULTS.md
 for the subset actually collected.
+
+Track C uses a pair under optimizations/ with the unchanged case oracle.
+Run `./suite run --apps 08 --track C --out output/variant`. To replay
+an archived build, set KUJO_BIN to its preserved absolute path and
+pass --runtime-reference with a verified raw JSON from the original
+cohort (REFERENCE for matrix mode). The SHA-256 must match. On a fresh
+machine rebuild the same source and record a separate campaign if hashes
+differ. The suite revision records the application checkout. The runtime
+revision identifies a checkout with the measured src and Cargo.lock.

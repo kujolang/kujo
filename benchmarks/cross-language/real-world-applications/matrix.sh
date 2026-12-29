@@ -5,7 +5,9 @@ cd "$(dirname "$0")"
 export PYTHON=${MODERN:?absolute CPython executable}
 dest=${DEST:-output/release}
 measure() {
-  ./suite run --out "$dest/$1" --resume "${@:2}"
+  local reference=()
+  if [ -n "${REFERENCE:-}" ]; then reference=(--runtime-reference "$REFERENCE"); fi
+  ./suite run ${reference[@]+"${reference[@]}"} --out "$dest/$1" --resume "${@:2}"
 }
 case ${1:-baseline} in
 baseline)

@@ -13,7 +13,7 @@ const labels = {
     files:"Source files", lines:"Source lines", bytes:"Source bytes", tokens:"Source tokens",
     dependencies:"Dependencies"
 };
-const filters = {app:"Application", profile:"Profile", track:"Track", language:"Language", revision:"Revision",
+const filters = {app:"Application", profile:"Profile", track:"Track", language:"Language", runtime:"Runtime revision", revision:"Suite revision",
     python:"Python", os:"OS", arch:"Architecture", n:"Input size", c:"Concurrency",
     seconds:"Window · s", date:"Date"};
 const fmt = n => Number.isFinite(n) ? n.toLocaleString("en-US",{maximumSignificantDigits:4}) : "—";
@@ -54,6 +54,7 @@ function draw() {
         (view==="Concurrency"?a.c-b.c:a.n-b.n) || a.c-b.c || a.seconds-b.seconds);
     $("panels").replaceChildren();
     curves(active,key);
+    if(view==="Endurance") intervals(active);
     $("selection").textContent = active.length ? active.length+" configurations · "+caption(key)+
         " · — means unavailable" : "No verified observations match this selection.";
     for(const button of $("views").children) button.setAttribute("aria-pressed",button.textContent===view);
@@ -78,7 +79,7 @@ function draw() {
         const nav = node(card,"nav");
         node(nav,"a","Samples",{href:a.raw});
         node(nav,"a","Source",{href:"https://github.com/kujolang/kujo/tree/"+a.revision+
-            "/benchmarks/cross-language/real-world-applications/applications/"+a.app});
+            "/benchmarks/cross-language/real-world-applications/"+(a.track==="C"?"optimizations/":"applications/")+a.app});
         if (graphics.has(key) && rows.length===2 && rows.every(r=>Number.isFinite(value(r,key)))) {
             const name = chartName(a,key);
             for(const ext of ["svg","png"]) node(nav,"a",ext.toUpperCase(),{href:"graphics/"+name+"."+ext,download:""});
@@ -107,7 +108,7 @@ function init(data) {
         .filter(k=>keys.has(k)).map(id=>({id,text:labels[id]||id})),true);
     for(const [k,title] of Object.entries(filters)) {
         const ids = [...new Set(data.map(r=>String(r[k])))].sort((a,b)=>a.localeCompare(b,"en",{numeric:true}));
-        control(k,title,ids.map(id=>({id,text:k==="revision"?id.slice(0,10):id})),["app","track"].includes(k));
+        control(k,title,ids.map(id=>({id,text:["runtime","revision"].includes(k)?id.slice(0,10):id})),["app","track"].includes(k));
     }
     for(const key of Object.keys(views)) node($("views"),"button",key,{onclick:()=>{
         for(const k in filters) $(k).value="";
@@ -166,5 +167,38 @@ function curves(active,key) {
             line.style.color=color;
         });
         node(card,"small",filters[xKey]+" 0–"+maxX+" · "+(labels[key]||key)+" 0–"+fmt(maxY));
+    }
+}
+
+function intervals(active) {
+    for (const rows of active) {
+        if(!rows[0].seconds) continue;
+        for (const key of ["rss_kib","rps","p95_ms","fd","threads"]) {
+            const series=rows.flatMap(r=>r.intervals.map(data=>({data,language:r.language})));
+            const points=series.flatMap(s=>s.data).filter(p=>Number.isFinite(p[key]));
+            if(!points.length)continue;
+            const end=Math.max(...points.map(p=>p.elapsed_s)), peak=Math.max(...points.map(p=>p[key]));
+            const card=node($("panels"),"article");
+            node(card,"h3","Server · "+key.replaceAll("_"," "));
+            node(card,"p",rows[0].seconds+" s window · "+rows[0].c+" clients · 0 to "+fmt(peak));
+            const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+            svg.setAttribute("viewBox","0 0 640 180");
+            svg.setAttribute("aria-hidden","true");
+            svg.style.width="100%";
+            card.append(svg);
+            for(const s of series){
+                const color=s.language==="kujo"?"#70efbd":"#f8c678";
+                const values=s.data.filter(p=>Number.isFinite(p[key]));
+                if(!values.length)continue;
+                const line=document.createElementNS(svg.namespaceURI,"polyline");
+                line.setAttribute("points",values.map(p=>[6+628*p.elapsed_s/end,174-168*p[key]/(peak||1)]).join(" "));
+                line.setAttribute("stroke",color);
+                line.setAttribute("stroke-width","2");
+                line.setAttribute("fill","none");
+                svg.append(line);
+                node(card,"p",s.language+" · first "+fmt(values[0][key])+" · last "+fmt(values.at(-1)[key])+" · peak "+fmt(Math.max(...values.map(v=>v[key])))).style.color=color;
+            }
+            node(card,"a","All intervals · 0 to "+fmt(end)+" s",{href:rows[0].raw});
+        }
     }
 }

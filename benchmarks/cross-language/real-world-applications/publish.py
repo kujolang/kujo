@@ -12,7 +12,7 @@ WEB = HERE / "output/public/center/applications"
 
 
 def source_stats(cfg, language):
-    app = APPS / cfg["app"]
+    app = (HERE / "optimizations" if cfg["track"] == "C" else APPS) / cfg["app"]
     ext = ".py" if language == "python" else ".kujo"
     extra = int(language == "python" and cfg["track"] == "B")
     files = [
@@ -138,6 +138,7 @@ def export(files):
         }
         fields.update(
             raw=raw,
+            runtime=e.get("runtime_revision", d["revision"]),
             revision=d["revision"],
             date=d["date"][:10],
             python=e["python"].split()[0],
@@ -160,7 +161,16 @@ def export(files):
             source = source_stats(cfg, lang)
             summaries.append(
                 dict(
-                    fields, language=lang, metrics=metrics, source=source, verified=True
+                    fields,
+                    language=lang,
+                    metrics=metrics,
+                    source=source,
+                    verified=True,
+                    intervals=[
+                        s["intervals"]
+                        for s in d["samples"]
+                        if s["language"] == lang and s["round"] >= 0 and cfg["seconds"]
+                    ],
                 )
             )
             flat.append(
