@@ -15,3 +15,15 @@ fixture handlers can include a still-sleeping timed-out request. Fresh
 connections, no cancellation or reuse. Fixture CPU and thread scheduling
 can limit throughput, especially at high concurrency. Interpret as local
 end-to-end behavior, not isolated client capacity.
+
+## Optional Track B
+
+In a dedicated Python 3.10 environment install
+`python -m pip install -r applications/04-concurrent-http/requirements.txt`
+from the suite directory and select track B. Uses asyncio.gather in the
+same bounded batches, with aiohttp and forced fresh connections. The
+pinned aiohttp release retries idempotent GET disconnects internally.
+Disabling its private _retry_connection flag lets the application enforce
+the same explicit retry limit and backoff. Without this, ID 5 sent its
+first attempt twice in the 20-ID correctness probe. The trace validator
+rejects that behavior independently of the reported retry counter.
