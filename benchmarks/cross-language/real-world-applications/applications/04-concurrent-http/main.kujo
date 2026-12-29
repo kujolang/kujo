@@ -1,0 +1,53 @@
+func page(base,id,number) {
+    mut attempt := 0
+    while attempt < 2 {
+        let url := base + "/" + to_string(id) + "/" + to_string(number) + "/" + to_string(attempt)
+        let result := http_request(url,{"timeout":1,"redirects":"none","max_response_bytes":65536})
+        match result {
+            case Ok(response): {
+                if response["status"] == 200 {
+                    try {
+                        let data := parse_json(response["body"])
+                        if data["id"] == id && data["page"] == number && type_of(data["value"]) == "int" {
+                            return [data["value"],attempt]
+                        }
+                    } except e { return [-1,attempt] }
+                    return [-1,attempt]
+                }
+                if response["status"] == 404 { return [-1,attempt] }
+            }
+            case Err(problem): {}
+        }
+        attempt += 1
+        if attempt < 2 { sleep(2) }
+    }
+    return [-1,1]
+}
+
+async func fetch(base,id) {
+    let first := page(base,id,1)
+    if first[0] < 0 { return first }
+    let second := page(base,id,2)
+    if second[0] < 0 { return [-1,first[1]+second[1]] }
+    return [first[0]+second[0],first[1]+second[1]]
+}
+
+let config := parse_json(read_file("config.json"))
+let base := "http://127.0.0.1:" + read_file("port")
+mut id := 0
+mut total := 0
+mut retries := 0
+mut failed := 0
+while id < config["count"] {
+    mut tasks := []
+    while len(tasks) < config["limit"] && id < config["count"] {
+        tasks = push(tasks,fetch(base,id))
+        id += 1
+    }
+    for job in tasks {
+        let result := await job
+        retries += result[1]
+        if result[0] < 0 { failed += 1 } else { total += result[0] }
+    }
+}
+print(to_json({"failed":failed,"total":total,"retries":retries}))
