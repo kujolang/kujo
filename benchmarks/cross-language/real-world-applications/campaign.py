@@ -203,7 +203,12 @@ def trial(case, path, n, c, cmd, seconds):
     metrics["disk_bytes"] = sum(
         p.stat().st_size for p in path.rglob("*") if not p.is_symlink() and p.is_file()
     )
-    return dict(metrics=metrics, result_hash=digest(canonical(result)), processes=stats)
+    return dict(
+        intervals=result.get("intervals", []) if isinstance(result, dict) else [],
+        metrics=metrics,
+        result_hash=digest(canonical(result)),
+        processes=stats,
+    )
 
 
 def summarize(values):
@@ -360,6 +365,8 @@ def main():
     args = p.parse_args()
     if not __debug__:
         p.error("validation requires assertions")
+    if args.seconds and args.apps != "10":
+        p.error("use --apps 10 for duration trials")
     if args.mode == "smoke":
         args.rounds, args.warmups = 1, 0
     if args.mode in ("verify", "report"):
