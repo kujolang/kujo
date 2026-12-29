@@ -20,3 +20,15 @@ without response. These fixture services have no authentication. Isolate locally
 Primary latency and rps cover 32 reads, 8 summaries, 8 pages then 16 creates.
 Health warmup and six sequential mutation/error checks count only in full
 process time. Startup includes health polling. No framework comparison here.
+
+## Optional Track B
+
+In a dedicated Python 3.10 environment run
+`python -m pip install -r applications/01-rest-api/requirements.txt`
+from the suite directory and select track B. Pins cover the measured
+dependency closure. FastAPI synchronous endpoints call the same SQLite
+dispatch function via the Starlette thread pool. Uvicorn runs one worker,
+asyncio and h11, without WebSockets, proxies or access logs. POST /stop
+returns 200 and {} before graceful shutdown. The same verifier checks
+the route corpus and persistent state. Framework-specific validation of
+requests outside that corpus can differ. Keep these local pins isolated.

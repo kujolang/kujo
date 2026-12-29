@@ -80,6 +80,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-ThreadingHTTPServer.request_queue_size = 256
-with ThreadingHTTPServer(("127.0.0.1", int(Path("port").read_text())), Handler) as server:
-    server.serve_forever(poll_interval=0.002)
+if __name__ == "__main__":
+    ThreadingHTTPServer.request_queue_size = 256
+    with ThreadingHTTPServer(("127.0.0.1", int(Path("port").read_text())), Handler) as server:
+        server.serve_forever(poll_interval=0.002)
