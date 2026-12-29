@@ -59,10 +59,21 @@ def controls(folder, hashes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profiles", nargs="+")
+    parser.add_argument("profiles", nargs="*")
+    parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--run", action="store_true")
     args = parser.parse_args()
     output, reports = HERE / "output", HERE / "reports"
+    if args.pilot:
+        folder = reports / "pilot-thin-8"
+        candidate = json.loads((folder / "thin.json").read_text())["phases"]["prepare"]
+        ledger = json.loads((SUITE / "builds.json").read_text())
+        baseline, = [h for h, r in ledger.items() if r["revision"].startswith("94767d49")]
+        results = controls(folder, dict(before=baseline, after=candidate["sha256"]))
+        print(json.dumps(results))
+        return
+    if not args.profiles:
+        parser.error("provide profile names or --pilot")
     if args.run:
         reports.mkdir(exist_ok=True)
     builds = {}

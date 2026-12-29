@@ -1,0 +1,1247 @@
+{
+  "profile": "thin-8",
+  "revision": "a95febb7417f2c011b217fb745cb647ab4d76ba8",
+  "rust": "rustc 1.96.0 (ac68faa20 2026-05-25)\nbinary: rustc\ncommit-hash: ac68faa20c58cbccd01ee7208bf3b6e93a7d7f96\ncommit-date: 2026-05-25\nhost: x86_64-apple-darwin\nrelease: 1.96.0\nLLVM version: 22.1.2",
+  "cargo": "cargo 1.96.0 (30a34c682 2026-05-25)",
+  "lock": "11ede750a842272b1454eb3239e7b457128c12f54f89aedb86845cf4afaa7e9f",
+  "manifest": "d9cd09ff97e677416e99485c75b9bd71d41f5e96f05a18d57701512216c92e07",
+  "host": "machdep.cpu.brand_string: Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz\nhw.memsize: 17179869184\nhw.physicalcpu: 6\nhw.logicalcpu: 12",
+  "macos": "26.6.2",
+  "command": [
+    "cargo",
+    "build",
+    "--release",
+    "--locked",
+    "--bin",
+    "kujo",
+    "--timings"
+  ],
+  "phases": {
+    "prepare": {
+      "seconds": 1284.6731842759764,
+      "sha256": "05dd6c6478c9ec6f76197bdc6d32f4e4384c9f5d224ecc3fbf6a43080791ae84",
+      "bytes": 46544016,
+      "version": "kujo 1.11.0",
+      "trace": [
+        {
+          "at": 1798573998.125437,
+          "free": 3335282688,
+          "load": [
+            165.85205078125,
+            234.10986328125,
+            267.328125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 35"
+          ]
+        },
+        {
+          "at": 1798574013.2073212,
+          "free": 4401856512,
+          "load": [
+            136.41259765625,
+            224.25830078125,
+            263.23291015625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 37"
+          ]
+        },
+        {
+          "at": 1798574028.270561,
+          "free": 4404150272,
+          "load": [
+            135.859375,
+            219.7431640625,
+            260.935546875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 37"
+          ]
+        },
+        {
+          "at": 1798574043.3292859,
+          "free": 4380569600,
+          "load": [
+            144.3603515625,
+            217.5947265625,
+            259.45361328125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 37"
+          ]
+        },
+        {
+          "at": 1798574058.412568,
+          "free": 4370333696,
+          "load": [
+            149.66943359375,
+            215.15478515625,
+            257.849609375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 37"
+          ]
+        },
+        {
+          "at": 1798574073.50073,
+          "free": 4346601472,
+          "load": [
+            132.7275390625,
+            208.36181640625,
+            254.68896484375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 35"
+          ]
+        },
+        {
+          "at": 1798574088.57956,
+          "free": 4342562816,
+          "load": [
+            152.2568359375,
+            209.13623046875,
+            254.16455078125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 35"
+          ]
+        },
+        {
+          "at": 1798574103.656009,
+          "free": 4332490752,
+          "load": [
+            141.64501953125,
+            203.9248046875,
+            251.513671875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 35"
+          ]
+        },
+        {
+          "at": 1798574118.728174,
+          "free": 4340436992,
+          "load": [
+            156.12744140625,
+            204.04931640625,
+            250.72412109375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 35"
+          ]
+        },
+        {
+          "at": 1798574133.814144,
+          "free": 3240886272,
+          "load": [
+            201.8203125,
+            211.71142578125,
+            252.6357421875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 35"
+          ]
+        },
+        {
+          "at": 1798574148.895346,
+          "free": 3175653376,
+          "load": [
+            250.7890625,
+            221.99365234375,
+            255.5849609375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574163.981795,
+          "free": 3120087040,
+          "load": [
+            296.64111328125,
+            233.4853515625,
+            259.09375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574179.0916858,
+          "free": 3076939776,
+          "load": [
+            328.2822265625,
+            243.58203125,
+            262.248046875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574194.192975,
+          "free": 3042103296,
+          "load": [
+            361.76025390625,
+            255.0517578125,
+            266.0087890625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574209.305103,
+          "free": 2990702592,
+          "load": [
+            386.5107421875,
+            265.7314453125,
+            269.6259765625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574224.396323,
+          "free": 3216257024,
+          "load": [
+            354.39501953125,
+            264.994140625,
+            269.32080078125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574239.468142,
+          "free": 3196690432,
+          "load": [
+            306.7744140625,
+            258.708984375,
+            266.99462890625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574254.554639,
+          "free": 3183747072,
+          "load": [
+            288.8896484375,
+            257.09375,
+            266.2724609375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574269.6383228,
+          "free": 3167379456,
+          "load": [
+            251.80712890625,
+            250.640625,
+            263.8203125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 35"
+          ]
+        },
+        {
+          "at": 1798574284.694913,
+          "free": 3141013504,
+          "load": [
+            200.03466796875,
+            239.24560546875,
+            259.52392578125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 35"
+          ]
+        },
+        {
+          "at": 1798574299.7676108,
+          "free": 3133788160,
+          "load": [
+            158.62060546875,
+            228.16357421875,
+            255.21533203125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 35"
+          ]
+        },
+        {
+          "at": 1798574314.8484359,
+          "free": 3130544128,
+          "load": [
+            128.365234375,
+            218.03857421875,
+            251.12841796875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 35"
+          ]
+        },
+        {
+          "at": 1798574329.916594,
+          "free": 3124228096,
+          "load": [
+            116.06689453125,
+            210.984375,
+            248.03662109375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574344.989099,
+          "free": 3120738304,
+          "load": [
+            109.5419921875,
+            204.97216796875,
+            245.248046875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574360.0569332,
+          "free": 3112763392,
+          "load": [
+            111.1181640625,
+            200.55419921875,
+            242.96240234375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574375.142554,
+          "free": 3088670720,
+          "load": [
+            113.87939453125,
+            196.99609375,
+            240.9638671875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574390.2067661,
+          "free": 3090866176,
+          "load": [
+            105.5263671875,
+            190.99267578125,
+            238.04833984375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 28"
+          ]
+        },
+        {
+          "at": 1798574405.307217,
+          "free": 3104546816,
+          "load": [
+            85.546875,
+            182.40087890625,
+            234.1611328125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 28"
+          ]
+        },
+        {
+          "at": 1798574420.392087,
+          "free": 3095146496,
+          "load": [
+            77.927734375,
+            175.939453125,
+            230.94921875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 28"
+          ]
+        },
+        {
+          "at": 1798574435.530741,
+          "free": 3078012928,
+          "load": [
+            89.8095703125,
+            173.716796875,
+            229.19189453125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574450.6441422,
+          "free": 3034898432,
+          "load": [
+            131.09619140625,
+            178.59765625,
+            229.955078125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574465.738392,
+          "free": 2972966912,
+          "load": [
+            179.45947265625,
+            186.9345703125,
+            232.02978515625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574480.833293,
+          "free": 2933334016,
+          "load": [
+            231.14599609375,
+            197.9404296875,
+            235.16455078125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574495.919817,
+          "free": 2900774912,
+          "load": [
+            273.1650390625,
+            208.890625,
+            238.42236328125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574511.030126,
+          "free": 2869022720,
+          "load": [
+            306.51953125,
+            219.38525390625,
+            241.64794921875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574526.12179,
+          "free": 2835509248,
+          "load": [
+            333.01025390625,
+            229.59765625,
+            244.9072265625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574541.308513,
+          "free": 3057651712,
+          "load": [
+            328.32080078125,
+            233.90625,
+            246.19287109375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574556.3849,
+          "free": 3046993920,
+          "load": [
+            257.51318359375,
+            222.87255859375,
+            242.041015625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574571.537226,
+          "free": 3035525120,
+          "load": [
+            225.55224609375,
+            217.4013671875,
+            239.74755859375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574586.630929,
+          "free": 3011350528,
+          "load": [
+            223.88037109375,
+            217.404296875,
+            239.3564453125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574601.729899,
+          "free": 3009179648,
+          "load": [
+            235.56494140625,
+            220.27978515625,
+            239.99658203125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574616.824139,
+          "free": 3002732544,
+          "load": [
+            249.77587890625,
+            224.16845703125,
+            241.03857421875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574631.913429,
+          "free": 3002019840,
+          "load": [
+            239.4912109375,
+            223.421875,
+            240.49267578125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574647.377422,
+          "free": 2997637120,
+          "load": [
+            261.4248046875,
+            229.03857421875,
+            242.19677734375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574662.4697201,
+          "free": 2996666368,
+          "load": [
+            298.69580078125,
+            238.77392578125,
+            245.43408203125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 28"
+          ]
+        },
+        {
+          "at": 1798574677.5732439,
+          "free": 2995040256,
+          "load": [
+            326.421875,
+            247.83154296875,
+            248.54833984375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 28"
+          ]
+        },
+        {
+          "at": 1798574692.670126,
+          "free": 2995507200,
+          "load": [
+            347.53857421875,
+            256.37255859375,
+            251.583984375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 28"
+          ]
+        },
+        {
+          "at": 1798574707.762204,
+          "free": 3024285696,
+          "load": [
+            354.31298828125,
+            262.4091796875,
+            253.8251953125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 28"
+          ]
+        },
+        {
+          "at": 1798574722.867758,
+          "free": 3470385152,
+          "load": [
+            363.7568359375,
+            269.04052734375,
+            256.34326171875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798574737.9943318,
+          "free": 3506532352,
+          "load": [
+            338.4384765625,
+            267.68505859375,
+            256.0576171875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574753.0812109,
+          "free": 3772981248,
+          "load": [
+            324.73291015625,
+            268.30615234375,
+            256.49267578125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574768.161668,
+          "free": 3792289792,
+          "load": [
+            302.48193359375,
+            266.388671875,
+            256.04931640625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574783.2677078,
+          "free": 3918675968,
+          "load": [
+            287.91796875,
+            265.115234375,
+            255.78564453125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574798.333911,
+          "free": 4335091712,
+          "load": [
+            226.15283203125,
+            252.58349609375,
+            251.4775390625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574813.389963,
+          "free": 4500946944,
+          "load": [
+            178.11181640625,
+            240.66748046875,
+            247.24560546875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574828.44558,
+          "free": 4476702720,
+          "load": [
+            140.35693359375,
+            229.25390625,
+            243.05810546875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 37"
+          ]
+        },
+        {
+          "at": 1798574843.507216,
+          "free": 4687753216,
+          "load": [
+            121.7060546875,
+            220.650390625,
+            239.740234375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 40"
+          ]
+        },
+        {
+          "at": 1798574858.578348,
+          "free": 4688621568,
+          "load": [
+            114.83447265625,
+            214.46533203125,
+            237.21044921875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 40"
+          ]
+        },
+        {
+          "at": 1798574873.645389,
+          "free": 4682260480,
+          "load": [
+            93.43994140625,
+            204.85693359375,
+            233.384765625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 37"
+          ]
+        },
+        {
+          "at": 1798574888.7136881,
+          "free": 4676235264,
+          "load": [
+            93.3037109375,
+            199.3369140625,
+            230.91455078125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 35"
+          ]
+        },
+        {
+          "at": 1798574903.7882519,
+          "free": 4675104768,
+          "load": [
+            94.81494140625,
+            194.4326171875,
+            228.6103515625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 35"
+          ]
+        },
+        {
+          "at": 1798574918.868595,
+          "free": 4671500288,
+          "load": [
+            98.8095703125,
+            190.5849609375,
+            226.6484375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798574934.153713,
+          "free": 4676517888,
+          "load": [
+            123.80322265625,
+            191.5517578125,
+            226.35888671875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 28"
+          ]
+        },
+        {
+          "at": 1798574949.243166,
+          "free": 4675051520,
+          "load": [
+            153.064453125,
+            194.72021484375,
+            226.88134765625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 26"
+          ]
+        },
+        {
+          "at": 1798574964.341868,
+          "free": 4673441792,
+          "load": [
+            181.16796875,
+            198.8701171875,
+            227.7978515625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 26"
+          ]
+        },
+        {
+          "at": 1798574979.4521978,
+          "free": 5745680384,
+          "load": [
+            209.03857421875,
+            204.205078125,
+            229.197265625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 26"
+          ]
+        },
+        {
+          "at": 1798574994.5488472,
+          "free": 5744152576,
+          "load": [
+            218.2197265625,
+            206.62255859375,
+            229.63134765625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 24"
+          ]
+        },
+        {
+          "at": 1798575009.673934,
+          "free": 5742993408,
+          "load": [
+            226.37255859375,
+            208.900390625,
+            230.0361328125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 24"
+          ]
+        },
+        {
+          "at": 1798575024.781049,
+          "free": 5741555712,
+          "load": [
+            250.390625,
+            215.0615234375,
+            231.86376953125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 26"
+          ]
+        },
+        {
+          "at": 1798575039.8783848,
+          "free": 5736882176,
+          "load": [
+            275.376953125,
+            222.3876953125,
+            234.18701171875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 28"
+          ]
+        },
+        {
+          "at": 1798575054.964236,
+          "free": 5733330944,
+          "load": [
+            267.47021484375,
+            223.14208984375,
+            234.24365234375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575070.0606039,
+          "free": 5729972224,
+          "load": [
+            282.87353515625,
+            228.6796875,
+            236.0224609375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575085.190658,
+          "free": 5719953408,
+          "load": [
+            299.76904296875,
+            234.99853515625,
+            238.14404296875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575100.276971,
+          "free": 5709746176,
+          "load": [
+            329.54541015625,
+            244.73486328125,
+            241.56103515625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798575115.373771,
+          "free": 5702131712,
+          "load": [
+            365.73486328125,
+            256.8291015625,
+            245.92724609375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798575130.495306,
+          "free": 5694246912,
+          "load": [
+            406.9150390625,
+            271.283203125,
+            251.2744140625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 33"
+          ]
+        },
+        {
+          "at": 1798575145.657009,
+          "free": 4615479296,
+          "load": [
+            401.29248046875,
+            276.8564453125,
+            253.6220703125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575160.742214,
+          "free": 4608516096,
+          "load": [
+            405.9033203125,
+            284.044921875,
+            256.59619140625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575175.832313,
+          "free": 4603346944,
+          "load": [
+            410.21142578125,
+            290.91259765625,
+            259.52197265625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575190.91957,
+          "free": 4595171328,
+          "load": [
+            417.955078125,
+            298.56494140625,
+            262.80615234375
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575206.006454,
+          "free": 4588634112,
+          "load": [
+            429.03076171875,
+            306.81103515625,
+            266.36962890625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575221.0908391,
+          "free": 4582117376,
+          "load": [
+            428.23681640625,
+            312.51318359375,
+            269.103515625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575236.1826901,
+          "free": 4576579584,
+          "load": [
+            415.91357421875,
+            315.5234375,
+            270.939453125
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575251.265014,
+          "free": 4572983296,
+          "load": [
+            410.4111328125,
+            319.27294921875,
+            273.05810546875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575266.351788,
+          "free": 4566601728,
+          "load": [
+            405.7412109375,
+            322.7041015625,
+            275.08935546875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575281.440783,
+          "free": 4594253824,
+          "load": [
+            348.30322265625,
+            314.54736328125,
+            273.03857421875
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        },
+        {
+          "at": 1798575283.589639,
+          "free": 4548571136,
+          "load": [
+            324.57568359375,
+            310.1884765625,
+            271.7431640625
+          ],
+          "thermal": [
+            "\tCPU_Scheduler_Limit \t= 100",
+            "\tCPU_Available_CPUs \t= 12",
+            "\tCPU_Speed_Limit \t= 31"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -44,7 +44,8 @@ def build(name):
     else:
         raise RuntimeError("Insufficient workspace for build")
     dest.mkdir(parents=True, exist_ok=resume)
-    if (dest / "build.json").exists():
+    previous = dest / "build.json"
+    if previous.exists() and not resume:
         raise RuntimeError("Already measured")
     if resume:
         print(name, "preparing cached build after interruption", flush=True)
@@ -60,7 +61,15 @@ def build(name):
                 lock=digest(ROOT / "Cargo.lock"), manifest=digest(ROOT / "Cargo.toml"),
                 host=run("sysctl", "machdep.cpu.brand_string", "hw.memsize", "hw.physicalcpu", "hw.logicalcpu"),
                 macos=run("sw_vers", "-productVersion"), command=cmd, phases={})
-    for phase in ("prepare" if resume else "fresh", "rebuild"):
+    phases = ("prepare" if resume else "fresh", "rebuild")
+    if previous.exists():
+        old = json.loads(previous.read_text())
+        if "rebuild" in old["phases"] or any(info[k] != old[k] for k in info if k not in ("revision", "phases")):
+            raise RuntimeError("Existing build or mixed environment")
+        run("git", "diff", "--exit-code", old["revision"], "--", *paths)
+        info = old
+        phases = ("rebuild",)
+    for phase in phases:
         if phase == "rebuild":
             subprocess.run(["cargo", "clean", "--release", "--package", "kujolang"], env=env, check=True)
         print(datetime.datetime.now(), name, phase, flush=True)
