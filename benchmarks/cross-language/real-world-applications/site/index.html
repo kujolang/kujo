@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="../../k.svg">
+<title>Real-World Applications · Kujo Benchmark Center</title>
+<link rel="stylesheet" href="../center.css">
+<link rel="stylesheet" href="app.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header>
+<a class="brand" href="../"><img src="../../k.svg" alt="">Kujo</a>
+<a href="../../">Scripting</a><a href="../../six/">Six languages</a><a href="../#launch">History</a>
+<a href="../#dev">Agent development</a><a href="#downloads">Downloads</a>
+</header>
+<main>
+<div class="tag">BENCHMARK CENTER &nbsp; / &nbsp; KUJO × PYTHON</div>
+<h1>Real-World Applications</h1>
+<p id="status" role="status">Loading campaign data…</p>
+<div class="links">
+<a href="RESULTS.md">Results &amp; runtime changes</a>
+<a href="METHODOLOGY.md">Methodology</a>
+<a href="README.md">Reproduce</a>
+</div>
+<section id="compare">
+<h2>Compare a workload</h2>
+<p>Each pair uses its own zero baseline. Compare lengths within a pair only.
+Ratios divide Kujo by Python medians. A single observation cannot establish a trend.
+A covers standard libraries, B adds Python packages and C marks experimental changes.</p>
+<div class="links" id="views"></div>
+<div class="controls" id="primary"></div>
+<details id="filters"><summary>Environment &amp; run filters</summary>
+<div class="controls" id="extra"></div>
+</details>
+<p id="selection" role="status"></p>
+<div id="panels"></div>
+</section>
+<section id="downloads">
+<h2>Downloads</h2>
+<div class="links">
+<a href="evidence.zip">Evidence ZIP</a><a href="graphics.zip">Graphics ZIP</a>
+<a href="samples.csv">Raw CSV</a><a href="summary.csv">Summary CSV</a>
+<a href="summary.json">Structured JSON</a><a href="environment.json">Environment</a><a href="SHA256SUMS">Checksums</a>
+</div>
+<p>Only validated measurements enter the comparison. Missing coverage remains unmeasured.
+Use the results report to check pending platforms, incomplete durations and failed or unsupported workloads.</p>
+</section>
+</main>
+<footer><a href="../">← Benchmark Center</a></footer>
+</body>
+</html>
