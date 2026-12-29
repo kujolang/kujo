@@ -1,0 +1,75 @@
+# A single bounded read avoids allocating a streaming buffer for every small file.
+func file_digest(path, size) {
+    if size <= 65536 {
+        let data := io_read_bytes(path, size + 1)
+        if len(data) == size { return sha256(data) }
+    }
+    return sha256_file(path)
+}
+
+func scan(root, include, exclude, enabled, report) {
+    mut old := {}
+    if enabled && path_exists("cache.json") { old = parse_json(read_file("cache.json")) }
+    let cursor := find_open([root], {
+        "types":["file"], "metadata":true, "sorted":true,
+        "hidden":true, "ignore":false, "vcs_ignore":false, "follow":false
+    })
+    if is_dict(cursor) { print(to_json(cursor)) exit(2) }
+    mut current := {}
+    mut seen := {}
+    mut ext := {}
+    mut rows := []
+    mut hits := 0
+    mut total := 0
+    mut largest := 0
+    loop {
+        let item := find_next(cursor)
+        if item == null { break }
+        if item["kind"] != "entry" {
+            find_close(cursor)
+            print(to_json(item))
+            exit(2)
+        }
+        let p := item["path"]
+        if !regex_match(p, include) || regex_match(p, exclude) { continue }
+        let st := item["metadata"]
+        let size := st["size"]
+        let modified := to_int(st["modified_unix_ms"] / 1000)
+        mut digest := ""
+        if has_key(old,p) == 1 && old[p][0] == size && old[p][1] == modified {
+            digest = old[p][2]
+            hits += 1
+        } else { digest = file_digest(p,size) }
+        if enabled { current[p] = [size, modified, digest] }
+        seen[digest] = true
+        rows = push(rows, {"path":p,"size":size,"digest":digest})
+        let suffix := split(p,".")[-1]
+        if has_key(ext,suffix) == 0 { ext[suffix] = 0 }
+        ext[suffix] = ext[suffix] + 1
+        if size > largest { largest = size }
+        total += size
+    }
+    find_close(cursor)
+    if enabled { write_file("cache.json",to_json(current),true) }
+    if len(rows) == 0 { write_file("files.csv","digest,path,size\n",true) }
+    else { write_file("files.csv",to_csv(rows),true) }
+    if report { print(to_string(len(rows)) + " files, " + to_string(total) + " bytes") }
+    else { print(to_json({"files":len(rows),"bytes":total,"duplicates":len(rows)-len(seen),"largest":largest,"extensions":ext,"hits":hits})) }
+}
+
+mut argv := args()
+if len(argv) == 0 { argv = ["scan"] }
+if argv[0] == "help" { print("scan|report [--no-cache] [root]") exit(0) }
+if argv[0] == "version" { print("inventory 1") exit(0) }
+let cfg := parse_json(read_file("config.json"))
+mut root := cfg["root"]
+mut enabled := cfg["cache"]
+for arg in argv {
+    if arg == "--no-cache" { enabled = false }
+    else if arg != argv[0] { root = arg }
+}
+if (argv[0] != "scan" && argv[0] != "report") || !path_is_dir(root) {
+    print(to_json({"error":"command or root"}))
+    exit(2)
+}
+scan(root, cfg["include"], cfg["exclude"], enabled, argv[0] == "report")

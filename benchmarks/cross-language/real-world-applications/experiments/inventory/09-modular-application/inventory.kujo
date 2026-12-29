@@ -1,0 +1,15 @@
+export func stock_levels(products) {
+    mut levels := {}
+    for sku in keys(products) { levels[sku] = products[sku]["stock"] }
+    return levels
+}
+
+export func apply_stock(products, levels) {
+    mut updated := products
+    for sku in keys(levels) {
+        mut product := products[sku]
+        product["stock"] = levels[sku]
+        updated[sku] = product
+    }
+    return updated
+}

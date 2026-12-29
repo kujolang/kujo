@@ -1,0 +1,55 @@
+from configuration import load_shop
+from customers import migrate
+from discounts import subtotal
+from inventory import stock_levels
+from inventory import apply_stock
+from invoices import line
+from persistence import save
+from products import price
+from reports import summary
+from taxes import tax
+
+func process() {
+    mut shop := load_shop()
+    let customers := migrate(shop["customers"])
+    shop["customers"] = customers
+    shop["schema"] = 2
+    let orders := parse_json(read_file("orders.json"))
+    let products := shop["products"]
+    mut stock := stock_levels(products)
+    mut audit := []
+    mut invoices := []
+    mut sales := {}
+    mut quotes := {}
+    for order in orders {
+        let id := order[0]
+        let customer := order[1]
+        let sku := order[2]
+        let units := order[3]
+        let remaining := stock[sku]
+        if units <= 0 || units > remaining {
+            audit = push(audit, [id, "rejected"])
+            continue
+        }
+        stock[sku] = remaining - units
+
+        # One shop snapshot per batch. Length-prefix the customer to disambiguate keys.
+        let key := to_string(units) + ":" + to_string(len(customer)) + ":" + customer + sku
+        mut quote := get_default(quotes, key, null)
+        if quote == null {
+            let buyer := customers[customer]
+            let net := subtotal(price(products[sku], units), buyer["vip"], units)
+            quote = line(buyer, net, tax(net, shop["rate"]))
+            if len(quotes) < 4096 { quotes[key] = quote }
+        }
+        invoices = push(invoices, [id, ...quote])
+        audit = push(audit, [id, "issued"])
+        let region := quote[1]
+        sales[region] = get_default(sales, region, 0) + quote[4]
+    }
+    shop["products"] = apply_stock(products, stock)
+    save(shop, audit, invoices)
+    print(to_json(summary(len(invoices), len(orders), sales)))
+}
+
+process()

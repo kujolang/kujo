@@ -1,0 +1,5 @@
+export func save(shop, audit, invoices) {
+    write_file("ledger.json",to_json(shop))
+    write_file("audit.json",to_json(audit))
+    write_file("invoices.json",to_json(invoices))
+}
