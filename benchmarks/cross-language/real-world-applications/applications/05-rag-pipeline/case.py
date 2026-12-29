@@ -61,6 +61,7 @@ def validate(path, n, c, result):
         for (score, ref, chunk), hit in zip(best, answer["hits"]):
             if hit["ref"] != ref or not math.isclose(score, hit["score"], abs_tol=1e-10):
                 raise ValueError("ranking")
+        for _, ref, chunk in best:
             if sum((len(t)+3)//4 for t in context+[chunk]) <= request["budget"]:
                 citations.append(ref)
                 context.append(chunk)

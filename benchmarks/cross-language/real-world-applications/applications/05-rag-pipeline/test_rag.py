@@ -17,6 +17,6 @@ class Retrieval(unittest.TestCase):
                 case.prepare(path, 100, 1)
                 result = json.loads(subprocess.check_output(cmd, cwd=tmp))
                 case.validate(path, 100, 1, result)
-                result[0]["hits"].reverse()
+                result[0]["hits"][-1]["score"] += 1
                 with self.assertRaises(ValueError):
                     case.validate(path, 100, 1, result)
