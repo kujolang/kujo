@@ -20,7 +20,11 @@ def page(item, number):
                 if response.status == 200:
                     try:
                         data = json.loads(response.read(65536))
-                        if data["id"] == item and data["page"] == number and type(data["value"]) is int:
+                        if (
+                            data["id"] == item
+                            and data["page"] == number
+                            and type(data["value"]) is int
+                        ):
                             return data["value"], attempt
                     except (ValueError, KeyError, TypeError):
                         pass
@@ -28,26 +32,35 @@ def page(item, number):
         except (OSError, HTTPException):
             pass
         if not attempt:
-            time.sleep(.002)
+            time.sleep(0.002)
     return -1, 1
 
 
 def fetch(item):
+    start = time.monotonic_ns()
     first, retries = page(item, 1)
     if first < 0:
-        return first, retries
+        return first, retries, time.monotonic_ns() - start
     second, additional = page(item, 2)
-    return (first + second if second >= 0 else -1), retries + additional
+    return (
+        (first + second if second >= 0 else -1),
+        retries + additional,
+        time.monotonic_ns() - start,
+    )
 
 
+timings = []
 total = retries = failed = 0
 limit = config["limit"]
 with ThreadPoolExecutor(limit) as pool:
     for offset in range(0, config["count"], limit):
-        for value, attempts in pool.map(fetch, range(offset, min(config["count"], offset+limit))):
+        for value, attempts, duration in pool.map(
+            fetch, range(offset, min(config["count"], offset + limit))
+        ):
+            timings.append(duration)
             retries += attempts
             if value < 0:
                 failed += 1
             else:
                 total += value
-print(json.dumps(dict(failed=failed, total=total, retries=retries)))
+print(json.dumps(dict(ns=timings, failed=failed, total=total, retries=retries)))

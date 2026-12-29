@@ -27,3 +27,7 @@ Disabling its private _retry_connection flag lets the application enforce
 the same explicit retry limit and backoff. Without this, ID 5 sent its
 first attempt twice in the 20-ID correctness probe. The trace validator
 rejects that behavior independently of the reported retry counter.
+
+The p50 through p99 values use per-ID monotonic durations from worker
+entry through both pages or terminal failure including backoff. The fixture
+percentiles measure server handling of individual attempts separately.

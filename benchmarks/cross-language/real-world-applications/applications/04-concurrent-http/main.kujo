@@ -25,11 +25,12 @@ func page(base,id,number) {
 }
 
 async func fetch(base,id) {
+    let start := time_ns()
     let first := page(base,id,1)
-    if first[0] < 0 { return first }
+    if first[0] < 0 { return [first[0],first[1],time_ns()-start] }
     let second := page(base,id,2)
-    if second[0] < 0 { return [-1,first[1]+second[1]] }
-    return [first[0]+second[0],first[1]+second[1]]
+    if second[0] < 0 { return [-1,first[1]+second[1],time_ns()-start] }
+    return [first[0]+second[0],first[1]+second[1],time_ns()-start]
 }
 
 let config := parse_json(read_file("config.json"))
@@ -38,6 +39,7 @@ mut id := 0
 mut total := 0
 mut retries := 0
 mut failed := 0
+mut timings := []
 while id < config["count"] {
     mut tasks := []
     while len(tasks) < config["limit"] && id < config["count"] {
@@ -46,8 +48,9 @@ while id < config["count"] {
     }
     for job in tasks {
         let result := await job
+        timings = push(timings,result[2])
         retries += result[1]
         if result[0] < 0 { failed += 1 } else { total += result[0] }
     }
 }
-print(to_json({"failed":failed,"total":total,"retries":retries}))
+print(to_json({"ns":timings,"failed":failed,"total":total,"retries":retries}))

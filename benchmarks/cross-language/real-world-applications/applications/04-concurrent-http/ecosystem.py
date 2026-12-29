@@ -1,3 +1,4 @@
+import time
 import asyncio
 import json
 from pathlib import Path
@@ -36,14 +37,20 @@ async def page(client, item, number):
 
 
 async def fetch(client, item):
+    start = time.monotonic_ns()
     first, retries = await page(client, item, 1)
     if first < 0:
-        return first, retries
+        return first, retries, time.monotonic_ns() - start
     second, additional = await page(client, item, 2)
-    return (first + second if second >= 0 else -1), retries + additional
+    return (
+        (first + second if second >= 0 else -1),
+        retries + additional,
+        time.monotonic_ns() - start,
+    )
 
 
 async def main():
+    timings = []
     total = retries = failed = 0
     limit = config["limit"]
     connector = aiohttp.TCPConnector(limit=limit, force_close=True)
@@ -55,15 +62,16 @@ async def main():
         client._retry_connection = False
         for offset in range(0, config["count"], limit):
             items = range(offset, min(config["count"], offset + limit))
-            for value, attempts in await asyncio.gather(
+            for value, attempts, duration in await asyncio.gather(
                 *(fetch(client, item) for item in items)
             ):
+                timings.append(duration)
                 retries += attempts
                 if value < 0:
                     failed += 1
                 else:
                     total += value
-    print(json.dumps(dict(failed=failed, total=total, retries=retries)))
+    print(json.dumps(dict(ns=timings, failed=failed, total=total, retries=retries)))
 
 
 asyncio.run(main())
