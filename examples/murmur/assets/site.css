@@ -572,11 +572,6 @@ li.done b:after {
         linear-gradient(90deg, #00155288, transparent 70%),
         url(dusk.webp) 65% center/cover;
 }
-#contact footer {
-    background: linear-gradient(transparent, #0009);
-    inset: auto 0 0;
-    padding: 5vh var(--pad) 3vh;
-}
 @media (max-width: 700px) {
     .choices {
         grid-template-columns: 1fr;

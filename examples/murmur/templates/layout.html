@@ -3,8 +3,8 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Murmur — AI Agent Swarms</title>
-        <meta name="description" content="{{site_tagline}}" />
+        <title>{{page_title}}</title>
+        <meta name="description" content="{{meta_description}}" />
         <link rel="icon" href="/assets/mark.svg" />
         <link
             rel="preload"
@@ -13,9 +13,62 @@
             type="font/woff2"
             crossorigin
         />
-        <link rel="stylesheet" href="/assets/site.css" />
+        <link rel="stylesheet" href="/assets/site.css?v=3" />
+        <link rel="stylesheet" href="/assets/studio.css" />
     </head>
-    <body>
+    <body id="top">
+        <header>
+            <a href="/" class="brand"
+                ><img src="/assets/mark.svg" alt="" />Murmur</a
+            >
+            <button class="toggle" aria-controls="links" aria-expanded="false">
+                Menu <i></i>
+            </button>
+            <div id="links" role="navigation" aria-label="Main">
+                <a href="/solutions/">Solutions</a
+                ><a href="/product/">Product</a><a href="/pricing/">Pricing</a
+                ><a href="/blog/">Blog</a>
+                <a class="contact" href="/contact/"
+                    >Get in touch
+                    <svg aria-hidden="true">
+                        <use href="/assets/icons.svg#arrow-up-right" /></svg
+                ></a>
+            </div>
+        </header>
         {{content}}
+        <footer class="land">
+            <div class="directory">
+                <div>
+                    <a href="/" class="brand">Murmur</a>
+                    <p>AI agent swarm studio</p>
+                </div>
+                <div>
+                    <small>Studio</small><a href="/solutions/">Solutions</a
+                    ><a href="/product/">Product</a
+                    ><a href="/pricing/">Pricing</a>
+                </div>
+                <div>
+                    <small>Explore</small><a href="/blog/">Blog</a
+                    ><a href="/#examples">Simulator</a
+                    ><a href="/contact/">Contact</a>
+                </div>
+                <div>
+                    <a href="mailto:hello@robertdevore.com"
+                        >hello@robertdevore.com</a
+                    ><a href="#top"
+                        >Back to top
+                        <svg aria-hidden="true">
+                            <use href="/assets/icons.svg#arrow-up" /></svg
+                    ></a>
+                </div>
+            </div>
+            <div class="valley" aria-hidden="true">
+                <canvas></canvas><canvas></canvas><canvas></canvas
+                ><canvas></canvas>
+                <div class="word">Murmur</div>
+                <canvas></canvas>
+            </div>
+        </footer>
+        <script type="module" src="/assets/studio.js"></script>
     </body>
 </html>
