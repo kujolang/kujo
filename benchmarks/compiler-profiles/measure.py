@@ -88,10 +88,10 @@ def main():
         folder = reports / name
         if args.run and not folder.exists():
             subprocess.run([sys.executable, "-B", str(SUITE / "compare.py"),
-                            output / BASE / "fresh", output / name / "fresh", folder,
+                            output / BASE / "rebuild", output / name / "rebuild", folder,
                             "--apps", "01,02,03,04,05,06,07,08,09,10"], check=True)
-        hashes = dict(before=builds[BASE]["phases"]["fresh"]["sha256"],
-                      after=builds[name]["phases"]["fresh"]["sha256"])
+        hashes = dict(before=builds[BASE]["phases"]["rebuild"]["sha256"],
+                      after=builds[name]["phases"]["rebuild"]["sha256"])
         print(name, json.dumps(controls(folder, hashes)), flush=True)
 
 

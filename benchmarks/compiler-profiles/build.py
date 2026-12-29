@@ -33,10 +33,21 @@ def sample():
 def build(name):
     lto, units = name.split("-")
     assert lto in ("thin", "fat") and int(units) in (1, 4, 8, 16)
-    if shutil.disk_usage(ROOT).free < 5 * GIB:
-        raise RuntimeError("Need 5 GiB available to start an isolated build")
     dest = OUT / name
-    dest.mkdir(parents=True)
+    # An interrupted build can seed the dependency cache, never a fresh timing.
+    resume = (dest / "target").is_dir()
+    required = 3 if resume else 4.5
+    for _ in range(120):
+        if shutil.disk_usage(ROOT).free >= required * GIB:
+            break
+        time.sleep(15)
+    else:
+        raise RuntimeError("Insufficient workspace for build")
+    dest.mkdir(parents=True, exist_ok=resume)
+    if (dest / "build.json").exists():
+        raise RuntimeError("Already measured")
+    if resume:
+        print(name, "preparing cached build after interruption", flush=True)
     target = dest / "target"
     env = dict(os.environ, CARGO_TARGET_DIR=str(target))
     if name != "fat-1":
@@ -49,7 +60,7 @@ def build(name):
                 lock=digest(ROOT / "Cargo.lock"), manifest=digest(ROOT / "Cargo.toml"),
                 host=run("sysctl", "machdep.cpu.brand_string", "hw.memsize", "hw.physicalcpu", "hw.logicalcpu"),
                 macos=run("sw_vers", "-productVersion"), command=cmd, phases={})
-    for phase in ("fresh", "rebuild"):
+    for phase in ("prepare" if resume else "fresh", "rebuild"):
         if phase == "rebuild":
             subprocess.run(["cargo", "clean", "--release", "--package", "kujolang"], env=env, check=True)
         print(datetime.datetime.now(), name, phase, flush=True)
@@ -63,7 +74,7 @@ def build(name):
                         proc.wait(timeout=15)
                     except subprocess.TimeoutExpired:
                         trace.append(sample())
-                        if trace[-1]["free"] < 3.2 * GIB:
+                        if trace[-1]["free"] < 2.3 * GIB:
                             raise RuntimeError("Disk reserve reached")
                 elapsed = time.monotonic() - start
                 if proc.returncode:
