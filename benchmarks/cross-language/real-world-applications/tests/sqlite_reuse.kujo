@@ -1,0 +1,17 @@
+// Public-surface test for the same native path under both execution engines.
+let db := db_connect("sqlite",":memory:")
+db_execute(db,"CREATE TABLE parts(id INTEGER PRIMARY KEY, label, cost, active)")
+let insert := "INSERT INTO parts(id,label,cost,active) VALUES(?,?,?,?)"
+let part := [1,"café",2.5,true]
+let inserted := db_execute(db,insert,part)
+mut errors := 0
+try { db_execute(db,insert,part) } except err { errors += 1 }
+try { db_execute(db,insert,[2]) } except err { errors += 1 }
+db_execute(db,"ALTER TABLE parts ADD COLUMN note TEXT")
+db_begin_immediate(db)
+db_execute(db,insert,[2,"discard",1,true])
+db_rollback(db)
+db_execute(db,insert,[2,null,0,false])
+let rows := db_query(db,"SELECT id,label,cost,active FROM parts ORDER BY id")
+db_close(db)
+print(to_json([inserted,errors,rows]))

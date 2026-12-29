@@ -1,6 +1,6 @@
 #!/bin/bash
 # Keep performance invocations serial. Use a separate Python venv per optional track.
-set -eu
+set -euo pipefail
 cd "$(dirname "$0")"
 py=${PYTHON:-python3}
 export KUJO_BIN=${KUJO_BIN:-"$PWD/../../../target/release/kujo"}
@@ -8,6 +8,8 @@ case "$1" in
   matrix) shift; exec ./matrix.sh "$@";;
   build) (cd ../../.. && cargo build --release --locked --bin kujo);;
   check)
+    "$KUJO_BIN" run tests/sqlite_reuse.kujo | cmp - tests/sqlite_reuse.json
+    "$KUJO_BIN" run --interpreter tests/sqlite_reuse.kujo | cmp - tests/sqlite_reuse.json
     "$py" -B -m unittest test_campaign test_oracles
     (cd ../serious-scripting && CHECK_PAIRS="$KUJO_BIN" "$py" -B -m unittest)
     (cd applications/03-production-cli && "$py" -B test_cache.py)
