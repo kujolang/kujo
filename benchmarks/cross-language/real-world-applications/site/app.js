@@ -117,20 +117,25 @@ function init(data) {
         draw();
     }});
     draw();
-    fetch("controls.json").then(r=>r.json()).then(report=>{
+    Promise.all(["controls.json","http-controls.json"].map(path=>fetch(path).then(r=>r.json()))).then(reports=>{
+        window.runtimeControls=reports;
+        const version=node($("control-select"),"select",null,{title:"Runtime change"});
+        version.setAttribute("aria-label","Runtime change");
+        node(version,"option","SQLite execution",{value:"0"});
+        node(version,"option","HTTP handler dispatch",{value:"1"});
         const select=node($("control-select"),"select",null,{title:"Runtime comparison metric"});
         select.setAttribute("aria-label","Runtime comparison metric");
         for(const k of ["wall_ms","cpu_ms","rss_mib"])node(select,"option",labels[k],{value:k});
         function update(){
             $("changes").replaceChildren();
-            const rows=report.changes.filter(r=>r.metric===select.value);
+            const rows=reports[version.value].changes.filter(r=>r.metric===select.value);
             if(rows.length!==27) throw Error("Incomplete controls");
             for(const r of rows){
                 const tr=node($("changes"),"tr");
                 for(const val of [r.task,fmt(r.before),fmt(r.after),fmt((r.paired-1)*100)+"%",r.review?"Review":"—"])node(tr,"td",val);
             }
         }
-        select.onchange=update;
+        select.onchange=version.onchange=update;
         update();
         window.ready=true;
     });

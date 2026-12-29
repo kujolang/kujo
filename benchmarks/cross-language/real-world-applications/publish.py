@@ -108,8 +108,10 @@ def export(files):
     )
     for f in HERE.glob("*.md"):
         shutil.copy(f, WEB)
-    controls = HERE / "reports/paired"
-    if controls.exists():
+    for folder, prefix in (("paired", ""), ("http-controls", "http-")):
+        controls = HERE / "reports" / folder
+        if not controls.exists():
+            continue
         from compare import compare
 
         rows = []
@@ -121,15 +123,20 @@ def export(files):
                     for key in ("wall_ms", "cpu_ms", "rss_mib"):
                         row[key] = float(row[key])
                     rows.append(row)
-            shutil.copyfile(path, WEB / path.name)
+            shutil.copyfile(path, WEB / (prefix + path.name))
         info = json.loads((controls / "comparison.json").read_text())
         changes = list(compare(rows, info["rounds"]))
         if len(changes) != 81:
             raise ValueError("expected 25 scripts and two applications")
-        csv_file(WEB / "changes.csv", changes)
-        if sha(WEB / "changes.csv") != sha(controls / "changes.csv"):
+        csv_file(WEB / (prefix + "changes.csv"), changes)
+        if (WEB / (prefix + "changes.csv")).read_text() != (
+            controls / "changes.csv"
+        ).read_text():
             raise ValueError("comparison drift")
-        save(WEB / "controls.json", dict(info, changes=changes))
+        save(WEB / (prefix + "controls.json"), dict(info, changes=changes))
+    gaps = HERE / "gaps.json"
+    if gaps.exists():
+        shutil.copyfile(gaps, WEB / "gaps.json")
     summaries = []
     samples = []
     flat = []

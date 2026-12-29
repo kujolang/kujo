@@ -13,10 +13,20 @@ function charts(){
         if (key==="wall_ms") for (let i=0; i<available.length; i+=10)
             result.push({name:"overview-"+i,key,sets:available.slice(i,i+10)});
     }
+    for(const [i,report] of window.runtimeControls.entries()){
+        for(const key of ["wall_ms","rss_mib","cpu_ms"]){
+            const sets=report.changes.filter(r=>r.metric===key&&/^\d\d-/.test(r.task)).map(row=>{
+                const match=[...groups.values()].find(([r])=>r.app===row.task && r.n===1000 && r.c===1 && !r.seconds && r.profile==="default" && r.track==="A" || row.task.startsWith("02-")&&r.app===row.task&&r.n===10000&&r.profile==="default"&&r.track==="A");
+                if(!match)throw Error("missing control "+row.task);
+                return ["before","after"].map((phase,j)=>({...match[j],revision:report.revision,metrics:{[key]:{median:row[phase]}}}));
+            });
+            result.push({key,sets,name:"runtime-"+i+"-"+key,change:i?"HTTP dispatch":"SQLite execution",builds:report.hashes});
+        }
+    }
     return result;
 }
 
-async function paint({name,key,sets}){
+async function paint({name,key,sets,change,builds}){
     const esc = s => String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
     const height = 212+sets.length*266;
     const items = [];
@@ -28,24 +38,24 @@ async function paint({name,key,sets}){
     const mint="#70efbd", grey="#afbbc4", gold="#f8c678";
     rect(0,0,1200,height,"#090c0e");
     label(44,52,24,"KUJO  /  REAL-WORLD APPLICATIONS     •     VERIFIED MEDIANS",mint);
-    label(44,108,34,caption(key));
+    label(44,108,34,(change?change+" · ":"")+caption(key));
     sets.forEach((rows,i)=>{
         const y=140+i*266;
         rect(40,y,1120,246,"#12181c");
         const {ratio,max,env,meta}=pair(rows,key);
         const a=rows[0];
         label(60,y+38,28,a.app.replaceAll("-"," "));
-        label(890,y+38,24,ratio);
-        label(60,y+74,20,meta,grey);
+        label(890,y+38,24,change?ratio.replace("K/P","old/new"):ratio);
+        label(60,y+74,20,change?"n "+a.n+"  ·  15 paired trials  ·  builds "+builds.before.slice(0,10)+" / "+builds.after.slice(0,10):meta,grey);
         rows.forEach((r,j)=>{
             const n=value(r,key);
             const color=j?gold:mint;
-            label(60,y+119+j*42,24,j?"Python":"Kujo",color);
+            label(60,y+119+j*42,24,change?(j?"After":"Before"):(j?"Python":"Kujo"),color);
             rect(190,y+100+j*42,700,19,"#252e35");
             rect(190,y+100+j*42,max?700*n/max:0,19,color);
             label(920,y+119+j*42,24,fmt(n),color);
         });
-        label(60,y+198,17,env,grey);
+        label(60,y+198,17,change?a.kujo+" · "+a.os+" · "+a.arch:env,grey);
         label(60,y+226,17,a.date+"  /  "+a.revision.slice(0,12)+"  /  independent scale per pair",grey);
     });
     label(44,height-32,19,url,mint);
