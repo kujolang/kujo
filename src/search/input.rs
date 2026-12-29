@@ -104,6 +104,13 @@ pub(super) trait CliScan<T> {
         BULK_CAPACITY
     }
 
+    #[cfg(target_os = "linux")]
+    // If the required literal is absent from every overlapping block,
+    // the caller may return this result after confirming EOF.
+    fn segmented_probe(&self) -> Option<(&memchr::memmem::Finder<'static>, T)> {
+        None
+    }
+
     fn scan(self, reader: impl BufRead) -> io::Result<T>;
 }
 
@@ -138,6 +145,58 @@ pub(super) fn with_cli_reader<T>(
     })
 }
 
+// Bound the retained prefix per streaming worker. The length hint controls
+// admission only. A miss always requires a zero-byte read at the live end.
+#[cfg(target_os = "linux")]
+const SEGMENT_LIMIT: usize = 1024 * 1024;
+
+#[cfg(target_os = "linux")]
+enum SegmentResult {
+    Miss,
+    Candidate(usize),
+    Decode,
+}
+
+#[cfg(target_os = "linux")]
+fn probe_segments(
+    file: &File,
+    hint: usize,
+    window: &mut [u8],
+    finder: &memchr::memmem::Finder<'_>,
+) -> SegmentResult {
+    let first = BUFFER_CAPACITY + BOM_PROBE;
+    let Some(mut filled) = AutoFileReader::prefix_length(file, &mut window[..first]) else {
+        return SegmentResult::Decode;
+    };
+    // Search only new bytes plus the overlap needed for a split literal.
+    // Keep all prior windows for the normal reader if a later block hits.
+    let overlap = finder.needle().len() - 1;
+    debug_assert!(overlap < first && hint <= SEGMENT_LIMIT);
+    let mut from = 0;
+    while finder.find(&window[from..filled]).is_none() {
+        if filled == hint {
+            if matches!(AutoFileReader::read_at(file, &mut [0], filled as u64), Ok(0)) {
+                return SegmentResult::Miss;
+            }
+            break;
+        }
+        // A short read or changing file returns to ordinary live refills.
+        if filled < first || filled > hint || AutoFileReader::complete_windows(filled) != filled {
+            break;
+        }
+        let next = &mut window[filled..filled + BUFFER_CAPACITY];
+        match AutoFileReader::read_at(file, next, filled as u64) {
+            Ok(0) => return SegmentResult::Miss,
+            Ok(n) => {
+                from = filled - overlap;
+                filled += n;
+            }
+            Err(_) => break,
+        }
+    }
+    SegmentResult::Candidate(filled)
+}
+
 impl CliBuffers {
     pub(super) fn scan_input<T>(
         &mut self,
@@ -149,10 +208,31 @@ impl CliBuffers {
     ) -> io::Result<T> {
         #[cfg(not(unix))]
         let _ = preserve_binary_probe;
+        #[cfg(unix)]
         let ordinary = BUFFER_CAPACITY + BOM_PROBE;
         #[cfg(unix)]
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file, length) = input {
+                #[cfg(target_os = "linux")]
+                if *length > ordinary as u64 && *length <= SEGMENT_LIMIT as u64 {
+                    if let Some((finder, miss)) = scan.segmented_probe() {
+                        let (window, _) = self.window(SEGMENT_LIMIT + BOM_PROBE);
+                        match probe_segments(file, *length as usize, window, finder) {
+                            SegmentResult::Miss => return Ok(miss),
+                            SegmentResult::Candidate(n) => {
+                                return scan.scan(AutoFileReader::<false>::from_prefix(
+                                    file,
+                                    window,
+                                    AutoFileReader::complete_windows(n),
+                                    preserve_binary_probe,
+                                ));
+                            }
+                            SegmentResult::Decode => {
+                                return self.scan_decoded(input, encoding, max_bytes, scan)
+                            }
+                        }
+                    }
+                }
                 // Size is only a scheduling hint. Never use it to infer EOF.
                 let size = if *length > ordinary as u64 && *length <= scan.file_probe_limit() as u64
                 {
@@ -188,7 +268,17 @@ impl CliBuffers {
                 }
             }
         }
-        let (scan_output, decoder_input) = self.window(ordinary);
+        self.scan_decoded(input, encoding, max_bytes, scan)
+    }
+
+    fn scan_decoded<T>(
+        &mut self,
+        input: &mut SearchInput<'_>,
+        encoding: Option<&str>,
+        max_bytes: Option<u64>,
+        scan: impl CliScan<T>,
+    ) -> io::Result<T> {
+        let (scan_output, decoder_input) = self.window(BUFFER_CAPACITY + BOM_PROBE);
         decoder_input.resize(8 * 1024, 0);
         let builder = decoder_builder(encoding)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
@@ -1595,6 +1685,35 @@ impl Drop for ProcessInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn segmented_misses_require_live_eof_and_cover_split_literals() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("input");
+        let mut window = vec![0; SEGMENT_LIMIT + BOM_PROBE];
+        let finder = memchr::memmem::Finder::new(b"needle");
+        let mut check = |bytes: &[u8], hint| {
+            std::fs::write(&path, bytes).unwrap();
+            let file = File::open(&path).unwrap();
+            probe_segments(&file, hint, &mut window, &finder)
+        };
+        let mut data = vec![b'x'; SEGMENT_LIMIT];
+        assert!(matches!(check(&data, data.len()), SegmentResult::Miss));
+        let boundary = 2 * BUFFER_CAPACITY + BOM_PROBE;
+        // Simulate growth since fstat, including growth after a full window.
+        for hint in [boundary, boundary + 7] {
+            assert!(matches!(check(&data, hint), SegmentResult::Candidate(_)));
+        }
+        for split in 1..6 {
+            let start = boundary - split;
+            data[start..start + 6].copy_from_slice(b"needle");
+            assert!(matches!(check(&data, data.len()), SegmentResult::Candidate(_)));
+            data[start..start + 6].fill(b'x');
+        }
+        data[..3].copy_from_slice(b"\xef\xbb\xbf");
+        assert!(matches!(check(&data, data.len()), SegmentResult::Decode));
+    }
 
     #[cfg(unix)]
     #[test]

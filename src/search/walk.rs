@@ -430,8 +430,9 @@ struct LeafProbe<'a, F>(&'a super::Matcher, F);
 impl<F: FnOnce(&mut dyn std::io::BufRead) -> WalkState> super::input::CliScan<WalkState>
     for LeafProbe<'_, F>
 {
-    // Only reject misses that fit in the first ordinary read. A larger
-    // probe can pull in a partial tail that a candidate must read again.
+    fn segmented_probe(&self) -> Option<(&memchr::memmem::Finder<'static>, WalkState)> {
+        Some((self.0.required_finder()?, WalkState::Continue))
+    }
     fn complete_miss(&self, bytes: &[u8]) -> Option<WalkState> {
         self.0.excludes_file(bytes).then_some(WalkState::Continue)
     }
@@ -597,8 +598,13 @@ mod tests {
         fixture(root, "nested/hit", "first\nneedle\n").unwrap();
         let window = super::super::input::BUFFER_CAPACITY + super::super::input::BOM_PROBE;
         fs::write(root.join("nested/medium"), vec![b'x'; window - 1]).unwrap();
-        let beyond = vec![b'x'; window + 1];
+        // A candidate-free second window should not reach the callback.
+        fs::write(root.join("nested/second"), vec![b'x'; window + 1]).unwrap();
+        let beyond = vec![b'x'; 1024 * 1024 + 1];
         fs::write(root.join("nested/beyond"), &beyond).unwrap();
+        let mut split = vec![b'x'; window + super::super::input::BUFFER_CAPACITY - 3];
+        split.extend_from_slice(b"needle");
+        fs::write(root.join("nested/split"), &split).unwrap();
         let mut late = vec![b'x'; 100_000];
         late.extend_from_slice(b"needle");
         fs::write(root.join("nested/late"), &late).unwrap();
@@ -632,7 +638,8 @@ mod tests {
                 (root.join("nested/beyond"), beyond),
                 (root.join("nested/bom"), b"needle".to_vec()),
                 (root.join("nested/hit"), b"first\nneedle\n".to_vec()),
-                (root.join("nested/late"), late)
+                (root.join("nested/late"), late),
+                (root.join("nested/split"), split)
             ]
         );
     }

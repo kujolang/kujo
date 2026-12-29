@@ -419,6 +419,22 @@ impl Matcher {
         self.has_prefilter() && !self.multiline && self.candidate_start(bytes).is_none()
     }
 
+    #[cfg(target_os = "linux")]
+    pub(super) fn required_finder(&self) -> Option<&memmem::Finder<'static>> {
+        if self.multiline {
+            return None;
+        }
+        match &self.engine {
+            Engine::Literals { matcher: LiteralFinder::Single(finder), .. }
+            | Engine::Regex { candidates: Some(LiteralFinder::Single(finder)), .. }
+                if (1..=256).contains(&finder.needle().len()) =>
+            {
+                Some(finder)
+            }
+            _ => None,
+        }
+    }
+
     fn candidate_start(&self, input: &[u8]) -> Option<usize> {
         match &self.engine {
             Engine::Literals { matcher, .. } => matcher.first(input).map(|span| span.start),
