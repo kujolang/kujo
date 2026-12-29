@@ -105,3 +105,7 @@ attribution. The SQLite control on its own reduced paired elapsed time
 7.91% on ETL and 2.87% on the queue. Neither runtime change crossed the
 scripting regression review threshold. See reports/extended/endurance
 and reports/extended/soak-fixed for the five-second observations.
+
+The isolated callback change delivered 4.08× median paired throughput
+with 79.8% lower peak RSS over three 45-second pairs versus the SQLite-only
+build. This comparison uses two Kujo binaries. See reports/windows.json.

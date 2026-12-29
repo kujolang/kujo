@@ -87,3 +87,14 @@ peak RSS fell 9.94% and 10.48%, respectively. The short server burst
 is sensitive to launch and scheduling. No comparison crossed the
 dispersion-based review threshold, including all 25 scripting tasks.
 See reports/http-controls for every measurement, including increases.
+
+### Matched four-client windows
+
+See reports/windows.json. Against the SQLite-only build the new handler
+processed 812 vs 187, 762 vs 187 and 411 vs 158 requests/s in three
+alternating 45-second windows. Median within-round new/old ratios were
+4.076 for throughput, 0.148 for p95 and 0.202 for peak RSS. All six runs
+passed the same endpoint and inventory checks. Throughput varied widely,
+but the direction was consistent. Only the callback implementation changed
+between these two binaries. The improvement is specific to this traffic
+pattern and duration. Check longer intervals on a controlled machine.
