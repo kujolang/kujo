@@ -10,3 +10,7 @@ offsets into one string in the executable. The tokenizer's lookup uses the
 original PHF hash and checks the packed key directly. The standard PHF map
 remains available on demand to use its remaining operations. This keeps
 entity lookup allocation-free and avoids thousands of loader relocations.
+
+The generated local HTML names also share a packed string. Their standard
+string_cache PHF is initialized on first use. The static atom indices, hashes,
+macro constants and inline names remain those of string_cache_codegen.
