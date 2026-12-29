@@ -117,3 +117,11 @@ environment, using the initial Kujo executable (extended/py312).
 Kujo again had six lower end-to-end time medians. The API throughput
 comparison was close at 169 vs 167 requests/s. Laptop power and load
 varied across version blocks. Do not use these results to rank interpreters.
+
+## Gigabyte log run
+
+The 1 GB mixed, sharded corpus produced medians of 28.01 s and 9.59 s
+(35.7 vs 104.3 MB/s, peak RSS 19.50 vs 15.12 MiB). All ten executions
+passed, including warmups. Only three measured pairs, with variable
+system conditions. See extended/gigabyte. Multiple gigabytes would
+exceed the available storage budget with duplicate input trees.

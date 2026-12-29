@@ -111,3 +111,11 @@ performance before considering any release profile change.
 builds.json maps binary SHA-256 to its build revision and observed duration.
 The raw runtime_revision can name a later suite checkout with identical
 runtime sources. The exporter uses the exact build when the hash is known.
+
+For the additional version and gigabyte cases, with the original release
+in KUJO_BIN and an absolute virtual environment path in PY312, run
+
+```sh
+PYTHON="$PY312" ./suite run --runtime-reference reports/baseline/primary/01-*.json --out output/new312
+./suite run --runtime-reference reports/baseline/primary/01-*.json --out output/newGB --apps 08 --tier 2 --rounds 3
+```
