@@ -1,0 +1,104 @@
+func decode(raw) {
+    try {
+        return parse_json(raw)
+    } except err {
+        return {}
+    }
+}
+
+func dispatch(name, key, tape) {
+    let rows := tape["records"]
+    if name == "read" { return to_string(rows[key]["amount"]) }
+    if name == "calculate" { return to_string(2*rows[key]["amount"]) }
+    if name == "retrieve" { return tape["documents"][key] }
+    if name == "update" { return to_string(key) }
+    mut total := 0
+    if name == "search" {
+        for row in rows {
+            if row["group"] == key { total += row["amount"] }
+        }
+        return to_string(total)
+    }
+    if name == "filter" {
+        for row in rows {
+            if row["id"] >= key { total += 1 }
+        }
+        return to_string(total)
+    }
+    for row in rows { total += row["amount"] }
+    return "Total " + to_string(total+key)
+}
+
+func prior(text) {
+    return ai_message("assistant", text)
+}
+
+let begin := time_ns()
+let tape := parse_json(read_file("tape.json"))
+mut results := []
+mut phases := {"schema":0, "context":0, "dispatch":0}
+for record in tape["sessions"] {
+    mut history := map(record["history"], prior)
+    history = push(history, ai_message("user", record["request"]))
+    mut state := -1
+    mut retries := 0
+    mut events := []
+    mut inputs := 0
+    mut outputs := 0
+    mut status := "limit"
+    for raw in record["calls"] {
+        if len(events) == 8 { break }
+        mut t := time_ns()
+        if len(history) > 4 { history = slice(history, len(history)-4, len(history)) }
+        inputs += ai_count_tokens(tape["system"])
+        for m in history {
+            inputs += ai_count_tokens(m["content"])
+        }
+        outputs += ai_count_tokens(raw)
+        phases["context"] = phases["context"] + (time_ns()-t)
+        t = time_ns()
+        let msg := decode(raw)
+        if has_key(msg, "final") == 1 {
+            status = msg["final"]
+            phases["schema"] = phases["schema"] + (time_ns()-t)
+            break
+        }
+        mut event := "malformed"
+        if has_key(msg, "tool") == 1 {
+            let name := msg["tool"]
+            event = "unknown"
+            if has_key(tape["tools"], name) == 1 {
+                event = "invalid"
+                if has_key(msg, "args") == 1 {
+                    let check := json_schema_validate(msg["args"], tape["tools"][name])
+                    if check["valid"] { event = "" }
+                }
+            }
+        }
+        phases["schema"] = phases["schema"] + (time_ns()-t)
+        if event == "" {
+            t = time_ns()
+            let key := msg["args"]["key"]
+            if msg["tool"] == "update" { state = key }
+            event = dispatch(msg["tool"], key, tape)
+            phases["dispatch"] = phases["dispatch"] + (time_ns()-t)
+        } else {
+            if retries == 2 {
+                status = "exhausted"
+            } else {
+                retries += 1
+            }
+        }
+        events = push(events, event)
+        history = push(history, ai_message("tool", event))
+        if status == "exhausted" { break }
+    }
+    results = push(results, {"state":state, "retries":retries, "events":events,
+        "input":inputs, "output":outputs, "microcredits":inputs+3*outputs,
+        "answer":status + ": " + events[len(events)-1]})
+}
+let output := to_json(results)
+write_file("audit.json", output)
+phases["workflow"] = time_ns()-begin
+write_file("phases.ns.json", to_json(phases))
+print(output)
