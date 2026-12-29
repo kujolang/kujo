@@ -121,6 +121,19 @@ def check_startup(previous, candidate):
         raise SystemExit("startup regression in at least 12 of 14 rounds")
 
 
+def compare_campaigns(prior, report):
+    """Reject drift before replacing any previously published files."""
+    if prior["go_binaries"] != report["go_binaries"]:
+        raise ValueError("prebuilt Go executable changed")
+    fields = ("task", "case", "rounds", "source", "input_sha256", "expected_sha256")
+
+    def manifest(data):
+        return [[t[k] for k in fields] for t in data["trials"]]
+
+    if manifest(prior) != manifest(report):
+        raise ValueError("workload or scheduling drift")
+
+
 def main(previous, launch=False):
     previous = previous.resolve()
     if (
@@ -132,7 +145,7 @@ def main(previous, launch=False):
     data = json.loads((CENTER / "results.json").read_text())
     if data["manifest"] != base:
         raise ValueError("wrong archive")
-    prior = data["reductions"] if launch else base
+    prior = data.get("launch", data["reductions"]) if launch else base
     revision = run.command("git", "rev-parse", "HEAD")
     jobs = commands(run.build_main()[1])
     jobs["before"] = [str(previous), "run"]
@@ -230,9 +243,14 @@ def main(previous, launch=False):
     ):
         raise ValueError("checkout changed")
     key = "launch" if launch else "reductions"
-    run.write_csv(CENTER / (key + ".csv"), samples)
     archive = CENTER / "results.json"
     data = json.loads(archive.read_text())
+    if launch and "launch" in data:
+        compare_campaigns(prior, report)
+        archived = "launch-" + prior["revision"][:12] + ".csv"
+        shutil.copyfile(CENTER / "launch.csv", CENTER / archived)
+        data.setdefault("launch_history", []).append(dict(prior, samples=archived))
+    run.write_csv(CENTER / (key + ".csv"), samples)
     data[key] = report
     archive.write_text(json.dumps(data, allow_nan=False))
     for name in ["center.js", "center.html"]:
@@ -259,7 +277,7 @@ if __name__ == "__main__":
     group.add_argument(
         "--launch",
         action="store_true",
-        help="compare all six runtimes with the archived reduction build",
+        help="compare all six runtimes with the latest archived build",
     )
     args = parser.parse_args()
     if args.check_startup:
