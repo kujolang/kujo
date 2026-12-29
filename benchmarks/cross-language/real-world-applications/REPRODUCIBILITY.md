@@ -75,3 +75,23 @@ byte for byte. Check the older pages independently. SHA256SUMS covers
 individual files and both archives. Externally hosted source links use
 immutable commits. The Git repository is the reference for application
 sources, tests and the independently rerunnable control.
+
+## HTTP control
+
+Preserve the SQLite-only executable at 6e8350e1 and rebuild at 94767d49.
+Use the same release command above. With the suite at 6ee283fc or later,
+run from this directory, using distinct fresh output names.
+
+```sh
+./suite compare output/kujo-6e8350e1 ../../../target/release/kujo output/new-http --apps 01,10
+"$PYTHON" -B windows.py output/kujo-6e8350e1 ../../../target/release/kujo output/new-windows.json
+./suite run --apps 01,10 --clients 1,4 --out output/new-short
+./suite run --apps 10 --clients 4 --rounds 1 --warmups 0 --seconds 300 --out output/new-fixed
+```
+
+The sustained control runs three paired 45-second windows in alternating
+order. It uses the same eight-call warmup, HTTP and final SQLite checks
+as application 10. Calculate the median of three within-round after/before
+ratios. This short diagnostic trades repetitions for window duration.
+Keep it separate from the 15-pair startup controls and the two five-minute
+comparisons against Python.

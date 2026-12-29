@@ -60,3 +60,30 @@ assigning blame to imports, VM dispatch, history handling or allocation.
 The larger retrieval case traded speed for higher RSS. Keep separate
 optimization targets for persistence and search. No provider or vector
 quality conclusions follow from these measurements.
+
+## HTTP callback lifetime
+
+During the first 300-second service test, throughput collapsed even
+outside the planned idle intervals. Across the full schedule the VM
+processed 25,312 requests (84.29/s), p95 94.93 ms, with peak RSS 83.37
+MiB. Python managed 594.85/s, p95 9.04 ms, peak RSS 22.06 MiB. Interval
+samples are under reports/extended/endurance. The differing early and late
+values justified investigation beyond RSS alone.
+
+VM::call_http_handler_vm created a fresh globally visible handler name
+for every call, then stored null in that binding. This retained an
+ever-growing collection of names in shared state exposed to subsequent
+snapshots. Conversion failures could skip even the null assignment.
+94767d49 loads the normalized argument and callable directly onto the
+temporary VM stack. The callback retains the existing Call dispatcher,
+capability policy, shared application globals and interpreter fallback.
+The wrapper no longer creates request-specific global variables. A Rust
+regression exercises repeated calls and conversion failure. Both service
+contracts exercise real callbacks and verify persisted database state.
+
+The 15 short, alternating trials against the SQLite-only build show
+a 1.78% elapsed reduction for 01 and 3.68% increase for 10. Paired
+peak RSS fell 9.94% and 10.48%, respectively. The short server burst
+is sensitive to launch and scheduling. No comparison crossed the
+dispersion-based review threshold, including all 25 scripting tasks.
+See reports/http-controls for every measurement, including increases.
