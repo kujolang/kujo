@@ -1,0 +1,24 @@
+#!/bin/bash
+# Keep performance invocations serial. Use a separate Python venv per optional track.
+set -eu
+cd "$(dirname "$0")"
+py=${PYTHON:-python3}
+export KUJO_BIN=${KUJO_BIN:-"$PWD/../../../target/release/kujo"}
+case "$1" in
+  build) (cd ../../.. && cargo build --release --locked --bin kujo);;
+  check)
+    "$py" -B -m unittest test_campaign test_oracles
+    (cd ../serious-scripting && CHECK_PAIRS="$KUJO_BIN" "$py" -B -m unittest)
+    (cd applications/03-production-cli && "$py" -B test_cache.py)
+    (cd applications/09-modular-application && "$py" -B maintenance/exercise.py | cmp - maintenance/changes.json)
+    for app in applications/0{5,6}-*; do (cd "$app" && "$py" -B -m unittest); done
+    "$py" -B applications/07-job-processor/test_recovery.py "$KUJO_BIN";;
+  compare) shift; "$py" -B compare.py "$@";;
+  regression) shift; "$py" -B publish.py "$@";;
+  graphics)
+    url=${2:-http://127.0.0.1:8876/center/applications/}
+    node site/render.cjs "$url" output/public/center/applications/graphics
+    "$py" -B publish.py
+    (cd output/public/center/applications && shasum -a 256 -c SHA256SUMS >/dev/null);;
+  *) "$py" -B campaign.py "$@" --kujo "$KUJO_BIN";;
+esac
