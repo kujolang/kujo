@@ -1,0 +1,5 @@
+{
+  "95918ed997a63f7569f1ccd35af819ed48d4976e1d96817248ffb1240667606a": {"revision":"04e4d11ab40f322c7b39bc233a88d9345b6378eb","cargo_seconds":2418,"dependencies":"fresh"},
+  "3166bc693fa521b1532f0ed0756840d3e144b94c6ccd62cd7d61867daf1b4901": {"revision":"6e8350e146940761e2bd72110ccf5a534829c95e","cargo_seconds":1444,"dependencies":"cached"},
+  "d34f2cd03a31a124f1253fb2639f78cd7ff6eba380ddbbc1e0491ea49c7d8c51": {"revision":"94767d49e9f21b47ba441c3c87afa4e2168b9f5e","cargo_seconds":1198,"dependencies":"cached"}
+}

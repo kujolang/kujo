@@ -137,6 +137,14 @@ def export(files):
     gaps = HERE / "gaps.json"
     if gaps.exists():
         shutil.copyfile(gaps, WEB / "gaps.json")
+    builds = json.loads((HERE / "builds.json").read_text())
+    shutil.copyfile(HERE / "builds.json", WEB / "builds.json")
+    windows = HERE / "reports/windows.json"
+    if windows.exists():
+        from windows import verify_windows
+
+        verify_windows(json.loads(windows.read_text()))
+        shutil.copyfile(windows, WEB / windows.name)
     summaries = []
     samples = []
     flat = []
@@ -167,7 +175,10 @@ def export(files):
         }
         fields.update(
             raw=raw,
-            runtime=e.get("runtime_revision", d["revision"]),
+            runtime=next(
+                (builds[h]["revision"] for h in e["executables"].values() if h in builds),
+                e.get("runtime_revision", d["revision"]),
+            ),
             revision=d["revision"],
             date=d["date"][:10],
             python=e["python"].split()[0],

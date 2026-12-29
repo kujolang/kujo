@@ -95,3 +95,19 @@ as application 10. Calculate the median of three within-round after/before
 ratios. This short diagnostic trades repetitions for window duration.
 Keep it separate from the 15-pair startup controls and the two five-minute
 comparisons against Python.
+
+## Build planning observations
+
+The three release builds on the Intel i7-9750H took 40m18s from a fresh
+target, then 24m04s and 19m58s with cached dependencies after Rust edits.
+These are individual Cargo wall times with fat LTO and one codegen unit.
+The two rebuilds averaged 22m01s. Allow extra time for load and thermal
+variation. No unchanged rebuild or alternate profile was timed. To assess
+iteration speed, collect cargo build --timings on repeated matched edits
+with separate target directories for each profile. Compare thin LTO and
+more codegen units separately. Recheck executable size, tests and application
+performance before considering any release profile change.
+
+builds.json maps binary SHA-256 to its build revision and observed duration.
+The raw runtime_revision can name a later suite checkout with identical
+runtime sources. The exporter uses the exact build when the hash is known.

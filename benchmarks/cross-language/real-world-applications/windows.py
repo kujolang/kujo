@@ -2,11 +2,39 @@
 
 import argparse
 import os
+import json
+import math
 from pathlib import Path
 import tempfile
 
 from campaign import APPS, env_info, load_case, save, sha, shell, tree, trial
 from compare import order
+
+
+def verify_windows(data):
+    folder = next(APPS.glob("10-*"))
+    if data["sources"] != tree(folder) or data["n"] != 1000 or data["c"] != 4:
+        raise ValueError("source or workload drift")
+    case = load_case(folder)
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d).resolve()
+        case.prepare(root, data["n"], data["c"])
+        if tree(root) != data["inputs"]:
+            raise ValueError("fixture drift")
+    controls = json.loads((APPS.parent / "reports/http-controls/comparison.json").read_text())
+    if data["builds"] != controls["hashes"]:
+        raise ValueError("HTTP builds differ")
+    expected = [(r, v) for r in range(3) for v in order(r)]
+    if [(s["round"], s["variant"]) for s in data["samples"]] != expected:
+        raise ValueError("incomplete matched run")
+    for sample in data["samples"]:
+        m = sample["metrics"]
+        intervals = sample["intervals"]
+        if (sample["ok"] is not True or m["elapsed_s"] < data["seconds"]
+                or intervals[-1]["elapsed_s"] != m["elapsed_s"]
+                or m["requests"] != sum(i["requests"] for i in intervals)
+                or not math.isclose(m["rps"], m["requests"] / m["elapsed_s"])):
+            raise ValueError("invalid window")
 
 
 def main():

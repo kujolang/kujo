@@ -75,7 +75,7 @@ function draw() {
             else bar.style.background = "none";
             node(line,"b",fmt(n));
         }
-        node(card,"small",env+" · "+a.date+" · "+a.revision.slice(0,10));
+        node(card,"small",env+" · "+a.date+" · VM "+a.runtime.slice(0,8)+" · suite "+a.revision.slice(0,8));
         const nav = node(card,"nav");
         node(nav,"a","Samples",{href:a.raw});
         node(nav,"a","Source",{href:"https://github.com/kujolang/kujo/tree/"+a.revision+
@@ -201,7 +201,7 @@ function intervals(active) {
             const end=Math.max(...points.map(p=>p.elapsed_s)), peak=Math.max(...points.map(p=>p[key]));
             const card=node($("panels"),"article");
             node(card,"h3","Server · "+key.replaceAll("_"," "));
-            node(card,"p",rows[0].seconds+" s window · "+rows[0].c+" clients · 0 to "+fmt(peak));
+            node(card,"p","VM "+rows[0].runtime.slice(0,8)+" · "+rows[0].seconds+" s window · "+rows[0].c+" clients · 0 to "+fmt(peak));
             const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
             svg.setAttribute("viewBox","0 0 640 180");
             svg.setAttribute("aria-hidden","true");

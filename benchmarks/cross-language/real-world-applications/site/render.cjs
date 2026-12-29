@@ -56,7 +56,7 @@ async function paint({name,key,sets,change,builds}){
             label(920,y+119+j*42,24,fmt(n),color);
         });
         label(60,y+198,17,change?a.kujo+" · "+a.os+" · "+a.arch:env,grey);
-        label(60,y+226,17,a.date+"  /  "+a.revision.slice(0,12)+"  /  independent scale per pair",grey);
+        label(60,y+226,17,a.date+"  /  "+(change?a.revision.slice(0,12):"VM "+a.runtime.slice(0,8)+" / suite "+a.revision.slice(0,8))+"  /  independent scale per pair",grey);
     });
     label(44,height-32,19,url,mint);
     const svg='<svg xmlns="http://www.w3.org/2000/svg" font-family="monospace" width="1200" height="'+height+'" viewBox="0 0 1200 '+height+'">'+items.join("")+'</svg>';
