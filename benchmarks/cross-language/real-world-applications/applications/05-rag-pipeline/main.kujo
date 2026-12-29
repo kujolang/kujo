@@ -1,0 +1,87 @@
+func vector(row) {
+    return row["v"]
+}
+
+func index_docs(docs) {
+    mut rows := []
+    for doc in docs {
+        let words := split(lower(trim(doc["body"])), " ")
+        mut offset := 0
+        for v in doc["embeddings"] {
+            rows = push(rows, {
+                "ref":to_string(doc["id"]) + "/" + to_string(offset),
+                "tenant":doc["tenant"], "text":join(slice(words, offset, offset+8), " "),
+                "v":vec_normalize(v)
+            })
+            offset += 4
+        }
+    }
+    return rows
+}
+
+func position(hit) {
+    return hit["index"]
+}
+
+let begin := time_ns()
+let req := parse_json(read_file("request.json"))
+mut candidates := []
+for q in req["queries"] {
+    candidates = push(candidates, [])
+}
+mut phases := {"ingest":0, "chunk_index":0, "reload":0, "select":0, "context":0}
+for shard in range(0, req["shards"]) {
+    mut t := time_ns()
+    let docs := parse_json(read_file("docs" + to_string(shard) + ".json"))
+    phases["ingest"] = phases["ingest"] + (time_ns()-t)
+    t = time_ns()
+    let dest := "index" + to_string(shard) + ".json"
+    write_file(dest, to_json(index_docs(docs)))
+    phases["chunk_index"] = phases["chunk_index"] + (time_ns()-t)
+    t = time_ns()
+    let rows := parse_json(read_file(dest))
+    phases["reload"] = phases["reload"] + (time_ns()-t)
+    t = time_ns()
+    mut i := 0
+    for q in req["queries"] {
+        if q["tenant"] == rows[0]["tenant"] {
+            let winners := vec_top_k(q["v"], map(rows, vector), req["k"])
+            mut bucket := candidates[i]
+            for j in sort(map(winners, position)) {
+                bucket = push(bucket, rows[j])
+            }
+            candidates[i] = bucket
+        }
+        i += 1
+    }
+    phases["select"] = phases["select"] + (time_ns()-t)
+}
+mut result := []
+mut i := 0
+for q in req["queries"] {
+    mut t := time_ns()
+    let rows := candidates[i]
+    let winners := vec_top_k(q["v"], map(rows, vector), req["k"])
+    phases["select"] = phases["select"] + (time_ns()-t)
+    t = time_ns()
+    mut hits := []
+    mut context := []
+    mut citations := []
+    mut left := req["budget"]
+    for winner in winners {
+        let row := rows[winner["index"]]
+        hits = push(hits, {"ref":row["ref"], "score":winner["score"]})
+        left -= ai_count_tokens(row["text"])
+        if left >= 0 {
+            context = push(context, row["text"])
+            citations = push(citations, row["ref"])
+        }
+    }
+    result = push(result, {"hits":hits, "context":context, "citations":citations,
+        "answer":q["reply"] + ": " + join(citations, ", ")})
+    phases["context"] = phases["context"] + (time_ns()-t)
+    i += 1
+}
+phases["workflow"] = time_ns()-begin
+write_file("phases.ns.json", to_json(phases))
+print(to_json(result))
