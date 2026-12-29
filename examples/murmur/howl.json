@@ -1,0 +1,81 @@
+{
+  "project": {
+    "name": "Murmur",
+    "tagline": "AI agent swarm studio",
+    "url": "https://murmur.robertdevore.com"
+  },
+  "cards": [
+    {
+      "id": "review",
+      "title": "AI agent swarms",
+      "tagline": "Plan a pilot around real review time.",
+      "expected_output": "56",
+      "caption": "Estimate the hours a pilot could free up with a change in review time.",
+      "file": "examples/review.kujo",
+      "language": "kujo",
+      "concepts": [
+        "workflow review",
+        "decision support"
+      ],
+      "variant": "social",
+      "background_image": "assets/flight.webp",
+      "font_file": "assets/dm.woff2",
+      "label": "Murmur",
+      "url": "https://murmur.robertdevore.com/"
+    },
+    {
+      "id": "supplier",
+      "title": "Compare supplier bids",
+      "tagline": "What happens when freight is missing?",
+      "expected_output": "600",
+      "caption": "See when freight changes the ranking of two bids.",
+      "file": "examples/supplier.kujo",
+      "language": "kujo",
+      "concepts": [
+        "workflow review",
+        "decision support"
+      ],
+      "variant": "social",
+      "background_image": "assets/flight.webp",
+      "font_file": "assets/dm.woff2",
+      "label": "Murmur",
+      "url": "https://murmur.robertdevore.com/blog/supplier/"
+    },
+    {
+      "id": "replay",
+      "title": "Replay the slow checkout",
+      "tagline": "Trace tax requests across cart sizes.",
+      "expected_output": "0\n4\n19",
+      "caption": "A regression can hide in a single-item test. Compare requests across cart sizes.",
+      "file": "examples/replay.kujo",
+      "language": "kujo",
+      "concepts": [
+        "workflow review",
+        "decision support"
+      ],
+      "variant": "social",
+      "background_image": "assets/flight.webp",
+      "font_file": "assets/dm.woff2",
+      "label": "Murmur",
+      "url": "https://murmur.robertdevore.com/blog/replay/"
+    },
+    {
+      "id": "approval",
+      "title": "Review an invoice",
+      "tagline": "Check the fee before releasing payment.",
+      "expected_output": "Hold for review\n8500",
+      "caption": "Compare an invoice and order in cents before the reviewer decides.",
+      "file": "examples/approval.kujo",
+      "language": "kujo",
+      "concepts": [
+        "workflow review",
+        "decision support"
+      ],
+      "variant": "social",
+      "background_image": "assets/flight.webp",
+      "font_file": "assets/dm.woff2",
+      "label": "Murmur",
+      "url": "https://murmur.robertdevore.com/blog/approval/"
+    }
+  ]
+}

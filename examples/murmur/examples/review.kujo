@@ -1,0 +1,5 @@
+# Monthly review hours released if the target is met.
+let cases := 480
+let minutes_now := 12
+let minutes_target := 5
+print(cases * (minutes_now - minutes_target) / 60)

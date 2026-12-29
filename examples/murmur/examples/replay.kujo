@@ -1,0 +1,6 @@
+# Sample tax request counts for three cart sizes.
+let before := [1, 1, 1]
+let after := [1, 5, 20]
+for i in [0, 1, 2] {
+    print(after[i] - before[i])
+}

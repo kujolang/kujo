@@ -1,0 +1,6 @@
+let ordered := 80 * 1500
+let billed := 128500
+if billed > ordered {
+    print("Hold for review")
+    print(billed - ordered)
+}

@@ -1,0 +1,4 @@
+let delivered_bid := 12600
+let base_bid := 12000
+# Freight above this amount changes the lowest bid.
+print(delivered_bid - base_bid)
