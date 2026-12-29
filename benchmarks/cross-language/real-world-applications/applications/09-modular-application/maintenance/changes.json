@@ -1,0 +1,236 @@
+[
+  {
+    "language": "kujo",
+    "stage": 0,
+    "task": "seed",
+    "source": "6f8d6b30dd8e9407d627a3c580439bbd00a5c4bd78d03feba243d81506ac4b61",
+    "diff": null,
+    "passed": true
+  },
+  {
+    "language": "kujo",
+    "stage": 1,
+    "task": "bulk discount",
+    "source": "7d06d9b6d7a873ab3d107d9fc9b6ab244fe568a89f2f118ddae32657f066b217",
+    "diff": {
+      "files": [
+        "products.kujo"
+      ],
+      "added": 2,
+      "removed": 1,
+      "bytes_delta": 40
+    },
+    "passed": true
+  },
+  {
+    "language": "kujo",
+    "stage": 2,
+    "task": "customer region",
+    "source": "cace92f829cc5e10738f93cbd22cd714ba703b4ef1709ba415061694e5010afa",
+    "diff": {
+      "files": [
+        "invoices.kujo"
+      ],
+      "added": 1,
+      "removed": 1,
+      "bytes_delta": 16
+    },
+    "passed": true
+  },
+  {
+    "language": "kujo",
+    "stage": 3,
+    "task": "schema upgrade",
+    "source": "7b4b6fd4e6a68d43e64e3bd5b8ca406e281527e3041a08636d6d73e4c104a498",
+    "diff": {
+      "files": [
+        "main.kujo"
+      ],
+      "added": 1,
+      "removed": 0,
+      "bytes_delta": 19
+    },
+    "passed": true
+  },
+  {
+    "language": "kujo",
+    "stage": 4,
+    "task": "regional report",
+    "source": "8d376b722f6b257429ed74d25eb579d290e1c5a3d29835f4c177427863cab519",
+    "diff": {
+      "files": [
+        "main.kujo",
+        "reports.kujo"
+      ],
+      "added": 11,
+      "removed": 1,
+      "bytes_delta": 332
+    },
+    "passed": true
+  },
+  {
+    "language": "kujo",
+    "stage": 5,
+    "task": "tax rounding",
+    "source": "e969f5ce5547f50c4efb6f98947d88e57c8040418b1b3eb59127eb6847981433",
+    "diff": {
+      "files": [
+        "taxes.kujo"
+      ],
+      "added": 1,
+      "removed": 1,
+      "bytes_delta": 5
+    },
+    "passed": true
+  },
+  {
+    "language": "kujo",
+    "stage": 6,
+    "task": "extract discounts",
+    "source": "7953377e1a51ff177216d7e7a76049c34712f80f8fc531b74ae8cd390db63d15",
+    "diff": {
+      "files": [
+        "discounts.kujo",
+        "main.kujo",
+        "products.kujo"
+      ],
+      "added": 8,
+      "removed": 9,
+      "bytes_delta": 19
+    },
+    "passed": true
+  },
+  {
+    "language": "kujo",
+    "stage": 7,
+    "task": "legacy region",
+    "source": "f8ba8b643d46dbe4602acd87a49081af99688dea71d6943f24126be10c2666de",
+    "diff": {
+      "files": [
+        "customers.kujo",
+        "main.kujo"
+      ],
+      "added": 11,
+      "removed": 0,
+      "bytes_delta": 324
+    },
+    "passed": true
+  },
+  {
+    "language": "py",
+    "stage": 0,
+    "task": "seed",
+    "source": "757128a8dd69d9609ec69925f894d2a943882dd8ef5c049fbac03b6a0e229f8e",
+    "diff": null,
+    "passed": true
+  },
+  {
+    "language": "py",
+    "stage": 1,
+    "task": "bulk discount",
+    "source": "1f2c1a18c1b47293457ec68337e08e9b82800eb6cc225116bec907c3286ca5bd",
+    "diff": {
+      "files": [
+        "products.py"
+      ],
+      "added": 1,
+      "removed": 1,
+      "bytes_delta": 22
+    },
+    "passed": true
+  },
+  {
+    "language": "py",
+    "stage": 2,
+    "task": "customer region",
+    "source": "851bee75091d502bdd085bdc24b817d6d9a23bfc34005235bd71c19ee9c25761",
+    "diff": {
+      "files": [
+        "invoices.py"
+      ],
+      "added": 1,
+      "removed": 1,
+      "bytes_delta": 17
+    },
+    "passed": true
+  },
+  {
+    "language": "py",
+    "stage": 3,
+    "task": "schema upgrade",
+    "source": "25bcd8a87f183cbcb4605f6427f7751c81ed938b54eaa27f852bf5e9058abb2c",
+    "diff": {
+      "files": [
+        "main.py"
+      ],
+      "added": 1,
+      "removed": 0,
+      "bytes_delta": 19
+    },
+    "passed": true
+  },
+  {
+    "language": "py",
+    "stage": 4,
+    "task": "regional report",
+    "source": "37484c662a4302e188cacd0a50de49933549984cae86a9d5668f835cfb0f661a",
+    "diff": {
+      "files": [
+        "main.py",
+        "reports.py"
+      ],
+      "added": 11,
+      "removed": 1,
+      "bytes_delta": 264
+    },
+    "passed": true
+  },
+  {
+    "language": "py",
+    "stage": 5,
+    "task": "tax rounding",
+    "source": "69a6c157d9eb2e24c484e01c6866db64809dd1d611bd0f022602e8cc6f245490",
+    "diff": {
+      "files": [
+        "taxes.py"
+      ],
+      "added": 1,
+      "removed": 1,
+      "bytes_delta": 5
+    },
+    "passed": true
+  },
+  {
+    "language": "py",
+    "stage": 6,
+    "task": "extract discounts",
+    "source": "e7bd95355f536c820aaf436847e04f80d0db7e4f42981919811854caed8d0421",
+    "diff": {
+      "files": [
+        "discounts.py",
+        "main.py",
+        "products.py"
+      ],
+      "added": 5,
+      "removed": 6,
+      "bytes_delta": 19
+    },
+    "passed": true
+  },
+  {
+    "language": "py",
+    "stage": 7,
+    "task": "legacy region",
+    "source": "d8d79f238bbb429c629aac5bf421956851ce12e7b17f95fe024a2478ba1dbbf2",
+    "diff": {
+      "files": [
+        "customers.py",
+        "main.py"
+      ],
+      "added": 4,
+      "removed": 0,
+      "bytes_delta": 184
+    },
+    "passed": true
+  }
+]
