@@ -6,6 +6,11 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reduce VM overhead for nested dictionary reads and common native calls.
+  Reuse layout plans and skip unnecessary Markdown processing for plain text.
+  Concurrent text writes now create new files exclusively unless the caller
+  explicitly requests an overwrite.
+
 - Stream ordinary Linux grep searches on wide directory trees and skip
   line counting for numbered searches when a complete file lacks a
   required literal. Both optimizations work without a cache or watcher.

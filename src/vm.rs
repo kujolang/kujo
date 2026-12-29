@@ -9100,7 +9100,6 @@ impl VM {
                     | "render_markdown"
                     | "render_listing_card"
                     | "render_layout_native"
-                    | "is_array"
                     | "is_dict"
                     | "is_string"
                     | "is_int"
