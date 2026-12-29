@@ -1,0 +1,6 @@
+Case ID,Input description,Expected action,Evidence required,Reviewer,Current minutes,Pilot minutes,Actual action,Evidence found,Review decision
+AP-01,Invoice matches order,Route for approval,Order and invoice line,AP lead,,,,,
+AP-02,Duplicate invoice,Hold duplicate,Original invoice reference,AP lead,,,,,
+AP-03,Unapproved handling fee,Request evidence,Fee and purchase order,Buyer,,,,,
+AP-04,Order unavailable,Queue for retry,Lookup error,Operations lead,,,,,
+AP-05,Revised invoice,Request fresh review,Updated invoice version,AP lead,,,,,

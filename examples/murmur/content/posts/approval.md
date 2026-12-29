@@ -18,3 +18,15 @@ Let the reviewer request missing evidence without rejecting the entire batch. Fo
 ## Bind the decision to a version
 
 Record which invoice, amount and proposed action the reviewer saw. If a new invoice arrives with a different total, return it for review. A decision about yesterday’s amount should never silently carry over to a different one.
+
+## Walk through a disputed fee
+
+Invoice 23 lists 80 units at $15, plus an $85 handling fee. The order authorizes $1,200. The invoice asks for $1,285. Both documents add up correctly. The open question is whether the buyer agreed to the extra charge.
+
+Show the two amounts, highlight the fee and identify the missing document. The reviewer can now ask the buyer for a signed change order. The supplier gets no message and no payment leaves the account.
+
+## Test the awkward handoff
+
+Imagine that the buyer uploads a change order while another reviewer is looking at the old invoice. Before applying the second decision, compare the version on screen with the current record. If they differ, show the new attachment and ask the reviewer to decide again.
+
+Run that example in a pilot with two people. Have one person replace the document while the other tries to close the case. Keep a record of which version the system accepted and who made the decision.

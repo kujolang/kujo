@@ -28,6 +28,10 @@ No form server or AI credentials are needed. The email destination appears in
   articles. Check the menu, its Escape shortcut, links and return to top.
 - Scroll both ways through the opening, role wheel, particles, portrait cards
   and sunset. Replay each workflow and try both invoice decisions.
+- Check that 480 cases at 12 minutes today and 5 minutes after the pilot
+  give 56 fewer review hours per month. Swap the times to test an increase.
+- Try all three contact examples and confirm they preserve a custom draft.
+  Download the five-case pilot scorecard from the blog.
 - Confirm each pricing scope arrives in Contact. Check required fields and
   copy a synthetic brief. Leave email drafts unsent.
 - Check the mountain layers, forest, lettering and bird flight. With reduced
