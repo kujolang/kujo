@@ -637,12 +637,35 @@ fn parse_overwrite_flag(function_name: &str, arg_values: &[Value]) -> Result<boo
     }
 }
 
+// Use a single exclusive open for the usual new-file case. Checking exists()
+// before a truncating write costs an extra lookup and races other writers.
+fn write_text_file(path: &str, content: &str, overwrite: bool) -> Result<(), String> {
+    validate_write_size_limit(path, content.len())?;
+    let result = if overwrite {
+        fs::write(path, content)
+    } else {
+        match File::create_new(path) {
+            Ok(mut file) => file.write_all(content.as_bytes()),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err(existing_file_error(path));
+            }
+            Err(error) => {
+                // Some systems report PermissionDenied for existing directories.
+                enforce_overwrite_policy(path, false)?;
+                Err(error)
+            }
+        }
+    };
+    result.map_err(|error| format!("Cannot write file '{}': {}", path, error))
+}
+
+fn existing_file_error(path: &str) -> String {
+    format!("Cannot write file '{}': file already exists (pass overwrite=true to replace it)", path)
+}
+
 fn enforce_overwrite_policy(path: &str, overwrite: bool) -> Result<(), String> {
     if !overwrite && Path::new(path).exists() {
-        return Err(format!(
-            "Cannot write file '{}': file already exists (pass overwrite=true to replace it)",
-            path
-        ));
+        return Err(existing_file_error(path));
     }
 
     Ok(())
@@ -1354,17 +1377,9 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             if let (Some(Value::Str(path)), Some(Value::Str(content))) =
                 (arg_values.first(), arg_values.get(1))
             {
-                if let Err(error) = validate_write_size_limit(path.as_ref(), content.len()) {
-                    return Some(Value::Error(error));
-                }
-
-                if let Err(error) = enforce_overwrite_policy(path.as_ref(), overwrite) {
-                    return Some(Value::Error(error));
-                }
-
-                match std::fs::write(path.as_ref(), content.as_ref()) {
-                    Ok(_) => Value::Bool(true),
-                    Err(e) => Value::Error(format!("Cannot write file '{}': {}", path.as_ref(), e)),
+                match write_text_file(path.as_ref(), content.as_ref(), overwrite) {
+                    Ok(()) => Value::Bool(true),
+                    Err(error) => Value::Error(error),
                 }
             } else {
                 Value::Error("write_file requires string arguments".to_string())
@@ -2645,6 +2660,44 @@ mod beneath_tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
+
+    #[test]
+    fn text_write_has_one_winner_and_explicit_overwrite_still_replaces() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("page.html");
+        let name = path.to_str().unwrap();
+        let barrier = std::sync::Barrier::new(8);
+        let results = thread::scope(|scope| {
+            let tasks: Vec<_> = (0..8)
+                .map(|i| {
+                    let start = &barrier;
+                    scope.spawn(move || {
+                        start.wait();
+                        write_text_file(name, &i.to_string(), false)
+                    })
+                })
+                .collect();
+            tasks.into_iter().map(|task| task.join().unwrap()).collect::<Vec<_>>()
+        });
+        assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
+        let winner = results.iter().position(Result::is_ok).unwrap();
+        assert_eq!(fs::read_to_string(name).unwrap(), winner.to_string());
+        assert_eq!(write_text_file(name, "blocked", false), Err(existing_file_error(name)));
+        write_text_file(name, "replacement", true).unwrap();
+        assert_eq!(fs::read_to_string(name).unwrap(), "replacement");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn text_write_does_not_follow_a_dangling_destination() {
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("target");
+        let path = directory.path().join("page.html");
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        let name = path.to_str().unwrap();
+        assert_eq!(write_text_file(name, "blocked", false), Err(existing_file_error(name)));
+        assert!(!target.exists());
+    }
 
     #[test]
     fn whole_file_readers_check_the_regular_file_and_byte_limit() {

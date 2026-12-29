@@ -2840,18 +2840,24 @@ impl VM {
         };
         let Some(item) = item else { return Ok(false) };
         self.ip += 2;
-        // For row["field"][position], borrow the intermediate array and
-        // clone only the selected value. A miss leaves the second access
-        // intact so normal indexing reports errors and handles conversions.
-        if let (Value::Array(items), [OpCode::LoadConst(pos), OpCode::IndexGet, ..]) =
-            (item, &self.chunk.instructions[self.ip..])
+        // Borrow nested literal reads. On misses retain normal indexing
+        // for conversions, diagnostics and non-container values.
+        if let [OpCode::LoadConst(pos), OpCode::IndexGet, ..] = &self.chunk.instructions[self.ip..]
         {
-            if let Some(Constant::Int(index)) = self.chunk.constants.get(*pos) {
-                if let Some(value) = usize::try_from(*index).ok().and_then(|i| items.get(i)) {
-                    self.stack.push(value.clone());
-                    self.ip += 2;
-                    return Ok(true);
+            let nested = match (item, self.chunk.constants.get(*pos)) {
+                (Value::Array(items), Some(Constant::Int(index))) => {
+                    usize::try_from(*index).ok().and_then(|i| items.get(i))
                 }
+                (Value::Dict(map), Some(Constant::String(key))) => map.get(key.as_str()),
+                (Value::FixedDict { keys, values }, Some(Constant::String(key))) => {
+                    keys.iter().position(|k| k.as_ref() == key.as_str()).and_then(|i| values.get(i))
+                }
+                _ => None,
+            };
+            if let Some(value) = nested {
+                self.stack.push(value.clone());
+                self.ip += 2;
+                return Ok(true);
             }
         }
         if let [load, OpCode::Call(1), ..] = &self.chunk.instructions[self.ip..] {
@@ -8992,7 +8998,8 @@ impl VM {
             // Argument-only builtins do not consult the interpreter environment.
             // Refreshing it here clones every global bytecode function for each
             // arithmetic/string/collection operation. Keep the conservative
-            // refresh for callbacks, host APIs, and unknown future builtins.
+            // refresh for callbacks and unknown builtins. File operations below
+            // still pass through the dispatcher for all capability checks.
             if !matches!(
                 name.as_str(),
                 "wrapping_add"
@@ -9078,6 +9085,42 @@ impl VM {
                     | "to_json"
                     | "regex_count"
                     | "parse_csv_rows"
+                    | "replace"
+                    | "to_lower"
+                    | "to_upper"
+                    | "index_of"
+                    | "regex_replace"
+                    | "regex_match"
+                    | "regex_find_all"
+                    | "regex_split"
+                    | "parse_yaml"
+                    | "json_schema_validate"
+                    | "to_yaml"
+                    | "escape_xml"
+                    | "render_markdown"
+                    | "render_listing_card"
+                    | "render_layout_native"
+                    | "is_array"
+                    | "is_dict"
+                    | "is_string"
+                    | "is_int"
+                    | "is_float"
+                    | "is_bool"
+                    | "path_join"
+                    | "basename"
+                    | "dirname"
+                    | "path_absolute"
+                    | "path_extension"
+                    | "path_exists"
+                    | "path_is_dir"
+                    | "path_is_file"
+                    | "path_is_symlink"
+                    | "list_dir"
+                    | "read_file"
+                    | "write_file"
+                    | "append_file"
+                    | "create_dir"
+                    | "delete_file"
                     | "__vm_for_iterable"
             ) {
                 self.interpreter.set_env(Arc::clone(&self.globals));
@@ -11465,6 +11508,36 @@ mod tests {
     }
 
     #[test]
+    fn publishing_calls_skip_snapshots_but_still_enforce_file_permissions() {
+        let mut vm = VM::new();
+        vm.set_capability_policy(RuntimeCapabilityPolicy::restricted());
+        let unrelated = Arc::new(vec![0_u8; 1024]);
+        vm.globals.lock().unwrap().define("unrelated".into(), Value::Bytes(unrelated.clone()));
+        let owners = Arc::strong_count(&unrelated);
+        let text = |s: &str| Value::Str(Arc::new(s.to_owned()));
+        for (name, args) in [
+            ("replace", vec![text("a"), text("a"), text("b")]),
+            ("regex_match", vec![text("abc"), text("^a")]),
+            ("parse_yaml", vec![text("title: notes")]),
+            ("json_schema_validate", vec![text("notes"), Value::Dict(Default::default())]),
+            ("render_markdown", vec![text("**notes**")]),
+        ] {
+            vm.call_native_function_vm(Value::NativeFunction(name.into()), args).unwrap();
+            assert_eq!(Arc::strong_count(&unrelated), owners, "{name}");
+        }
+        for name in ["read_file", "path_is_file", "path_join", "write_file", "append_file"] {
+            let mut args = vec![text("")];
+            if matches!(name, "write_file" | "append_file" | "path_join") {
+                args.push(text("data"));
+            }
+            let error =
+                vm.call_native_function_vm(Value::NativeFunction(name.into()), args).unwrap_err();
+            assert!(error.contains("Capability denied"), "{name}: {error}");
+            assert_eq!(Arc::strong_count(&unrelated), owners, "{name}");
+        }
+    }
+
+    #[test]
     fn nesting_checks_walk_shared_allocations_without_exponential_expansion() {
         let mut tree = Value::array(vec![Value::Int(0)]);
         for _ in 0..40 {
@@ -11693,6 +11766,24 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("Index out of bounds: 2"), "{error}");
+    }
+
+    #[test]
+    fn nested_dictionary_literals_keep_aliases_and_errors() {
+        let code = r#"
+            func read(row) {
+                mut saved := row["group"]["values"]
+                saved[0] += 7
+                try { row["group"]["missing"] } except e {
+                    return [saved[0], row["group"]["values"][0]]
+                }
+                return []
+            }
+            let row := {"group": {"values": [3]}}
+            return to_json([read(row), read(parse_json(to_json(row)))])
+        "#;
+        let result = run_vm_code_with_natives(code, &["to_json", "parse_json"]).unwrap();
+        assert!(matches!(result, Value::Str(text) if text.as_str() == "[[10,3],[10,3]]"));
     }
 
     #[test]
