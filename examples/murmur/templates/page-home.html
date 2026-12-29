@@ -1,0 +1,94 @@
+<header>
+    <a class="brand" href="#home"
+        ><img src="/assets/mark.svg" alt="" />{{title}}</a
+    >
+    <a class="contact" href="#contact">Get in touch <span>↗</span></a>
+</header>
+<main>
+    <section id="home">
+        <div class="sky">
+            <img fetchpriority="high" src="/assets/flight.webp" alt="" /><canvas
+                aria-hidden="true"
+            ></canvas>
+        </div>
+        <div class="intro">
+            <p>Many agents. One shared goal.</p>
+            <h1>THE SWARM<br />STUDIO</h1>
+            <p class="pitch">
+                We build AI agent swarms that work together on your most complex
+                workflows.
+            </p>
+            <a class="pill" href="#method">How it works <span>↓</span></a>
+        </div>
+        <nav aria-label="Workflow examples">
+            <a href="#research">Research</a
+            ><a href="#engineering">Engineering</a
+            ><a href="#operations">Operations</a>
+        </nav>
+    </section>
+    <section id="method" aria-label="How it works">
+        <div class="stage">
+            <canvas aria-hidden="true"></canvas>
+            <article>
+                <small>01 / Assign</small>
+                <h2>One goal.<br />Many specialists.</h2>
+                <p>
+                    A coordinator breaks your request into tasks and gives each
+                    agent just the tools and data it needs.
+                </p>
+            </article>
+            <article>
+                <small>02 / Collaborate</small>
+                <h2>Work happens<br />in parallel.</h2>
+                <p>
+                    Agents investigate different parts of the problem at once.
+                    They share evidence and flag conflicting results.
+                </p>
+            </article>
+            <article>
+                <small>03 / Review</small>
+                <h2>You make<br />the call.</h2>
+                <p>
+                    A reviewer checks the work against your criteria. You see
+                    the evidence and approve the next action.
+                </p>
+                <a href="#examples">See examples ↓</a>
+            </article>
+        </div>
+    </section>
+    <section id="examples">
+        <small>Workflow simulator</small>
+        <h2>Meet the swarms.</h2>
+        <div class="choices">
+            <button id="research" aria-pressed="true">Research</button
+            ><button id="engineering" aria-pressed="false">Engineering</button
+            ><button id="operations" aria-pressed="false">Operations</button>
+        </div>
+        <div class="demo">
+            <div>
+                <small>Sample brief</small>
+                <h3></h3>
+                <button class="pill" id="run">Run simulation ↗</button>
+            </div>
+            <ol aria-live="polite"></ol>
+        </div>
+    </section>
+    <section id="contact" class="end">
+        <small>Work with Murmur</small>
+        <h2>What should your<br />swarm <i>do?</i></h2>
+        <p>
+            Tell us where work gets stuck, which tools you use and what a good
+            result looks like.
+        </p>
+        <a
+            class="pill"
+            href="mailto:hello@robertdevore.com?subject=Murmur%20project%20inquiry"
+            >Start a project <span>↗</span></a
+        >
+        <footer>
+            <a href="mailto:hello@robertdevore.com">hello@robertdevore.com</a
+            ><a href="#home">Back to top ↑</a>
+        </footer>
+    </section>
+</main>
+<script type="module" src="/assets/site.js"></script>

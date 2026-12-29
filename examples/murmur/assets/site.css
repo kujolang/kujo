@@ -1,0 +1,458 @@
+@font-face {
+    font-family: Display;
+    src: url(anton.woff2);
+}
+@font-face {
+    font-family: DM;
+    src: url(dm.woff2);
+    font-weight: 100 900;
+}
+* {
+    box-sizing: border-box;
+}
+:root {
+    --pad: clamp(22px, 3.6vw, 90px);
+    --ink: #05070d;
+    --blue: #1947ef;
+    scroll-behavior: smooth;
+}
+body,
+h1,
+h2,
+h3,
+p {
+    margin: 0;
+}
+body {
+    background: var(--ink);
+    color: #fffef6;
+    font:
+        500 18px/1.4 DM,
+        sans-serif;
+    letter-spacing: -0.025em;
+}
+a,
+button {
+    color: inherit;
+    font: inherit;
+    text-decoration: none;
+    letter-spacing: inherit;
+    cursor: pointer;
+}
+button {
+    background: none;
+    border: none;
+    padding: 0;
+}
+header,
+footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: absolute;
+    inset: var(--pad) var(--pad) auto;
+    z-index: 3;
+}
+header {
+    top: clamp(22px, 3.7vh, 55px);
+}
+.brand {
+    font:
+        bold clamp(30px, 3.2vw, 66px)/1 Georgia,
+        serif;
+    letter-spacing: -0.065em;
+    display: flex;
+    align-items: center;
+    gap: 0.2em;
+}
+.brand img {
+    width: 1.07em;
+}
+.contact,
+.pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.3em;
+    font-size: 16px;
+    font-weight: 600;
+    border-radius: 99px;
+    transition: 0.3s;
+}
+.contact {
+    border: 1px solid #fff9;
+    padding: 0.53em 1.15em;
+    background: #1023a22e;
+}
+span {
+    font: 1.3em Arial;
+    transition: transform 0.3s;
+}
+.pill {
+    background: var(--ink);
+    color: white;
+    padding: 0.95em 1.55em;
+}
+.contact:hover,
+.pill:hover {
+    background: white;
+    color: var(--ink);
+}
+.pill:hover span,
+.contact:hover span {
+    transform: rotate(45deg);
+}
+#home,
+.end,
+.stage {
+    height: 100svh;
+    min-height: 590px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 var(--pad);
+}
+#home,
+.end {
+    background: var(--blue);
+    overflow: hidden;
+}
+.sky,
+.sky img,
+canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+.sky img {
+    object-fit: cover;
+    object-position: 90% 48%;
+}
+.intro {
+    position: relative;
+    margin-top: 7vh;
+    animation: rise 0.85s both;
+}
+@keyframes rise {
+    from {
+        opacity: 0;
+        transform: translateY(38px);
+    }
+}
+.intro > p:first-child {
+    font-size: clamp(19px, 1.8vw, 38px);
+}
+h1 {
+    font:
+        400 min(10.85vw, 17svh)/1.035 Display,
+        Impact,
+        sans-serif;
+    letter-spacing: -0.028em;
+    margin: 0.17em 0 0.22em -0.018em;
+}
+p.pitch,
+.end p,
+article p {
+    font-size: clamp(17px, 1.42vw, 28px);
+    max-width: 20em;
+    margin-bottom: 1.3em;
+}
+nav {
+    position: absolute;
+    right: var(--pad);
+    bottom: 7%;
+    display: grid;
+    justify-items: end;
+    gap: 5px;
+}
+nav a {
+    display: flex;
+    align-items: center;
+    padding: 0.35em 0;
+    gap: 12px;
+    font-size: clamp(15px, 1.2vw, 24px);
+    text-shadow: 0 1px 5px #041891;
+}
+nav a:after {
+    content: "";
+    border-radius: 20px;
+    width: 9px;
+    height: 9px;
+    background: #fffb;
+    transition: 0.4s;
+}
+nav:not(:hover) a:first-child:after,
+nav a:hover:after,
+nav a:focus-visible:after {
+    width: 32px;
+    background: white;
+}
+#method {
+    height: max(400svh, 2360px);
+}
+.stage {
+    position: sticky;
+    top: 0;
+    overflow: hidden;
+    background: radial-gradient(circle at 76% 50%, #142469, transparent 39%);
+}
+article {
+    position: absolute;
+    width: 48%;
+    opacity: 0;
+    pointer-events: none;
+}
+article:first-of-type {
+    opacity: 1;
+}
+article a {
+    border-bottom: 1px solid;
+}
+small {
+    font-size: 14px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    font-weight: 700;
+}
+h2 {
+    font-size: clamp(52px, 7.6vw, 180px);
+    letter-spacing: -0.075em;
+    line-height: 0.98;
+    font-weight: 500;
+    margin: 0.34em 0;
+}
+article h2 {
+    font-size: 6vw;
+}
+#examples {
+    padding: 10vh var(--pad);
+    background: #f6f5ee;
+    color: var(--ink);
+    min-height: 100svh;
+}
+.choices {
+    display: flex;
+    gap: 3vw;
+    border-bottom: 1px solid #0003;
+    margin: 6vh 0;
+}
+.choices button {
+    padding: 0 0 12px;
+    font-size: clamp(16px, 2vw, 36px);
+    scroll-margin-top: 35vh;
+}
+[aria-pressed="true"] {
+    color: var(--blue);
+    box-shadow: 0 2px;
+}
+.demo {
+    display: grid;
+    grid-template-columns: 45% 50%;
+    gap: 5%;
+}
+h3 {
+    font-weight: 500;
+    font-size: clamp(30px, 3.4vw, 82px);
+    letter-spacing: -0.055em;
+    line-height: 1.1;
+    margin: 0.6em 0 1em;
+}
+#run:hover {
+    background: var(--blue);
+    color: white;
+}
+ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+li {
+    border-top: 1px solid #0003;
+    padding: 1.2em 0;
+    transition: 0.35s;
+}
+li b {
+    display: block;
+    margin-bottom: 0.35em;
+}
+li.done {
+    color: #123aca;
+}
+li.done b:after {
+    content: " ✓";
+}
+.end {
+    background:
+        linear-gradient(90deg, #143ad5 22%, transparent),
+        url(flight.webp) right center/cover;
+}
+.end i {
+    font-family: Georgia;
+}
+footer {
+    inset: auto var(--pad) var(--pad);
+    font-size: 16px;
+}
+footer a:hover {
+    text-decoration: underline;
+}
+@media (max-aspect-ratio: 6/5) {
+    .sky img {
+        height: 78%;
+        mask-image: linear-gradient(black 62%, transparent);
+        object-position: 96% center;
+    }
+    .intro {
+        margin-top: auto;
+        margin-bottom: 6svh;
+    }
+    h1 {
+        font-size: min(15vw, 13svh);
+    }
+    nav {
+        bottom: 6svh;
+    }
+    .pitch {
+        width: 55%;
+    }
+}
+@media (max-width: 700px) {
+    header .contact,
+    .pill,
+    footer {
+        font-size: 14px;
+    }
+    .sky img {
+        height: 56%;
+        object-position: 98% center;
+        mask-image: linear-gradient(black 68%, transparent);
+    }
+    .sky:after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(#0c23a657, transparent 16%);
+    }
+    h1 {
+        font-size: min(16.9vw, 11svh);
+    }
+    .intro > p:first-child {
+        font-size: 16px;
+    }
+    p.pitch {
+        font-size: 15px;
+        width: 64%;
+        max-width: 17em;
+    }
+    nav a {
+        font-size: 13px;
+        gap: 6px;
+    }
+    nav a:after {
+        width: 6px;
+        height: 6px;
+    }
+    nav:not(:hover) a:first-child:after,
+    nav a:hover:after {
+        width: 16px;
+    }
+    .stage {
+        background: radial-gradient(
+            circle at 50% 27%,
+            #142469,
+            transparent 34%
+        );
+    }
+    article {
+        top: 51%;
+        width: 88%;
+    }
+    article h2 {
+        font-size: min(11vw, 7.6svh);
+    }
+    article p {
+        font-size: 16px;
+    }
+    .demo {
+        display: block;
+    }
+    ol {
+        margin-top: 2em;
+        font-size: 16px;
+    }
+    .choices {
+        justify-content: space-between;
+        margin: 4vh 0;
+    }
+    .choices button {
+        font-size: 4vw;
+    }
+    .end {
+        background:
+            linear-gradient(#1238df90, #1238df 82%),
+            url(flight.webp) 80% center/cover;
+    }
+}
+@media (prefers-reduced-motion: reduce), (max-height: 589px) {
+    :root {
+        scroll-behavior: auto;
+    }
+    * {
+        animation: none !important;
+        transition: none !important;
+    }
+    #method,
+    .stage {
+        height: auto;
+    }
+    .stage {
+        padding-block: 70px;
+        gap: 70px;
+    }
+    .stage canvas {
+        display: none;
+    }
+    article {
+        position: static;
+        opacity: 1;
+        pointer-events: auto;
+        width: 100%;
+    }
+    article h2 {
+        font-size: clamp(40px, 6vw, 90px);
+    }
+}
+article:not([inert]) {
+    pointer-events: auto;
+}
+@media (max-width: 700px) {
+    .brand {
+        font-size: clamp(23px, 7vw, 30px);
+    }
+    .contact {
+        gap: 0.6em;
+        white-space: nowrap;
+        padding: 0.48em 0.9em;
+    }
+    .sky img {
+        top: 5%;
+        height: 52%;
+        mask-image: linear-gradient(
+            transparent,
+            black 15%,
+            black 68%,
+            transparent
+        );
+    }
+}
+@media (min-width: 701px) and (max-aspect-ratio: 6/5) {
+    .sky img {
+        height: 66%;
+        mask-image: linear-gradient(black 50%, transparent 96%);
+    }
+    h1 {
+        font-size: min(13vw, 11svh);
+    }
+}
