@@ -7,6 +7,7 @@ use super::{
 };
 use std::sync::Arc;
 mod buckets;
+mod integer_branch;
 
 #[derive(Clone, Copy)]
 pub(crate) enum LocalOp {
@@ -15,16 +16,17 @@ pub(crate) enum LocalOp {
     Push(usize, usize, usize),
     Jump(usize),
     Bool(usize, usize),
-    LessConst(usize, i64, usize),
-    GreaterConst(usize, i64, usize),
+    CompareConst(usize, i64, Compare, usize),
+    Accumulate { dest: usize, array: usize, index: usize, offset: i64, subtract: bool, width: u8 },
     AddLocal(usize, usize),
     MulMod(usize, i64, i64),
     ModOffset(usize, usize, i64, usize),
     CopyCell(usize, usize, usize),
     WriteConst(usize, usize, i64),
     Compare(usize, usize, Compare, usize),
+    ArithmeticBranch(integer_branch::Branch),
     Update(usize, i64, bool),
-    SetInt(usize, i64),
+    SetInt(usize, i64, bool),
     Read(usize, usize, usize, bool),
     Write(usize, Index, usize),
     Test(usize, usize, i64, usize),
@@ -41,8 +43,36 @@ pub(crate) enum Index {
 #[derive(Clone, Copy)]
 pub(crate) enum Compare {
     Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
     Equal,
     Different,
+}
+
+impl Compare {
+    fn decode(op: &OpCode) -> Option<Self> {
+        Some(match op {
+            OpCode::LessThan => Self::Less,
+            OpCode::LessEqual => Self::LessEqual,
+            OpCode::GreaterThan => Self::Greater,
+            OpCode::GreaterEqual => Self::GreaterEqual,
+            OpCode::Equal => Self::Equal,
+            OpCode::NotEqual => Self::Different,
+            _ => return None,
+        })
+    }
+
+    fn test(self, a: i64, b: i64) -> bool {
+        match self {
+            Self::Less => a < b,
+            Self::LessEqual => a <= b,
+            Self::Greater => a > b,
+            Self::GreaterEqual => a >= b,
+            Self::Equal => a == b,
+            Self::Different => a != b,
+        }
+    }
 }
 
 pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
@@ -50,7 +80,9 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
     let code = &chunk.instructions;
     // Bound metadata on generated straight-line programs and very large chunks.
     if code.len() > 16384
-        || !code.iter().any(|op| matches!(op, IndexGetInPlace(_) | IndexSetInPlace(_) | ForNext(_)))
+        || !code.iter().any(|op| {
+            matches!(op, IndexGetInPlace(_) | IndexSetInPlace(_) | ForNext(_) | JumpBack(_))
+        })
     {
         return None;
     }
@@ -71,11 +103,30 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
             [LoadLocal(slot), JumpIfFalse(dest), Pop, ..] if pops(*dest) => {
                 LocalOp::Bool(*slot, *dest + 1)
             }
-            [LoadLocal(a), LoadConst(k), GreaterThan, JumpIfFalse(dest), Pop, ..]
-                if pops(*dest) =>
+            [LoadLocal(a), LoadLocal(i), IndexGetInPlace(array), op @ (Add | Sub), StoreLocal(dest), Pop, ..]
+                if a == dest =>
             {
-                let Constant::Int(rhs) = chunk.constants.get(*k)? else { return None };
-                LocalOp::GreaterConst(*a, *rhs, *dest + 1)
+                LocalOp::Accumulate {
+                    dest: *dest,
+                    array: *array,
+                    index: *i,
+                    offset: 0,
+                    subtract: matches!(op, Sub),
+                    width: 6,
+                }
+            }
+            [LoadLocal(a), LoadLocal(i), LoadConst(k), Sub, IndexGetInPlace(array), op @ (Add | Sub), StoreLocal(dest), Pop, ..]
+                if a == dest =>
+            {
+                let Constant::Int(offset) = chunk.constants.get(*k)? else { return None };
+                LocalOp::Accumulate {
+                    dest: *dest,
+                    array: *array,
+                    index: *i,
+                    offset: *offset,
+                    subtract: matches!(op, Sub),
+                    width: 8,
+                }
             }
             [LoadLocal(a), LoadLocal(b), Add, StoreLocal(dst), Pop, ..] if a == dst => {
                 LocalOp::AddLocal(*a, *b)
@@ -100,18 +151,12 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
                 let Constant::Int(v) = chunk.constants.get(*k)? else { return None };
                 LocalOp::WriteConst(*a, *i, *v)
             }
-            [LoadLocal(a), LoadConst(k), LessThan, JumpIfFalse(dest), Pop, ..] if pops(*dest) => {
+            [LoadLocal(a), LoadConst(k), op, JumpIfFalse(dest), Pop, ..] if pops(*dest) => {
                 let Constant::Int(rhs) = chunk.constants.get(*k)? else { return None };
-                LocalOp::LessConst(*a, *rhs, *dest + 1)
+                LocalOp::CompareConst(*a, *rhs, Compare::decode(op)?, *dest + 1)
             }
             [LoadLocal(a), LoadLocal(b), op, JumpIfFalse(dest), Pop, ..] if pops(*dest) => {
-                let cmp = match op {
-                    LessThan => Compare::Less,
-                    Equal => Compare::Equal,
-                    NotEqual => Compare::Different,
-                    _ => return None,
-                };
-                LocalOp::Compare(*a, *b, cmp, *dest + 1)
+                LocalOp::Compare(*a, *b, Compare::decode(op)?, *dest + 1)
             }
             [LoadLocal(slot), LoadConst(k), op @ (Add | Sub), StoreLocal(to), Pop, ..]
                 if slot == to =>
@@ -119,9 +164,13 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
                 let Constant::Int(rhs) = chunk.constants.get(*k)? else { return None };
                 LocalOp::Update(*slot, *rhs, matches!(op, Sub))
             }
-            [LoadConst(k), StoreLocal(dest), Pop, ..] => {
+            [LoadConst(k), op @ (StoreLocal(dest) | DefineLocal(dest)), Pop, ..] => {
                 let Constant::Int(v) = chunk.constants.get(*k)? else { return None };
-                LocalOp::SetInt(*dest, *v)
+                LocalOp::SetInt(*dest, *v, matches!(op, DefineLocal(_)))
+            }
+            [LoadConst(k), JumpIfFalse(no), Pop, ..] if pops(*no) => {
+                let Constant::Bool(value) = chunk.constants.get(*k)? else { return None };
+                LocalOp::Jump(if *value { pc + 3 } else { *no + 1 })
             }
             [LoadLocal(i), IndexGetInPlace(a), op @ (StoreLocal(dest) | DefineLocal(dest)), Pop, ..] => {
                 LocalOp::Read(*a, *i, *dest, matches!(op, DefineLocal(_)))
@@ -147,7 +196,7 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
             [LoadLocal(a), LoadLocal(i), ForNext(end), StoreLocal(dest), Pop, ..] => {
                 LocalOp::Next(*a, *i, *dest, *end)
             }
-            _ => return None,
+            _ => LocalOp::ArithmeticBranch(integer_branch::Branch::decode(chunk, pc)?),
         })
     };
     let ops: Vec<_> = (0..code.len()).map(|pc| decode_at(pc).unwrap_or(LocalOp::Stop)).collect();
@@ -317,12 +366,17 @@ impl VM {
                         no
                     }
                 }
-                GreaterConst(a, rhs, no) => {
-                    if int(frame, a)? > rhs {
-                        pc + 5
-                    } else {
-                        no
-                    }
+                Accumulate { dest, array, index, offset, subtract, width } => {
+                    // Read both operands before the store, even if dest is the index.
+                    // Leave negative indices, coercions and errors to ordinary dispatch.
+                    let lhs = int(frame, dest)?;
+                    let i = usize::try_from(int(frame, index)?.checked_sub(offset)?).ok()?;
+                    let Value::Array(items) = frame.local_slots.get(array)? else { return None };
+                    let Value::Int(rhs) = items.get(i)? else { return None };
+                    let result =
+                        if subtract { lhs.checked_sub(*rhs) } else { lhs.checked_add(*rhs) }?;
+                    put(frame, dest, result, false)?;
+                    pc + usize::from(width)
                 }
                 AddLocal(a, b) => {
                     let result = int(frame, a)?.checked_add(int(frame, b)?)?;
@@ -352,8 +406,8 @@ impl VM {
                     *frame.packed_mut(a)?.get_mut(index)? = u32::try_from(x).ok()?;
                     pc + 4
                 }
-                LessConst(a, rhs, no) => {
-                    if int(frame, a)? < rhs {
+                CompareConst(a, rhs, op, no) => {
+                    if op.test(int(frame, a)?, rhs) {
                         pc + 5
                     } else {
                         no
@@ -361,25 +415,24 @@ impl VM {
                 }
                 Compare(a, b, op, no) => {
                     let (a, b) = (int(frame, a)?, int(frame, b)?);
-                    let yes = match op {
-                        self::Compare::Less => a < b,
-                        self::Compare::Equal => a == b,
-                        self::Compare::Different => a != b,
-                    };
-                    if yes {
+                    if op.test(a, b) {
                         pc + 5
                     } else {
                         no
                     }
                 }
+                ArithmeticBranch(branch) => branch.next(frame)?,
                 Update(slot, rhs, sub) => {
                     let x = int(frame, slot)?;
                     let n = if sub { x.checked_sub(rhs) } else { x.checked_add(rhs) }?;
                     put(frame, slot, n, false)?;
                     pc + 5
                 }
-                SetInt(slot, x) => {
-                    put(frame, slot, x, false)?;
+                SetInt(slot, x, define) => {
+                    if define && frame.packed.get(slot).is_some() {
+                        return None;
+                    }
+                    put(frame, slot, x, define)?;
                     pc + 3
                 }
                 Read(a, i, to, define) => {
@@ -456,7 +509,24 @@ impl VM {
                     pc + 6
                 }
                 Next(a, i, to, end) => {
-                    let index = usize::try_from(int(frame, i)?).ok()?;
+                    let index = int(frame, i)?;
+                    // Slot-only CLI ranges store their signed cursor and exclusive end.
+                    if let Some(Value::Int(stop)) = frame.local_slots.get(a) {
+                        if !self.disposable_cli
+                            || self.chunk.name.is_some()
+                            || self.chunk.local_count == 0
+                        {
+                            return None;
+                        }
+                        self.ip = if index >= *stop {
+                            end
+                        } else {
+                            put(frame, to, index, false)?;
+                            pc + 5
+                        };
+                        continue;
+                    }
+                    let index = usize::try_from(index).ok()?;
                     let Value::Array(items) = frame.local_slots.get(a)? else { return None };
                     match items.get(index) {
                         None => end,
@@ -586,7 +656,7 @@ fn counted_stores(plan: &[LocalOp], pc: usize, frame: &mut CallFrame) -> Option<
         return None;
     }
     let limit = match ops[0] {
-        LessConst(slot, n, _) if slot == counter => n,
+        CompareConst(slot, n, self::Compare::Less, _) if slot == counter => n,
         Compare(slot, other, self::Compare::Less, _) if slot == counter && other != counter => {
             int(frame, other)?
         }
@@ -623,4 +693,54 @@ fn counted_stores(plan: &[LocalOp], pc: usize, frame: &mut CallFrame) -> Option<
     let Value::Int(n) = &mut frame.local_slots[counter] else { unreachable!() };
     *n = current;
     Some(())
+}
+
+#[test]
+fn indexed_accumulation_commits_only_checked_updates() {
+    use OpCode::*;
+    let mut chunk = BytecodeChunk::new();
+    chunk.params = vec!["sum".into(), "values".into(), "index".into()];
+    chunk.local_names = chunk.params.clone();
+    chunk.local_count = 3;
+    chunk.constants = vec![Constant::Int(1)];
+    chunk.instructions = vec![
+        LoadLocal(0),
+        LoadLocal(2),
+        IndexGetInPlace(1),
+        Add,
+        StoreLocal(0),
+        Pop,
+        LoadLocal(0),
+        LoadLocal(2),
+        LoadConst(0),
+        Sub,
+        IndexGetInPlace(1),
+        Sub,
+        StoreLocal(0),
+        Pop,
+        ReturnNone,
+    ];
+    let function = Value::BytecodeFunction {
+        chunk,
+        captured: Default::default(),
+        captured_binding_kinds: Default::default(),
+    };
+    let mut vm = VM::new();
+    let values = Value::array(vec![Value::Int(3), Value::Int(10), Value::Float(1.0)]);
+    vm.call_bytecode_function(function, vec![], vec![Value::Int(0), values, Value::Int(1)])
+        .unwrap();
+    for (index, start, total, pc) in [
+        (1, 0, 7, 14),
+        (0, 2, 5, 6), // Negative offset needs ordinary indexing.
+        (1, i64::MAX, i64::MAX, 0),
+        (2, 1, 1, 0), // Mixed numeric types.
+        (3, 0, 0, 0),
+    ] {
+        vm.ip = 0;
+        vm.call_frames[0].local_slots[0] = Value::Int(start);
+        vm.call_frames[0].local_slots[2] = Value::Int(index);
+        let _ = vm.run_local_ops();
+        assert_eq!(vm.ip, pc);
+        assert_eq!(int(&vm.call_frames[0], 0), Some(total));
+    }
 }

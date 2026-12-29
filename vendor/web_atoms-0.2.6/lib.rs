@@ -100,7 +100,33 @@ pub static C1_REPLACEMENTS: [Option<char>; 32] = [
 ];
 
 include!(concat!(env!("OUT_DIR"), "/named_entities.rs"));
+// Avoid one loader relocation per static HTML name. Materialize the
+// reference slice only for users of the local-name PHF, once per process.
+macro_rules! packed_local_set {
+    (static $set:ident: $ty:ty = ::string_cache::PhfStrSet {
+        key: $key:expr, disps: $disps:expr, atoms: &[$($name:literal),*], hashes: $hashes:expr
+    };) => {
+        static NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+            const PACKED: &str = concat!($($name, "\0",)*);
+            PACKED.split_terminator('\0').collect()
+        });
+        static $set: LazyLock<$ty> = LazyLock::new(|| ::string_cache::PhfStrSet {
+            key: $key, disps: $disps, atoms: &NAMES, hashes: $hashes,
+        });
+    }
+}
+
 include!(concat!(env!("OUT_DIR"), "/generated.rs"));
+
+#[test]
+fn local_name_table_round_trips_in_generated_order() {
+    use string_cache::StaticAtomSet;
+    let set = LocalNameStaticSet::get();
+    assert_eq!(set.atoms.len(), set.hashes.len());
+    for (index, &name) in set.atoms.iter().enumerate() {
+        assert_eq!(LocalName::from(name), LocalName::pack_static(index as u32));
+    }
+}
 
 #[cfg(test)]
 mod entities;

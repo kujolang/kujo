@@ -364,6 +364,18 @@ function launch(data) {
         ' ms. Kujo finished faster than Go on ' +
         wins +
         ' of 25 scripts.'
+    const total = (l) => sum(suite.map((t) => t.stats[l].wall))
+    $('suiteSummary').textContent =
+        'Sum of 25 median times · Prior Kujo ' +
+        fmt(total('before')) +
+        ' ms · Kujo ' +
+        fmt(total('kujo')) +
+        ' ms · Go ' +
+        fmt(total('go')) +
+        ' ms. Kujo improved on ' +
+        suite.filter((t) => t.stats.kujo.wall < t.stats.before.wall).length +
+        ' of 25 scripts.'
+    $('launchSamples').href = data.samples || 'launch.csv'
     const cases = {
         all: '25 scripts',
         ...Object.fromEntries(
@@ -423,7 +435,10 @@ function launch(data) {
             : 'Per process'
         bars(
             'launchPlot',
-            'launch-' + key + '-' + metric,
+            (data.samples ? 'launch-' + current + '-' : 'launch-') +
+                key +
+                '-' +
+                metric,
             cases[key] + ' / ' + units[metric],
             how +
                 ' · ' +
@@ -1139,7 +1154,29 @@ async function start() {
         $('status').textContent =
             'Current pair-counting trial and 25-script Kujo comparison · Historical six-language campaign below.'
     }
-    if (d.launch) launch(d.launch)
+    if (d.launch) {
+        const history = [
+            d.launch,
+            ...(d.launch_history || []).slice().reverse(),
+        ]
+        menu(
+            'campaign',
+            Object.fromEntries(
+                history.map((c, i) => [
+                    i,
+                    (i ? 'Earlier' : 'Latest') +
+                        ' · ' +
+                        c.previous.slice(0, 8) +
+                        ' → ' +
+                        c.revision.slice(0, 8),
+                ]),
+            ),
+        )
+        $('campaigns').hidden = history.length < 2
+        $('campaign').onchange = () =>
+            launch(history[Number($('campaign').value)])
+        launch(d.launch)
+    }
     document.body.dataset.ready = 'yes'
 }
 start().catch((e) => {

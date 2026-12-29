@@ -1203,6 +1203,26 @@ pub(super) fn read_text_value(path: &str) -> Value {
     }
 }
 
+// Keep decoder setup out of the general filesystem dispatch frame.
+#[cfg(feature = "runtime-image")]
+#[inline(never)]
+fn load_image(args: &[Value]) -> Value {
+    let [Value::Str(path)] = args else {
+        return Value::Error("load_image requires a string path argument".to_string());
+    };
+    match image::open(path.as_ref()) {
+        Ok(image_data) => {
+            let format = Path::new(path.as_ref())
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .unwrap_or("unknown")
+                .to_lowercase();
+            Value::Image { data: Arc::new(Mutex::new(image_data)), format }
+        }
+        Err(error) => Value::Error(format!("Cannot load image '{}': {}", path.as_ref(), error)),
+    }
+}
+
 pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Option<Value> {
     let result = match name {
         // Async file operations - return Promises for true concurrency
@@ -1710,33 +1730,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
         }
 
         #[cfg(feature = "runtime-image")]
-        "load_image" => {
-            if arg_values.len() != 1 {
-                return Some(Value::Error(
-                    "load_image requires a string path argument".to_string(),
-                ));
-            }
-
-            if let Some(Value::Str(path)) = arg_values.first() {
-                let loaded = image::open(path.as_ref());
-                match loaded {
-                    Ok(image_data) => {
-                        let format = Path::new(path.as_ref())
-                            .extension()
-                            .and_then(|extension| extension.to_str())
-                            .unwrap_or("unknown")
-                            .to_lowercase();
-
-                        Value::Image { data: Arc::new(Mutex::new(image_data)), format }
-                    }
-                    Err(error) => {
-                        Value::Error(format!("Cannot load image '{}': {}", path.as_ref(), error))
-                    }
-                }
-            } else {
-                Value::Error("load_image requires a string path argument".to_string())
-            }
-        }
+        "load_image" => load_image(arg_values),
 
         #[cfg(not(feature = "runtime-image"))]
         "load_image" => Value::Error(

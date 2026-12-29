@@ -193,6 +193,27 @@ class ReductionControls(unittest.TestCase):
             self.assertEqual(result, want, label)
             self.assertGreater(result, 0)
 
+    def test_launch_comparison_rejects_drift(self):
+        from center_reductions import compare_campaigns
+
+        original = dict(
+            task="t",
+            case="suite",
+            rounds=14,
+            source={"go": "a"},
+            input_sha256="x",
+            expected_sha256="y",
+        )
+        prior = dict(go_binaries={"t": "hash"}, trials=[original])
+        compare_campaigns(prior, dict(prior, trials=[dict(original, stats={})]))
+        for k in original:
+            with self.assertRaises(ValueError):
+                compare_campaigns(
+                    prior, dict(prior, trials=[dict(original, **{k: None})])
+                )
+        with self.assertRaises(ValueError):
+            compare_campaigns(prior, dict(prior, go_binaries={}))
+
     def test_launch_gate(self):
         from center_reductions import workloads, startup_regressed
         from six_prompts import LANG

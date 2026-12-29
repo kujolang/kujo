@@ -80,6 +80,18 @@ async function check() {
                 await page.locator('#launchPlotTable tbody tr').count(),
                 7,
             )
+            if ((await page.locator('#campaign option').count()) > 1) {
+                await page.selectOption('#campaign', '1')
+                assert.match(
+                    await page.locator('#launchSamples').getAttribute('href'),
+                    /^launch-[0-9a-f]{12}\.csv$/,
+                )
+                await page.selectOption('#campaign', '0')
+                assert.equal(
+                    await page.locator('#launchSamples').getAttribute('href'),
+                    'launch.csv',
+                )
+            }
             await draw('launchPlot', ['launchScope', 'launchMetric'])
         }
         const hasReductions = await page.locator('#reductions').isVisible()

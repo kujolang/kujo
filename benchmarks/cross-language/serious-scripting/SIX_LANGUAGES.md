@@ -427,3 +427,12 @@ Two warmups precede fourteen alternating, output-checked runs per executable.
 Both comparisons fail if the candidate takes over 10% longer in at least 12
 of 14 matched startup rounds. This is a noise-tolerant local alert, not a
 cross-machine target. Compare on an idle host with identical build settings.
+
+For subsequent `--launch` runs use the most recent measured full CLI as
+the baseline. The controller compares all source, input, oracle and prebuilt
+Go hashes and the schedule against that campaign before publication. It
+keeps earlier samples under revision-qualified CSV names and older reports
+in `launch_history`. The campaign selector loads those results with their
+own baseline and chart downloads. The graphics ZIP contains the latest
+runtime comparison plus the other Center panels. Do not compare absolute
+times across campaigns when matched timings are available.

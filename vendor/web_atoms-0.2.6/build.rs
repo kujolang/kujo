@@ -40,10 +40,17 @@ fn main() {
         local_names_atom.atom(&local_name);
         local_names_atom.atom(&local_name.to_ascii_lowercase());
     }
+    let mut local = Vec::new();
     local_names_atom
         .with_macro_doc("Takes a local name as a string and returns its key in the string cache.")
-        .write_to(&mut generated)
+        .write_to(&mut local)
         .unwrap();
+    // Preserve the generator's PHF ordering and constants. Only wrap its
+    // static declaration, leaving all atom indices and macros intact.
+    let local = String::from_utf8(local).unwrap();
+    let (prefix, rest) = local.split_once("static SET").expect("local name table");
+    let (set, suffix) = rest.split_once(';').expect("local name declaration");
+    write!(generated, "{prefix}packed_local_set! {{ static SET{set}; }}{suffix}").unwrap();
 
     // Create a string cache for namespace prefixes
     string_cache_codegen::AtomType::new("Prefix", "namespace_prefix!")

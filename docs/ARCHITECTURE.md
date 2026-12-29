@@ -422,3 +422,27 @@ A plain single script consumes its OS path directly. Options and invalid paths
 still use clap. The ordered builtin catalog is stored as one NUL-delimited
 string, while membership dispatch still uses literal matching. The safe VM
 allocates its bounded plan cache only for functions containing calls or loops.
+
+PDF and database dispatch only enter their out-of-line handlers for the
+corresponding native name prefixes, after the usual capability checks. Image
+decoding has its own call frame. The HTML local-name table materializes its
+ordered string references once on first use. These changes retain the
+single executable and all default features. They defer work within the
+process and do not unload statically linked libraries.
+
+### Private script loops
+
+The default CLI may use local slots for a closed script containing a
+top-level loop over a call. The compiler accepts only known expressions,
+lexical bindings and non-reentrant builtins. Scripts with visible captures,
+imports, unsupported constructs or shadowed bindings take the ordinary
+path. Root slots occupy a transient frame without a language-level call.
+The persisted bytecode cache, explicit VM mode, JIT, debugging and embedded
+compiler retain the existing top-level binding representation.
+
+A directly iterated, unshadowed integer range with unit step and validated
+length uses a signed cursor and exclusive end. Other range values keep their
+array semantics. The VM checks operand types, aliasing and arithmetic before
+committing fused updates. A failed guard resumes ordinary bytecode at the
+current operation, including the usual error path. Branch fusion never
+evaluates the skipped half of a logical expression.
