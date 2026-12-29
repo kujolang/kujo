@@ -1,6 +1,6 @@
 # Murmur
 
-[Live site](https://murmur-swarm-studio.devio-digital.workers.dev/)
+[Live site](https://murmur.robertdevore.com/)
 
 Build from this directory with Kujo 1.11.0 and a sibling checkout of
 [Kujo SSG](https://github.com/kujolang/ssg) (tested at 589605e).
