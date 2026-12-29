@@ -1,0 +1,63 @@
+// Only remove complete, syntactically valid non-error records. Escapes,
+// uncommon levels, short rows and malformed JSON reach the regular parser.
+let other := "(?:TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|CRITICAL|FATAL)"
+let field := "\"[^\"\\\\\\x00-\\x1f]*\""
+let json_skip := "(?m)^\\[ *" + field + ", *\"" + other + "\"(?:, *" + field + "){3} *\\] *\\r?\\n"
+let text_skip := "(?m)^[^ \\t\\r\\n]+ " + other + "(?: [^ \\t\\r\\n]+){3}[^\\r\\n]*\\r?\\n"
+let pattern := parse_json(read_file("config.json"))["pattern"]
+mut counts := {}
+mut n := 0
+mut bad := 0
+for name in sort(list_dir("logs")) {
+    let body := read_file("logs/" + name)
+    n += regex_count(body,"\n")
+    if body != "" && !ends_with(body,"\n") { n += 1 }
+    let structured := ends_with(name,".jsonl")
+    mut skip := text_skip
+    if structured { skip = json_skip }
+    mut hits := []
+    for line in lines(regex_replace(body,skip,"")) {
+        mut row := []
+        if structured {
+            try { row = parse_json(line) } except err { bad += 1 continue }
+        } else {
+            row = split(trim(line)," ")
+        }
+        if !is_array(row) || len(row) < 5 {
+            bad += 1
+            continue
+        }
+        if row[1] == "ERROR" && regex_match(row[4],pattern) {
+            mut category := row[4]
+            if structured { category = split(category," ")[0] }
+            hits = push(hits,{"ip":"ip:"+row[2],"status":"status:"+row[3],
+                "minute":"minute:"+substring(row[0],11,16),"category":category})
+        }
+    }
+    // Count in native batches. Merge only distinct keys for each shard.
+    for label in ["ip","status","minute","category"] {
+        let frequencies := count_by(hits,label)
+        for key in keys(frequencies) {
+            counts[key] = get(counts,key,0) + frequencies[key]
+        }
+    }
+}
+if bad > 0 { counts["bad"] = get(counts,"bad",0) + bad }
+mut top := []
+mut report := ""
+let labels := sort(keys(counts))
+while len(top) < 5 {
+    mut best := ""
+    mut high := 0
+    for label in labels {
+        if starts_with(label,"ip:") && counts[label] > high && !contains(top,label) {
+            best = label
+            high = counts[label]
+        }
+    }
+    if best == "" { break }
+    top = push(top,best)
+    report += best + " " + to_string(high) + "\n"
+}
+write_file("report.txt",report)
+print(to_json({"counts":counts,"top":top,"lines":n}))

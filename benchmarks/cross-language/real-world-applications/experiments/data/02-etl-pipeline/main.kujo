@@ -1,0 +1,88 @@
+// Bind entire batches. SQLite performs the indexed catalog joins and routes
+// each row to sales or rejects in the same transaction as the final output.
+let catalog := parse_json(read_file("catalog.json"))
+let db := db_connect("sqlite", "sales.db")
+db_execute(db, "begin", [])
+db_execute(db, "create table sales(id integer primary key,name text not null,day text,cents integer not null check(typeof(cents)='integer'))", [])
+db_execute(db, "create table rejects(pos integer primary key,reason text)", [])
+
+db_execute(db, "create temp table customers(id text primary key,name text) without rowid", [])
+db_execute(db, "create temp table products(id text primary key,price integer) without rowid", [])
+for id in keys(catalog["customers"]) {
+    db_execute(db, "insert into customers values(?,?)", [id,catalog["customers"][id]])
+}
+for id in keys(catalog["products"]) {
+    db_execute(db, "insert into products values(?,?)", [id,catalog["products"][id]])
+}
+
+db_execute(db, join([
+    "create temp table orders(",
+    "seq integer primary key autoincrement,id,customer,product,units,stamp,status,",
+    "valid integer as (typeof(units)='text' and units<>'' and units not glob '*[^0-9]*') stored)"
+], " "), [])
+db_execute(db, join([
+    "create temp trigger invalid after insert on orders when not new.valid begin",
+    "insert into rejects values(new.seq-1,'invalid'); end"
+], " "), [])
+db_execute(db, join([
+    "create temp trigger paid after insert on orders when new.valid and new.status='paid' begin",
+    "insert into sales values(new.id,",
+    "(select name from customers where id=new.customer),",
+    "replace(substr(new.stamp,1,10),'/','-'),",
+    "new.units*(select price from products where id=new.product)) on conflict(id) do nothing;",
+    "insert into rejects select new.seq-1,'duplicate' where changes()=0; end"
+], " "), [])
+
+func ingest(db, rows) {
+    // 128 x 6 fits SQLite builds with a 999-variable limit.
+    for batch in batches(rows,128) {
+        mut pending := batch
+        mut i := 0
+        for row in batch {
+            if len(row) != 6 { pending[i] = ["","","","","",""] }
+            i += 1
+        }
+        let sql := "insert into orders(id,customer,product,units,stamp,status) values "
+        db_execute(db,sql + repeat("(?,?,?,?,?,?),",len(batch)-1) + "(?,?,?,?,?,?)",flatten(pending))
+    }
+    // AUTOINCREMENT keeps the zero-based reject offsets stable across pages.
+    db_execute(db,"delete from orders",[])
+}
+
+mut pages := []
+for fmt in ["csv","jsonl"] {
+    mut offset := 0
+    loop {
+        let batch := read_records("orders."+fmt,fmt,offset,1024,1048576)
+        if catalog["mode"] == "memory" {
+            pages = push(pages,batch["rows"])
+        } else {
+            ingest(db,batch["rows"])
+        }
+        if batch["eof"] { break }
+        offset = batch["offset"]
+    }
+}
+for rows in pages { ingest(db,rows) }
+db_execute(db,"commit",[])
+
+let header := "cents,day,id,name\n"
+write_file("sales.csv",header)
+mut last := -1
+loop {
+    let rows := db_query(db,"select cents,day,id,name from sales where id>? order by id limit 1024",[last])
+    if len(rows) == 0 { break }
+    let csv := to_csv(rows)
+    append_file("sales.csv",substring(csv,len(header),len(csv)))
+    last = rows[len(rows)-1]["id"]
+}
+mut totals := {}
+for row in db_query(db,"select name,sum(cents) as total from sales group by name",[]) {
+    totals[row["name"]] = row["total"]
+}
+let loaded := db_query(db,"select count(*) as n from sales",[])[0]["n"]
+let rejected := db_query(db,"select count(*) as n from rejects",[])[0]["n"]
+db_close(db)
+let summary := to_json({"loaded":loaded,"rejected":rejected,"totals":totals})
+write_file("summary.json",summary)
+print(summary)
