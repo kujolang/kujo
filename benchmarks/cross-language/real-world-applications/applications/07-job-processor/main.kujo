@@ -1,0 +1,70 @@
+func execute_job(id,payload) {
+    let data := parse_json(payload)
+    let mode := id % 5
+    if mode == 0 { return to_json({"sku":data["name"]}) }
+    if mode == 1 { return sha256(read_file("invoice.txt")) }
+    if mode == 2 { return to_string(data["a"] + data["b"]) }
+    if mode == 3 { return data["name"] + ": " + to_string(data["a"] * data["b"]) }
+    sleep(1)
+    return data["name"]
+}
+
+let db := db_connect("sqlite","jobs.db")
+db_query(db,"PRAGMA busy_timeout=30000")
+db_execute(db,"PRAGMA synchronous=FULL")
+let arg := args()[0]
+if arg == "submit" {
+    db_begin_immediate(db)
+    db_execute(db,"INSERT OR IGNORE INTO jobs(id,payload,priority,due) SELECT id,payload,id%7,id%4 FROM inbox")
+    db_execute(db,"UPDATE jobs SET state='cancelled' WHERE id%101=0 AND state='queued'")
+    db_commit(db)
+    print(to_json(db_query(db,"SELECT count(*) AS submitted FROM jobs")[0]))
+} else if arg == "recover" {
+    db_begin_immediate(db)
+    let count := db_execute(db,"UPDATE jobs SET state='queued',owner=NULL WHERE state='running'")
+    db_execute(db,"UPDATE workers SET stopped=1")
+    db_commit(db)
+    print(to_json({"recovered":count}))
+} else {
+    db_execute(db,"INSERT INTO workers(name) VALUES(?)",[arg])
+    mut done := 0
+    mut tick := 0
+    loop {
+        db_begin_immediate(db)
+        let batch := db_query(db,"UPDATE jobs SET state='running',owner=? WHERE id IN (SELECT id FROM jobs WHERE state='queued' AND due<=? ORDER BY priority DESC,id LIMIT 32) RETURNING id,payload,attempts",[arg,tick])
+        db_commit(db)
+        if arg == "interrupt" {
+            print(to_json({"claimed":len(batch)}))
+            exit(0)
+        }
+        tick += 1
+        if len(batch) == 0 {
+            if db_query(db,"SELECT count(*) AS n FROM jobs WHERE state='queued'")[0]["n"] == 0 { break }
+            continue
+        }
+        mut updates := []
+        for row in batch {
+            let id := row["id"]
+            let attempt := row["attempts"]+1
+            mut state := "complete"
+            mut output := ""
+            if id % 17 == 0 || (id % 11 == 0 && attempt == 1) {
+                state = "queued"
+                if attempt >= 3 { state = "dead" }
+            } else {
+                output = execute_job(id,row["payload"])
+            }
+            updates = push(updates,[state,output,tick+1,id,arg])
+        }
+        db_begin_immediate(db)
+        for update in updates {
+            db_execute(db,"UPDATE jobs SET state=?,output=?,due=?,attempts=attempts+1 WHERE id=? AND owner=? AND state='running'",update)
+            done += 1
+        }
+        db_execute(db,"UPDATE workers SET progress=? WHERE name=?",[done,arg])
+        db_commit(db)
+    }
+    db_execute(db,"UPDATE workers SET stopped=1 WHERE name=?",[arg])
+    print(to_json({"attempts":done}))
+}
+db_close(db)
