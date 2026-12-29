@@ -20,6 +20,7 @@ def source_stats(cfg, language):
         for p in app.glob("*" + ext)
         if not p.name.startswith("test_")
         and p.name != "case.py"
+        and not (extra and p.name == "main.py" and cfg["app"][:2] in ("02", "04"))
         and (extra or p.name != "ecosystem.py")
     ]
     texts = [p.read_text() for p in files]
@@ -30,7 +31,7 @@ def source_stats(cfg, language):
         nonblank=sum(bool(line.strip()) for line in lines),
         bytes=sum(len(t.encode()) for t in texts),
         tokens=sum(len(re.findall(r"\w+|[^\s\w]", t)) for t in texts),
-        dependencies=extra,
+        dependencies=extra * (2 if cfg["app"].startswith("01") else 1),
     )
 
 
@@ -63,6 +64,7 @@ def regression(before, after):
         "sources",
         "app",
         "track",
+        "profile",
         "n",
         "c",
         "seconds",
@@ -123,7 +125,16 @@ def export(files):
         shutil.copyfile(path, WEB / raw)
         fields = {
             k: cfg[k]
-            for k in ("app", "n", "c", "seconds", "track", "rounds", "warmups")
+            for k in (
+                "app",
+                "n",
+                "c",
+                "seconds",
+                "track",
+                "profile",
+                "rounds",
+                "warmups",
+            )
         }
         fields.update(
             raw=raw,

@@ -23,10 +23,11 @@ def prepare(path, n, c):
 
 def validate(path, n, c, result):
     counts = Counter()
+    pattern=json.loads((path/"config.json").read_text())["pattern"]
     for i in range(n//500):
         if i % 101 == 0:
             counts["bad"] += 1
-        elif not i % 3:
+        elif not i % 3 and pattern!="missing" and (pattern!="denied" or i%5==0):
             counts["ip:192.0.2." + str(i%23)] += 1
             counts["status:" + ["200", "403", "503", "200", "403"][i%5]] += 1
             counts[f"minute:13:{i%60:02}"] += 1

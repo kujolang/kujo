@@ -13,7 +13,7 @@ const labels = {
     files:"Source files", lines:"Source lines", bytes:"Source bytes", tokens:"Source tokens",
     dependencies:"Dependencies"
 };
-const filters = {app:"Application", track:"Track", language:"Language", revision:"Revision",
+const filters = {app:"Application", profile:"Profile", track:"Track", language:"Language", revision:"Revision",
     python:"Python", os:"OS", arch:"Architecture", n:"Input size", c:"Concurrency",
     seconds:"Window · s", date:"Date"};
 const fmt = n => Number.isFinite(n) ? n.toLocaleString("en-US",{maximumSignificantDigits:4}) : "—";
@@ -31,7 +31,7 @@ function pair(rows,key) {
     const ratio = b && Number.isFinite(x) && Number.isFinite(y) && y>0 ? fmt(x/y)+"× K/P" : "—";
     const max = Math.max(0,...rows.map(r=>value(r,key)).filter(Number.isFinite));
     const env = [a.kujo || "Kujo VM", "Python "+a.python.split(" ")[0], a.os, a.arch].join(" · ");
-    const meta = "n "+a.n+"  ·  c "+a.c+(a.seconds?"  ·  "+a.seconds+" s window":"")+"  ·  "+a.rounds+" run"+(a.rounds===1?"":"s")+"  ·  track "+a.track;
+    const meta = a.profile+" · n "+a.n+"  ·  c "+a.c+(a.seconds?"  ·  "+a.seconds+" s window":"")+"  ·  "+a.rounds+" run"+(a.rounds===1?"":"s")+"  ·  track "+a.track;
     return {ratio,max,env,meta};
 }
 function control(key,title,options,primary) {

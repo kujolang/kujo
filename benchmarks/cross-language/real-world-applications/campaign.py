@@ -85,6 +85,10 @@ def env_info(binpath):
         executables={
             str(p).replace(str(Path.home()), "~"): sha(p) for p in [binpath, python]
         },
+        executable_bytes={
+            str(p).replace(str(Path.home()), "~"): p.stat().st_size
+            for p in [binpath, python]
+        },
         runtime_source=digest(canonical(tree(ROOT / "src"))),
         lock=sha(ROOT / "Cargo.lock"),
         controller=sha(Path(__file__)),
@@ -169,7 +173,7 @@ def load_case(folder):
     return case
 
 
-def trial(case, path, n, c, cmd, seconds):
+def trial(case, path, n, c, cmd, seconds, profile="default"):
     stats = []
 
     def measure(command, driver=None):
@@ -177,10 +181,20 @@ def trial(case, path, n, c, cmd, seconds):
         stats.append(usage)
         return obj
 
+    if profile == "rescan":
+        initial = measure(cmd)
+        case.validate(path, n, c, initial)
+        cache_ms = (stats[0]["end"] - stats[0]["start"]) / 1e6
+        stats.clear()
     result = (
         case.run(path, n, c, cmd, measure) if hasattr(case, "run") else measure(cmd)
     )
-    case.validate(path, n, c, result)
+    if profile == "rescan":
+        if result["hits"] != n:
+            raise ValueError("stale cache")
+        case.validate(path, n, c, dict(result, hits=0))
+    else:
+        case.validate(path, n, c, result)
     wall = (max(s["end"] for s in stats) - min(s["start"] for s in stats)) / 1e6
     metrics = {
         k: sum(s[k] for s in stats) for k in ("user_ms", "system_ms", "reads", "writes")
@@ -198,12 +212,29 @@ def trial(case, path, n, c, cmd, seconds):
         metrics.update(
             {k + "_ms": v / 1e6 for k, v in json.loads(phases.read_text()).items()}
         )
+    if profile == "rescan":
+        metrics["fill_ms"] = cache_ms
+    if (path / "cache.json").is_file():
+        metrics["cache_bytes"] = (path / "cache.json").stat().st_size
+    if (path / "index0.json").is_file():
+        metrics["index_bytes"] = sum(f.stat().st_size for f in path.glob("index*.json"))
     metrics["units_s"] = metrics.get("rps", n * 1000 / wall)
     metrics["cpu_pct"] = metrics["cpu_ms"] * 100 / wall
     metrics["disk_bytes"] = sum(
         p.stat().st_size for p in path.rglob("*") if not p.is_symlink() and p.is_file()
     )
+    contract = result
+    if isinstance(result, dict):
+        contract = {
+            k: v for k, v in result.items() if k not in ("metrics", "intervals")
+        }
+    elif (path / "index0.json").exists():
+        contract = [
+            dict(answer, hits=[hit["ref"] for hit in answer["hits"]])
+            for answer in result
+        ]
     return dict(
+        expected_hash=digest(canonical(contract)),
         intervals=result.get("intervals", []) if isinstance(result, dict) else [],
         metrics=metrics,
         result_hash=digest(canonical(result)),
@@ -240,6 +271,8 @@ def verify(doc, complete=True):
         complete and len(rows) != len(expected)
     ):
         raise ValueError("missing, unordered or duplicate sample")
+    if len({row["expected_hash"] for row in rows}) > 1:
+        raise ValueError("validated contracts disagree")
     for s in rows:
         if (
             s["ok"] is not True
@@ -269,16 +302,38 @@ def run(args, folder, case, n, c, env):
         c=c,
         seconds=args.seconds,
         track=args.track,
+        profile=args.profile,
         environment=env,
         sources=tree(folder),
         rounds=args.rounds,
         warmups=args.warmups,
     )
-    dest = args.out / f"{folder.name}-{n}-{c}-{args.track}-{args.seconds}.json"
+    dest = (
+        args.out
+        / f"{folder.name}-{n}-{c}-{args.track}-{args.seconds}-{args.profile}.json"
+    )
     with tempfile.TemporaryDirectory() as td:
         base = Path(td).resolve() / "fixture"
         base.mkdir()
-        case.prepare(base, n, c)
+        if args.profile.startswith("dim"):
+            case.prepare(base, n, c, int(args.profile[3:]))
+        else:
+            case.prepare(base, n, c)
+        if args.profile == "memory":
+            cat = base / "catalog.json"
+            save(cat, dict(json.loads(cat.read_text()), mode="memory"))
+        if args.profile in ("sparse", "none", "dense"):
+            save(
+                base / "config.json",
+                dict(
+                    pattern=dict(sparse="denied", none="missing", dense=".*")[
+                        args.profile
+                    ]
+                ),
+            )
+        if folder.name.startswith("01"):
+            (base / "profile").write_text(args.profile)
+
         cfg["inputs"] = tree(base)
         cfg["oracle"] = digest(canonical([cfg["inputs"], cfg["sources"]["case.py"]]))
         if args.mode == "generate":
@@ -315,7 +370,17 @@ def run(args, folder, case, n, c, env):
                     with tempfile.TemporaryDirectory(dir=td) as trialdir:
                         path = Path(trialdir).resolve()
                         shutil.copytree(base, path, dirs_exist_ok=True, symlinks=True)
-                        row.update(trial(case, path, n, c, cmd, args.seconds))
+                        row.update(
+                            trial(case, path, n, c, cmd, args.seconds, args.profile)
+                        )
+                        for name, value in cfg["inputs"].items():
+                            f = path / name
+                            if f.suffix == ".db":
+                                continue
+                            if (
+                                ("link:" + os.readlink(f)) if f.is_symlink() else sha(f)
+                            ) != value:
+                                raise ValueError("input changed " + name)
                         row["ok"] = True
                 except Exception as exc:
                     row["error"] = str(exc)[:500]
@@ -349,7 +414,7 @@ def main():
             "report",
         ],
     )
-    p.add_argument("--out", type=Path, default=HERE / "output")
+    p.add_argument("--out", type=Path, default=HERE / "output/trials")
     p.add_argument(
         "--kujo", type=lambda s: Path(s).resolve(), default=ROOT / "target/release/kujo"
     )
@@ -357,6 +422,7 @@ def main():
     p.add_argument("--tier", type=int, choices=range(3), default=0)
     p.add_argument("--n", type=int)
     p.add_argument("--clients", default="1")
+    p.add_argument("--profile", default="default")
     p.add_argument("--seconds", type=int, default=0)
     p.add_argument("--track", choices=["A", "B"], default="A")
     p.add_argument("--rounds", type=int, default=15)
@@ -365,8 +431,19 @@ def main():
     args = p.parse_args()
     if not __debug__:
         p.error("validation requires assertions")
+    options = {
+        "01": ["read", "write", "pagination", "aggregation"],
+        "02": ["memory"],
+        "03": ["rescan"],
+        "05": ["dim384", "dim768", "dim1536"],
+        "08": ["sparse", "dense", "none"],
+    }
+    if args.profile != "default" and args.profile not in options.get(args.apps, []):
+        p.error("profile unsupported for selection")
     if args.seconds and args.apps != "10":
         p.error("use --apps 10 for duration trials")
+    if args.seconds < 0 or args.seconds > 86400:
+        p.error("invalid duration")
     if args.mode == "smoke":
         args.rounds, args.warmups = 1, 0
     if args.mode in ("verify", "report"):
@@ -395,11 +472,23 @@ def main():
         for d in sorted(APPS.glob("[0-9][0-9]-*"))
         if args.apps == "all" or d.name[:2] in args.apps.split(",")
     ]
+    if args.n is not None and args.n <= 0:
+        p.error("invalid size")
     if not folders or args.rounds < 1 or args.warmups < 0:
         p.error("invalid selection")
     for folder in folders:
-        if args.track == "B" and not (folder / "ecosystem.py").exists():
-            p.error("no ecosystem variant")
+        if args.track == "B":
+            import importlib.metadata
+
+            if not (folder / "ecosystem.py").exists():
+                p.error("no ecosystem variant")
+            for line in (folder / "requirements.txt").read_text().splitlines():
+                pin, _, marker = line.partition(";")
+                if marker and (("==" in marker) != (sys.version_info[:2] == (3, 10))):
+                    continue
+                dist, version = pin.strip().split("==")
+                if importlib.metadata.version(dist) != version:
+                    p.error("package mismatch: " + dist)
         case = load_case(folder)
         for n in (
             case.sizes if args.mode == "scale" else [args.n or case.sizes[args.tier]]

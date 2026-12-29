@@ -90,6 +90,15 @@ def run(path, n, c, command, measure):
         ("PUT", "/stock/1", {"qty": 71}, 200, {"changed": 1}),
         ("DELETE", "/stock/2", None, 200, {"changed": 1})]
 
+    profile=(path/"profile").read_text() if (path/"profile").exists() else "default"
+    # Keep the same 16 distinct creates in every profile. Write pressure
+    # comes from independent updates to records already in the fixture.
+    if profile=="read":calls=calls[:24]*2
+    if profile=="pagination":calls=[calls[-1]]*48
+    if profile=="aggregation":calls=[calls[-2]]*48
+    if profile=="write":
+        calls=[("PUT",f"/stock/{i}",{"qty":71},200,{"changed":1}) for i in range(3,51)]
+
     def driver(proc):
         startup = ready(proc, request)
         with ThreadPoolExecutor(c) as pool:
@@ -114,7 +123,7 @@ def validate(path, n, c, result):
             if i == 2:
                 continue
             expected = row(i)
-            if i == 1:
+            if i == 1 or (3<=i<=50 and (path/"profile").exists() and (path/"profile").read_text()=="write"):
                 expected["qty"] = 71
             if next(rows) != tuple(expected.values()):
                 raise ValueError(i)

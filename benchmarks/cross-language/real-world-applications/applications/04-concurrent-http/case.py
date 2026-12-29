@@ -1,4 +1,5 @@
 import json
+import math
 import threading
 import time
 from collections import Counter
@@ -16,6 +17,7 @@ class Fixture(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        started=time.monotonic()
         item, page, attempt = key = tuple(map(int, self.path[1:].split("/")))
         mode = item % 20
         with self.server.lock:
@@ -43,6 +45,7 @@ class Fixture(BaseHTTPRequestHandler):
         finally:
             with self.server.lock:
                 self.server.active -= 1
+                self.server.times.append(1000*(time.monotonic()-started))
 
 
 class Server(ThreadingHTTPServer):
@@ -53,6 +56,7 @@ class Server(ThreadingHTTPServer):
 def run(path, n, c, command, measure):
     with Server(("127.0.0.1", 0), Fixture) as server:
         server.lock, server.seen = threading.Lock(), Counter()
+        server.times=[]
         server.peak = server.active = 0
         (path / "port").write_text(str(server.server_port))
         thread = threading.Thread(target=server.serve_forever, args=(.01,))
@@ -68,6 +72,8 @@ def run(path, n, c, command, measure):
     if server.seen != expected or server.active:
         raise ValueError((server.seen-expected, expected-server.seen))
     result["metrics"] = dict(requests=len(expected), peak_handlers=server.peak, successes=n-result["failed"])
+    for q in (50,90,95,99):
+        result["metrics"][f"fixture_p{q}_ms"]=sorted(server.times)[math.ceil(q*len(server.times)/100)-1]
     return result
 
 

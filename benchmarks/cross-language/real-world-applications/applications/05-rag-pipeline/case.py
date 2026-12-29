@@ -44,7 +44,7 @@ def validate(path, n, c, result):
             raw = doc["embeddings"][j % 2]
             norm = math.hypot(*raw)
             if len(row["v"]) != len(raw) or any(
-                    not math.isclose(x/norm, y, abs_tol=1e-12) for x, y in zip(raw, row["v"])):
+                    not math.isclose(x/norm, y, rel_tol=0, abs_tol=1e-12) for x, y in zip(raw, row["v"])):
                 raise ValueError("normalization")
             for i, query in enumerate(request["queries"]):
                 if doc["tenant"] == query["tenant"]:
@@ -59,7 +59,7 @@ def validate(path, n, c, result):
             raise ValueError("missing retrievals")
         context, citations = [], []
         for (score, ref, chunk), hit in zip(best, answer["hits"]):
-            if hit["ref"] != ref or not math.isclose(score, hit["score"], abs_tol=1e-10):
+            if hit["ref"] != ref or not math.isclose(score, hit["score"], rel_tol=0, abs_tol=1e-10):
                 raise ValueError("ranking")
         for _, ref, chunk in best:
             if sum((len(t)+3)//4 for t in context+[chunk]) <= request["budget"]:

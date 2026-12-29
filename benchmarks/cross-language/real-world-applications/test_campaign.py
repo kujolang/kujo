@@ -19,6 +19,7 @@ class Controller(unittest.TestCase):
             sources={"case.py": "a"},
             app="validation",
             track="A",
+            profile="default",
             n=1,
             c=1,
             seconds=0,
@@ -31,6 +32,7 @@ class Controller(unittest.TestCase):
                     round=i // 2,
                     ok=True,
                     metrics=dict(wall_ms=1, rss_mib=1, cpu_ms=0.5),
+                    expected_hash="0" * 64,
                     result_hash="0" * 64,
                     processes=[{}],
                 )
