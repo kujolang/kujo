@@ -36,7 +36,7 @@ def build(name):
     dest = OUT / name
     # An interrupted build can seed the dependency cache, never a fresh timing.
     resume = (dest / "target").is_dir()
-    required = 3 if resume else 4.5
+    required = 4 if resume else 5.25
     for _ in range(120):
         if shutil.disk_usage(ROOT).free >= required * GIB:
             break
@@ -56,7 +56,7 @@ def build(name):
     source = run("git", "rev-parse", "HEAD")
     paths = ["Cargo.toml", "Cargo.lock", "src", "build.rs", "vendor"]
     run("git", "diff", "--exit-code", source, "--", *paths)
-    cmd = ["cargo", "build", "--release", "--locked", "--bin", "kujo", "--timings"]
+    cmd = ["cargo", "build", "--release", "--locked", "--bin", "kujo", "--jobs", "4", "--timings"]
     info = dict(profile=name, revision=source, rust=run("rustc", "-Vv"), cargo=run("cargo", "-V"),
                 lock=digest(ROOT / "Cargo.lock"), manifest=digest(ROOT / "Cargo.toml"),
                 host=run("sysctl", "machdep.cpu.brand_string", "hw.memsize", "hw.physicalcpu", "hw.logicalcpu"),
@@ -80,10 +80,10 @@ def build(name):
             try:
                 while proc.poll() is None:
                     try:
-                        proc.wait(timeout=15)
+                        proc.wait(timeout=5)
                     except subprocess.TimeoutExpired:
                         trace.append(sample())
-                        if trace[-1]["free"] < 2.3 * GIB:
+                        if trace[-1]["free"] < 3 * GIB:
                             raise RuntimeError("Disk reserve reached")
                 elapsed = time.monotonic() - start
                 if proc.returncode:

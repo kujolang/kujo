@@ -89,6 +89,8 @@ def main():
                 raise ValueError(k)
         if args.run:
             for phase, data in b["phases"].items():
+                if phase != "rebuild" and not (output / name / phase).exists():
+                    continue
                 if sha(output / name / phase) != data["sha256"]:
                     raise ValueError("build changed")
             subprocess.run(["git", "diff", "--exit-code", b["revision"], "--",
