@@ -21,3 +21,14 @@ open a pre-addressed email draft.
 
 After rebuilding, publish the generated assets from this directory with
 `npx wrangler deploy` using the intended Cloudflare account.
+
+The opening zoom, illuminated circle, rotating role names, particle
+formations, portrait cards and sunset reveal follow scroll position in
+both directions. Check the sequence on a phone and a desktop. With reduced
+motion or a viewport under 590px tall, the chapters stack and the
+scroll-driven effects switch off. Restart the preview server after
+rebuilding if the output directory was replaced.
+
+The three portraits share one WebP and illustrate the sample workflows.
+The SVG sprite contains outline icons from [Tabler Icons](https://tabler.io/icons)
+3.64.0 under the [MIT license](assets/tabler-license.txt).
