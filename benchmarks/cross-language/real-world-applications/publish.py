@@ -108,6 +108,28 @@ def export(files):
     )
     for f in HERE.glob("*.md"):
         shutil.copy(f, WEB)
+    controls = HERE / "reports/paired"
+    if controls.exists():
+        from compare import compare
+
+        rows = []
+        for kind in ("scripts", "applications"):
+            path = controls / (kind + ".csv")
+            with path.open() as f:
+                for row in csv.DictReader(f):
+                    row["round"] = int(row["round"])
+                    for key in ("wall_ms", "cpu_ms", "rss_mib"):
+                        row[key] = float(row[key])
+                    rows.append(row)
+            shutil.copyfile(path, WEB / path.name)
+        info = json.loads((controls / "comparison.json").read_text())
+        changes = list(compare(rows, info["rounds"]))
+        if len(changes) != 81:
+            raise ValueError("expected 25 scripts and two applications")
+        csv_file(WEB / "changes.csv", changes)
+        if sha(WEB / "changes.csv") != sha(controls / "changes.csv"):
+            raise ValueError("comparison drift")
+        save(WEB / "controls.json", dict(info, changes=changes))
     summaries = []
     samples = []
     flat = []

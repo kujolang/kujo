@@ -117,7 +117,23 @@ function init(data) {
         draw();
     }});
     draw();
-    window.ready=true;
+    fetch("controls.json").then(r=>r.json()).then(report=>{
+        const select=node($("control-select"),"select",null,{title:"Runtime comparison metric"});
+        select.setAttribute("aria-label","Runtime comparison metric");
+        for(const k of ["wall_ms","cpu_ms","rss_mib"])node(select,"option",labels[k],{value:k});
+        function update(){
+            $("changes").replaceChildren();
+            const rows=report.changes.filter(r=>r.metric===select.value);
+            if(rows.length!==27) throw Error("Incomplete controls");
+            for(const r of rows){
+                const tr=node($("changes"),"tr");
+                for(const val of [r.task,fmt(r.before),fmt(r.after),fmt((r.paired-1)*100)+"%",r.review?"Review":"—"])node(tr,"td",val);
+            }
+        }
+        select.onchange=update;
+        update();
+        window.ready=true;
+    });
 }
 fetch("summary.json").then(r=>r.json()).then(init).catch(e=>{
     $("status").textContent="Unable to verify campaign data.";

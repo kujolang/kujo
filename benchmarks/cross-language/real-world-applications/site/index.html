@@ -20,6 +20,7 @@
 <h1>Real-World Applications</h1>
 <p id="status" role="status">Loading campaign data…</p>
 <div class="links">
+<a href="#controls-table">Runtime comparisons</a>
 <a href="RESULTS.md">Results &amp; runtime changes</a>
 <a href="METHODOLOGY.md">Methodology</a>
 <a href="README.md">Reproduce</a>
@@ -36,6 +37,13 @@ A covers standard libraries, B adds Python packages and C marks experimental cha
 </details>
 <p id="selection" role="status"></p>
 <div id="panels"></div>
+</section>
+<section id="controls-table">
+<h2>Runtime comparisons</h2>
+<p>Same application, two Kujo builds. Paired change is the median of within-round percentage changes. A positive value means more time or memory. Review flags use the dispersion rule in the methodology.</p>
+<div class="links"><a href="applications.csv">Application samples</a><a href="scripts.csv">25 scripting controls</a><a href="changes.csv">Regression table</a><a href="controls.json">Build hashes</a></div>
+<div id="control-select"></div>
+<div style="overflow:auto"><table><thead><tr><th>Task</th><th>Before</th><th>After</th><th>Paired change</th><th>Review</th></tr></thead><tbody id="changes"></tbody></table></div>
 </section>
 <section id="downloads">
 <h2>Downloads</h2>
