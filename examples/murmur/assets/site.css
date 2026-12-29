@@ -83,10 +83,6 @@ header {
     padding: 0.53em 1.15em;
     background: #1023a22e;
 }
-span {
-    font: 1.3em Arial;
-    transition: transform 0.3s;
-}
 .pill {
     background: var(--ink);
     color: white;
@@ -97,11 +93,11 @@ span {
     background: white;
     color: var(--ink);
 }
-.pill:hover span,
-.contact:hover span {
+.pill:hover svg,
+.contact:hover svg {
     transform: rotate(45deg);
 }
-#home,
+.cover,
 .end,
 .stage {
     height: 100svh;
@@ -112,7 +108,7 @@ span {
     justify-content: center;
     padding: 0 var(--pad);
 }
-#home,
+.cover,
 .end {
     background: var(--blue);
     overflow: hidden;
@@ -232,21 +228,6 @@ article h2 {
     color: var(--ink);
     min-height: 100svh;
 }
-.choices {
-    display: flex;
-    gap: 3vw;
-    border-bottom: 1px solid #0003;
-    margin: 6vh 0;
-}
-.choices button {
-    padding: 0 0 12px;
-    font-size: clamp(16px, 2vw, 36px);
-    scroll-margin-top: 35vh;
-}
-[aria-pressed="true"] {
-    color: var(--blue);
-    box-shadow: 0 2px;
-}
 .demo {
     display: grid;
     grid-template-columns: 45% 50%;
@@ -282,11 +263,6 @@ li.done {
 }
 li.done b:after {
     content: " ✓";
-}
-.end {
-    background:
-        linear-gradient(90deg, #143ad5 22%, transparent),
-        url(flight.webp) right center/cover;
 }
 .end i {
     font-family: Georgia;
@@ -382,18 +358,6 @@ footer a:hover {
         margin-top: 2em;
         font-size: 16px;
     }
-    .choices {
-        justify-content: space-between;
-        margin: 4vh 0;
-    }
-    .choices button {
-        font-size: 4vw;
-    }
-    .end {
-        background:
-            linear-gradient(#1238df90, #1238df 82%),
-            url(flight.webp) 80% center/cover;
-    }
 }
 @media (prefers-reduced-motion: reduce), (max-height: 589px) {
     :root {
@@ -455,4 +419,308 @@ article:not([inert]) {
     h1 {
         font-size: min(13vw, 11svh);
     }
+}
+svg {
+    width: 1.35em;
+    height: 1.35em;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+    vertical-align: middle;
+    transition: transform 0.35s;
+}
+article small,
+article a,
+.choices b {
+    display: inline-flex;
+    gap: 0.55em;
+    align-items: center;
+}
+article small svg {
+    font-size: 1.6em;
+    color: #91bcff;
+}
+article:nth-of-type(2) small svg {
+    color: #c29aff;
+}
+article:nth-of-type(3) small svg {
+    color: #6cf1ef;
+}
+.track {
+    position: absolute;
+    bottom: 5%;
+    height: 2px;
+    background: #ffffff24;
+    width: calc(100% - var(--pad) * 2);
+}
+.track div {
+    height: 100%;
+    transform-origin: left;
+    background: linear-gradient(90deg, #6295ff, #dfbaff, #50fff6);
+}
+.portal,
+.track {
+    display: none;
+}
+.choices {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.2vw;
+    margin: 5vh 0 7vh;
+    perspective: 1400px;
+}
+.choices button {
+    --accent: #173bcd;
+    --pos: 0%;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: clamp(14px, 1.6vw, 36px);
+    height: min(34vw, 53svh);
+    background: var(--accent);
+    color: white;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    text-align: left;
+    font-size: clamp(18px, 2.1vw, 44px);
+    letter-spacing: -0.045em;
+    padding: 1.6vw;
+    scroll-margin-top: 12svh;
+}
+#engineering {
+    --accent: #6232c0;
+    --pos: 50%;
+}
+#operations {
+    --accent: #006c78;
+    --pos: 100%;
+}
+.choices button:before,
+.choices button:after {
+    content: "";
+    inset: 0;
+    position: absolute;
+    z-index: -1;
+}
+.choices button:before {
+    background: url(people.webp) var(--pos) 28%/300% auto no-repeat;
+    transition: scale 0.7s;
+}
+.choices button:after {
+    background: linear-gradient(transparent 32%, var(--accent) 94%);
+}
+.choices button:hover:before {
+    scale: 1.09;
+}
+.choices b {
+    font-weight: 600;
+    line-height: 1.5;
+}
+.choices b svg {
+    width: 1.1em;
+}
+.choices button > svg {
+    padding: 0.3em;
+    width: 1.5em;
+    height: 1.5em;
+    border-radius: 50%;
+    background: var(--ink);
+    rotate: -45deg;
+    transition: 0.35s;
+}
+.choices button[aria-pressed="true"] > svg {
+    background: white;
+    color: var(--accent);
+    rotate: 0deg;
+}
+.choices button[aria-pressed="true"] {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+}
+#run b {
+    font-weight: inherit;
+}
+#examples:has(#engineering[aria-pressed="true"]) {
+    --blue: #6324bb;
+}
+#examples:has(#operations[aria-pressed="true"]) {
+    --blue: #006470;
+}
+li.done {
+    color: var(--blue);
+}
+li.done b:after {
+    display: inline-block;
+    margin-left: 0.4em;
+    animation: rise 0.35s;
+}
+.demo {
+    scroll-margin-top: 15vh;
+}
+#contact {
+    isolation: isolate;
+    align-items: flex-start;
+}
+.sunset {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+        linear-gradient(90deg, #00155288, transparent 70%),
+        url(dusk.webp) 65% center/cover;
+}
+#contact footer {
+    background: linear-gradient(transparent, #0009);
+    inset: auto 0 0;
+    padding: 5vh var(--pad) 3vh;
+}
+@media (max-width: 700px) {
+    .choices {
+        grid-template-columns: 1fr;
+        gap: 14px;
+        margin: 32px 0;
+    }
+    .choices button {
+        height: clamp(112px, 16svh, 170px);
+        padding: 18px;
+        font-size: 6vw;
+        align-items: center;
+        scroll-margin-top: 32svh;
+    }
+    .choices button:before {
+        left: 47%;
+        background-position: var(--pos) 33%;
+    }
+    .choices button:after {
+        background: linear-gradient(90deg, var(--accent) 47%, transparent 80%);
+    }
+    .sunset {
+        background-image: linear-gradient(#04134140, #06144e88), url(dusk.webp);
+    }
+    .track {
+        bottom: 3%;
+    }
+}
+@media (prefers-reduced-motion: no-preference) and (min-height: 590px) {
+    .motion #home {
+        height: 300svh;
+    }
+    .motion .opening {
+        position: sticky;
+        top: 0;
+        overflow: hidden;
+    }
+    .motion .sky {
+        transform-origin: 72% 45%;
+    }
+    .motion .portal {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+        clip-path: circle(var(--hole, 0px) at 50% 50%);
+        background: var(--ink);
+    }
+    .edge {
+        position: absolute;
+        width: calc(var(--hole, 0px) * 2);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        box-shadow:
+            inset 0 0 6px 3px #fff,
+            inset 0 0 30px 8px #ff9b65,
+            inset 0 0 70px 25px #422fff,
+            inset 0 0 150px 35px #1947ef;
+    }
+    .roles {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 0.23em;
+        font-size: 9vw;
+        line-height: 1.07;
+        letter-spacing: -0.075em;
+        width: 100%;
+        height: 100%;
+        mask-image: linear-gradient(
+            transparent 6%,
+            black 48%,
+            black 52%,
+            transparent 94%
+        );
+    }
+    .wheel {
+        text-align: right;
+        width: 52%;
+    }
+    .wheel div {
+        transform-origin: right center;
+    }
+    .together {
+        width: 48%;
+    }
+    .together i {
+        font-family: Georgia;
+        color: #a4bfff;
+    }
+    .motion .track {
+        display: block;
+    }
+    .motion .stage {
+        background: radial-gradient(
+            circle at 75% 50%,
+            var(--glow, #102861),
+            transparent 38%
+        );
+    }
+    .motion article h2 {
+        perspective: 800px;
+    }
+    article h2 strong {
+        display: block;
+        font-weight: inherit;
+        transform-origin: 0 50%;
+    }
+    .motion .choices button {
+        transform-origin: 50% 100%;
+    }
+    #examples {
+        overflow: clip;
+    }
+    .motion .demo li {
+        animation: rise 0.48s both;
+    }
+    .motion .demo li:nth-child(2) {
+        animation-delay: 0.09s;
+    }
+    .motion .demo li:nth-child(3) {
+        animation-delay: 0.18s;
+    }
+    @media (max-width: 700px) {
+        .roles {
+            font-size: 10.3vw;
+            line-height: 1.2;
+            mask-image: linear-gradient(
+                transparent 28%,
+                black 47%,
+                black 53%,
+                transparent 72%
+            );
+        }
+        .motion .stage {
+            background: radial-gradient(
+                circle at 50% 27%,
+                var(--glow, #102861),
+                transparent 33%
+            );
+        }
+    }
+}
+article h2 strong {
+    display: block;
+    font-weight: inherit;
 }

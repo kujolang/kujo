@@ -2,35 +2,67 @@
     <a class="brand" href="#home"
         ><img src="/assets/mark.svg" alt="" />{{title}}</a
     >
-    <a class="contact" href="#contact">Get in touch <span>↗</span></a>
+    <a class="contact" href="#contact"
+        >Get in touch
+        <svg aria-hidden="true">
+            <use href="/assets/icons.svg#arrow-up-right"></use></svg
+    ></a>
 </header>
 <main>
     <section id="home">
-        <div class="sky">
-            <img fetchpriority="high" src="/assets/flight.webp" alt="" /><canvas
-                aria-hidden="true"
-            ></canvas>
+        <div class="opening">
+            <div class="cover">
+                <div class="sky">
+                    <img
+                        fetchpriority="high"
+                        src="/assets/flight.webp"
+                        alt=""
+                    /><canvas aria-hidden="true"></canvas>
+                </div>
+                <div class="intro">
+                    <p>Many agents. One shared goal.</p>
+                    <h1>THE SWARM<br />STUDIO</h1>
+                    <p class="pitch">
+                        We build AI agent swarms that work together on your most
+                        complex workflows.
+                    </p>
+                    <a class="pill" href="#method"
+                        >How it works
+                        <svg aria-hidden="true">
+                            <use href="/assets/icons.svg#arrow-down"></use></svg
+                    ></a>
+                </div>
+                <nav aria-label="Workflow examples">
+                    <a href="#research">Research</a
+                    ><a href="#engineering">Engineering</a
+                    ><a href="#operations">Operations</a>
+                </nav>
+            </div>
+            <div class="portal" aria-hidden="true">
+                <div class="edge"></div>
+                <div class="roles">
+                    <div class="wheel">
+                        <div>Scouts</div>
+                        <div>Analysts</div>
+                        <div>Testers</div>
+                        <div>Reviewers</div>
+                        <div>Agents</div>
+                    </div>
+                    <div class="together">in <i>sync.</i></div>
+                </div>
+            </div>
         </div>
-        <div class="intro">
-            <p>Many agents. One shared goal.</p>
-            <h1>THE SWARM<br />STUDIO</h1>
-            <p class="pitch">
-                We build AI agent swarms that work together on your most complex
-                workflows.
-            </p>
-            <a class="pill" href="#method">How it works <span>↓</span></a>
-        </div>
-        <nav aria-label="Workflow examples">
-            <a href="#research">Research</a
-            ><a href="#engineering">Engineering</a
-            ><a href="#operations">Operations</a>
-        </nav>
     </section>
     <section id="method" aria-label="How it works">
         <div class="stage">
+            <div class="track" aria-hidden="true"><div></div></div>
             <canvas aria-hidden="true"></canvas>
             <article>
-                <small>01 / Assign</small>
+                <small
+                    ><svg aria-hidden="true">
+                        <use href="/assets/icons.svg#route"></use></svg
+                    >01 / Assign</small
+                >
                 <h2>One goal.<br />Many specialists.</h2>
                 <p>
                     A coordinator breaks your request into tasks and gives each
@@ -38,7 +70,11 @@
                 </p>
             </article>
             <article>
-                <small>02 / Collaborate</small>
+                <small
+                    ><svg aria-hidden="true">
+                        <use href="/assets/icons.svg#topology-star"></use></svg
+                    >02 / Collaborate</small
+                >
                 <h2>Work happens<br />in parallel.</h2>
                 <p>
                     Agents investigate different parts of the problem at once.
@@ -46,13 +82,21 @@
                 </p>
             </article>
             <article>
-                <small>03 / Review</small>
+                <small
+                    ><svg aria-hidden="true">
+                        <use href="/assets/icons.svg#eye"></use></svg
+                    >03 / Review</small
+                >
                 <h2>You make<br />the call.</h2>
                 <p>
                     A reviewer checks the work against your criteria. You see
                     the evidence and approve the next action.
                 </p>
-                <a href="#examples">See examples ↓</a>
+                <a href="#examples"
+                    >See examples
+                    <svg aria-hidden="true">
+                        <use href="/assets/icons.svg#arrow-down"></use></svg
+                ></a>
             </article>
         </div>
     </section>
@@ -60,20 +104,48 @@
         <small>Workflow simulator</small>
         <h2>Meet the swarms.</h2>
         <div class="choices">
-            <button id="research" aria-pressed="true">Research</button
-            ><button id="engineering" aria-pressed="false">Engineering</button
-            ><button id="operations" aria-pressed="false">Operations</button>
+            <button id="research" aria-pressed="true">
+                <b
+                    ><svg aria-hidden="true">
+                        <use href="/assets/icons.svg#search"></use></svg
+                    >Research</b
+                ><svg aria-hidden="true">
+                    <use href="/assets/icons.svg#arrow-down"></use>
+                </svg></button
+            ><button id="engineering" aria-pressed="false">
+                <b
+                    ><svg aria-hidden="true">
+                        <use href="/assets/icons.svg#code"></use></svg
+                    >Engineering</b
+                ><svg aria-hidden="true">
+                    <use href="/assets/icons.svg#arrow-down"></use>
+                </svg></button
+            ><button id="operations" aria-pressed="false">
+                <b
+                    ><svg aria-hidden="true">
+                        <use href="/assets/icons.svg#settings"></use></svg
+                    >Operations</b
+                ><svg aria-hidden="true">
+                    <use href="/assets/icons.svg#arrow-down"></use>
+                </svg>
+            </button>
         </div>
         <div class="demo">
             <div>
                 <small>Sample brief</small>
                 <h3></h3>
-                <button class="pill" id="run">Run simulation ↗</button>
+                <button class="pill" id="run">
+                    <b>Run simulation</b
+                    ><svg aria-hidden="true">
+                        <use href="/assets/icons.svg#player-play"></use>
+                    </svg>
+                </button>
             </div>
             <ol aria-live="polite"></ol>
         </div>
     </section>
     <section id="contact" class="end">
+        <div class="sunset" aria-hidden="true"></div>
         <small>Work with Murmur</small>
         <h2>What should your<br />swarm <i>do?</i></h2>
         <p>
@@ -83,11 +155,17 @@
         <a
             class="pill"
             href="mailto:hello@robertdevore.com?subject=Murmur%20project%20inquiry"
-            >Start a project <span>↗</span></a
-        >
+            >Start a project
+            <svg aria-hidden="true">
+                <use href="/assets/icons.svg#arrow-up-right"></use></svg
+        ></a>
         <footer>
             <a href="mailto:hello@robertdevore.com">hello@robertdevore.com</a
-            ><a href="#home">Back to top ↑</a>
+            ><a href="#home"
+                >Back to top
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#arrow-up"></use></svg
+            ></a>
         </footer>
     </section>
 </main>
