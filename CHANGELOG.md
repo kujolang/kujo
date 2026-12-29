@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Keep VM HTTP handlers on the request stack to prevent shared globals
+  from accumulating a temporary binding on every routed request.
+
 - Reuse prepared SQLite statements for short parameterized db_execute calls
   and bind ordinary values without allocating a box per argument.
 
