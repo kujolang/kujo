@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reuse prepared SQLite statements for short parameterized db_execute calls
+  and bind ordinary values without allocating a box per argument.
+
 - Reduce VM overhead for nested dictionary reads and common native calls.
   Reuse layout plans and skip unnecessary Markdown processing for plain text.
   Concurrent text writes now create new files exclusively unless the caller

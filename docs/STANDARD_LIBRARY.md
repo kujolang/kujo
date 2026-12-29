@@ -1056,3 +1056,12 @@ duplicates and preserves stored nulls. Only absent keys use the fallback.
 promoting mixed sums to finite floats. Empty input totals zero. Both record
 helpers require the field on every row. For example,
 `sum_field(where_eq(rows, "status", "ok"), "cost")` totals successful records.
+
+### SQLite execution reuse
+
+SQLite db_execute calls with a nonempty parameter array can reuse the
+connection's bounded prepared-statement cache. SQL above 4096 UTF-8 bytes
+and statements with surrounding whitespace use normal preparation. Values
+are bound on every call, including nulls. Transaction boundaries, affected
+row counts and the database capability are unchanged. Use placeholders
+for values. Statement reuse is an implementation detail.

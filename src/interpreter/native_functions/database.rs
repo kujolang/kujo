@@ -15,6 +15,38 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::sync::{Arc, Mutex};
 
+// rusqlite copies text at bind time. Borrow the Kujo string until then.
+struct SqliteParameter<'a>(&'a Value);
+
+impl rusqlite::ToSql for SqliteParameter<'_> {
+    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+        use rusqlite::types::{ToSqlOutput, ValueRef};
+        Ok(match self.0 {
+            Value::Str(text) => ToSqlOutput::Borrowed(ValueRef::Text(text.as_bytes())),
+            Value::Int(number) => (*number).into(),
+            Value::Float(number) => (*number).into(),
+            Value::Bool(flag) => (*flag).into(),
+            Value::Null => ToSqlOutput::Borrowed(ValueRef::Null),
+            other => format!("{other:?}").into(),
+        })
+    }
+}
+
+fn execute_sqlite(
+    connection: &rusqlite::Connection,
+    sql: &str,
+    values: &[Value],
+) -> rusqlite::Result<usize> {
+    let params = rusqlite::params_from_iter(values.iter().map(SqliteParameter));
+    // Keep large ad hoc statements out of the per-connection LRU. The cache
+    // trims its keys before preparing, which could change SQL with Unicode
+    // whitespace at either end. Preserve the original prepare path there.
+    if values.is_empty() || sql.len() > 4096 || sql.trim() != sql {
+        return connection.execute(sql, params);
+    }
+    connection.prepare_cached(sql)?.execute(params)
+}
+
 #[derive(Debug)]
 enum PostgresParameter {
     Text(Arc<String>),
@@ -392,29 +424,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                             let connection =
                                 lock_connection_or_error!(connection, "database.connection");
                             let execute_result = if let Some(Value::Array(param_arr)) = params {
-                                let param_values: Vec<Box<dyn rusqlite::ToSql>> = param_arr
-                                    .iter()
-                                    .map(|value| match value {
-                                        Value::Str(text) => Box::new(text.as_ref().to_string())
-                                            as Box<dyn rusqlite::ToSql>,
-                                        Value::Int(number) => {
-                                            Box::new(*number) as Box<dyn rusqlite::ToSql>
-                                        }
-                                        Value::Float(number) => {
-                                            Box::new(*number) as Box<dyn rusqlite::ToSql>
-                                        }
-                                        Value::Bool(flag) => {
-                                            Box::new(*flag) as Box<dyn rusqlite::ToSql>
-                                        }
-                                        Value::Null => Box::new(rusqlite::types::Null)
-                                            as Box<dyn rusqlite::ToSql>,
-                                        other => Box::new(format!("{:?}", other))
-                                            as Box<dyn rusqlite::ToSql>,
-                                    })
-                                    .collect();
-                                let params_refs: Vec<&dyn rusqlite::ToSql> =
-                                    param_values.iter().map(|value| value.as_ref()).collect();
-                                connection.execute(sql.as_ref(), params_refs.as_slice())
+                                execute_sqlite(&connection, sql, param_arr)
                             } else {
                                 connection.execute(sql.as_ref(), [])
                             };
@@ -1231,6 +1241,26 @@ mod tests {
         assert!(!format!("{fields:?}").contains("secret-canary"));
         assert!(matches!(fields.get("sqlstate"), Some(Value::Null)));
         assert!(matches!(fields.get("ok"), Some(Value::Bool(false))));
+    }
+
+    #[test]
+    fn sqlite_reused_execution_rebinds_after_failure_and_schema_change() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute("CREATE TABLE t(id INTEGER PRIMARY KEY, name, active, cost)", []).unwrap();
+        let sql = "INSERT INTO t(id,name,active,cost) VALUES (?,?,?,?)";
+        let first = [Value::Int(1), str_value("café"), Value::Bool(true), Value::Float(2.5)];
+        assert_eq!(execute_sqlite(&db, sql, &first).unwrap(), 1);
+        assert!(execute_sqlite(&db, sql, &first).is_err());
+        assert!(execute_sqlite(&db, sql, &first[..3]).is_err());
+        db.execute("ALTER TABLE t ADD COLUMN note", []).unwrap();
+        let second = [Value::Int(2), Value::Null, Value::Bool(false), Value::Int(0)];
+        assert_eq!(execute_sqlite(&db, sql, &second).unwrap(), 1);
+        let count: i64 = db.query_row(
+            "SELECT count(*) FROM t WHERE (id=1 AND name='café' AND active=1 AND cost=2.5) OR (id=2 AND name IS NULL AND active=0 AND cost=0)",
+            [], |r| r.get(0)).unwrap();
+        assert_eq!(count, 2);
+        let malformed = format!("\u{a0}{sql}");
+        assert!(execute_sqlite(&db, &malformed, &first).is_err());
     }
 
     #[test]
