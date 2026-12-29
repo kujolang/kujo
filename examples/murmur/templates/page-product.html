@@ -17,9 +17,24 @@
             <small>Interactive demo</small>
             <h2>Review a flagged invoice.</h2>
             <p>
-                Follow one sample invoice through the swarm. Your decision stays
-                in this browser.
+                The supplier added a handling fee. Compare the two records, then
+                choose what should happen next. This demo uses sample data and
+                never contacts a supplier.
             </p>
+            <dl class="facts">
+                <div>
+                    <dt>PO 412</dt>
+                    <dd>80 units × $15.00 = $1,200.00</dd>
+                </div>
+                <div>
+                    <dt>Invoice 23</dt>
+                    <dd>80 units plus handling = $1,285.00</dd>
+                </div>
+                <div>
+                    <dt>Variance</dt>
+                    <dd>+$85.00 · No signed change attached</dd>
+                </div>
+            </dl>
         </div>
         <div class="console">
             <div class="signal">
@@ -43,7 +58,11 @@
                 </li>
             </ol>
             <div class="decision">
-                <button class="pill">Hold invoice</button
+                <button class="pill">
+                    <svg aria-hidden="true">
+                        <use href="/assets/icons.svg#hand-stop" />
+                    </svg>
+                    Hold invoice</button
                 ><button class="pill">
                     <svg aria-hidden="true">
                         <use href="/assets/icons.svg#file-search" />
@@ -58,6 +77,86 @@
                     <use href="/assets/icons.svg#repeat" />
                 </svg>
             </button>
+        </div>
+    </section>
+
+    <section class="paper stages">
+        <small>Inside the build</small>
+        <h2>What each agent can do.</h2>
+        <div class="steps">
+            <div>
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#file-search" />
+                </svg>
+                <h3>Read the source</h3>
+                <p>
+                    The reader extracts line items and preserves the page
+                    reference. An unreadable amount goes back to a person
+                    instead of becoming a zero.
+                </p>
+            </div>
+            <div>
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#git-branch" />
+                </svg>
+                <h3>Check independently</h3>
+                <p>
+                    One agent looks for duplicates while another compares
+                    amounts. Code handles totals and tolerances. A missing
+                    purchase order stops the match.
+                </p>
+            </div>
+            <div>
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#hand-stop" />
+                </svg>
+                <h3>Wait for approval</h3>
+                <p>
+                    The reviewer sees discrepancies and supporting records
+                    together. A new invoice version cancels the earlier decision
+                    and triggers a fresh check.
+                </p>
+            </div>
+        </div>
+    </section>
+    <section class="feature">
+        <div>
+            <small>Rollout</small>
+            <h2>Prove it on last month’s work.</h2>
+            <p>
+                Choose a sample that includes ordinary cases and expensive
+                mistakes. Agree on the conditions for a live run before anyone
+                sees the results.
+            </p>
+        </div>
+        <div class="ticket">
+            <small>Example acceptance tests</small>
+            <dl class="facts">
+                <div>
+                    <dt>Duplicate</dt>
+                    <dd>
+                        Two copies of one invoice create a single review item.
+                    </dd>
+                </div>
+                <div>
+                    <dt>New fee</dt>
+                    <dd>
+                        An unapproved charge links to the disputed line and
+                        stays on hold.
+                    </dd>
+                </div>
+                <div>
+                    <dt>Offline ERP</dt>
+                    <dd>
+                        A timeout queues a retry. It cannot mark an invoice as
+                        matched.
+                    </dd>
+                </div>
+            </dl>
+            <a class="pill" href="/blog/approval/"
+                >Design the approval step<svg aria-hidden="true">
+                    <use href="/assets/icons.svg#arrow-up-right" /></svg
+            ></a>
         </div>
     </section>
     <section class="next">

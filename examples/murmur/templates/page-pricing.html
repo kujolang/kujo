@@ -6,7 +6,7 @@
             <h1>Plan your<br />build.</h1>
             <p>{{description}}</p>
             <a class="pill" href="#explore"
-                >Build a brief
+                >Compare scopes
                 <svg aria-hidden="true">
                     <use href="/assets/icons.svg#arrow-down" /></svg
             ></a>
@@ -17,9 +17,10 @@
             <small>Custom pricing</small>
             <h2>What sets the price?</h2>
             <p>
-                We quote each project based on the number of workflows, the
-                tools we connect and who needs to review the output. Choose a
-                starting point to include in your request.
+                A pilot can run on exported files. A live deployment needs
+                permissions, integrations and a plan for failures. We quote the
+                build separately from recurring model usage, hosting and
+                support.
             </p>
         </div>
         <div class="plans">
@@ -30,8 +31,10 @@
                     </svg>
                 </summary>
                 <p>
-                    Test one workflow against sample data. Includes a working
-                    prototype and a set of test cases.
+                    Bring a set of completed cases and the decisions your team
+                    made. We build a prototype, replay the cases and deliver a
+                    comparison of missed exceptions, false alarms and reviewer
+                    time. No live write access is needed.
                 </p>
                 <a href="/contact/?scope=Pilot#explore"
                     >Request a pilot quote
@@ -46,9 +49,11 @@
                     </svg>
                 </summary>
                 <p>
-                    Connect a workflow to your existing tools. Define
-                    permissions, add approval steps and test failure handling
-                    before rollout.
+                    Move the tested workflow into a staging environment. The
+                    quote covers the agreed connectors, permission boundaries,
+                    reviewer queue, acceptance tests and handoff guide. A
+                    read-only export takes less work than writing approved
+                    changes back to an ERP.
                 </p>
                 <a href="/contact/?scope=Production#explore"
                     >Request a build quote
@@ -63,8 +68,11 @@
                     </svg>
                 </summary>
                 <p>
-                    Review failed runs, update integrations and extend your test
-                    set as your team’s requirements change.
+                    Choose which runs we review and how often. We trace
+                    failures, update broken integrations and rerun your test
+                    cases after changes. The support scope specifies review
+                    frequency, response windows and what counts as a new
+                    feature.
                 </p>
                 <a href="/contact/?scope=Support#explore"
                     >Request a support quote
@@ -74,4 +82,92 @@
             </details>
         </div>
     </section>
+
+    <section class="feature time">
+        <div>
+            <small>Workload calculator</small>
+            <h2>How much time goes into review?</h2>
+            <p>
+                Use a typical month to compare your current process with a pilot
+                target. Change the numbers to see how many staff hours are at
+                stake.
+            </p>
+            <p class="fine">
+                Illustrative inputs only. Include time spent correcting mistakes
+                in your target. This estimate excludes implementation and
+                operating costs.
+            </p>
+        </div>
+        <div class="ticket">
+            <label
+                >Cases per month<input
+                    type="number"
+                    id="volume"
+                    min="1"
+                    max="1000000"
+                    step="1"
+                    value="480" /></label
+            ><label
+                >Minutes per case today<input
+                    type="number"
+                    id="current"
+                    min="0"
+                    max="10080"
+                    step="any"
+                    value="12" /></label
+            ><label
+                >Target minutes per case<input
+                    type="number"
+                    id="target"
+                    min="0"
+                    max="10080"
+                    step="any"
+                    value="5"
+            /></label>
+            <output for="volume current target" aria-live="polite"></output>
+        </div>
+    </section>
+    <section class="paper stages">
+        <small>Example quote request</small>
+        <h2>What to send us.</h2>
+        <div class="steps">
+            <div>
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#files" />
+                </svg>
+                <h3>The work</h3>
+                <p>
+                    “We match 480 invoices a month. An analyst currently spends
+                    about 12 minutes per invoice.”
+                </p>
+            </div>
+            <div>
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#layers-subtract" />
+                </svg>
+                <h3>The systems</h3>
+                <p>
+                    “Our invoices arrive by email. We can export purchase orders
+                    as CSV and want to start with a read-only pilot.”
+                </p>
+            </div>
+            <div>
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#shield-check" />
+                </svg>
+                <h3>The limit</h3>
+                <p>
+                    “Flag any fee without an order line. A finance lead must
+                    approve changes and only our payment system can release
+                    funds.”
+                </p>
+            </div>
+        </div>
+    </section>
+    <div class="bridge">
+        <a class="pill" href="/contact/?scope=Pilot#explore"
+            >Request a scoped quote<svg aria-hidden="true">
+                <use href="/assets/icons.svg#arrow-up-right" /></svg
+        ></a>
+    </div>
 </main>

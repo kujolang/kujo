@@ -72,7 +72,7 @@ if (form) {
     const requested = new URLSearchParams(location.search).get("scope");
     if ([...scope.options].some((o) => o.value === requested))
         scope.value = requested;
-    const status = form.querySelector("p");
+    const status = form.querySelector(":scope > [role=status]");
     const brief = () => {
         const data = new FormData(form);
         return [
@@ -118,7 +118,7 @@ const appear = new IntersectionObserver((entries) => {
         }
 });
 for (const el of all(
-    ".pair,.listing-card,.prose>*,.plans details,.console,form,.next>*",
+    ".pair,.listing-card,.prose>*,.plans details,.console,form,.next>*,.steps>div,.feature>div,.exercise",
 )) {
     if (el.getBoundingClientRect().top > innerHeight)
         el.classList.add("waiting");
@@ -309,3 +309,55 @@ motion.addEventListener("change", () => {
 });
 new IntersectionObserver(queue).observe(valley);
 queue();
+
+const inputs = all(".time input");
+if (inputs.length) {
+    const format = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+    function updateHours() {
+        const output = $(".time output");
+        if (inputs.some((i) => i.value === "" || !i.validity.valid)) {
+            output.textContent =
+                "Enter a positive whole case count and valid minutes for each case.";
+            return;
+        }
+        const [volume, current, target] = inputs.map((i) => i.valueAsNumber);
+        const change = ((current - target) * volume) / 60;
+        const total = document.createElement("strong");
+        total.textContent =
+            format.format(Math.abs(change)) +
+            (Math.abs(change) === 1 ? " hour" : " hours");
+        const label =
+            change === 0
+                ? "No change in monthly review time"
+                : change > 0
+                  ? "less review time per month"
+                  : "more review time per month";
+        output.replaceChildren(total, label);
+    }
+    inputs.forEach((i) => i.addEventListener("input", updateHours));
+    updateHours();
+}
+if (form) {
+    const samples = {
+        bids: "Our purchasing team compares three to six supplier quotes per order. We need a delivered price and lead time for each bid. Missing freight should go back to the buyer for confirmation before we choose a supplier.",
+        code: "Our release engineers compare checkout traces with the last deployment. We want an agent to replay a test cart and attach request counts and totals to the review. Only an engineer can approve the patch.",
+        bills: "We review 480 invoices a month against purchase orders exported as CSV. Flag duplicate references and fees that are missing from the order. Route exceptions to accounts payable and leave payment approval with our team.",
+    };
+    const area = form.elements.brief;
+    for (const button of all("[data-sample]"))
+        button.onclick = () => {
+            const note = $("#sample-note");
+            if (
+                area.value.trim() &&
+                !Object.values(samples).includes(area.value)
+            ) {
+                note.textContent =
+                    "Your draft is still in place. Clear the workflow field to load an example.";
+            } else {
+                area.value = samples[button.dataset.sample];
+                note.textContent =
+                    "Example added. Edit the workflow to match your team.";
+            }
+            area.focus();
+        };
+}

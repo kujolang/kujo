@@ -17,20 +17,35 @@
             <small>Project inquiry</small>
             <h2>Tell us where work gets stuck.</h2>
             <p>
-                We’ll use your brief to scope the work. Leave out private data
-                and credentials.
+                Start with a recent case. What did someone have to look up,
+                which tool did they open next and who approved the outcome?
+                Leave out private data and credentials.
             </p>
             <a href="mailto:hello@robertdevore.com">hello@robertdevore.com</a>
         </div>
         <form method="post">
-            <label
-                >Project type<select name="scope">
+            <fieldset class="starters">
+                <legend>Start with an example</legend>
+                <div>
+                    <button type="button" data-sample="bids">
+                        Supplier bids</button
+                    ><button type="button" data-sample="code">
+                        Release review</button
+                    ><button type="button" data-sample="bills">Invoices</button>
+                </div>
+                <p id="sample-note" role="status"></p>
+            </fieldset>
+            <label for="scope">Project type</label>
+            <div class="selectbox">
+                <select id="scope" name="scope">
                     <option>General inquiry</option>
                     <option>Pilot</option>
                     <option>Production</option>
-                    <option>Support</option>
-                </select></label
-            >
+                    <option>Support</option></select
+                ><svg aria-hidden="true">
+                    <use href="/assets/icons.svg#chevron-down" />
+                </svg>
+            </div>
             <label
                 >Your name<input
                     required
@@ -71,5 +86,44 @@
                 You’ll review and send the draft in your email app.
             </p>
         </form>
+    </section>
+    <section class="paper stages">
+        <small>After you send</small>
+        <h2>What happens next.</h2>
+        <div class="steps">
+            <div>
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#message-circle" />
+                </svg>
+                <h3>Map one handoff</h3>
+                <p>
+                    We’ll ask who owns the decision, which inputs are available
+                    and what a bad outcome would cost. A written example is
+                    enough to begin.
+                </p>
+            </div>
+            <div>
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#checklist" />
+                </svg>
+                <h3>Set a test</h3>
+                <p>
+                    Together we choose completed cases and define success. For a
+                    support queue, that might mean catching urgent requests
+                    without escalating every message.
+                </p>
+            </div>
+            <div>
+                <svg aria-hidden="true">
+                    <use href="/assets/icons.svg#receipt-2" />
+                </svg>
+                <h3>Review the scope</h3>
+                <p>
+                    You’ll see the proposed deliverables, access requirements,
+                    exclusions and pricing before deciding whether to commission
+                    the build.
+                </p>
+            </div>
+        </div>
     </section>
 </main>

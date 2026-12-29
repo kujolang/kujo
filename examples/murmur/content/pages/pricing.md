@@ -1,5 +1,5 @@
 ---
 title: Pricing
 template: pricing
-description: Choose a project scope and prepare a quote request for your team.
+description: Start with sample files, connect a proven workflow to your tools or get support for a system you already run. We price each engagement around that work.
 ---

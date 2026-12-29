@@ -16,17 +16,44 @@
         <section class="pair">
             <div class="portrait"></div>
             <div>
-                <small>01 / Research</small>
-                <h2>Compare bids.</h2>
+                <small>01 / Procurement</small>
+                <h2>Who can deliver in 28 days?</h2>
                 <p>
-                    Send the swarm your quotes and deadline. It checks lead
-                    times, normalizes costs and flags missing terms before you
-                    choose a supplier.
+                    Three vendors quote the same order in different units. The
+                    lowest bidder leaves out freight. A buyer needs a comparison
+                    before the order window closes.
                 </p>
+                <dl class="facts">
+                    <div>
+                        <dt>You supply</dt>
+                        <dd>
+                            Quote PDFs, order quantities and the delivery
+                            deadline.
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Agents return</dt>
+                        <dd>
+                            A comparison by delivered cost, with source pages
+                            and a question for every missing term.
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Your call</dt>
+                        <dd>
+                            The buyer confirms freight and signs off on the
+                            supplier.
+                        </dd>
+                    </div>
+                </dl>
                 <a class="pill" href="/#research"
                     >Try research
                     <svg aria-hidden="true">
-                        <use href="/assets/icons.svg#arrow-up-right" /></svg
+                        <use href="/assets/icons.svg#arrow-up-right" /></svg></a
+                ><a class="textlink" href="/blog/supplier/"
+                    >Read the example
+                    <svg aria-hidden="true">
+                        <use href="/assets/icons.svg#arrow-right" /></svg
                 ></a>
             </div>
         </section>
@@ -34,35 +61,115 @@
             <div class="portrait"></div>
             <div>
                 <small>02 / Engineering</small>
-                <h2>Trace a slowdown.</h2>
+                <h2>Why is checkout slower?</h2>
                 <p>
-                    Connect a release diff, traces and a test fixture. Agents
-                    isolate the slow path and replay the workload so your
-                    engineers can review the fix.
+                    After a release, a cart with ten items makes ten tax
+                    requests. Your on-call engineer needs a reproducible case
+                    before deciding whether to roll back.
                 </p>
+                <dl class="facts">
+                    <div>
+                        <dt>You supply</dt>
+                        <dd>
+                            A release diff, sanitized request traces and a test
+                            cart.
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Agents return</dt>
+                        <dd>
+                            A replay comparing request counts, latency and tax
+                            totals across builds.
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Your call</dt>
+                        <dd>
+                            An engineer reviews the proposed patch before it can
+                            merge.
+                        </dd>
+                    </div>
+                </dl>
                 <a class="pill" href="/#engineering"
                     >Try engineering
                     <svg aria-hidden="true">
-                        <use href="/assets/icons.svg#arrow-up-right" /></svg
+                        <use href="/assets/icons.svg#arrow-up-right" /></svg></a
+                ><a class="textlink" href="/blog/replay/"
+                    >Read the example
+                    <svg aria-hidden="true">
+                        <use href="/assets/icons.svg#arrow-right" /></svg
                 ></a>
             </div>
         </section>
         <section class="pair">
             <div class="portrait"></div>
             <div>
-                <small>03 / Operations</small>
-                <h2>Find exceptions.</h2>
+                <small>03 / Finance operations</small>
+                <h2>Which invoices need a second look?</h2>
                 <p>
-                    Match invoices to purchase orders and send questionable
-                    charges to the right person with the original line items
-                    attached.
+                    Two invoices in a batch of 24 need attention. One repeats a
+                    supplier reference. The other includes a handling fee
+                    missing from the purchase order.
                 </p>
+                <dl class="facts">
+                    <div>
+                        <dt>You supply</dt>
+                        <dd>
+                            Invoice exports, purchase orders and the team’s
+                            approval rules.
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Agents return</dt>
+                        <dd>
+                            An exception queue pairing each disputed charge with
+                            the original order line.
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Your call</dt>
+                        <dd>
+                            Accounts payable can hold an invoice or request
+                            evidence. Payment stays with the team.
+                        </dd>
+                    </div>
+                </dl>
                 <a class="pill" href="/#operations"
                     >Try operations
                     <svg aria-hidden="true">
-                        <use href="/assets/icons.svg#arrow-up-right" /></svg
+                        <use href="/assets/icons.svg#arrow-up-right" /></svg></a
+                ><a class="textlink" href="/blog/approval/"
+                    >Read the example
+                    <svg aria-hidden="true">
+                        <use href="/assets/icons.svg#arrow-right" /></svg
                 ></a>
             </div>
         </section>
     </div>
+
+    <section class="feature">
+        <div>
+            <small>Choosing a first project</small>
+            <h2>Where is a swarm worth it?</h2>
+            <p>
+                If the work is a single calculation, a spreadsheet may be
+                enough. Look for a step where someone has to compare several
+                sources, explain disagreements and ask for approval.
+            </p>
+        </div>
+        <div class="ticket">
+            <small>Example pilot / Accounts payable</small>
+            <h3>Could we trust the exception queue?</h3>
+            <p>
+                Start with a closed batch of invoices. Hide the original
+                decisions and have the agents identify the exceptions. Compare
+                their evidence with the team’s notes before connecting a live
+                inbox.
+            </p>
+            <a class="pill" href="/pricing/"
+                >Scope a pilot<svg aria-hidden="true">
+                    <use href="/assets/icons.svg#arrow-up-right" /></svg
+            ></a>
+        </div>
+    </section>
 </main>
