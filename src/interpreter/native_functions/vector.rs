@@ -14,6 +14,7 @@ const VEC_TOP_K_PARALLEL_THRESHOLD: usize = 1024;
 
 pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
     let result = match name {
+        "vec_dot_int" => integer_dot(arg_values).unwrap_or_else(|e| e),
         "vec_dot" => handle_vec_dot(arg_values),
         "vec_norm" => handle_vec_norm(arg_values),
         "vec_normalize" => handle_vec_normalize(arg_values),
@@ -25,24 +26,63 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
     Some(result)
 }
 
-fn handle_vec_dot(arg_values: &[Value]) -> Value {
-    if arg_values.len() != 2 {
-        return Value::Error(format!("vec_dot() expects 2 arguments, got {}", arg_values.len()));
-    }
-
-    let left = match numeric_vector("vec_dot", "a", &arg_values[0]) {
-        Ok(vector) => vector,
-        Err(error) => return error,
+// Keep validation order and the float result contract. Validate first so a
+// malformed component still takes precedence over a dimension error.
+fn handle_vec_dot(args: &[Value]) -> Value {
+    let [a, b] = args else {
+        return Value::Error(format!("vec_dot() expects 2 arguments, got {}", args.len()));
     };
-    let right = match numeric_vector("vec_dot", "b", &arg_values[1]) {
-        Ok(vector) => vector,
-        Err(error) => return error,
-    };
-
-    match dot_checked("vec_dot", &left, &right) {
-        Ok(result) => Value::Float(result),
-        Err(error) => error,
+    fn checked<'a>(label: &str, v: &'a Value) -> Result<&'a [Value], Value> {
+        let items = vector_values("vec_dot", label, v)?;
+        for (i, item) in items.iter().enumerate() {
+            finite_number("vec_dot", label, i, item)?;
+        }
+        Ok(items)
     }
+    let left = match checked("a", a) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let right = match checked("b", b) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    if left.len() != right.len() {
+        return Value::Error(format!(
+            "vec_dot() dimension mismatch: left has {} dimensions but right has {}",
+            left.len(),
+            right.len()
+        ));
+    }
+    let scalar = |v: &Value| match v {
+        Value::Int(n) => *n as f64,
+        Value::Float(n) => *n,
+        _ => unreachable!(),
+    };
+    let dot = left.iter().zip(right).map(|(a, b)| scalar(a) * scalar(b)).sum();
+    ensure_finite("vec_dot", dot).map(Value::Float).unwrap_or_else(|e| e)
+}
+
+fn integer_dot(args: &[Value]) -> Result<Value, Value> {
+    let [a, b] = args else {
+        return Err(Value::Error(format!("vec_dot_int() expects 2 arguments, got {}", args.len())));
+    };
+    let left = vector_values("vec_dot_int", "a", a)?;
+    let right = vector_values("vec_dot_int", "b", b)?;
+    if left.len() != right.len() {
+        return Err(Value::Error("vec_dot_int() dimension mismatch".into()));
+    }
+    let overflow = || Value::Error("vec_dot_int() integer overflow".into());
+    let mut total = 0i128;
+    for (i, (x, y)) in left.iter().zip(right).enumerate() {
+        let (Value::Int(x), Value::Int(y)) = (x, y) else {
+            return Err(Value::Error(format!(
+                "vec_dot_int() expects integer components at index {i}"
+            )));
+        };
+        total = total.checked_add(i128::from(*x) * i128::from(*y)).ok_or_else(overflow)?;
+    }
+    Ok(Value::Int(i64::try_from(total).map_err(|_| overflow())?))
 }
 
 fn handle_vec_norm(arg_values: &[Value]) -> Value {
@@ -302,24 +342,19 @@ fn finite_number(
 
 fn non_negative_usize(function: &str, arg_name: &str, value: &Value) -> Result<usize, Value> {
     match value {
-        Value::Int(n) if *n >= 0 => Ok(*n as usize),
-        _ => Err(Value::Error(format!(
-            "{function}() expects '{arg_name}' to be a non-negative integer"
-        ))),
+        // A count beyond the address space still means all available rows.
+        Value::Int(n) if *n >= 0 => Ok(usize::try_from(*n).unwrap_or(usize::MAX)),
+        _ => {
+            let actual = match value {
+                Value::Float(n) => format!("float ({n:?})"),
+                Value::Int(n) => format!("int ({n})"),
+                other => super::super::Interpreter::value_type_name(other).to_owned(),
+            };
+            Err(Value::Error(format!(
+                "{function}() expects '{arg_name}' to be a non-negative integer (argument 3), got {actual}. The count is capped at the number of rows."
+            )))
+        }
     }
-}
-
-fn dot_checked(function: &str, left: &[f64], right: &[f64]) -> Result<f64, Value> {
-    if left.len() != right.len() {
-        return Err(Value::Error(format!(
-            "{function}() dimension mismatch: left has {} dimensions but right has {}",
-            left.len(),
-            right.len()
-        )));
-    }
-
-    let result = dot_raw(left, right);
-    ensure_finite(function, result)
 }
 
 fn norm_checked(function: &str, vector: &[f64]) -> Result<f64, Value> {
@@ -335,10 +370,6 @@ fn cosine_checked(function: &str, left: &[f64], right: &[f64]) -> Result<f64, Va
         )));
     }
     ensure_finite(function, cosine_raw(left, right))
-}
-
-fn dot_raw(left: &[f64], right: &[f64]) -> f64 {
-    left.iter().zip(right.iter()).map(|(a, b)| a * b).sum()
 }
 
 #[derive(Clone, Copy)]

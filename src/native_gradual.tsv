@@ -15,6 +15,7 @@ dynamic	The runtime validates range, duration or seed values beyond the current 
 dynamic	The zero-parameter or optional scalar registration cannot distinguish fixed zero arity from variadic calls.	clear_random_seed
 dynamic	These helpers accept native cryptographic material, byte buffers or option records without a complete source type.	aes_decrypt aes_decrypt_bytes aes_encrypt aes_encrypt_bytes rsa_decrypt rsa_encrypt rsa_generate_keypair rsa_public_key_info rsa_sign rsa_verify
 dynamic	Vector dimensions, numeric elements and ranked results require shape checks at runtime.	vec_cosine vec_dot vec_norm vec_normalize vec_top_k
+partial	A configuration dictionary can also hold unrelated non-Boolean fields.	config_flag
 partial	A filesystem receipt combines sizes, paths, metadata or digests with different types.	copy_file_beneath digest_file_beneath io_entry io_file_metadata io_copy_range io_write_private_file regular_file_digest decode_file_range_info decode_text_file_range_info
 partial	Address classification and URL policy use handler-defined parsing and option shapes.	url_components url_normalize
 partial	An optional prompt or fallback argument uses a gradual trailing slot.	env_bool env_float env_int input
@@ -63,3 +64,6 @@ partial	These helpers accept native cryptographic material, byte buffers or opti
 partial	Token claims, authentication configuration and responses have application-defined fields.	jwt_decode jwt_encode oauth2_get_token
 partial	The pipeline returns byte buffers, flags and an array of per-stage status dictionaries.	pipe_bytes
 partial	The cursor combines format-dependent rows, a byte offset and an end marker.	read_records
+partial	JSON values and lines preserve the shape supplied by the caller.	read_json read_jsonl write_json write_jsonl print_json
+partial	Row fields and element types depend on the source collection.	group_by count_by index_by sum_by distinct_by pluck sort_by_key top_k weighted_rank batches
+partial	Lookup keys, row fields and numeric types depend on the supplied data.	lookup_many where_eq sum_field

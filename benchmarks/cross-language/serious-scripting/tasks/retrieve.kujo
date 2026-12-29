@@ -1,0 +1,6 @@
+let data := parse_json(read_file("input"))
+mut result := []
+for hit in vec_top_k(data["query"], data["rows"], 10) {
+    result = push(result, hit["index"])
+}
+print(to_json(result))

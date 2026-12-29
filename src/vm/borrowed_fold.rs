@@ -124,7 +124,12 @@ impl<'a> Scope<'a> {
                         ("len", 1) => (Term::Len, 1),
                         ("byte_length", 1) => (Term::Bytes, 1),
                         ("to_int", 1) => (Term::Int, 1),
-                        ("contains", 2) => (Term::Contains, 2),
+                        ("contains", 2)
+                            if !crate::builtins::typed_builtins()
+                                || (predicate && code.is_empty()) =>
+                        {
+                            (Term::Contains, 2)
+                        }
                         // These builtins return booleans, not integer expressions.
                         // Only the terminal condition consumes a truth value.
                         ("starts_with", 2) if predicate && code.is_empty() => (Term::StartsWith, 2),

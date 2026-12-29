@@ -2024,9 +2024,8 @@ impl Environment {
         static NATIVES: std::sync::OnceLock<Arc<HashMap<String, ModuleDefault>>> =
             std::sync::OnceLock::new();
         let defaults = NATIVES.get_or_init(|| {
-            let names = super::Interpreter::BUILTIN_NAMES;
-            let mut map = HashMap::with_capacity(names.len());
-            for &name in names {
+            let mut map = HashMap::with_capacity(super::Interpreter::BUILTIN_COUNT);
+            for name in super::Interpreter::builtin_names() {
                 let target = super::Interpreter::preloaded_name(name);
                 map.insert(name.into(), ModuleDefault::Native(target.into()));
             }

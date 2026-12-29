@@ -20,6 +20,27 @@ Capability key:
 - `none`: no capability gate
 - other values map to `NativeCapability::as_str()` and require explicit allow flags in restricted mode
 
+### Typed builtins
+
+Use `kujo run --typed-builtins file.kujo` with either runtime. The opt-in
+applies to the whole program, including imported modules. The inventory
+below describes defaults unless otherwise noted.
+
+| Call | Default | With `--typed-builtins` |
+|---|---|---|
+| `min(int, int)`, `max(int, int)` | float | exact integer comparison and result |
+| `min` or `max` with a float, `pow` | float | float |
+| `has_key(dict, key)`, `contains(string, part)` | integer 0 or 1 | Boolean |
+| `contains(array, item)`, `contains(dict, string)`, `starts_with`, `ends_with` | Boolean | Boolean |
+
+For migration, use predicates directly in conditions. Replace comparisons
+against 0 or 1 with Boolean logic in typed mode. Review arithmetic, type tests,
+JSON consumers and dependency code that expects the default return types.
+Use a float operand when a floating-point result is intentional. The count
+in `vec_top_k(query, rows, min(10, len(rows)))` is an integer in typed mode.
+Passing 10 directly works in both modes because the result is capped by the
+number of rows. Negative and floating-point counts remain errors.
+
 Collection and numeric diagnostic contracts:
 
 - Representation coverage and deliberate limits are mapped to executable tests in the [native API parity inventory](audits/native-api-representation-parity.md).
@@ -107,7 +128,7 @@ Process result contract (`spawn_process` / `execute_status`):
 - `ProcessResult` is a runtime struct, not a JSON value. To serialize a receipt,
   copy selected fields into a dictionary and pass that dictionary to `to_json`.
 
-Vector math contract (`vec_dot` / `vec_norm` / `vec_normalize` / `vec_cosine` / `vec_top_k`):
+Vector math contract (`vec_dot_int` / `vec_dot` / `vec_norm` / `vec_normalize` / `vec_cosine` / `vec_top_k`):
 
 - Inputs are Kujo arrays of finite numbers; integers are promoted to floats.
 - `vec_dot(a, b)`, `vec_cosine(a, b)`, and `vec_top_k(query, matrix, k)` require equal dimensions.
@@ -165,6 +186,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `bit_not` | `bit_not(value)` | exact 1 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := bit_not(...)` |
 | `bit_shl` | `bit_shl(left, right)` | exact 2 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := bit_shl(...)` |
 | `bit_shr` | `bit_shr(left, right)` | exact 2 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := bit_shr(...)` |
+| `vec_dot_int` | `vec_dot_int(a, b)` | exact 2 | integer | Rejects non-integer elements, dimension mismatch, overflow or excess dimensions. | `none` | `score := vec_dot_int([1, 2], [3, 4])` |
 | `vec_dot` | `vec_dot(a, b)` | exact 2 | float | Value::Error on invalid args/types, non-finite inputs/results, vector dimension mismatch, or resource-limit violations. | `none` | `score := vec_dot([1, 2], [3, 4])` |
 | `vec_norm` | `vec_norm(a)` | exact 1 | float | Value::Error on invalid args/types, non-finite inputs/results, or resource-limit violations. | `none` | `length := vec_norm([3, 4])` |
 | `vec_normalize` | `vec_normalize(a)` | exact 1 | array | Value::Error on invalid args/types, non-finite inputs/results, or resource-limit violations; zero vector returns zero-filled vector. | `none` | `unit := vec_normalize([3, 4])` |
@@ -641,6 +663,29 @@ They raise inspectable runtime errors on invalid input or bounds violations.
 | `http_get_file_response` | `http_get_file_response(url, path, options)` | exact 3 | dictionary | GET streamed to a new file, including non-success status responses. Returns status, headers, bytes, path. Explicit `max_bytes` ≤512 MiB; `redirects: "none"` required. Supports file-HTTP timeout_ms, headers, pin_dns, destination_policy. Atomic no-replace publication; failures remove temporary output. Invalid arguments/capability denial raise runtime errors. | `network-client`, `filesystem-write` | `result := http_get_file_response("https://example.com/sitemap.xml", "sitemap.xml", {"max_bytes":1048576,"redirects":"none","pin_dns":true})` |
 | `xml_file_select` | `xml_file_select(path, options)` | exact 2 | dictionary | Streaming XML local-name text projection: `{root,values,truncated}`. Options: element, max_matches (≤1,000,000), max_bytes (≤512 MiB expanded), compression none/gzip. Depth ≤64; selected text ≤32 MiB. Rejects DTD, malformed XML, excess expansion; never resolves external entities. Invalid arguments/capability denial raise runtime errors. | `filesystem-read` | `result := xml_file_select("sitemap.xml", {"element":"loc","max_matches":1000,"max_bytes":1048576})` |
 | `text_file_read` | `text_file_read(path, max_bytes)` | exact 2 | string | Strict UTF-8 from a bounded regular non-symlink file ≤512 MiB. Invalid arguments/capability denial raise runtime errors. | `filesystem-read` | `result := text_file_read("report.md", 1048576)` |
+| `read_json` | `read_json(path)` | exact 1 | value | Value::Error on invalid input or denied effects. | `filesystem-read` | `read_json("data")` |
+| `read_jsonl` | `read_jsonl(path)` | exact 1 | array | Value::Error on invalid input or denied effects. | `filesystem-read` | `read_jsonl("data")` |
+| `print_json` | `print_json(value)` | exact 1 | prints one JSON value | Value::Error on invalid input or denied effects. | `none` | `print_json(value)` |
+| `write_json` | `write_json(path, value)` | exact 2 | bool, create only | Value::Error on invalid input or denied effects. | `filesystem-write` | `write_json("data", value)` |
+| `write_jsonl` | `write_jsonl(path, rows)` | exact 2 | bool, create only | Value::Error on invalid input or denied effects. | `filesystem-write` | `write_jsonl("data", rows)` |
+| `graph_bfs` | `graph_bfs(edges, start)` | exact 2 | array of reachable integer nodes in breadth-first order | Value::Error on invalid input. | `none` | `graph_bfs(edges, 0)` |
+| `shortest_path` | `shortest_path(edges, start, end)` | exact 3 | array of nodes or empty if unreachable | Value::Error on invalid input. | `none` | `shortest_path(edges, 0, 5)` |
+| `config_flag` | `config_flag(mapping, key)` | exact 2 | Boolean, false for a missing key | Value::Error for invalid arguments or a present non-Boolean. | `none` | `config_flag(settings, "verbose")` |
+| `lookup_many` | `lookup_many(mapping, keys, fallback)` | exact 3 | array in key order with defaults for missing keys | Value::Error on invalid input. | `none` | `lookup_many(cache, ids, null)` |
+| `where_eq` | `where_eq(rows, field, value)` | exact 3 | matching rows in input order | Value::Error on invalid input. | `none` | `where_eq(rows, "status", "ok")` |
+| `sum_field` | `sum_field(rows, field)` | exact 2 | checked numeric total | Value::Error on invalid input. | `none` | `sum_field(rows, "cost")` |
+| `group_by` | `group_by(rows, field)` | exact 2 | dict of arrays | Value::Error on invalid input or denied effects. | `none` | `group_by(rows, "team")` |
+| `count_by` | `count_by(rows, field)` | exact 2 | dict of counts | Value::Error on invalid input or denied effects. | `none` | `count_by(rows, "team")` |
+| `sum_by` | `sum_by(rows, field, amountField)` | exact 3 | dict of sums | Value::Error on invalid input or denied effects. | `none` | `sum_by(rows, "team", "cost")` |
+| `index_by` | `index_by(rows, field)` | exact 2 | dict, last wins | Value::Error on invalid input or denied effects. | `none` | `index_by(rows, "team")` |
+| `distinct_by` | `distinct_by(rows, field)` | exact 2 | array, first wins | Value::Error on invalid input or denied effects. | `none` | `distinct_by(rows, "team")` |
+| `pluck` | `pluck(rows, field)` | exact 2 | array of values | Value::Error on invalid input or denied effects. | `none` | `pluck(rows, "team")` |
+| `sort_by_key` | `sort_by_key(rows, field)` | exact 2 | array, ascending stable | Value::Error on invalid input or denied effects. | `none` | `sort_by_key(rows, "team")` |
+| `top_k` | `top_k(rows, field, k)` | exact 3 | array, descending stable | Value::Error on invalid input or denied effects. | `none` | `top_k(rows, "team", 5)` |
+| `weighted_rank` | `weighted_rank(rows, weights)` | exact 2 | array, descending weighted sum | Value::Error on invalid input or denied effects. | `none` | `weighted_rank(rows, {"cost": 2})` |
+| `text_chunks` | `text_chunks(text, width, stride)` | exact 3 | array of word chunks including partials | Value::Error on invalid input or denied effects. | `none` | `text_chunks(text, 64, 48)` |
+| `fit_budget` | `fit_budget(costs, limit, prefixCount)` | exact 3 | array, prefix plus longest fitting contiguous suffix | Value::Error on invalid input or denied effects. | `none` | `fit_budget(costs, 512, 1)` |
+| `batches` | `batches(items, size)` | exact 2 | array of arrays including final partial | Value::Error on invalid input or denied effects. | `none` | `batches(items, 16)` |
 | `json_file_read` | `json_file_read(path, max_bytes)` | exact 2 | JSON value | Regular non-symlink JSON file ≤512 MiB, JSON nesting ≤64. Independent of the existing 8 MiB parse_json limit. Invalid arguments/capability denial raise runtime errors. | `filesystem-read` | `result := json_file_read("data.json", 1048576)` |
 | `json_file_write` | `json_file_write(path, value, max_bytes)` | exact 3 | bool | Pretty JSON + newline, ≤512 MiB; atomic no-replace file publication. Invalid arguments/capability denial raise runtime errors. | `filesystem-write` | `result := json_file_write("data.json", {"ok":true}, 1048576)` |
 | `jsonl_read_chunk` | `jsonl_read_chunk(path, offset, max_rows, max_bytes)` | exact 4 | dictionary | Regular JSONL file ≤512 MiB; explicit byte offset; ≤100,000 rows and bounded batch bytes. Returns rows, offset, eof. Oversized individual records fail. Read a stable file; concurrent writes are not a snapshot. Invalid arguments/capability denial raise runtime errors. | `filesystem-read` | `result := jsonl_read_chunk("pages.jsonl", 0, 64, 1048576)` |
@@ -955,3 +1000,59 @@ for static paths or field positions. Language parsing stays in Kujo.
   divisor takes the integer remainder before comparison. Use all, ==, !=,
   >, >=, < or <=. For other than short integer input, the supplied
   fallback(text, divisor, comparison, target) decides inclusion.
+
+### Scripting helpers
+
+- `read_json` and `read_jsonl` use the existing bounded UTF-8 reader.
+  JSONL accepts up to one million records with LF or CRLF and an optional final newline. Empty input gives
+  an empty array. Invalid lines, including blank records, fail with a 1-based
+  line number. `write_json` and `write_jsonl` use the existing 8 MiB file
+  limit and refuse existing paths. JSONL expects an array and terminates
+  each encoded record with LF. `print_json` prints one compact JSON value.
+- Record helpers require a present field on every row. Grouping, counting,
+  indexing and deduplication use dictionary keys (integers share their decimal
+  string spelling). Groups retain input order, indexing keeps the last row
+  and distinct keeps the first. `sum_by` checks integer overflow and promotes
+  mixed sums to float. `pluck` returns the selected values in order.
+- `sort_by_key` sorts ascending on numeric or string fields. `top_k` sorts
+  descending, accepts nonnegative integer k and caps at row count.
+  `weighted_rank` orders descending by the floating-point dot product of
+  numeric fields and dictionary weights evaluated in sorted field order.
+  All three preserve input order on ties and return rows.
+- `windows(items, size)` retains the original sliding full-window semantics.
+  `windows(items, size, stride, partial)` takes positive integer size and
+  stride and a Boolean for retaining every short tail. Three arguments
+  remain invalid. `batches(items, size)` uses stride equal to size and
+  includes the last partial batch. `text_chunks(text, width, stride)`
+  splits on whitespace and joins words with single spaces, retaining
+  partials. The new forms cap total emitted elements at one million and
+  text output at 8 MiB.
+- `fit_budget(costs, limit, prefixCount)` uses nonnegative integer costs,
+  preserves the requested prefix, then retains the longest contiguous
+  nonoverlapping suffix fitting the remaining budget. It returns costs
+  in input order and rejects an oversized or unaffordable prefix.
+
+### Directed graphs and record queries
+
+`graph_bfs(edges, start)` visits each reachable node once, beginning with
+`start`. Each edge is a directed pair of integer IDs. IDs can be negative
+or sparse. Neighbors follow input order, including when multiple shortest
+routes tie. `shortest_path(edges, start, end)` returns the first shortest
+unweighted path including both endpoints, `[start]` for identical endpoints
+and `[]` for unreachable destinations. Both validate every edge. Traversal
+limits edges and discovered nodes to one million each.
+
+Use `config_flag(settings, "verbose")` for opt-in features in versioned JSON.
+A new file may ship with `"verbose": true` while existing files without
+that key keep their old behavior. Explicit false is respected. Null,
+numbers and strings are rejected. For per-key overrides, use
+`get(get(settings, "limits", {}), name, base)` to preserve zero values.
+The default supplied to `get` still applies to missing keys exactly as written.
+
+`lookup_many(mapping, keys, fallback)` accepts text and integer keys, retains
+duplicates and preserves stored nulls. Only absent keys use the fallback.
+`where_eq(rows, field, value)` retains rows in order using Kujo equality.
+`sum_field(rows, field)` sums numeric fields with checked integer addition,
+promoting mixed sums to finite floats. Empty input totals zero. Both record
+helpers require the field on every row. For example,
+`sum_field(where_eq(rows, "status", "ok"), "cost")` totals successful records.

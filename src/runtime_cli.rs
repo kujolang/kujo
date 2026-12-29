@@ -161,6 +161,10 @@ struct RunCommandArgs {
     #[arg(long, default_value_t = false, conflicts_with = "scheduler_timeout_ms")]
     scheduler_no_timeout: bool,
 
+    /// Preserve integer min/max and return booleans for membership predicates.
+    #[arg(long)]
+    typed_builtins: bool,
+
     /// Emit runtime failures for `kujo run` as machine-readable JSON on stdout.
     #[arg(long, default_value_t = false)]
     json_runtime_diagnostics: bool,
@@ -187,6 +191,15 @@ struct FastRunCli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Print compact scripting signatures and syntax, optionally as JSON.
+    Reference {
+        #[arg(long, conflicts_with = "agent")]
+        compact: bool,
+        #[arg(long)]
+        agent: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Search files using the native Kujo search engine
     Grep,
     /// Discover files and directories using the native Kujo discovery engine
@@ -1451,10 +1464,13 @@ fn simple_file_command(args: &[std::ffi::OsString]) -> Option<Cli> {
 
 // Only a bare path, optionally followed by an explicit argument separator,
 // is unambiguous. Leave all options, diagnostics and OS string edge cases to clap.
+fn is_plain_path(file: &std::ffi::OsStr) -> bool {
+    file.to_str().is_some_and(|path| !path.is_empty() && !path.starts_with('-'))
+}
+
 fn plain_script(args: &[std::ffi::OsString]) -> Option<RunCommandArgs> {
     let (file, rest) = args.split_first()?;
-    let path = file.to_str()?;
-    if path.is_empty() || path.starts_with('-') {
+    if !is_plain_path(file) {
         return None;
     }
     let script_args = match rest {
@@ -1472,6 +1488,13 @@ fn parse_fast_run_cli() -> Option<RunCommandArgs> {
     let executable = raw_args.next()?;
     if raw_args.next().as_deref() != Some(std::ffi::OsStr::new("run")) {
         return None;
+    }
+    if raw_args.len() == 1 {
+        let file = raw_args.next()?;
+        if is_plain_path(&file) {
+            return Some(RunCommandArgs { file: file.into(), ..Default::default() });
+        }
+        return Some(FastRunCli::parse_from([executable, file]).args);
     }
     let args: Vec<_> = raw_args.collect();
     Some(
@@ -1547,6 +1570,30 @@ pub fn run_bytecode() {
     stacker::grow(VM_EXECUTION_STACK_SIZE, || run_script_mode::<true>(args));
 }
 
+/// Resolve a unique direct vector call on the failure path only. Never choose
+/// between multiple calls or treat strings and comments as executable code.
+fn vector_error_location(message: &str, code: &str, file: &str) -> errors::SourceLocation {
+    use lexer::TokenKind;
+    let unknown = errors::SourceLocation::unknown();
+    let Some((name, _)) = message.split_once("() ") else { return unknown };
+    if !matches!(
+        name,
+        "vec_top_k" | "vec_dot_int" | "vec_dot" | "vec_cosine" | "vec_norm" | "vec_normalize"
+    ) {
+        return unknown;
+    }
+    let Ok(tokens) = lexer::tokenize(code) else { return unknown };
+    let mut sites = tokens
+        .windows(2)
+        .filter(|pair| matches!(&pair[0].kind, TokenKind::Identifier(id) if id == name));
+    let Some(site) = sites.next() else { return unknown };
+    if sites.next().is_some() || site[1].kind != TokenKind::Punctuation('(') {
+        return unknown;
+    }
+    let (line, column) = errors::line_column_from_byte_offset(code, site[0].byte_offset);
+    errors::SourceLocation::with_file(line, column, file.to_owned())
+}
+
 fn run_script(args: RunCommandArgs) {
     run_script_mode::<false>(args)
 }
@@ -1568,9 +1615,13 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
         measurements,
         scheduler_no_timeout,
         json_runtime_diagnostics,
+        typed_builtins,
         capabilities,
         script_args,
     } = args;
+    if typed_builtins {
+        let _ = crate::builtins::TYPED_BUILTINS.set(());
+    }
     if kill_children_on_exit {
         if let Err(error) = process_lifetime::own_descendants() {
             report_cli_error_and_exit(error.to_string(), CliExitCode::RuntimeError);
@@ -1675,9 +1726,9 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
         let compile_result = if let Some(chunk) = cached {
             Ok(chunk)
         } else {
-            let mut compiler = compiler::Compiler::new();
+            let compiler = compiler::Compiler::new();
             let started = benchmarks::profiler::runtime::clock();
-            let result = compiler.compile(&stmts);
+            let result = compiler.compile_script(&stmts);
             benchmarks::profiler::runtime::elapsed(
                 benchmarks::profiler::runtime::Metric::BytecodeCompileWallNs,
                 started,
@@ -1690,7 +1741,7 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
         };
         #[cfg(unix)]
         drop(cache);
-        drop((stmts, code, filename));
+        drop(stmts);
         match compile_result {
             Ok(chunk) => {
                 // The CLI already owns a dedicated large stack outside any
@@ -1765,10 +1816,9 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
                     }
                     Ok((Err(e), call_stack)) => {
                         // Create a proper error with call stack
-                        use crate::errors::{
-                            DiagnosticSubsystem, KujoError, SourceLocation, DIAGNOSTIC_CODE_VM,
-                        };
-                        let error = KujoError::runtime_error(e, SourceLocation::unknown())
+                        use crate::errors::{DiagnosticSubsystem, KujoError, DIAGNOSTIC_CODE_VM};
+                        let location = vector_error_location(&e, &code, &filename);
+                        let error = KujoError::runtime_error(e, location)
                             .with_diagnostic_code(DIAGNOSTIC_CODE_VM)
                             .with_subsystem(DiagnosticSubsystem::Vm)
                             .with_call_stack(call_stack);
@@ -1839,7 +1889,7 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
                 for search_path in module::entry_script_search_paths(&file) {
                     interpreter.module_loader.add_search_path(search_path);
                 }
-                interpreter.set_source(filename, &code);
+                interpreter.set_source(filename.clone(), &code);
                 interpreter.eval_stmts(&stmts);
 
                 if let Some(ref val) = interpreter.return_value {
@@ -1848,7 +1898,7 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
                         interpreter::Value::Error(msg) => {
                             let err = KujoError::runtime_error(
                                 msg.clone(),
-                                crate::errors::SourceLocation::unknown(),
+                                vector_error_location(msg, &code, &filename),
                             )
                             .with_call_stack(interpreter.get_call_stack());
                             report_run_runtime_error_and_exit(
@@ -1860,7 +1910,7 @@ fn run_script_mode<const ARTIFACT: bool>(args: RunCommandArgs) {
                         interpreter::Value::ErrorObject { message, .. } => {
                             let err = KujoError::runtime_error(
                                 message.clone(),
-                                crate::errors::SourceLocation::unknown(),
+                                vector_error_location(message, &code, &filename),
                             )
                             .with_call_stack(interpreter.get_call_stack());
                             report_run_runtime_error_and_exit(
@@ -1992,6 +2042,46 @@ async fn async_main(cli: Cli) {
                 Ok(Err(error)) => report_cli_error_and_exit(error, CliExitCode::RuntimeError),
                 Err(error) => {
                     report_cli_error_and_exit(error.to_string(), CliExitCode::InternalError)
+                }
+            }
+        }
+        Commands::Reference { agent, json, .. } => {
+            let mut entries = Vec::new();
+            for &(name, args, result) in
+                crate::interpreter::native_functions::authoring::HELP.iter().chain(&[
+                    ("windows", "items,size,stride,partial", "array of arrays"),
+                    ("get", "dict,key,default", "value"),
+                    ("push", "array,value", "new array"),
+                    ("vec_top_k", "query,rows,k", "cosine hits with index and score"),
+                    ("json_schema_validate", "value,schema", "report with valid flag"),
+                ])
+            {
+                let signature = format!("{name}({args})");
+                if json {
+                    entries.push(serde_json::json!({"signature":signature,"result":result}));
+                } else {
+                    println!("{signature} -> {result}");
+                }
+            }
+            let examples = if agent {
+                vec![
+                    "let rows := read_jsonl(\"input\")",
+                    "mut ids := []",
+                    "for row in rows { ids.append(row[\"id\"]) }",
+                    "print_json([id for id in ids if id > 0])",
+                    "let by_id := {r[\"id\"]: r for r in rows}",
+                ]
+            } else {
+                vec![]
+            };
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({"version":1,"functions":entries,"examples":examples})
+                );
+            } else {
+                for line in examples {
+                    println!("{line}");
                 }
             }
         }

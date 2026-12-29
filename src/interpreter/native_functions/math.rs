@@ -81,6 +81,17 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                 return Some(Value::Error(format!("{}() expects 2 arguments", name)));
             }
 
+            // Compare before converting to f64. Casting back after a comparison
+            // cannot recover integer bits lost above 2^53.
+            if builtins::typed_builtins() {
+                if let [Value::Int(a), Value::Int(b)] = arg_values {
+                    match name {
+                        "min" => return Some(Value::Int(*a.min(b))),
+                        "max" => return Some(Value::Int(*a.max(b))),
+                        _ => {}
+                    }
+                }
+            }
             let a = match number_arg(name, "a", &arg_values[0]) {
                 Ok(value) => value,
                 Err(_) => {

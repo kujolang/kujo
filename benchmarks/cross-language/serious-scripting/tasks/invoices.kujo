@@ -1,0 +1,5 @@
+mut result := 0
+for row in parse_csv_rows(read_file("input")) {
+    result += to_int(row[2])
+}
+print(to_json(result))

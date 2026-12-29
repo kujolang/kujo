@@ -16,6 +16,7 @@ This document defines supported installation paths and known platform caveats fo
 | Install from npm | `npm install --global @kujolang/kujo-runtime@1.11.0` | `kujo` on `PATH` | Supported Node.js versions declared in the npm manifest on a supported binary target | Publishes signed trusted-publisher provenance and uses no lifecycle scripts. |
 | Pinned commit install | `cargo install --git https://github.com/kujolang/kujo --rev <sha>` | `kujo` on `PATH` | Reproducible deployment from known commit | Use immutable commit SHA, not floating branches. |
 | Prebuilt release binary | Download `kujo-<TAG>-<PLATFORM>.<EXT>` from GitHub Releases | Standalone `kujo`/`kujo.exe` | End users and onboarding without Rust/Cargo | See `docs/RELEASE_BINARIES.md` for asset names and checksum verification. |
+| Windows PowerShell ecosystem installer | `irm https://raw.githubusercontent.com/kujolang/kujo/main/install.ps1 \| iex` | `kujo.exe` and `.cmd` shims in `%USERPROFILE%\.kujo\bin` | Windows x64 users onboarding runtime and core ecosystem tools | Verifies the `.sha256` sidecar, installs no Bash shims, and leaves `kujo upgrade` standalone-compatible. |
 | CI reproducible build artifact | `cargo build --locked --release` | Deterministic release binary (lockfile pinned) | CI pipelines and artifact promotion | Fails fast if lockfile drift occurs. |
 
 ## Platform Caveats
@@ -32,6 +33,7 @@ This document defines supported installation paths and known platform caveats fo
 
 ### Windows
 
+- Prebuilt releases target Windows x64 only. Use `install.ps1` (native PowerShell 5.1/7+) for a checksum-verified install into `%USERPROFILE%\.kujo\bin`, which `kujo upgrade` recognizes as standalone. Windows ARM64 requires `-Source` (Rust MSVC toolchain, Visual Studio C++ Build Tools, and Perl for vendored OpenSSL).
 - Use Rust MSVC toolchain for best compatibility.
 - Path separator differences are covered by contract tests, but custom scripts should prefer Kujo-native path helpers (`path_join`, `path_absolute`) over hand-built separators.
 

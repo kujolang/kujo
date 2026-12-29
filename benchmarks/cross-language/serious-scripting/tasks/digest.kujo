@@ -1,0 +1,2 @@
+let result := sha256_file("input")
+print(to_json(result))

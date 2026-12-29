@@ -8,7 +8,51 @@ use std::{
     sync::{Arc, Weak},
 };
 
+// Accept only the common compact decimal subset. Escalate all ambiguous
+// syntax, negative zero, long integers and other whitespace to serde_json.
+pub(crate) fn short_integers(input: &[u8]) -> Option<Vec<i64>> {
+    let mut rest = input.strip_prefix(b"[")?.strip_suffix(b"]")?;
+    let mut out = Vec::with_capacity((input.len() / 4).min(131072));
+    loop {
+        let negative = rest.first() == Some(&b'-');
+        rest = &rest[usize::from(negative)..];
+        let first = rest.first()?.wrapping_sub(b'0');
+        if first > 9 || (first == 0 && negative) {
+            return None;
+        }
+        let mut n = i64::from(first);
+        let mut i = 1;
+        if first != 0 {
+            while let Some(&b) = rest.get(i) {
+                let d = b.wrapping_sub(b'0');
+                if d > 9 {
+                    break;
+                }
+                if i == 18 {
+                    return None;
+                }
+                n = n * 10 + i64::from(d);
+                i += 1;
+            }
+        }
+        out.push(if negative { -n } else { n });
+        rest = &rest[i..];
+        if rest.is_empty() {
+            return Some(out);
+        }
+        rest = rest.strip_prefix(b",")?;
+        rest = rest.strip_prefix(b" ").unwrap_or(rest);
+    }
+}
+
 pub(super) fn decode(text: &str) -> Option<Value> {
+    // Materialize exactly once for ordinary array users. Limit scratch
+    // space on large or mostly-integer heterogeneous documents.
+    if (1024..=1048576).contains(&text.len()) {
+        if let Some(values) = short_integers(text.as_bytes()) {
+            return Some(Value::Array(Arc::new(values.into_iter().map(Value::Int).collect())));
+        }
+    }
     let mut input = serde_json::Deserializer::from_str(text);
     let value = Node(0, &mut Document::default()).deserialize(&mut input).ok()?;
     input.end().ok()?;

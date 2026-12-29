@@ -1,0 +1,9 @@
+let data := parse_json(read_file("input"))
+mut budget := 512 - data[0]
+mut i := len(data)
+while i > 1 && data[i - 1] <= budget {
+    budget -= data[i - 1]
+    i -= 1
+}
+let result := [data[0], ...slice(data, i, len(data))]
+print(to_json(result))

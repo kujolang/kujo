@@ -1,0 +1,368 @@
+<meta property="og:title" content="Kujo × Python · Serious scripting" />
+<meta
+    property="og:image"
+    content="https://kujo-python-benchmarks-848b6113.devio-digital.workers.dev/changes.png"
+/>
+<meta name="twitter:card" content="summary_large_image" />
+<style>
+    @font-face {
+        font-family: Departure;
+        src: url(DepartureMono-Regular.woff2) format('woff2');
+        font-display: swap;
+    }
+    :root {
+        color-scheme: dark;
+    }
+    body {
+        background: #090b0d;
+        color: #f6f7f8;
+        margin: 45px auto;
+        font-family: system-ui;
+    }
+    h1,
+    h2,
+    h3,
+    header b,
+    td,
+    th,
+    button,
+    select,
+    .links,
+    .number {
+        font:
+            normal 15px Departure,
+            monospace;
+    }
+    header {
+        border: 0;
+        padding: 0;
+    }
+    header img {
+        filter: invert(1);
+        background: white;
+        vertical-align: middle;
+        margin-right: 12px;
+    }
+    header b {
+        color: #aeb9c6;
+        font-size: 13px;
+    }
+    h1 {
+        font-size: clamp(32px, 7vw, 78px);
+        margin: 26px 0 8px;
+    }
+    h2 {
+        font-size: 23px;
+        margin-top: 36px;
+    }
+    p,
+    small,
+    details {
+        color: #b4bdca;
+    }
+    p {
+        line-height: 1.6;
+    }
+    a,
+    .kujo {
+        color: #70efbd;
+    }
+    .python {
+        color: #a6b8ff;
+    }
+    i.kujo {
+        background: #70efbd;
+    }
+    i.python {
+        background: #91a7ff;
+    }
+    i {
+        border-radius: 0;
+    }
+    td,
+    th {
+        border-bottom: 1px solid #2a3036;
+        padding: 12px 8px;
+    }
+    td:nth-child(2) {
+        width: auto;
+    }
+    #chart td:nth-child(2) {
+        width: 36%;
+    }
+    #results {
+        overflow: auto;
+    }
+    #results table {
+        min-width: 635px;
+    }
+    button,
+    select {
+        background: #171c22;
+        border: 1px solid #424d5a;
+        border-radius: 5px;
+        color: inherit;
+        padding: 12px;
+        max-width: 100%;
+        cursor: pointer;
+    }
+    button[aria-pressed='true'] {
+        background: #70efbd;
+        color: #090b0d;
+        border-color: #70efbd;
+    }
+    .links,
+    #tabs {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 24px 0;
+        align-items: center;
+    }
+    .links {
+        font-size: 14px;
+        line-height: 1.6;
+    }
+    summary {
+        cursor: pointer;
+        color: #f6f7f8;
+    }
+    #cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+        gap: 15px;
+        margin: 20px 0;
+    }
+    #cards img {
+        width: 100%;
+        border: 1px solid #39414c;
+    }
+    #cards a {
+        font-size: 14px;
+    }
+    #chart td small {
+        display: block;
+        font: 12px system-ui;
+        margin-top: 4px;
+    }
+    #agent-panel[hidden],
+    #runtime-panel[hidden] {
+        display: none;
+    }
+    @media (max-width: 650px) {
+        td,
+        th {
+            font-size: 12px;
+            padding: 9px 3px;
+        }
+        #chart td:nth-child(2) {
+            width: 15%;
+        }
+        header b {
+            font-size: 11px;
+        }
+        button {
+            font-size: 14px;
+            padding: 10px;
+        }
+        body {
+            margin-top: 23px;
+        }
+    }
+
+    #results th,
+    #results td {
+        font-size: 14px;
+    }
+    #agent-panel h2 {
+        font-size: clamp(23px, 4vw, 38px);
+        margin: 30px 0 14px;
+    }
+    #highlights {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+        margin: 24px 0;
+    }
+    #highlights div {
+        border-top: 2px solid #70efbd;
+        padding: 14px 0;
+    }
+    #highlights b {
+        display: block;
+        font:
+            clamp(16px, 2.4vw, 25px) Departure,
+            monospace;
+        margin: 10px 0;
+    }
+    #highlights small {
+        font-size: 14px;
+    }
+    #results tr:nth-child(odd) td {
+        background: #13191e;
+    }
+    .delta {
+        display: block;
+        font-size: 12px;
+        color: #acb6c4;
+    }
+    #chart.compare td:nth-child(2) {
+        width: 20%;
+    }
+    #chart.compare td:nth-child(n + 2) {
+        white-space: nowrap;
+    }
+    .comparison {
+        margin-top: 20px;
+    }
+    #agent-panel summary {
+        margin: 16px 0;
+    }
+    @media (max-width: 650px) {
+        #highlights {
+            grid-template-columns: 1fr;
+            gap: 0;
+        }
+        #highlights div {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 0;
+            flex-wrap: wrap;
+        }
+        #highlights small {
+            font-size: 12px;
+        }
+        #chart.compare td:nth-child(2) {
+            width: auto;
+        }
+        #chart.compare small {
+            font-size: 10px;
+        }
+        #results table {
+            min-width: 0;
+        }
+        #results td,
+        #results th {
+            font-size: 11px;
+        }
+        #results th:nth-child(5),
+        #results td:nth-child(5) {
+            display: none;
+        }
+    }
+</style>
+<!--body-->
+<div class="links">
+    <a href="graphics.zip" download>Download graphics ↓</a>
+    <a href="#gallery">View cards</a>
+    <a href="center/">Kujo Benchmark Center ↗</a>
+    <a href="six/">Six-language comparison ↗</a>
+    <a href="archive/#agents">Previous dashboard</a>
+    <a
+        href="https://github.com/kujolang/kujo/tree/@REVISION/benchmarks/cross-language/serious-scripting"
+        >Method and scripts</a
+    >
+</div>
+<div id="tabs">
+    <button id="runtime">Runtime &amp; source</button
+    ><button id="agents">Agent tokens</button>
+</div>
+<div id="runtime-panel">
+    <p>
+        Shared Intel i7-9750H Mac. The timings include startup, which accounts
+        for much of the gap on short scripts. Source tokens count the checked-in
+        examples.
+    </p>
+</div>
+<div id="agent-panel" hidden>
+    <h2>Writing the same 25 scripts twice</h2>
+    <p>
+        gpt-5.6-sol · Low reasoning effort · Fresh sessions · Two retries
+        maximum
+    </p>
+    <div id="highlights"></div>
+    <div id="results"></div>
+    <p id="comparison-summary" aria-live="polite"></p>
+    <p>
+        Before uses Kujo 54858031. After uses
+        <a href="https://github.com/kujolang/kujo/commit/@REVISION">@SHORT</a>.
+        Both use <code>--typed-builtins</code>. Each language received the same
+        bilingual reference within each run. The new reference introduces the
+        scripting helpers. Python was rerun as a control.
+    </p>
+    <p>
+        An earlier development batch exposed a limitation in indexed append.
+        After adding support for mutable paths we generated all 50 submissions
+        again in new sessions. The separate
+        <a href="development-usage.csv">ungraded development usage</a>
+        is excluded from both scores.
+    </p>
+    <p>
+        One trial per language and task. Differences can reflect the model, the
+        reference and the runtime. The runtime tab times the unchanged
+        hand-written scripts on the new build. The previous Kujo graph
+        submission passed grading but timed out once during a separate check.
+    </p>
+    <p>
+        Output includes reasoning. Input includes cached tokens, the Codex
+        environment, task, reference and any retry feedback. Totals include
+        every submitted attempt, even if the task remained unsolved. Costs vary
+        with context and caching. Token counts are not prices.
+    </p>
+    <details>
+        <summary>What changed in Kujo and how existing scripts behave</summary>
+        <p>
+            This run adds JSON and JSONL file helpers, record grouping and
+            ranking, batches, overlapping word chunks, budget selection,
+            comprehensions and mutable array append statements. The CLI can
+            print a short reference and examples with
+            <code>kujo reference --agent</code>.
+        </p>
+        <p>
+            The replay checks the previous Kujo scripts in their original typed
+            mode and separately records default behavior. The default still
+            returns numeric values for some predicates and floating point
+            results for integer min and max. Replay uses a longer timeout to
+            test correctness independently of the 15-second grading limit.
+            Replay does not add model tokens.
+        </p>
+    </details>
+    <details>
+        <summary>How the attempts were scored</summary>
+        <p>
+            Codex CLI 0.144.4 gave both languages the same bilingual reference
+            within each run and matched prompts in fresh sessions. No shell or
+            web research. Each submission had to pass two local fixtures with
+            exact JSON values and types. A retry received the previous script
+            and error category or execution diagnostic. The trial ended at first
+            success or after three submissions. Transport errors without a
+            generated answer or usage receipt were excluded. An earlier pilot
+            misstated the return type of Kujo’s array contains function. We
+            discarded that entire pilot and reran every task in both languages
+            with the corrected reference. The challenge measures one model in
+            one configuration. The scripts timed in the runtime tab were written
+            separately.
+        </p>
+    </details>
+    <div class="links">
+        <a href="replay.csv">Previous Kujo replay</a>
+        <a href="gate.csv">Efficiency checks</a>
+        <a href="comparison.csv">Before &amp; after ↓</a>
+        <a href="agents.csv">Before totals</a
+        ><a href="agents-after.csv">After totals</a>
+        <a href="attempts.csv">Before attempts</a
+        ><a href="attempts-after.csv">After attempts</a>
+        <a href="prompts.jsonl">Prompts</a>
+        <a href="reference.txt">Before reference</a
+        ><a href="reference-after.txt">After reference</a>
+    </div>
+    <label
+        >Show
+        <select id="period">
+            <option value="compare">Before → after</option>
+            <option value="before">Before only</option>
+            <option value="after">After only</option>
+        </select></label
+    >
+</div>

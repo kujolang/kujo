@@ -36,3 +36,7 @@ must satisfy `docs/BENCHMARK_PUBLICATION_POLICY.md`.
 For paired before/after Kujo binaries and inside-process timing against Clang,
 Rust and Go, see the [native runtime lab](native-runtime/README.md). It also
 includes a Kujo-only feature matrix and deterministic comparator checks.
+
+[Serious scripting](serious-scripting/README.md) pairs 25 Kujo main and Python
+scripts with deterministic fixtures, offline charts and a separate agent
+authoring experiment using provider usage receipts.

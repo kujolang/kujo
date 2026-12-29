@@ -12,6 +12,39 @@ This file records user-visible changes to Kujo, following
 - Speed up line searches for regexes with required literal suffixes. Add
   optional Linux grep reuse for repeated queries on trusted source trees.
   See the [search guide](docs/search/usage.md) for limits and invalidation.
+
+- Defer initialization of networking frameworks on supported native macOS
+  builds of the full CLI. Set KUJO_EAGER_FRAMEWORKS=1 at build time to
+  retain eager loading.
+
+- Skip unused compiler identifier scans and speed up integer JSON arrays
+  and private script reductions. Keep normal execution for observable
+  containers, ambiguous inputs and arithmetic failures.
+
+- Add `config_flag(mapping, key)` for strict, opt-in configuration in old
+  and new files. Keep existing `get` fallback semantics.
+- Reduce VM overhead for integer string conversion, membership checks
+  and checked dictionary updates in scripts.
+
+- Add checked `vec_dot_int` for integer vectors and preserve the floating
+  result of `vec_dot`. Reduce temporary allocations in vector math, script
+  compilation and VM loops over numeric and dictionary data.
+
+- Add directed graph traversal and shortest paths, ordered bulk lookups, record filtering and field totals.
+- Speed up top-level array reads, indexed assignments and array append guards. Preserve snapshot and shadowing behavior.
+
+- Add single-loop array and dictionary comprehensions and mutable array
+  append statements. Keep functional push and two-argument windows.
+- Add JSON and JSONL conveniences, record aggregation and ranking, word
+  chunks, strided windows, batches and prefix-preserving budget selection.
+- Add `kujo reference` compact text, agent examples and versioned JSON.
+
+- Accept `from` as an identifier outside selective import syntax. Report invalid
+  keyword bindings at the name and improve vector argument diagnostics and
+  source locations without changing the runtime diagnostic schema.
+- Add `kujo run --typed-builtins` for exact integer min/max and Boolean string
+  and dictionary membership predicates. Existing commands retain the 1.x
+  return types. See the [migration notes](docs/STANDARD_LIBRARY.md#typed-builtins).
 - Check optional process dictionaries in strict and editor modes, index
   diagnostic locations and API aliases, and read record batches on demand.
 - Preserve CLI option boundaries and empty values, validate pipeline controls,

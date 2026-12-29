@@ -248,7 +248,7 @@ impl<'s> Frame<'_, 's> {
                 match (name.as_str(), args.as_slice()) {
                     ("has_key", [obj, Expr::String(key)]) => {
                         let Value::Dict(dict) = self.path(obj, depth + 1)? else { return None };
-                        Value::Int(i64::from(dict.contains_key(key.as_str())))
+                        crate::builtins::membership_result(dict.contains_key(key.as_str()))
                     }
                     ("len" | "type", [obj]) => {
                         let Value::Dict(dict) = self.path(obj, depth + 1)? else { return None };

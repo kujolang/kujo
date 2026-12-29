@@ -213,7 +213,13 @@ score := vec_cosine([1.0, 0.0], [0.5, 0.0])
 matches := vec_top_k([1.0, 0.0], [[1.0, 0.0], [0.0, 1.0]], 1)
 ```
 
-Available helpers are `vec_dot`, `vec_norm`, `vec_normalize`, `vec_cosine`, and `vec_top_k`.
+Available helpers are `vec_dot_int`, `vec_dot`, `vec_norm`, `vec_normalize`, `vec_cosine`, and `vec_top_k`.
+
+Use `vec_dot_int(a, b)` for integer vectors when a JSON integer is required.
+It checks equal dimensions, uses checked signed 128-bit accumulation and
+returns a signed 64-bit integer. Overflow or non-integer inputs raise an
+error. The existing `vec_dot(a, b)` always returns a float, including for
+integer inputs.
 They operate on arrays of finite numbers, promote integers to floats, and have no capability gate.
 
 `vec_top_k` returns rows scored by cosine similarity as `{index, score}` dictionaries sorted by descending score. It is a numeric primitive only; vector storage, ANN indexes, persistence, and retrieval policy remain ecosystem concerns.

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kujo × 5 | Serious scripting</title>
+    <link rel="stylesheet" href="six.css" />
+    <header>
+        <a class="brand" href="../"
+            ><img src="../k.svg" width="38" height="38" alt="" /> Kujo</a
+        >
+        <a href="../center/">Benchmark Center ↗</a>
+        <a href="../#agents">Python deep dive ↗</a>
+        <a href="#compare">Head to head ↓</a>
+        <a href="#downloads">Downloads ↓</a>
+    </header>
+    <main>
+        <div class="eyebrow">
+            SERIOUS SCRIPTING &nbsp; / &nbsp; 25 TASKS × 6 LANGUAGES
+        </div>
+        <h1>Kujo across six languages</h1>
+        <p id="intro">Loading verified measurements…</p>
+        <nav aria-label="Measurement">
+            <label>Measure<select id="metric"></select></label>
+            <label
+                >Workload<select id="group">
+                    <option value="">All workloads</option>
+                </select></label
+            >
+            <label>Compare with<select id="against"></select></label>
+        </nav>
+        <section id="change" hidden>
+            <h2>Before and after</h2>
+            <p id="revisions"></p>
+            <div class="scroll"><table id="deltas"></table></div>
+            <p>
+                First passes and retries reflect the selected workload. Each
+                language was generated again. Timing includes startup and
+                excludes Go compilation. Host conditions varied between runs.
+                <a id="archive" href="../six-before/">Previous dashboard ↗</a> ·
+                <a href="changes.csv">Paired measurements ↓</a>
+            </p>
+        </section>
+        <div id="summary" aria-live="polite"></div>
+        <p id="note"></p>
+        <section>
+            <h2 id="title">All six languages</h2>
+            <div class="scroll"><table id="overall"></table></div>
+            <p id="explain"></p>
+        </section>
+        <section id="replays" hidden>
+            <h2>Rechecking the four Kujo timeouts</h2>
+            <p>
+                Each original submission ran unchanged three times on each
+                binary and fixture, alternating order. Times are medians in
+                milliseconds. Two or more timeouts put the median at the
+                15-second limit or above. These checks do not change the agent
+                scores.
+            </p>
+            <div class="scroll"><table id="fixed"></table></div>
+            <a href="replay.csv">All 48 replay measurements ↓</a>
+        </section>
+        <section id="driver" hidden>
+            <h2>Kujo and Go under the same load</h2>
+            <p>
+                Separate timing run with a rotating launch order. Both Kujo
+                versions run identical source files. The Go binary is already
+                built. The go run column includes compilation and launch with a
+                warm build cache. Each value is the median of ten fresh
+                processes in milliseconds.
+            </p>
+            <div class="scroll"><table id="control"></table></div>
+            <p><a href="control.csv">Raw timings and launch order ↓</a></p>
+        </section>
+        <section id="compare">
+            <h2>Kujo head to head</h2>
+            <p id="comparisonHelp"></p>
+            <div class="scroll"><table id="comparison"></table></div>
+            <p>
+                Time ratio divides the other language’s median by Kujo’s on each
+                task, then takes the median of those ratios. Above 1× favors
+                Kujo. Counts exclude ties.
+            </p>
+        </section>
+        <section>
+            <h2>Task results</h2>
+            <p>
+                Lowest value in each row is highlighted. Select a task to see
+                all six measurements side by side.
+            </p>
+            <div class="scroll"><table id="tasks"></table></div>
+        </section>
+        <section id="scorecard">
+            <h2>Agent scorecard</h2>
+            <p>
+                Fresh sessions for each script and repair. All graded
+                submissions count. Output includes reasoning.
+            </p>
+            <div class="scroll"><table id="agents"></table></div>
+            <p id="audit" hidden>
+                The same 15-second limit per fixture, model, effort, and
+                reference apply to both campaigns. New APIs receive no extra
+                hints. First attempts and repairs count in full. A fresh
+                generation can change the algorithm, context size and token
+                count.
+                Kujo’s one repair cost 18,279 tokens. The reference listed
+                vec_dot, which returns a float. The task required an integer.
+                In a separate trial listing both return types, the first
+                script changed only the call to vec_dot_int and passed both
+                fixtures. Only complete campaigns contribute to the tables.
+            </p>
+        </section>
+        <section id="partial" hidden>
+            <h2>Expanded reference · partial trial</h2>
+            <p id="coverage"></p>
+            <div class="scroll"><table id="partialTable"></table></div>
+            <p>
+                First attempts only. Input includes cached tokens. Output includes reasoning.
+                The model became unavailable during generation. Task order determines
+                coverage, so these numbers cannot predict the full result.
+                The 25-task rankings above remain unchanged.
+            </p>
+            <p>
+                <a href="partial-first.csv">All saved first attempts</a> ·
+                <a href="signature-reference.txt">Expanded reference</a>
+            </p>
+        </section>
+        <section id="signatures" hidden>
+            <h2>Does showing the return type help?</h2>
+            <p>
+                Separate experiment on all 25 tasks. Every language received the
+                same expanded reference listing vec_dot(a,b) → Float and
+                vec_dot_int(a,b) → Int for integer vectors. Each cell compares
+                the original reference with the expanded one. Both runs include
+                all retries. Sampling and context vary, so one run cannot
+                establish causation.
+            </p>
+            <div class="scroll"><table id="signatureTable"></table></div>
+            <p>
+                <a href="signature-reference.txt">Expanded reference</a> ·
+                <a href="signature-agents.csv">Scores by task</a> ·
+                <a href="signature-attempts.csv">All attempts</a>
+            </p>
+        </section>
+        <section>
+            <h2>How to read the results</h2>
+            <p id="host"></p>
+            <p id="build"></p>
+            <p>
+                Execution measures unchanged local programs in fresh processes,
+                including startup. Each task has two warmups and ten measured
+                rounds. The launch order rotates. Go runs as a compiled binary.
+                Its separate build measurement uses a warm cache. PHP runs with
+                -n and Ruby with --disable-gems. Source counts use o200k_base on
+                the complete standalone files.
+            </p>
+            <p id="protocol">
+                Agent trials use gpt-5.6-sol at low effort, one trial per task
+                and language, the same six-language reference and up to two
+                repairs. Kujo uses --typed-builtins for authoring and its
+                default VM for runtime. Each submission must produce the
+                expected typed JSON on two fixtures. Go compilation errors also
+                count as attempts. Input includes cached tokens, system context
+                and feedback. Output excluding reasoning is a usage difference,
+                not a separate source tokenization.
+            </p>
+            <p>
+                These measurements cover small scripts on one shared machine.
+                Installed versions differ in age. A single generation trial can
+                vary with context and sampling. The earlier Python-only
+                comparison used a different reference and separate sessions.
+            </p>
+            <details>
+                <summary>Toolchains and source</summary>
+                <ul id="versions"></ul>
+                <a id="source">View the measured scripts on GitHub ↗</a>
+            </details>
+        </section>
+        <section id="downloads">
+            <h2>Downloads</h2>
+            <div id="links">
+                <a href="graphics.zip">All graphics ↓</a>
+                <a href="summary.csv">Runtime summary</a>
+                <a href="samples.csv">Raw samples</a>
+                <a href="go-builds.csv">Go builds</a>
+                <a href="agents.csv" class="trial">Agent totals</a>
+                <a href="attempts.csv" class="trial">Attempts</a>
+                <a href="prompts.jsonl">Task prompts</a>
+                <a href="reference.txt">Shared reference</a>
+                <a href="data.json">All measurements</a>
+            </div>
+            <div id="gallery"></div>
+        </section>
+    </main>
+    <script src="six.js"></script>
+</html>

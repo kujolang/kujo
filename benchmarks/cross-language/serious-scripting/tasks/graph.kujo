@@ -1,0 +1,30 @@
+let data := parse_json(read_file("input"))
+mut adj := {}
+mut last := 0
+for edge in data {
+    let key := str(edge[0])
+    if has_key(adj, key) == 0 {
+        adj[key] = []
+    }
+    adj[key] = push(adj[key], edge[1])
+    last = max(last, edge[1])
+}
+mut queue := [0]
+mut dist := {"0": 0}
+mut head := 0
+while head < len(queue) {
+    let node := queue[head]
+    if node == last {
+        break
+    }
+    for dest in adj[str(node)] {
+        let key := str(dest)
+        if has_key(dist, key) == 0 {
+            dist[key] = dist[str(node)] + 1
+            queue = push(queue, dest)
+        }
+    }
+    head += 1
+}
+let result := dist[str(last)]
+print(to_json(result))

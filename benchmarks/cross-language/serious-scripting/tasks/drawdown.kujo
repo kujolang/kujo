@@ -1,0 +1,8 @@
+let data := parse_json(read_file("input"))
+mut peak := data[0]
+mut result := 0
+for price in data {
+    peak = max(peak, price)
+    result = max(result, peak - price)
+}
+print(to_json(to_int(result)))

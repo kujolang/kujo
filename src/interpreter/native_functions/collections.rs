@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-fn sort_value_order(left: &Value, right: &Value) -> Ordering {
+pub(super) fn sort_value_order(left: &Value, right: &Value) -> Ordering {
     fn group(value: &Value) -> u8 {
         match value {
             Value::Int(_) | Value::Float(_) => 0,
@@ -1045,11 +1045,11 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             if let (Some(Value::Dict(dict)), Some(Value::Str(key))) =
                 (arg_values.first(), dictionary_key)
             {
-                Value::Int(if dict.contains_key(key.as_str()) { 1 } else { 0 })
+                builtins::membership_result(dict.contains_key(key.as_str()))
             } else if let (Some(Value::FixedDict { keys, .. }), Some(Value::Str(key))) =
                 (arg_values.first(), dictionary_key)
             {
-                Value::Int(if keys.iter().any(|k| k.as_ref() == key.as_str()) { 1 } else { 0 })
+                builtins::membership_result(keys.iter().any(|k| k.as_ref() == key.as_str()))
             } else if let (Some(Value::IntDict(dict)), Some(key_val)) =
                 (arg_values.first(), dictionary_key)
             {
@@ -1058,11 +1058,9 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                     Value::Str(key) => Value::dict_index(key).ok(),
                     _ => None,
                 };
-                Value::Int(if int_key.is_some() && dict.contains_key(&int_key.unwrap()) {
-                    1
-                } else {
-                    0
-                })
+                builtins::membership_result(
+                    int_key.is_some() && dict.contains_key(&int_key.unwrap()),
+                )
             } else if let (Some(Value::DenseIntDict(values)), Some(key_val)) =
                 (arg_values.first(), dictionary_key)
             {
@@ -1073,7 +1071,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                 };
                 let has_key =
                     int_key.map(|key| key >= 0 && (key as usize) < values.len()).unwrap_or(false);
-                Value::Int(if has_key { 1 } else { 0 })
+                builtins::membership_result(has_key)
             } else if let (Some(Value::DenseIntDictInt(values)), Some(key_val)) =
                 (arg_values.first(), dictionary_key)
             {
@@ -1084,7 +1082,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                 };
                 let has_key =
                     int_key.map(|key| key >= 0 && (key as usize) < values.len()).unwrap_or(false);
-                Value::Int(if has_key { 1 } else { 0 })
+                builtins::membership_result(has_key)
             } else if let (Some(Value::DenseIntDictIntFull(values)), Some(key_val)) =
                 (arg_values.first(), dictionary_key)
             {
@@ -1095,9 +1093,9 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                 };
                 let has_key =
                     int_key.map(|key| key >= 0 && (key as usize) < values.len()).unwrap_or(false);
-                Value::Int(if has_key { 1 } else { 0 })
+                builtins::membership_result(has_key)
             } else {
-                Value::Int(0)
+                builtins::membership_result(false)
             }
         }
 

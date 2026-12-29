@@ -637,6 +637,17 @@ impl Parser {
             TokenKind::Keyword(k) if k == "func" => self.parse_func_with_async(false),
             TokenKind::Keyword(k) if k == "enum" => self.parse_enum(),
             TokenKind::Keyword(k) if k == "struct" => self.parse_struct(),
+            // Only a statement-leading "from" followed by a module name
+            // introduces an import. All other positions accept ordinary names.
+            TokenKind::Identifier(k)
+                if k == "from"
+                    && matches!(
+                        self.tokens.get(self.pos + 1).map(|token| &token.kind),
+                        Some(TokenKind::Identifier(_))
+                    ) =>
+            {
+                self.parse_import()
+            }
             TokenKind::Keyword(k) if k == "import" || k == "from" => self.parse_import(),
             TokenKind::Keyword(k) if k == "export" => self.parse_export(),
             TokenKind::Keyword(k) if k == "return" => {
@@ -730,6 +741,9 @@ impl Parser {
 
                         Some(Stmt::Assign { target, value })
                     } else {
+                        if let Some(update) = self.append_statement(&expr) {
+                            return Some(update);
+                        }
                         Some(Stmt::ExprStmt(expr))
                     }
                 } else {
@@ -839,7 +853,16 @@ impl Parser {
         };
 
         // Parse pattern (identifier, array destructuring, or dict destructuring)
-        let pattern = self.parse_pattern()?;
+        let pattern = if let TokenKind::Keyword(name) = self.peek() {
+            // Keep parsing the RHS to avoid a spurious missing brace diagnostic.
+            self.push_diagnostic(format!(
+                "Cannot bind reserved keyword '{name}'. Choose a different variable name."
+            ));
+            self.advance();
+            crate::ast::Pattern::Ignore
+        } else {
+            self.parse_pattern()?
+        };
 
         // Parse optional type annotation (: type)
         let type_annotation = self.parse_type_annotation();
@@ -1353,7 +1376,8 @@ impl Parser {
         // 1. import module
         // 2. from module import symbol1, symbol2
 
-        let is_from = matches!(self.peek(), TokenKind::Keyword(k) if k == "from");
+        let is_from =
+            matches!(self.peek(), TokenKind::Keyword(k) | TokenKind::Identifier(k) if k == "from");
         self.advance(); // import or from
 
         if is_from {
@@ -1888,6 +1912,132 @@ impl Parser {
         }
     }
 
+    // Reuse normal assignment checks and copy-on-write writeback. Cache each
+    // subscript so the type guard, read and store never repeat its effects.
+    fn append_statement(&self, expr: &Expr) -> Option<Stmt> {
+        use crate::interpreter::assignment::{split_target, AccessExpr};
+        let Expr::MethodCall { object, method, args } = expr else { return None };
+        if method != "append" || args.len() != 1 {
+            return None;
+        }
+        let (root, path) = split_target(object).ok()?;
+        let mut body = Vec::new();
+        let mut target = Expr::Identifier(root.to_owned());
+        for (i, part) in path.into_iter().enumerate() {
+            target = match part {
+                AccessExpr::Field(field) => {
+                    Expr::FieldAccess { object: Box::new(target), field: field.to_owned() }
+                }
+                AccessExpr::Index(index) => {
+                    let name = format!("$append{}_{}", self.pos, i);
+                    body.push(Stmt::Let {
+                        pattern: crate::ast::Pattern::Identifier(name.clone()),
+                        value: index.clone(),
+                        mutable: false,
+                        type_annotation: None,
+                    });
+                    Expr::IndexAccess {
+                        object: Box::new(target),
+                        index: Box::new(Expr::Identifier(name)),
+                    }
+                }
+            };
+        }
+        let condition = Self::helper_call("is_array", vec![target.clone()]);
+        let value = Self::helper_call("push", vec![target.clone(), args[0].clone()]);
+        // Preserve normal method dispatch for non-array receivers, including modules.
+        let fallback = Expr::MethodCall {
+            object: Box::new(target.clone()),
+            method: method.clone(),
+            args: args.clone(),
+        };
+        let update = Stmt::If {
+            condition,
+            then_branch: vec![Stmt::Assign { target, value }],
+            else_branch: Some(vec![Stmt::ExprStmt(fallback)]),
+        };
+        if body.is_empty() {
+            return Some(update);
+        }
+        body.push(update);
+        Some(Stmt::Block(body))
+    }
+
+    fn helper_call(name: &str, args: Vec<Expr>) -> Expr {
+        Expr::Call { function: Box::new(Expr::Identifier(name.into())), args }
+    }
+
+    // Lower to an immediately invoked closure. The iterable is evaluated once
+    // outside the loop scope. Generated names cannot be spelled by source code.
+    fn comprehension(&mut self, key: Option<Expr>, value: Expr) -> Option<Expr> {
+        self.advance();
+        let TokenKind::Identifier(var) = self.advance().clone() else {
+            self.push_diagnostic("Expected comprehension variable");
+            return None;
+        };
+        if !self.expect_keyword("in", "in comprehension") {
+            return None;
+        }
+        let iterable = self.parse_expr()?;
+        let guard = if matches!(self.peek(),TokenKind::Keyword(k) if k=="if") {
+            self.advance();
+            Some(self.parse_expr()?)
+        } else {
+            None
+        };
+        if !self.expect_punctuation(if key.is_some() { '}' } else { ']' }, "to close comprehension")
+        {
+            return None;
+        }
+        let name = format!("$result{}", self.pos);
+        let input = format!("$items{}", self.pos);
+        let result = Expr::Identifier(name.clone());
+        let (empty, action) = if let Some(key) = key {
+            (
+                Expr::DictLiteral(vec![]),
+                Stmt::Assign {
+                    target: Expr::IndexAccess {
+                        object: Box::new(result.clone()),
+                        index: Box::new(key),
+                    },
+                    value,
+                },
+            )
+        } else {
+            (
+                Expr::ArrayLiteral(vec![]),
+                Stmt::Assign {
+                    target: result.clone(),
+                    value: Self::helper_call("push", vec![result.clone(), value]),
+                },
+            )
+        };
+        let step = if let Some(condition) = guard {
+            Stmt::If { condition, then_branch: vec![action], else_branch: None }
+        } else {
+            action
+        };
+        let body = vec![
+            Stmt::Let {
+                pattern: crate::ast::Pattern::Identifier(name),
+                value: empty,
+                mutable: true,
+                type_annotation: None,
+            },
+            Stmt::For { var, iterable: Expr::Identifier(input.clone()), body: vec![step] },
+            Stmt::Return(Some(result)),
+        ];
+        let closure = Expr::Function {
+            params: vec![input],
+            param_types: vec![None],
+            return_type: None,
+            body,
+            is_generator: false,
+            is_async: false,
+        };
+        Some(Expr::Call { function: Box::new(closure), args: vec![iterable] })
+    }
+
     fn parse_array_literal(&mut self) -> Option<Expr> {
         self.with_expression_depth("array literal", |parser| parser.parse_array_literal_inner())
     }
@@ -1913,6 +2063,9 @@ impl Parser {
                     }
                 }
             } else if let Some(elem) = self.parse_equality() {
+                if elements.is_empty() && matches!(self.peek(),TokenKind::Keyword(k) if k=="for") {
+                    return self.comprehension(None, elem);
+                }
                 elements.push(crate::ast::ArrayElement::Single(elem));
                 if elements.len() > self.max_collection_literal_items {
                     self.push_diagnostic(format!(
@@ -1981,6 +2134,9 @@ impl Parser {
 
             // Parse value - use parse_equality to avoid recursion
             let value = self.parse_equality()?;
+            if pairs.is_empty() && matches!(self.peek(),TokenKind::Keyword(k) if k=="for") {
+                return self.comprehension(Some(key), value);
+            }
             pairs.push(crate::ast::DictElement::Pair(key, value));
             if pairs.len() > self.max_collection_literal_items {
                 self.push_diagnostic(format!(

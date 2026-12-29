@@ -15,6 +15,7 @@ enum DispatchEntry {
     DetachedSlots,
 }
 
+mod integer_fold;
 mod integer_leaf;
 mod integer_sort;
 pub(crate) mod local_ops;
@@ -119,7 +120,7 @@ pub struct VM {
 
     /// JIT enabled flag (can be disabled for debugging)
     jit_enabled: bool,
-    safe_backend: Option<Box<safe_backend::Backend>>,
+    safe_backend: Option<safe_backend::Backend>,
     pub(crate) checked_dispatches: Option<Box<std::collections::BTreeMap<String, u64>>>,
     warmup: Option<Box<tiering::Warmup>>,
     grouped_indices: Mutex<borrowed_fold::IndexView>,
@@ -679,7 +680,7 @@ impl VM {
             exception_handlers: Vec::new(),
             jit_compiler: None,
             jit_enabled: false,
-            safe_backend: Some(Box::default()),
+            safe_backend: Some(Default::default()),
             checked_dispatches: None,
             warmup: None,
             grouped_indices: Default::default(),
@@ -914,7 +915,7 @@ impl VM {
     /// Select guarded Rust plans with ordinary bytecode fallback. No native entry is used.
     pub fn enable_safe_backend(&mut self) {
         self.set_jit_enabled(false);
-        self.safe_backend = Some(Box::default());
+        self.safe_backend = Some(Default::default());
     }
 
     /// Number of function calls completed by the current safe backend.
@@ -2697,6 +2698,11 @@ impl VM {
                 | "str"
                 | "slice"
                 | "type"
+                | "is_array"
+                | "vec_dot"
+                | "vec_dot_int"
+                | "get"
+                | "unique"
                 | "has_key"
                 | "contains"
                 | "parse_json"
@@ -2774,6 +2780,21 @@ impl VM {
         }
         self.ip = load_ip + 2;
         measurement::add(Metric::Calls, 1);
+        // The binding was resolved above. These two scalar overloads have
+        // no host effects. Leave other representations to native dispatch.
+        let scalar = match (name, args) {
+            ("str" | "to_string", [Value::Int(n)]) => Some(Value::str(n.to_string())),
+            ("has_key", [Value::Dict(map), Value::Str(key)]) => {
+                Some(crate::builtins::membership_result(map.contains_key(key.as_str())))
+            }
+            _ => None,
+        };
+        if let Some(value) = scalar {
+            self.interpreter.env.flush_indexed_publication();
+            self.stack.truncate(start);
+            self.stack.push(value);
+            return Ok(true);
+        }
         let value = self.interpreter.call_native_function_impl(name, args);
         self.stack.truncate(start);
         self.push_borrowed_native_result(value)?;
@@ -3158,6 +3179,151 @@ impl VM {
             return None;
         }
         integer_leaf::evaluate(chunk, args)
+    }
+
+    // No calls or user-defined operations while the script environment is locked.
+    // A miss returns before changing the stack or PC, including arithmetic errors.
+    fn script_operation(&mut self) -> bool {
+        use OpCode::*;
+        let code = &self.chunk.instructions[self.ip..];
+        let [LoadVar(name) | LoadGlobal(name), index, op, ..] = code else { return false };
+        // Borrow both operands for script membership checks. Keep shadowed
+        // functions and non-text keys on the ordinary VM path.
+        if let [_, LoadVar(key) | LoadGlobal(key), load @ (LoadVar(f) | LoadGlobal(f)), Call(2), ..] =
+            code
+        {
+            if f == "has_key" && self.borrowed_native_name(load).is_some() {
+                let globals = self.globals.lock().unwrap();
+                if let (Some(Value::Dict(map)), Some(Value::Str(k))) =
+                    (globals.direct_binding(name), globals.direct_binding(key))
+                {
+                    let found = map.contains_key(k.as_str());
+                    drop(globals);
+                    self.interpreter.env.flush_indexed_publication();
+                    measurement::add(Metric::Calls, 1);
+                    self.stack.push(crate::builtins::membership_result(found));
+                    self.ip += 4;
+                    return true;
+                }
+            }
+        }
+        // Fuse map[key] = map[key] +/- integer only for an existing
+        // scalar and identical binding names. The checked writer still
+        // owns mutability, alias detachment and depth validation.
+        if let [_, LoadVar(key), IndexGet, LoadConst(amount), op @ (Add | Sub), LoadVar(k), LoadVar(map), Swap, IndexSet, StoreVar(dest), Pop, ..] =
+            code
+        {
+            if name != map || map != dest || key != k || !self.private_globals() {
+                return false;
+            }
+            let Some(Constant::Int(delta)) = self.chunk.constants.get(*amount) else {
+                return false;
+            };
+            let mut env = self.globals.lock().unwrap();
+            let (Some(Value::Dict(data)), Some(Value::Str(text))) =
+                (env.direct_binding(name), env.direct_binding(key))
+            else {
+                return false;
+            };
+            let Some(Value::Int(old)) = data.get(text.as_str()) else { return false };
+            let next =
+                if matches!(op, Add) { old.checked_add(*delta) } else { old.checked_sub(*delta) };
+            let Some(n) = next else { return false };
+            let key = Value::Str(Arc::clone(text));
+            let updated = env.try_mutate_checked(name, |root| {
+                crate::interpreter::assignment::update_checked(
+                    root,
+                    &[crate::interpreter::assignment::Access::Index(key)],
+                    Value::Int(n),
+                    &mut self.path_depth_valid,
+                )?;
+                Ok(true)
+            });
+            if !matches!(updated, Ok(true)) {
+                return false;
+            }
+            self.ip += 11;
+            return true;
+        }
+        if !matches!(
+            op,
+            ForNext(_)
+                | IndexGet
+                | Add
+                | Sub
+                | Mul
+                | Div
+                | Mod
+                | Equal
+                | NotEqual
+                | LessThan
+                | LessEqual
+                | GreaterThan
+                | GreaterEqual
+        ) || !matches!(index, LoadConst(_) | LoadGlobal(_) | LoadVar(_))
+        {
+            return false;
+        }
+        let globals = self.globals.lock().unwrap();
+        let Some(left) = globals.direct_binding(name) else { return false };
+        let constant;
+        let right = match index {
+            LoadConst(i) => match self.chunk.constants.get(*i) {
+                Some(Constant::Int(n)) => {
+                    constant = Value::Int(*n);
+                    &constant
+                }
+                _ => return false,
+            },
+            LoadGlobal(k) | LoadVar(k) => {
+                let Some(v) = globals.direct_binding(k) else { return false };
+                v
+            }
+            _ => return false,
+        };
+        let value = match (left, right, op) {
+            (Value::Array(a), Value::Int(i), ForNext(end)) if *i >= 0 => {
+                let Some(item) = a.get(*i as usize) else {
+                    self.ip = *end;
+                    return true;
+                };
+                item.clone()
+            }
+            (Value::Array(_), Value::Int(_), IndexGet)
+            | (Value::Dict(_) | Value::FixedDict { .. }, Value::Str(_), IndexGet) => {
+                let Ok(item) = Self::get_indexed_value(left, right) else { return false };
+                item
+            }
+            (Value::Int(a), Value::Int(b), _) => {
+                let result = match op {
+                    Add => a.checked_add(*b),
+                    Sub => a.checked_sub(*b),
+                    Mul => a.checked_mul(*b),
+                    Div => a.checked_div(*b),
+                    Mod => a.checked_rem(*b),
+                    LessThan | LessEqual | GreaterThan | GreaterEqual | Equal | NotEqual => {
+                        let test = match op {
+                            LessThan => a < b,
+                            LessEqual => a <= b,
+                            GreaterThan => a > b,
+                            GreaterEqual => a >= b,
+                            Equal => a == b,
+                            _ => a != b,
+                        };
+                        self.stack.push(Value::Bool(test));
+                        self.ip += 3;
+                        return true;
+                    }
+                    _ => return false,
+                };
+                let Some(n) = result else { return false };
+                Value::Int(n)
+            }
+            _ => return false,
+        };
+        self.stack.push(value);
+        self.ip += 3;
+        true
     }
 
     fn execute_named_load(&mut self, debug_vm: bool) -> Result<(), String> {
@@ -3889,6 +4055,13 @@ impl VM {
                     if !debug_vm
                         && self.interpreter.task_cancellation.is_none()
                         && self.try_named_native_call(None)?
+                    {
+                        continue;
+                    }
+                    if !debug_vm
+                        && self.call_frames.is_empty()
+                        && self.interpreter.task_cancellation.is_none()
+                        && self.script_operation()
                     {
                         continue;
                     }
@@ -4898,7 +5071,15 @@ impl VM {
                     // Keep the normal dispatcher for capability checks and diagnostics.
                     // Callback and receiver operations must own their argument buffers.
                     if let Value::NativeFunction(name) = &function {
-                        if Self::borrows_native_arguments(name) {
+                        // A private integer reduction needs ownership at the
+                        // existing projection boundary. Otherwise this second
+                        // borrow would consume the call after the named guard.
+                        let reduction = entry == DispatchEntry::Script
+                            && self.disposable_cli
+                            && name == "parse_json"
+                            && arg_count == 1
+                            && integer_fold::candidate(&self.chunk.instructions[self.ip..]);
+                        if !reduction && Self::borrows_native_arguments(name) {
                             let start = self
                                 .stack
                                 .len()
@@ -5441,7 +5622,7 @@ impl VM {
                                 if let Some((value, consumed)) =
                                     self.try_terminal_projection(&mut args)
                                 {
-                                    // The final print still uses normal dispatch.
+                                    // Resume before the remaining output calls.
                                     self.stack.push(value);
                                     self.ip += consumed;
                                     continue;
@@ -5907,6 +6088,12 @@ impl VM {
                     // evaluating the index; legacy bytecode may retain an older root.
                     // Genuine snapshots must remain on the ordinary detachment path.
                     let mut operands = Some((object, index, value));
+                    // A checked mutation already publishes its write. For script
+                    // statements discard the redundant store and its temporary alias.
+                    let discard = !debug_vm
+                        && self.call_frames.is_empty()
+                        && self.interpreter.task_cancellation.is_none()
+                        && matches!(self.chunk.instructions.get(self.ip + 1), Some(OpCode::Pop));
                     let mut fast_result = None;
                     let global_target = match self.chunk.instructions.get(self.ip) {
                         Some(OpCode::StoreGlobal(name)) => Some(name),
@@ -5955,7 +6142,7 @@ impl VM {
                                     value,
                                     cache,
                                 )
-                                .map(|()| root.clone())
+                                .map(|()| (!discard).then(|| root.clone()))
                                 .map_err(|error| {
                                     error.replace("updating nested assignment", context)
                                 }),
@@ -5968,7 +6155,8 @@ impl VM {
                     }
                     if let Some(result) = fast_result {
                         match result {
-                            Ok(updated) => self.stack.push(updated),
+                            Ok(Some(updated)) => self.stack.push(updated),
+                            Ok(None) => self.ip += 2,
                             Err(error) => {
                                 self.throw_runtime_value(Value::Error(error))?;
                             }
@@ -8817,7 +9005,6 @@ impl VM {
                     | "concat"
                     | "contains"
                     | "has_key"
-                    | "get"
                     | "get_default"
                     | "keys"
                     | "values"
@@ -8847,6 +9034,11 @@ impl VM {
                     | "to_string"
                     | "str"
                     | "type"
+                    | "is_array"
+                    | "vec_dot"
+                    | "vec_dot_int"
+                    | "get"
+                    | "unique"
                     | "bytes"
                     | "utf8_encode"
                     | "utf8_decode"
@@ -8906,6 +9098,9 @@ impl VM {
             return None;
         }
         let tail = self.chunk.instructions.get(self.ip..)?;
+        if integer_fold::candidate(tail) {
+            return integer_fold::lower(self, text);
+        }
         let [StoreGlobal(dest) | DefineGlobal(dest, _), Pop, LoadGlobal(input), rest @ ..] = tail
         else {
             return None;

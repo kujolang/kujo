@@ -1,0 +1,7 @@
+let data := parse_json(read_file("input"))
+let rates := {"read": 2, "search": 5, "delete": 7}
+mut result := 0
+for call in data {
+    result += rates[call["tool"]] * call["units"]
+}
+print(to_json(result))

@@ -31,6 +31,7 @@ Current allowed tracked root files:
 - `THIRD_PARTY_NOTICES.md`
 - `build.rs`
 - `deny.toml`
+- `install.ps1`
 - `install.sh`
 - `rustfmt.toml`
 

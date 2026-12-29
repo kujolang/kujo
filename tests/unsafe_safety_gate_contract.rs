@@ -1,5 +1,7 @@
+#[path = "support/bash.rs"]
+mod bash;
+
 use std::path::PathBuf;
-use std::process::Command;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -7,7 +9,7 @@ fn repo_root() -> PathBuf {
 
 #[test]
 fn unsafe_safety_gate_help_lists_modes() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/unsafe_safety_gate.sh", "--help"])
         .output()
@@ -22,7 +24,7 @@ fn unsafe_safety_gate_help_lists_modes() {
 
 #[test]
 fn unsafe_safety_gate_dry_run_emits_expected_commands() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/unsafe_safety_gate.sh", "--dry-run", "--with-miri"])
         .output()
@@ -50,7 +52,7 @@ fn unsafe_safety_gate_dry_run_emits_expected_commands() {
 
 #[test]
 fn unsafe_safety_gate_rejects_unknown_argument() {
-    let output = Command::new("bash")
+    let output = bash::bash_command()
         .current_dir(repo_root())
         .args(["scripts/unsafe_safety_gate.sh", "--nope"])
         .output()

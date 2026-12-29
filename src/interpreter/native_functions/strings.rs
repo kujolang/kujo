@@ -921,7 +921,7 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
                 },
                 Some(Value::Str(s)) => match args.get(1) {
                     Some(Value::Str(substr)) => {
-                        Value::Int(if builtins::contains(&**s, &**substr) { 1 } else { 0 })
+                        builtins::membership_result(builtins::contains(s, substr))
                     }
                     _ => Value::Error(
                         "contains() requires two arguments: string/array and substring/item"

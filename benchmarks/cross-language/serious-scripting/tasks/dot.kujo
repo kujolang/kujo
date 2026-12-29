@@ -1,0 +1,7 @@
+let data := parse_json(read_file("input"))
+mut result := []
+let query := data["query"]
+for row in data["rows"] {
+    result = push(result, to_int(vec_dot(query, row)))
+}
+print(to_json(result))

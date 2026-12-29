@@ -1,4 +1,0 @@
-workload	header_B	code_B	literal_B	elf_B	spill_B	compile_ms	compile_kib	elf_kib	vm_kib	elf_cold_ms	vm_cold_ms	elf_per_s	vm_per_s	budget
-filter	176	889	14	1079	0	13.991095	13976	264	13688	0.236511	28.398050	7570.10	103.75	PASS
-spills	176	3550	12	3738	88	12.261134	15908	264	15248	0.205770	28.948502	7273.01	104.91	PASS
-quote	176	725	1	902	0	10.827315	15784	264	15556	0.239020	29.073954	7674.37	102.12	PASS

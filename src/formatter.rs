@@ -94,7 +94,9 @@ fn sort_leading_import_block(lines: &mut [&str], fragments: &[&str]) {
             break;
         }
 
-        if trimmed.starts_with("import ") || trimmed.starts_with("from ") {
+        if trimmed.starts_with("import ")
+            || (trimmed.starts_with("from ") && trimmed.split_whitespace().nth(2) == Some("import"))
+        {
             if start_index.is_none() {
                 start_index = Some(index);
             }

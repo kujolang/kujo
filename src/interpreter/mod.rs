@@ -469,7 +469,13 @@ pub struct Interpreter {
 // Rust can dispatch by length without hashing or allocating on first use.
 macro_rules! builtin_catalog {
     ($($name:literal),+ $(,)?) => {
-        const BUILTIN_NAMES: &'static [&'static str] = &[$($name),+];
+        // Keep one packed string in the image instead of a relocatable
+        // pointer per name. Discovery order is the declaration order.
+        const BUILTIN_COUNT: usize = [$($name),+].len();
+
+        fn builtin_names() -> impl Iterator<Item = &'static str> {
+            concat!($($name, "\0",)+).split_terminator('\0')
+        }
 
         pub fn is_builtin_name(name: &str) -> bool {
             matches!(name, $($name)|+)
@@ -715,6 +721,29 @@ impl Interpreter {
         "regex_count",
         "regex_replace_with",
         "sort_by",
+        "read_json",
+        "read_jsonl",
+        "print_json",
+        "write_json",
+        "write_jsonl",
+        "graph_bfs",
+        "shortest_path",
+        "config_flag",
+        "lookup_many",
+        "where_eq",
+        "sum_field",
+        "group_by",
+        "count_by",
+        "sum_by",
+        "index_by",
+        "distinct_by",
+        "pluck",
+        "sort_by_key",
+        "top_k",
+        "weighted_rank",
+        "text_chunks",
+        "fit_budget",
+        "batches",
         "format_fixed",
         "wrapping_add",
         "wrapping_sub",
@@ -744,6 +773,7 @@ impl Interpreter {
         "bit_shl",
         "bit_shr",
         "vec_dot",
+        "vec_dot_int",
         "vec_norm",
         "vec_normalize",
         "vec_cosine",
@@ -1232,7 +1262,9 @@ impl Interpreter {
 
     /// Preserve public discovery order without building an index at startup.
     pub fn get_builtin_names() -> Vec<&'static str> {
-        Self::BUILTIN_NAMES.to_vec()
+        let mut names = Vec::with_capacity(Self::BUILTIN_COUNT);
+        names.extend(Self::builtin_names());
+        names
     }
 
     fn preloaded_name(name: &str) -> &str {
@@ -1248,8 +1280,8 @@ impl Interpreter {
         // Only called on a fresh environment, before any user bindings,
         // captures, or immutable declarations can exist.
         let globals = &mut self.env.scopes[0];
-        globals.reserve(Self::BUILTIN_NAMES.len() + 3);
-        for &name in Self::BUILTIN_NAMES {
+        globals.reserve(Self::BUILTIN_COUNT + 3);
+        for name in Self::builtin_names() {
             globals.insert(name.into(), Value::NativeFunction(Self::preloaded_name(name).into()));
         }
         self.register_constants();
@@ -3667,6 +3699,13 @@ impl Interpreter {
     }
 
     pub(crate) fn native_callable_arity(name: &str) -> Option<CallableArity> {
+        if let Some((_, params, _)) = native_functions::authoring::HELP.iter().find(|h| h.0 == name)
+        {
+            return Some(CallableArity::exact(
+                name,
+                params.split(',').map(str::to_owned).collect(),
+            ));
+        }
         if let Some((_, n)) = native_functions::web_data::BUILTINS
             .iter()
             .chain(native_functions::platform::BUILTINS)
@@ -3936,7 +3975,7 @@ impl Interpreter {
                 "ai_tool_loop",
                 vec!["prompt_or_messages".to_string(), "options".to_string()],
             ),
-            "vec_dot" | "vec_cosine" => {
+            "vec_dot" | "vec_dot_int" | "vec_cosine" => {
                 CallableArity::exact(name, vec!["a".to_string(), "b".to_string()])
             }
             "vec_norm" | "vec_normalize" => CallableArity::exact(name, vec!["a".to_string()]),

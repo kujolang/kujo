@@ -1,0 +1,6 @@
+const data = require('node:fs').readFileSync('input')
+const result = require('node:crypto')
+    .createHash('sha256')
+    .update(data)
+    .digest('hex')
+console.log(JSON.stringify(result))

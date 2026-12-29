@@ -669,9 +669,9 @@ fn tokenize_with_diagnostics_and_file(
                     "let" | "mut" | "const" | "func" | "return" | "enum" | "match" | "case"
                     | "default" | "if" | "else" | "loop" | "while" | "for" | "in" | "break"
                     | "continue" | "try" | "except" | "int" | "float" | "string" | "bool"
-                    | "import" | "export" | "from" | "struct" | "impl" | "self" | "null"
-                    | "spawn" | "test" | "test_setup" | "test_teardown" | "test_group"
-                    | "yield" | "async" | "await" => TokenKind::Keyword(ident.to_owned()),
+                    | "import" | "export" | "struct" | "impl" | "self" | "null" | "spawn"
+                    | "test" | "test_setup" | "test_teardown" | "test_group" | "yield"
+                    | "async" | "await" => TokenKind::Keyword(ident.to_owned()),
                     "true" => TokenKind::Bool(true),
                     "false" => TokenKind::Bool(false),
                     _ => TokenKind::Identifier(ident.to_owned()),
