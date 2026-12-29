@@ -1,0 +1,67 @@
+func refresh() {
+    let settings := parse_json(read_file("settings.json"))
+    shared_set("version",settings["version"])
+    shared_set("digest",sha256(read_file("catalog.txt")))
+}
+
+let pool := db_pool("sqlite","state.db",{"min_connections":0,"max_connections":4,"acquisition_timeout_ms":10000})
+
+func serve_request(req) {
+    let path := req["path"]
+    if path == "/cache" { return json_response(200,{"digest":shared_get("digest")}) }
+    if path == "/file" { return json_response(200,{"digest":sha256(read_file("catalog.txt"))}) }
+    if path == "/reload" {
+        refresh()
+        return json_response(200,{"version":shared_get("version")})
+    }
+    if path == "/payload" {
+        let data := parse_json(req["body"])
+        return json_response(200,{"digest":sha256(data["content"])})
+    }
+    let db := db_pool_acquire(pool)
+    try {
+        let response := query(db,path,req)
+        db_pool_release(pool,db)
+        return response
+    } except e {
+        db_close(db)
+        db_pool_release(pool,db)
+        throw(e)
+    }
+}
+
+func query(db,path,req) {
+    db_query(db,"PRAGMA busy_timeout=10000")
+    db_execute(db,"PRAGMA synchronous=FULL")
+    if path == "/record" {
+        let row := db_query(db,"SELECT id,price FROM items WHERE id=1")[0]
+        return json_response(200,row)
+    }
+    if path == "/report" {
+        let row := db_query(db,"SELECT sum(price) AS total FROM items")[0]
+        return json_response(200,row)
+    }
+    let qty := parse_json(req["body"])["qty"]
+    let changed := db_execute(db,"UPDATE items SET orders=orders+? WHERE id=1",[qty])
+    return json_response(200,{"changed":changed})
+}
+
+refresh()
+spawn {
+    loop {
+        sleep(500)
+        let next := parse_json(read_file("settings.json"))
+        shared_set("version",next["version"])
+        shared_set("digest",sha256(read_file("catalog.txt")))
+    }
+}
+mut server := http_listen("127.0.0.1",parse_int(read_file("port")))
+server = server.route("GET","/health",func(req) { return json_response(200,{"ok":1}) })
+server = server.route("POST","/stop",func(req) { db_pool_close(pool) exit(0) })
+for route in ["/record","/cache","/file","/report"] {
+    server = server.route("GET",route,serve_request)
+}
+for route in ["/payload","/order","/reload"] {
+    server = server.route("POST",route,serve_request)
+}
+server.listen()

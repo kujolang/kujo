@@ -1,0 +1,82 @@
+func insert_all(db,rows) {
+    if type_of(rows) != "array" || len(rows) < 1 || len(rows) > 100 { return json_response(400,{"error":"invalid"}) }
+    db_begin_immediate(db)
+    for row in rows {
+        for key in ["id","group_id","qty"] {
+            if type_of(row[key]) != "int" || row[key] < 1 { throw("invalid") }
+        }
+        if row["group_id"] > 4 || type_of(row["name"]) != "string" || len(row["name"]) == 0 { throw("invalid") }
+        let count := db_execute(db,"INSERT OR IGNORE INTO stock VALUES(?,?,?,?)",[row["id"],row["group_id"],row["name"],row["qty"]])
+        if count != 1 {
+            db_rollback(db)
+            return json_response(409,{"error":"duplicate"})
+        }
+    }
+    db_commit(db)
+    return json_response(201,{"changed":len(rows)})
+}
+
+func dispatch(db,req) {
+    let verb := req["method"]
+    let path := req["path"]
+    if path == "/summary" {
+        return json_response(200,db_query(db,"SELECT group_id,sum(qty) AS units FROM stock GROUP BY group_id ORDER BY group_id"))
+    }
+    if path == "/list" {
+        let data := parse_json(req["body"])
+        if type_of(data["offset"]) != "int" || data["offset"] < 0 || type_of(data["search"]) != "string" || type_of(data["group_id"]) != "int" { throw("invalid") }
+        return json_response(200,db_query(db,"SELECT * FROM stock WHERE group_id=? AND name LIKE ? ORDER BY qty DESC,id LIMIT 10 OFFSET ?",[data["group_id"],"%" + data["search"] + "%",data["offset"]]))
+    }
+    if verb == "POST" {
+        let rows := parse_json(req["body"])
+        if path == "/stock" { return insert_all(db,[rows]) }
+        return insert_all(db,rows)
+    }
+    let id := parse_int(req["params"]["id"])
+    if verb == "GET" {
+        let rows := db_query(db,"SELECT * FROM stock WHERE id=?",[id])
+        if len(rows) > 0 { return json_response(200,rows[0]) }
+    } else {
+        mut count := 0
+        if verb == "DELETE" {
+            count = db_execute(db,"DELETE FROM stock WHERE id=?",[id])
+        } else {
+            let qty := parse_json(req["body"])["qty"]
+            if type_of(qty) != "int" || qty <= 0 { throw("invalid") }
+            count = db_execute(db,"UPDATE stock SET qty=? WHERE id=?",[qty,id])
+        }
+        if count > 0 { return json_response(200,{"changed":count}) }
+    }
+    return json_response(404,{"error":"missing"})
+}
+
+let pool := db_pool("sqlite","stock.db",{"min_connections":0,"max_connections":4,"acquisition_timeout_ms":10000})
+
+func serve_request(req) {
+    let db := db_pool_acquire(pool)
+    try {
+        db_query(db,"PRAGMA busy_timeout=10000")
+        db_execute(db,"PRAGMA foreign_keys=ON")
+        db_execute(db,"PRAGMA synchronous=FULL")
+        let response := dispatch(db,req)
+        db_pool_release(pool,db)
+        return response
+    } except e {
+        # Discard a lease that may still hold a partial transaction.
+        db_close(db)
+        db_pool_release(pool,db)
+        return json_response(400,{"error":"invalid"})
+    }
+}
+
+mut server := http_listen("127.0.0.1",parse_int(read_file("port")))
+server = server.route("GET","/health",func(req) { return json_response(200,{"ok":1}) })
+server = server.route("POST","/stop",func(req) { db_pool_close(pool) exit(0) })
+server = server.route("GET","/summary",serve_request)
+for route in ["/stock","/bulk","/list"] {
+    server = server.route("POST",route,serve_request)
+}
+for method in ["GET","PUT","DELETE"] {
+    server = server.route(method,"/stock/:id",serve_request)
+}
+server.listen()
