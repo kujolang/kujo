@@ -1,0 +1,36 @@
+from configuration import load_shop
+from customers import migrate
+from discounts import subtotal
+from inventory import available
+from invoices import issue
+from persistence import save
+from products import price
+from reports import regional_sales
+from taxes import tax
+
+mut shop := load_shop()
+shop["customers"] = migrate(shop["customers"])
+shop["schema"] = 2
+let orders := parse_json(read_file("orders.json"))
+mut products := shop["products"]
+mut audit := []
+mut invoices := []
+for order in orders {
+    let id := order[0]
+    let buyer := shop["customers"][order[1]]
+    let sku := order[2]
+    let units := order[3]
+    mut product := products[sku]
+    if !available(product, units) {
+        audit = push(audit, [id,"rejected"])
+        continue
+    }
+    product["stock"] = product["stock"] - units
+    products[sku] = product
+    let net := subtotal(price(product,units), buyer["vip"], units)
+    invoices = push(invoices, issue(id,buyer,net,tax(net,shop["rate"])))
+    audit = push(audit, [id,"issued"])
+}
+shop["products"] = products
+save(shop,audit,invoices)
+print(to_json({"issued":len(invoices),"rejected":len(orders)-len(invoices),"sales":regional_sales(invoices)}))

@@ -1,0 +1,9 @@
+export func migrate(customers) {
+    mut updated := {}
+    for id in keys(customers) {
+        mut buyer := customers[id]
+        if has_key(buyer,"region") == 0 { buyer["region"] = "local" }
+        updated[id] = buyer
+    }
+    return updated
+}

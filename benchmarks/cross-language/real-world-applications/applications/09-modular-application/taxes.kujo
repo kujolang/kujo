@@ -1,0 +1,3 @@
+export func tax(net, rate) {
+    return to_int((net * rate + 50) / 100)
+}

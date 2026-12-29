@@ -1,0 +1,3 @@
+export func price(product, units) {
+    return product["cents"] * units
+}

@@ -1,0 +1,6 @@
+export func subtotal(gross, vip, units) {
+    mut percent := 0
+    if units >= 5 { percent = 15 }
+    else if vip { percent = 10 }
+    return gross - to_int(gross * percent / 100)
+}

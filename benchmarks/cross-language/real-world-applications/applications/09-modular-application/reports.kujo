@@ -1,0 +1,9 @@
+export func regional_sales(invoices) {
+    mut totals := {}
+    for invoice in invoices {
+        let region := invoice[2]
+        if has_key(totals,region) == 0 { totals[region] = 0 }
+        totals[region] = totals[region] + invoice[5]
+    }
+    return totals
+}
