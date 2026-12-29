@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, feat/serious-scripting-qualification, feat/serious-scripting-hardening]
-    paths: ['src/**', 'tests/**', 'modules/**', 'examples/**', 'Cargo.*', 'docs/STANDARD_LIBRARY*.md', 'docs/generated/V1_CODE_TODO_TRIAGE.*', '.github/workflows/scripting-qualification.yml']
+    paths: ['benchmarks/cross-language/real-world-applications/**', 'src/**', 'tests/**', 'modules/**', 'examples/**', 'Cargo.*', 'docs/STANDARD_LIBRARY*.md', 'docs/generated/V1_CODE_TODO_TRIAGE.*', '.github/workflows/scripting-qualification.yml']
 permissions:
   contents: read
 jobs:
@@ -121,3 +121,10 @@ jobs:
         if: always() && hashFiles('target/debug/kujo') != ''
         run: |
           for mode in vm interpreter dual; do target/debug/kujo test --runtime "$mode"; done
+      - name: Smoke-test application pairs and oracle mutation controls
+        working-directory: benchmarks/cross-language/real-world-applications
+        env:
+          KUJO_BIN: ${{ github.workspace }}/target/debug/kujo
+        run: |
+          python3 -B -m unittest -v test_oracles
+          (cd applications/03-production-cli && python3 -B test_cache.py)
