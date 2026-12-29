@@ -317,8 +317,9 @@ fn single_explicit_entry(
     None
 }
 
-pub(super) enum TreeTask<'a> {
+pub(super) enum TreeTask<#[cfg(target_os = "linux")] 'a> {
     File(SearchFile),
+    #[cfg(target_os = "linux")]
     Opened(SearchFile, std::io::Result<super::input::SearchInput<'a>>),
     #[cfg(target_os = "linux")]
     Subtree(SearchFile, ignore::DirectoryRules),

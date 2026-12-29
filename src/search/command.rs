@@ -835,9 +835,11 @@ fn search_parallel_tree(
             #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
             let mut eof = batch_eof.then(|| worker_eof::Batch::new(search, output, memory_limit));
             move |result| {
+                #[cfg(target_os = "linux")]
                 let mut opened = None;
                 let mut file = match result {
                     Ok(TreeTask::File(file)) => file,
+                    #[cfg(target_os = "linux")]
                     Ok(TreeTask::Opened(file, input)) => {
                         opened = Some(input);
                         file
@@ -893,6 +895,7 @@ fn search_parallel_tree(
                 }
                 if config.action == Action::Search && config.output == Output::Normal {
                     let scan = |spool: &mut FileOutput| {
+                        #[cfg(target_os = "linux")]
                         if let Some(input) = opened {
                             return search_source(
                                 &file,

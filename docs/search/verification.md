@@ -191,3 +191,5 @@ rejected records' spans even though the native context event omits them.
 That result is an open resource-limit finding.
 
 [Integration inventory and migration requirements](ecosystem.md) · [Factory team plan](evidence/factory-team-plan.json)
+
+The streaming walker passes already-open files to the scanner only on Linux. Other platforms use the path-based task, including when all search features are enabled.
