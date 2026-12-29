@@ -915,6 +915,7 @@ fn publish_private_noreplace(path: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+#[inline(never)]
 pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
     if name != "pdf_render_html" && name != "pdf_render_html_to_file" {
         return None;

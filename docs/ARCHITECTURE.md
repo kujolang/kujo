@@ -422,3 +422,10 @@ A plain single script consumes its OS path directly. Options and invalid paths
 still use clap. The ordered builtin catalog is stored as one NUL-delimited
 string, while membership dispatch still uses literal matching. The safe VM
 allocates its bounded plan cache only for functions containing calls or loops.
+
+PDF and database dispatch only enter their out-of-line handlers for the
+corresponding native name prefixes, after the usual capability checks. Image
+decoding has its own call frame. The HTML local-name table materializes its
+ordered string references once on first use. These changes retain the
+single executable and all default features. They defer work within the
+process and do not unload statically linked libraries.

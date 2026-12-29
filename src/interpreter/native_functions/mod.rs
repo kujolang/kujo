@@ -391,8 +391,10 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = platform::handle(interp, canonical_name, arg_values) {
         return result;
     }
-    if let Some(result) = pdf::handle(canonical_name, arg_values) {
-        return result;
+    if canonical_name.starts_with("pdf_") {
+        if let Some(result) = pdf::handle(canonical_name, arg_values) {
+            return result;
+        }
     }
     #[cfg(not(kujo_data))]
     if let Some(result) = web_data::handle(interp, canonical_name, arg_values) {
@@ -415,8 +417,10 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = concurrency::handle(interp, canonical_name, arg_values) {
         return result;
     }
-    if let Some(result) = database::handle(canonical_name, arg_values) {
-        return result;
+    if canonical_name.starts_with("db_") {
+        if let Some(result) = database::handle(canonical_name, arg_values) {
+            return result;
+        }
     }
     #[cfg(feature = "runtime-network")]
     if let Some(result) = dns::handle(interp, canonical_name, arg_values) {

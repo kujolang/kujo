@@ -193,6 +193,7 @@ fn pg_result(operation: &str, diagnostic: bool, result: Result<Value, PgFailure>
     Value::Dict(Arc::new(out))
 }
 
+#[inline(never)]
 pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
     let result = match name {
         "db_connect" => {
