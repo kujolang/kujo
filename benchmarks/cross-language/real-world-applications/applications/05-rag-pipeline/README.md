@@ -6,7 +6,7 @@ For standalone runs, set `app=$PWD`, generate inputs with
 after `mkdir sandbox`. Inside sandbox run either `"$KUJO_BIN" run "$app/main.kujo"`
 or `python3 -B "$app/main.py"`. Both require ordinary local file read/write
 and monotonic time, no provider. For Track B install
-`python3 -m pip install -r requirements.txt` in an isolated CPython 3.10–3.13
+`python3 -m pip install -r requirements.txt` in an isolated CPython 3.11–3.14
 environment from the application directory and substitute ecosystem.py.
 Use one BLAS thread. NumPy computes exact float64 matrix scores with stable sorting.
 
