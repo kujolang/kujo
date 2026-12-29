@@ -61,7 +61,7 @@ others input entities/s including startup. See each case contract.
 
 ## Integrity
 
-Each pair shares a generated fixture. Inputs other than isolated mutable
+Each pair shares a generated fixture. Inputs other than driver-replaced settings (verified at version two) and isolated mutable
 SQLite databases must hash identically after execution. Validate SQLite
 state separately. Store case source and fixture hashes, an oracle fingerprint
 over both, output hashes, process observations and an accepted contract

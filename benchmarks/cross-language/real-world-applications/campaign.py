@@ -375,6 +375,13 @@ def run(args, folder, case, n, c, env):
                         )
                         for name, value in cfg["inputs"].items():
                             f = path / name
+                            if (
+                                folder.name.startswith("10-")
+                                and name == "settings.json"
+                            ):
+                                if json.loads(f.read_text()) != {"version": 2}:
+                                    raise ValueError("reload mismatch")
+                                continue
                             if f.suffix == ".db":
                                 continue
                             if (
@@ -494,7 +501,11 @@ def main():
             case.sizes if args.mode == "scale" else [args.n or case.sizes[args.tier]]
         ):
             for c in map(int, args.clients.split(",")):
-                if not 1 <= c <= 256 or n <= 0 or n > max(case.sizes):
+                if (
+                    not 1 <= c <= 256
+                    or n <= 0
+                    or n > (1000 if folder.name.startswith("06-") else max(case.sizes))
+                ):
                     p.error("outside case limits")
                 run(args, folder, case, n, c, env)
 
