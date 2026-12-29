@@ -1,0 +1,98 @@
+# Complete the SSG build with page-specific metadata and Howl previews.
+func save(path, body) {
+    let result := write_file_atomic(path, body, true)
+    if type(result) == "Error" {
+        print("Cannot write " + path)
+        exit(1)
+    }
+}
+
+func between(text, start, stop) {
+    let chunks := split(text, start)
+    if len(chunks) < 2 {
+        print("Missing metadata marker " + start)
+        exit(1)
+    }
+    return split(chunks[1], stop)[0]
+}
+
+func meta(key, value) {
+    return "<meta property=\"" + key + "\" content=\"" + escape_xml(value) + "\" />\n"
+}
+
+let manifest := parse_json(read_file("howl.json"))
+let origin := manifest["project"]["url"]
+let titles := {
+    "/": "Custom AI Agent Swarms for Business Workflows",
+    "/solutions/": "Agent Workflows for Procurement, Engineering and Finance",
+    "/pricing/": "AI Workflow Pricing and Review Time Calculator",
+    "/contact/": "Contact Murmur About an AI Workflow Pilot",
+    "/product/": "AI Invoice Review and Approval Demo",
+    "/blog/": "Field Notes on AI Agent Workflows"
+}
+let sitemap := read_file("output/sitemap.xml")
+let parts := split(sitemap, "<loc>")
+mut i := 1
+while i < len(parts) {
+    let url := split(parts[i], "</loc>")[0]
+    i += 1
+    if starts_with(url, origin + "/") == 0 || contains(url, "..") { exit(1) }
+    let route := substring(url, len(origin), len(url))
+    let path := "output" + route + "index.html"
+    mut html := read_file(path)
+    let old_title := between(html, "<title>", "</title>")
+    let old_desc := between(html, "<meta name=\"description\" content=\"", "\"")
+    mut title := old_title
+    mut description := old_desc
+    if has_key(titles, route) {
+        title = titles[route] + " | Murmur"
+    }
+    if route == "/blog/" {
+        description = "Worked examples for checking supplier bids, replaying slow checkouts and reviewing invoice exceptions, with a downloadable pilot scorecard."
+    }
+    if route == "/contact/" { title = titles[route] }
+    html = replace(html, "<title>" + old_title, "<title>" + title)
+    html = replace(html, old_desc, description)
+    let is_post := starts_with(route, "/blog/") && route != "/blog/"
+    mut card := manifest["cards"][0]
+    for item in manifest["cards"] {
+        if item["url"] == url { card = item }
+    }
+    let image := origin + "/assets/" + card["id"] + ".jpg"
+    let alt := card["title"] + " — " + card["tagline"]
+    mut kind := "WebPage"
+    mut og_type := "website"
+    if route == "/contact/" { kind = "ContactPage" }
+    if route == "/blog/" { kind = "CollectionPage" }
+    if is_post {
+        kind = "BlogPosting"
+        og_type = "article"
+    }
+    let site := {"@type":"WebSite", "@id":origin + "/#site", "url":origin + "/", "name":"Murmur"}
+    mut page := {"@type":kind, "url":url, "name":title, "image":image, "isPartOf":{"@id":origin + "/#site"}}
+    if is_post {
+        page["headline"] = between(html, "<h1>", "</h1>")
+        let slug := split(route, "/")[2]
+        let date := between(read_file("content/posts/" + slug + ".md"), "\ndate: ", "\n")
+        html = replace(html, "{{date_iso}}", date)
+        page["datePublished"] = date
+    }
+    let schema := {"@context":"https://schema.org", "@graph":[site, page]}
+    mut head := meta("og:type", og_type) + meta("og:site_name", "Murmur") + meta("og:title", title)
+    head += "<meta property=\"og:description\" content=\"" + description + "\" />\n"
+    head += meta("og:image", image) + meta("og:image:width", "1200") + meta("og:image:height", "630") + meta("og:image:alt", alt)
+    head += "<meta name=\"twitter:card\" content=\"summary_large_image\" />\n"
+    head += "<script type=\"application/ld+json\">" + replace(to_json(schema), "<", "\\u003c") + "</script>\n"
+    save(path, replace(html, "</head>", head + "</head>"))
+}
+# Publication dates do not establish when the articles were last edited.
+mut lines := []
+for line in split(sitemap, "\n") {
+    if contains(line, "<lastmod>") == 0 { lines = push(lines, line) }
+}
+save("output/sitemap.xml", join(lines, "\n"))
+# Supply discovery without changing the zone's crawler policy.
+save("output/robots.txt", "Sitemap: " + origin + "/sitemap.xml\n")
+let missing := read_file("output/404.html")
+let no_canonical := replace(missing, "<link rel=\"canonical\" href=\"" + origin + "/\">", "<meta name=\"robots\" content=\"noindex\" />")
+save("output/404.html", replace(no_canonical, "<meta property=\"og:url\" content=\"" + origin + "/\" />", ""))

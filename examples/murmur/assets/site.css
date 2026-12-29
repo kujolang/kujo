@@ -713,3 +713,22 @@ article h2 strong {
     display: block;
     font-weight: inherit;
 }
+
+/* Keep the workflow chapters readable without the motion controller. */
+html:not(.motion) #method,
+html:not(.motion) #method .stage {
+    height: auto;
+}
+html:not(.motion) #method .stage {
+    padding-block: 70px;
+    gap: 70px;
+}
+html:not(.motion) #method canvas {
+    display: none;
+}
+html:not(.motion) #method article {
+    position: static;
+    opacity: 1;
+    width: 100%;
+    pointer-events: auto;
+}

@@ -4,4 +4,4 @@ site_tagline: We design and build AI agent swarms for research, software enginee
 fonts: []
 webmcp: false
 minify: false
-no_aux: true
+no_aux: false
