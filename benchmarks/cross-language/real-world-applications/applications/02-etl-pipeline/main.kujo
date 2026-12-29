@@ -1,0 +1,60 @@
+let catalog := parse_json(read_file("catalog.json"))
+let db := db_connect("sqlite", "sales.db")
+db_execute(db, "begin", [])
+db_execute(db, "create table sales(id integer primary key,name text,day text,cents integer)", [])
+db_execute(db, "create table rejects(pos integer primary key,reason text)", [])
+
+mut pos := 0
+mut batches := []
+for fmt in ["csv", "jsonl", "flush"] {
+    mut offset := 0
+    mut done := false
+    while !done {
+        if fmt == "flush" {
+            done = true
+        } else {
+            let batch := read_records("orders." + fmt, fmt, offset, 4096, 1048576)
+            batches = push(batches, batch["rows"])
+            offset = batch["offset"]
+            done = batch["eof"]
+            if catalog["mode"] == "memory" { continue }
+        }
+        for rows in batches {
+            for row in rows {
+                if len(row) != 6 || !regex_match(row[3], "^[0-9]+$") {
+                    db_execute(db, "insert into rejects values(?, 'invalid')", [pos])
+                } else if row[5] == "paid" {
+                    let day := replace(split(row[4], "T")[0], "/", "-")
+                    let cents := to_int(row[3]) * catalog["products"][row[2]]
+                    let sale := [to_int(row[0]), catalog["customers"][row[1]], day, cents]
+                    let changed := db_execute(db, "insert or ignore into sales values(?,?,?,?)", sale)
+                    if changed == 0 {
+                        db_execute(db, "insert into rejects values(?, 'duplicate')", [pos])
+                    }
+                }
+                pos += 1
+            }
+        }
+        batches = []
+    }
+}
+db_execute(db, "commit", [])
+write_file("sales.csv", "cents,day,id,name\n")
+mut last := -1
+loop {
+    let rows := db_query(db, "select cents,day,id,name from sales where id>? order by id limit 4096", [last])
+    if len(rows) == 0 { break }
+    let text := to_csv(rows)
+    append_file("sales.csv", replace(text, "cents,day,id,name\n", ""))
+    last = rows[len(rows)-1]["id"]
+}
+mut totals := {}
+for row in db_query(db, "select name,sum(cents) as total from sales group by name", []) {
+    totals[row["name"]] = row["total"]
+}
+let loaded := db_query(db, "select count(*) as n from sales", [])[0]["n"]
+let rejected := db_query(db, "select count(*) as n from rejects", [])[0]["n"]
+db_close(db)
+let summary := to_json({"loaded":loaded,"rejected":rejected,"totals":totals})
+write_file("summary.json", summary)
+print(summary)
