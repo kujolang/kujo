@@ -1,0 +1,88 @@
+{
+  "version": "13.9.1",
+  "url": "http://127.0.0.1:8837/pricing/",
+  "time": "2026-12-29T23:48:12.514Z",
+  "lcp": 2931.6201,
+  "cls": 0.0004085902124373827,
+  "ttfb": 1,
+  "requests": [
+    {
+      "url": "http://127.0.0.1:8837/pricing/",
+      "transferSize": 12042,
+      "resourceSize": 11477,
+      "statusCode": 200,
+      "resourceType": "Document"
+    },
+    {
+      "url": "http://127.0.0.1:8837/assets/anton.woff2",
+      "transferSize": 20191,
+      "resourceSize": 19640,
+      "statusCode": 200,
+      "resourceType": "Font"
+    },
+    {
+      "url": "http://127.0.0.1:8837/assets/site.css?v=4",
+      "transferSize": 14836,
+      "resourceSize": 14272,
+      "statusCode": 200,
+      "resourceType": "Stylesheet"
+    },
+    {
+      "url": "http://127.0.0.1:8837/assets/studio.css?v=4",
+      "transferSize": 21030,
+      "resourceSize": 20466,
+      "statusCode": 200,
+      "resourceType": "Stylesheet"
+    },
+    {
+      "url": "http://127.0.0.1:8837/assets/mark.svg",
+      "transferSize": 711,
+      "resourceSize": 161,
+      "statusCode": 200,
+      "resourceType": "Image"
+    },
+    {
+      "url": "http://127.0.0.1:8837/assets/studio.js?v=4",
+      "transferSize": 14208,
+      "resourceSize": 13630,
+      "statusCode": 200,
+      "resourceType": "Script"
+    },
+    {
+      "url": "http://127.0.0.1:8837/assets/icons.svg",
+      "transferSize": 9729,
+      "resourceSize": 9176,
+      "statusCode": 200,
+      "resourceType": "Other"
+    },
+    {
+      "url": "http://127.0.0.1:8837/assets/studio-small.webp",
+      "transferSize": 162725,
+      "resourceSize": 162172,
+      "statusCode": 200,
+      "resourceType": "Image"
+    },
+    {
+      "url": "http://127.0.0.1:8837/assets/dusk.webp",
+      "transferSize": 250199,
+      "resourceSize": 249646,
+      "statusCode": 200,
+      "resourceType": "Image"
+    },
+    {
+      "url": "http://127.0.0.1:8837/assets/dm.woff2",
+      "transferSize": 36771,
+      "resourceSize": 36220,
+      "statusCode": 200,
+      "resourceType": "Font"
+    },
+    {
+      "url": "http://127.0.0.1:8837/assets/mark.svg",
+      "transferSize": 0,
+      "resourceSize": 161,
+      "statusCode": 200,
+      "resourceType": "Other"
+    }
+  ],
+  "warnings": []
+}

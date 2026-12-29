@@ -1,0 +1,9 @@
+id,phase,category,severity,affected_urls,affected_count,evidence,expected_benefit,confidence,difficulty,recommended_action,owner,status
+"M1","baseline","Discovery","P1","all","9","Sitemap 404 for all eight agents","URL discovery","high","low","Publish canonical sitemap and reference in robots","site","verified"
+"M2","baseline","Description","P2","/ and /blog/","2","Shared meta description","Distinct snippets","high","low","Give the collection its own summary","site","verified"
+"M3","baseline","Page identity","P2","all","9","No JSON-LD","Machine-readable relationships","high","low","Describe visible pages and dated articles","site","verified"
+"M4","baseline","Previews","P2","all","9","Only og:url present","Link preview context","high","low","Add Howl JPEGs and sharing fields","site","verified"
+"M5","baseline","Images","P2","all","9","10 missing dimensions and large mobile transfers","Layout stability and less transfer","high","medium","Size images and deliver smaller mobile files","site","verified"
+"M6","baseline","Progressive enhancement","P2","/","1","Empty initial brief and transparent chapters","Readable without scripting","high","low","Include a static scenario and CSS fallback","site","verified"
+"M7","baseline","Error page","P2","/404.html","1","Home canonical on error template","Consistent error signals","high","low","Remove identity tags and set noindex","site","verified"
+"M8","baseline","Attribution","P3","/blog/* articles","3","No confirmed bylines","Reader trust","high","low","Confirm publication credit with owner","editor","editorial decision"

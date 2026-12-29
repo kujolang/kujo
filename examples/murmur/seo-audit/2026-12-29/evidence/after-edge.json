@@ -1,0 +1,1469 @@
+[
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "bingbot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3576fdf7aad-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.183462",
+  "size": "11971",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Custom AI Agent Swarms for Business Workflows | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "bingbot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3590f48224d-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.300508",
+  "size": "12591",
+  "ssl": "0",
+  "stderr": "",
+  "title": "AI Workflow Pricing and Review Time Calculator | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "bingbot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "content-type: text/plain",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb356fba94227-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.244192",
+  "size": "53",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "bingbot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "content-type: application/xml",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb357798648fc-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.225072",
+  "size": "1540",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "ChatGPT-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb35b598db071-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.204069",
+  "size": "11971",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Custom AI Agent Swarms for Business Workflows | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "ChatGPT-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb35c1a27c125-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.253099",
+  "size": "12591",
+  "ssl": "0",
+  "stderr": "",
+  "title": "AI Workflow Pricing and Review Time Calculator | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "ChatGPT-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: text/plain",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb35addb33337-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.193583",
+  "size": "53",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "ChatGPT-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: application/xml",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb35b2ee3cf5b-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.171780",
+  "size": "1540",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "Claude-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb35e7f6461cd-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.239203",
+  "size": "11971",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Custom AI Agent Swarms for Business Workflows | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "Claude-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:20 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3644ef52947-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.972103",
+  "size": "12591",
+  "ssl": "0",
+  "stderr": "",
+  "title": "AI Workflow Pricing and Review Time Calculator | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "Claude-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: text/plain",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb35dffd4bdc9-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.189686",
+  "size": "53",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "Claude-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: application/xml",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb35e6a0c6b84-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.267682",
+  "size": "1540",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "Claude-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:20 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3648bb4ceb4-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.195545",
+  "size": "11971",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Custom AI Agent Swarms for Business Workflows | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "Claude-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:20 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3652cc6610f-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.233534",
+  "size": "12591",
+  "ssl": "0",
+  "stderr": "",
+  "title": "AI Workflow Pricing and Review Time Calculator | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "Claude-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:20 GMT",
+    "content-type: text/plain",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3622efb1127-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.328183",
+  "size": "53",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "Claude-User",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:20 GMT",
+    "content-type: application/xml",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb363ecbb1ec6-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.243592",
+  "size": "1540",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "ClaudeBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:20 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb360ebb5f485-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.283245",
+  "size": "11971",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Custom AI Agent Swarms for Business Workflows | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "ClaudeBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:20 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb361ebfe8114-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.189235",
+  "size": "12591",
+  "ssl": "0",
+  "stderr": "",
+  "title": "AI Workflow Pricing and Review Time Calculator | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "ClaudeBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:20 GMT",
+    "content-type: text/plain",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb363fa0ac78f-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.922407",
+  "size": "53",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "ClaudeBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:20 GMT",
+    "content-type: application/xml",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb360be531855-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.245105",
+  "size": "1540",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "Googlebot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb355af2d10fa-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.213498",
+  "size": "11971",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Custom AI Agent Swarms for Business Workflows | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "Googlebot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3571f35ee32-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.243912",
+  "size": "12591",
+  "ssl": "0",
+  "stderr": "",
+  "title": "AI Workflow Pricing and Review Time Calculator | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "Googlebot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "content-type: text/plain",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3551e736183-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.194461",
+  "size": "53",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "Googlebot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "content-type: application/xml",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3556ce94afc-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.190457",
+  "size": "1540",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "GPTBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb35d5a3e3e6e-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.244792",
+  "size": "11971",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Custom AI Agent Swarms for Business Workflows | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "GPTBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb35def44d04f-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.203252",
+  "size": "12591",
+  "ssl": "0",
+  "stderr": "",
+  "title": "AI Workflow Pricing and Review Time Calculator | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "GPTBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: text/plain",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb35c2f70b36e-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.251349",
+  "size": "53",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "GPTBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: application/xml",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb35d0d120acb-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.283532",
+  "size": "1540",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "http://murmur.robertdevore.com/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/1.1 301 Moved Permanently",
+    "Content-Type: text/html; charset=UTF-8",
+    "Date: Tue, 29 Dec 2026 23:49:17 GMT",
+    "Location: https://murmur.robertdevore.com/",
+    "Server: cloudflare",
+    "Cf-Ray: a71cb3526910910d-CMH"
+   ],
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb353ec9151f9-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.506570",
+  "size": "11971",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Custom AI Agent Swarms for Business Workflows | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 1
+ },
+ {
+  "url": "http://murmur.robertdevore.com/pricing/?src=audit",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/1.1 301 Moved Permanently",
+    "Content-Type: text/html; charset=UTF-8",
+    "Date: Tue, 29 Dec 2026 23:49:17 GMT",
+    "Location: https://murmur.robertdevore.com/pricing/?src=audit",
+    "Server: cloudflare",
+    "Cf-Ray: a71cb3525a86b86e-CMH"
+   ],
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb353ecb67089-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/?src=audit",
+  "ttfb": "0.560114",
+  "size": "12591",
+  "ssl": "0",
+  "stderr": "",
+  "title": "AI Workflow Pricing and Review Time Calculator | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:15 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb343df828305-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.199137",
+  "size": "11971",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Custom AI Agent Swarms for Business Workflows | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/assets/flight.webp",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:17 GMT",
+    "content-type: image/webp",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb34d99131330-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/assets/flight.webp",
+  "ttfb": "0.181312",
+  "size": "441034",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/assets/pilot-scorecard.csv",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:17 GMT",
+    "content-type: text/csv",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3503a0eff5c-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/assets/pilot-scorecard.csv",
+  "ttfb": "0.429890",
+  "size": "541",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/assets/review.jpg",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:17 GMT",
+    "content-type: image/jpeg",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb351ce411dfc-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/assets/review.jpg",
+  "ttfb": "0.553337",
+  "size": "135406",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/assets/studio.css",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:17 GMT",
+    "content-type: text/css",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb34f59320249-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/assets/studio.css",
+  "ttfb": "0.344761",
+  "size": "20466",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/assets/studio.js",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:17 GMT",
+    "content-type: text/javascript",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb34e4f8c9af3-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/assets/studio.js",
+  "ttfb": "0.209364",
+  "size": "13630",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/blog/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:15 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3461a17c0f3-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/blog/",
+  "ttfb": "0.368432",
+  "size": "9199",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Field Notes on AI Agent Workflows | Murmur",
+  "canon": "https://murmur.robertdevore.com/blog/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/blog/approval/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:16 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb347ffc40abb-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/blog/approval/",
+  "ttfb": "0.173865",
+  "size": "9212",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Put approval next to the action | Murmur",
+  "canon": "https://murmur.robertdevore.com/blog/approval/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/blog/replay?from=review",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 307 ",
+    "date: Tue, 29 Dec 2026 23:49:16 GMT",
+    "location: /blog/replay/?from=review",
+    "server: cloudflare",
+    "cf-ray: a71cb34cc8c070b8-CMH"
+   ],
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:17 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb34d28d170b8-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/blog/replay/?from=review",
+  "ttfb": "0.444376",
+  "size": "9265",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Replay the slow checkout | Murmur",
+  "canon": "https://murmur.robertdevore.com/blog/replay/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/blog/replay/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:15 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb346b9f797fe-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/blog/replay/",
+  "ttfb": "0.249880",
+  "size": "9265",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Replay the slow checkout | Murmur",
+  "canon": "https://murmur.robertdevore.com/blog/replay/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/blog/supplier/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:15 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb346be1ccf75-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/blog/supplier/",
+  "ttfb": "0.249889",
+  "size": "9257",
+  "ssl": "0",
+  "stderr": "",
+  "title": "When the cheapest bid is missing a cost | Murmur",
+  "canon": "https://murmur.robertdevore.com/blog/supplier/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/contact/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:15 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3467a40cf57-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/contact/",
+  "ttfb": "0.418626",
+  "size": "10689",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Contact Murmur About an AI Workflow Pilot",
+  "canon": "https://murmur.robertdevore.com/contact/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/contact/?scope=Pilot",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:16 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb34ccbe621f0-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/contact/?scope=Pilot",
+  "ttfb": "0.379246",
+  "size": "10689",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Contact Murmur About an AI Workflow Pilot",
+  "canon": "https://murmur.robertdevore.com/contact/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/feed.xml",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:49:16 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb34a18523337-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/feed.xml",
+  "ttfb": "0.266531",
+  "size": "4481",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/feed/index.xml",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:17 GMT",
+    "content-type: application/xml",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3527d07d96e-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/feed/index.xml",
+  "ttfb": "0.448973",
+  "size": "1616",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Murmur",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/index.html",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 307 ",
+    "date: Tue, 29 Dec 2026 23:49:16 GMT",
+    "location: /",
+    "server: cloudflare",
+    "cf-ray: a71cb34d0eacf689-CMH"
+   ],
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:17 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb34d5ed0f689-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.398916",
+  "size": "11971",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Custom AI Agent Swarms for Business Workflows | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/llms.txt",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:16 GMT",
+    "content-type: text/plain",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb349591a227c-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/llms.txt",
+  "ttfb": "0.376728",
+  "size": "635",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/missing-murmur-page/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:49:16 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb34a5c24aefd-ORD"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/missing-murmur-page/",
+  "ttfb": "0.215911",
+  "size": "4481",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 307 ",
+    "date: Tue, 29 Dec 2026 23:49:16 GMT",
+    "location: /pricing/",
+    "server: cloudflare",
+    "cf-ray: a71cb34abdb4c176-ORD"
+   ],
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:16 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb34bce22c176-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.398194",
+  "size": "12591",
+  "ssl": "0",
+  "stderr": "",
+  "title": "AI Workflow Pricing and Review Time Calculator | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:15 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3445f29554f-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.320166",
+  "size": "12591",
+  "ssl": "0",
+  "stderr": "",
+  "title": "AI Workflow Pricing and Review Time Calculator | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/product/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:15 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb344184f61dc-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/product/",
+  "ttfb": "0.320379",
+  "size": "11953",
+  "ssl": "0",
+  "stderr": "",
+  "title": "AI Invoice Review and Approval Demo | Murmur",
+  "canon": "https://murmur.robertdevore.com/product/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:16 GMT",
+    "content-type: text/plain",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb34859cffa14-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.289660",
+  "size": "53",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/rss.xml",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 404 ",
+    "date: Tue, 29 Dec 2026 23:49:16 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb34a3aefe9de-CMH"
+   ]
+  ],
+  "code": "404",
+  "final": "https://murmur.robertdevore.com/rss.xml",
+  "ttfb": "0.166304",
+  "size": "4481",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Page Not Found | Murmur",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:16 GMT",
+    "content-type: application/xml",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb3489f16b083-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.284652",
+  "size": "1540",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/solutions/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:15 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb343fd0a984a-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/solutions/",
+  "ttfb": "0.213024",
+  "size": "13011",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Agent Workflows for Procurement, Engineering and Finance | Murmur",
+  "canon": "https://murmur.robertdevore.com/solutions/",
+  "schema": 1
+ },
+ {
+  "url": "https://robertdevore.com/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "server: cloudflare",
+    "content-type: text/html; charset=utf-8",
+    "cf-cache-status: HIT",
+    "cache-control: max-age=600",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "cf-ray: a71cb35468aeee28-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://robertdevore.com/",
+  "ttfb": "0.177797",
+  "size": "16516",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Robert DeVore",
+  "schema": 1
+ },
+ {
+  "url": "https://www.murmur.robertdevore.com/",
+  "agent": "",
+  "chain": [],
+  "code": "000",
+  "final": "https://www.murmur.robertdevore.com/",
+  "ttfb": "0.000000",
+  "size": "0",
+  "ssl": "0",
+  "stderr": "curl: (6) Could not resolve host: www.murmur.robertdevore.com\n",
+  "schema": 0
+ },
+ {
+  "url": "https://www.robertdevore.com/",
+  "agent": "",
+  "chain": [
+   [
+    "HTTP/2 301 ",
+    "content-type: text/html; charset=UTF-8",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "location: https://robertdevore.com/",
+    "server: cloudflare",
+    "cf-ray: a71cb354996fa9fe-CMH"
+   ],
+   [
+    "HTTP/2 200 ",
+    "server: cloudflare",
+    "content-type: text/html; charset=utf-8",
+    "cf-cache-status: REVALIDATED",
+    "cache-control: max-age=600",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "cf-ray: a71cb355ac5fd3fc-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://robertdevore.com/",
+  "ttfb": "0.436652",
+  "size": "16516",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Robert DeVore",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/",
+  "agent": "OAI-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb359cb968cd5-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/",
+  "ttfb": "0.351442",
+  "size": "11971",
+  "ssl": "0",
+  "stderr": "",
+  "title": "Custom AI Agent Swarms for Business Workflows | Murmur",
+  "canon": "https://murmur.robertdevore.com/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/pricing/",
+  "agent": "OAI-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: text/html",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb35abeeba87d-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/pricing/",
+  "ttfb": "0.195513",
+  "size": "12591",
+  "ssl": "0",
+  "stderr": "",
+  "title": "AI Workflow Pricing and Review Time Calculator | Murmur",
+  "canon": "https://murmur.robertdevore.com/pricing/",
+  "schema": 1
+ },
+ {
+  "url": "https://murmur.robertdevore.com/robots.txt",
+  "agent": "OAI-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:18 GMT",
+    "content-type: text/plain",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb358ff909120-ORD"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/robots.txt",
+  "ttfb": "0.298864",
+  "size": "53",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ },
+ {
+  "url": "https://murmur.robertdevore.com/sitemap.xml",
+  "agent": "OAI-SearchBot",
+  "chain": [
+   [
+    "HTTP/2 200 ",
+    "date: Tue, 29 Dec 2026 23:49:19 GMT",
+    "content-type: application/xml",
+    "server: cloudflare",
+    "cf-cache-status: HIT",
+    "cache-control: public, max-age=0, must-revalidate",
+    "cf-ray: a71cb359cb9b910d-CMH"
+   ]
+  ],
+  "code": "200",
+  "final": "https://murmur.robertdevore.com/sitemap.xml",
+  "ttfb": "0.331750",
+  "size": "1540",
+  "ssl": "0",
+  "stderr": "",
+  "schema": 0
+ }
+]

@@ -1,0 +1,157 @@
+[
+  {
+    "url": "https://murmur.robertdevore.com/blog/approval/",
+    "matched": "title, canonical, main text, property metadata, JSON-LD",
+    "sha256": "3bebecd1ac3f93418fcdf252cba66e090868789d647ee1b6ef9c9720f986b89e"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/blog/",
+    "matched": "title, canonical, main text, property metadata, JSON-LD",
+    "sha256": "62a55014e2c2789ea706def1c33a9b111ec1d4b8a4e02ff8579303fdbc0e083a"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/blog/replay/",
+    "matched": "title, canonical, main text, property metadata, JSON-LD",
+    "sha256": "94ed1632c95be34efd21361d534279cf6c9f0deb1b6ea646248152e0999669db"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/blog/supplier/",
+    "matched": "title, canonical, main text, property metadata, JSON-LD",
+    "sha256": "cf9b80d394bc1c60517f6cc3f5dec673befc98dbe2f923216b9e161096991768"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/contact/",
+    "matched": "title, canonical, main text, property metadata, JSON-LD",
+    "sha256": "939038f1721c9c30e3b97edc03ad9892b7f455500e5cc3f1419e8b1bace8ee28"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/",
+    "matched": "title, canonical, main text, property metadata, JSON-LD",
+    "sha256": "dae5ac3f300fc0be9e42c54034ae82df8d79fbb2b14a8c4834e58dac5960c094"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/pricing/",
+    "matched": "title, canonical, main text, property metadata, JSON-LD",
+    "sha256": "1a15a8ce136128d059a05cce77816df16d5336ada9db0c80f461f886cb1f9f37"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/product/",
+    "matched": "title, canonical, main text, property metadata, JSON-LD",
+    "sha256": "15b192876ff218c817146493a2b5a9b13cb26471e3dbb31dd33a2ee5c335cdb2"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/solutions/",
+    "matched": "title, canonical, main text, property metadata, JSON-LD",
+    "sha256": "c019ede8319aba0ff752c1108ff020714a06e6b2ccea0ca74c9b6ec4994cb885"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/feed/index.xml",
+    "matched": "bytes",
+    "sha256": "07c6ac020329027f8000cf6bf2c4d107edd67373de9721ca9467131065c7d13d"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/sitemap.xml",
+    "matched": "bytes",
+    "sha256": "b667890bc09fe7d13fa9f41aad76d8e3bfbc9c169c35059fac657b3da635bd51"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/llms.txt",
+    "matched": "bytes",
+    "sha256": "4fcd337add61bd77ebdf1764d42241c2fa4fd05a6f4bc285b4409943b1e33adf"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/approval.jpg",
+    "matched": "bytes",
+    "sha256": "0d45d091655f397e842ac1e25a3dd21c8034e0b3e7fa55d26be317bc0ccff3b0"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/replay.jpg",
+    "matched": "bytes",
+    "sha256": "e43245945422e2b81c24d9b4c9d40b88755a3919ca0b0b5459b6940fc0b5bdf0"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/review.jpg",
+    "matched": "bytes",
+    "sha256": "ee42547ccec79b16728fe2e94445d508d8ea97f32912f4f9a0a6c079f0410286"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/supplier.jpg",
+    "matched": "bytes",
+    "sha256": "3521c6bede7f545848d4d611debf0311710ce094be834a5af4f156615465bd73"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/dusk.webp",
+    "matched": "bytes",
+    "sha256": "a118591c5f9b19f03506f0b06cde6bffcf03eb043068de85eb6b0769343a2e3a"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/flight-small.webp",
+    "matched": "bytes",
+    "sha256": "1aacba806c450eb103f585e4595e83e2f3d69e46c4ecf40df048169805734431"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/flight.webp",
+    "matched": "bytes",
+    "sha256": "b113169dff127edb4b01c5441ba44cd1b2f06985054dd1691569e2af28211e4c"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/people.webp",
+    "matched": "bytes",
+    "sha256": "f5bd64ccd0f66f65f19f7b08ac9fef8991e6ab4a47515bfcd7c5ee9f4db3d3c3"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/studio-small.webp",
+    "matched": "bytes",
+    "sha256": "9cc3d93750f5a8bf3f89b17f1fd9117234dfbeed1ee2b2d87ea8f4c2c60b18eb"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/studio.webp",
+    "matched": "bytes",
+    "sha256": "b7e2c553b5d5f09849994fd554775117f9608849c913cde97bc74191297fa26a"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/site.css",
+    "matched": "bytes",
+    "sha256": "02921337fadaeacd75d874255ec25ea0f1c1816617399bb2b53fa338fdf69bdf"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/studio.css",
+    "matched": "bytes",
+    "sha256": "438bf25fb52b7fba7e2acebb4757854c62cf2b8128f2b05b2cf565a7ffa6cbc6"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/site.js",
+    "matched": "bytes",
+    "sha256": "04dacebbb469b48c48ca75c8f5d553f50f245a526b6f26c08cf6cec2e17fba3a"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/studio.js",
+    "matched": "bytes",
+    "sha256": "5bdae9dc6fb12438cd6128b63c13d09ddfac13d2bff20b557dca687e9d971c50"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/anton.woff2",
+    "matched": "bytes",
+    "sha256": "5868ee5347e6afb5110fc453ff8d67da63da7cfc26f8af48c865177a45731a45"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/dm.woff2",
+    "matched": "bytes",
+    "sha256": "1bb6b63b6ed0c19c6409557d6c926b6f391f8b17a0d1fcf26e8635d69433f876"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/icons.svg",
+    "matched": "bytes",
+    "sha256": "016d7d2bc880f2d0ec169c7fb77b5988ebcb26ba4e8af9fcccf1138a082ad515"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/mark.svg",
+    "matched": "bytes",
+    "sha256": "0279977b269a99ca0c4af6680f5c7708a0389ac11dabed339028eb7d62c19fb5"
+  },
+  {
+    "url": "https://murmur.robertdevore.com/assets/pilot-scorecard.csv",
+    "matched": "bytes",
+    "sha256": "e8ea51218605ad4ccad42384f0a7d786354256594941ab0ed14ce99b878dfc41"
+  }
+]
