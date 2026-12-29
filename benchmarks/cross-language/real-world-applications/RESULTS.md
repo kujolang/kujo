@@ -109,3 +109,11 @@ and reports/extended/soak-fixed for the five-second observations.
 The isolated callback change delivered 4.08× median paired throughput
 with 79.8% lower peak RSS over three 45-second pairs versus the SQLite-only
 build. This comparison uses two Kujo binaries. See reports/windows.json.
+
+## Additional version check
+
+The same ten default inputs passed on CPython 3.12.13 in a dedicated
+environment, using the initial Kujo executable (extended/py312).
+Kujo again had six lower end-to-end time medians. The API throughput
+comparison was close at 169 vs 167 requests/s. Laptop power and load
+varied across version blocks. Do not use these results to rank interpreters.
