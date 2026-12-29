@@ -1,0 +1,61 @@
+mut argv := args()
+if len(argv) == 0 { argv = ["scan"] }
+if argv[0] == "help" { print("scan|report [--no-cache] [root]") exit(0) }
+if argv[0] == "version" { print("inventory 1") exit(0) }
+let cfg := parse_json(read_file("config.json"))
+mut root := cfg["root"]
+mut enabled := cfg["cache"]
+for arg in argv {
+    if arg == "--no-cache" { enabled = false }
+    else if arg != argv[0] { root = arg }
+}
+if (argv[0] != "scan" && argv[0] != "report") || !path_is_dir(root) {
+    print(to_json({"error":"command or root"}))
+    exit(2)
+}
+mut old := {}
+if enabled && path_exists("cache.json") { old = parse_json(read_file("cache.json")) }
+mut pending := [root]
+mut paths := []
+mut i := 0
+while i < len(pending) {
+    let base := pending[i]
+    i += 1
+    for name in list_dir(base) {
+        let p := base + "/" + name
+        if path_is_symlink(p) { continue }
+        if path_is_dir(p) { pending = push(pending,p) }
+        else if regex_match(p,cfg["include"]) && !regex_match(p,cfg["exclude"]) {
+            paths = push(paths,p)
+        }
+    }
+}
+mut current := {}
+mut seen := {}
+mut ext := {}
+mut rows := []
+mut hits := 0
+mut total := 0
+mut largest := 0
+for p in sort(paths) {
+    let st := io_file_metadata(p)
+    let size := st["size"]
+    mut digest := ""
+    if has_key(old,p) == 1 && old[p][0] == size && old[p][1] == st["modified"] {
+        digest = old[p][2]
+        hits += 1
+    } else { digest = sha256_file(p) }
+    current[p] = [size,st["modified"],digest]
+    seen[digest] = true
+    rows = push(rows, {"path":p,"size":size,"digest":digest})
+    let parts := split(p,".")
+    let suffix := parts[len(parts)-1]
+    if has_key(ext,suffix) == 0 { ext[suffix] = 0 }
+    ext[suffix] = ext[suffix] + 1
+    if size > largest { largest = size }
+    total += size
+}
+if enabled { write_file("cache.json",to_json(current),true) }
+write_file("files.csv",to_csv(rows),true)
+if argv[0] == "report" { print(to_string(len(paths)) + " files, " + to_string(total) + " bytes") }
+else { print(to_json({"files":len(paths),"bytes":total,"duplicates":len(paths)-len(seen),"largest":largest,"extensions":ext,"hits":hits})) }
