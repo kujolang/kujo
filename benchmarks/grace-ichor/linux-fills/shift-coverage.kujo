@@ -1,0 +1,36 @@
+// Audit UTC shifts against a fixed-offset local schedule. The input is a
+// list of half-open minute ranges relative to the start of a non-leap year.
+// Account for overnight shifts without resetting the clock at midnight.
+func coverage(shifts, offset, opens, closes) {
+    let n := 365 * 1440
+    mut clock := range(0, n)
+    let bias := (offset % 1440 + 1440) % 1440
+    mut i := 0
+    while i < n {
+        clock[i] = (i + bias) % 1440
+        i += 1
+    }
+    mut total := 0
+    mut business := 0
+    mut row := 0
+    while row < len(shifts) {
+        let shift := shifts[row]
+        row += 1
+        i = shift[0]
+        let stop := shift[1]
+        if i < 0 || stop > n || stop < i { throw("shift outside calendar") }
+        while i < stop {
+            let minute := clock[i]
+            if minute >= opens && minute < closes { business += 1 }
+            total += 1
+            i += 1
+        }
+    }
+    return [business, total - business]
+}
+let argv := args()
+let schedule := parse_json(read_file(argv[0]))
+for office in schedule["offices"] {
+    let result := coverage(schedule["shifts"], office["offset"], office["opens"], office["closes"])
+    print(office["name"] + " " + to_string(result[0]) + " " + to_string(result[1]))
+}

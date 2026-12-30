@@ -1,0 +1,20 @@
+// Exercise Fence's production zone summary with 3,500 violations.
+from src.reports import summarize
+mut zones := range(0, 80)
+mut violations := range(0, 3500)
+let severity := ["error", "info", "warning"]
+mut counts := {}
+mut i := 0
+while i < len(zones) {
+    let name := "zone-" + to_string(i)
+    zones[i] = name
+    counts[name] = i + 1
+    i += 1
+}
+i = 0
+while i < len(violations) {
+    violations[i] = {"from_zone": zones[(i*13)%len(zones)], "severity": severity[i%3]}
+    i += 1
+}
+let input := {"violations": violations, "zone_files": counts, "files_scanned": 3500, "imports_checked": 3500}
+print(to_json(summarize(input, {"zone_names": zones, "fail_on": "error"})))

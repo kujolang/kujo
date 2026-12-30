@@ -17,6 +17,7 @@ for name in "$@"; do
     engines=(grace ichor auto-jit)
     case ${KUJO_CONTROLS:-0} in
         main) engines=(main auto-jit) ;;
+        four) engines=(grace ichor main auto-jit) ;;
         release) engines=(release) ;;
         tiering) engines=(release release-vm) ;;
         previous) engines=(prior release auto-jit) ;;
@@ -29,6 +30,12 @@ for name in "$@"; do
     for ((r=${FIRST_ROUND:-1};r<=${ROUNDS:-3};r++)); do
         for index in "${!engines[@]}"; do
             engine=${engines[(index+r-1)%${#engines[@]}]}
+            # Four-way balanced order. Each binary runs in every position
+            # and directly precedes each other binary once per four rounds.
+            if [[ ${KUJO_CONTROLS:-0} == four ]]; then
+                offsets=(0 1 3 2)
+                engine=${engines[(offsets[index]+r-1)%4]}
+            fi
             case $engine in
                 main|prior|release) cmd=("./$engine" run --auto-jit "$name.kujo") ;;
                 release-vm) cmd=(./release run --vm "$name.kujo") ;;

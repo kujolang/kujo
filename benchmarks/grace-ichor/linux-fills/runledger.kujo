@@ -1,0 +1,16 @@
+// Render a RunLedger report using the production record constructor and renderer.
+from src.record import new_record
+from src.render import render_report
+mut records := range(0, 1150)
+mut i := 0
+while i < len(records) {
+    mut r := new_record("run-" + to_string(i), "local", "fixture-model", "Task " + to_string(i % 135), null, ".")
+    r["created_at"] = "2026-12-30T00:00:00Z"
+    r["updated_at"] = r["created_at"]
+    records[i] = r
+    i += 1
+}
+mut report := split(render_report(records), "\n")
+if !starts_with(report[2], "Generated: ") { throw("unexpected report format") }
+report[2] = "Generated: <timestamp>"
+print(join(report,"\n"))

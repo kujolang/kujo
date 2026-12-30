@@ -1,0 +1,24 @@
+// Translate zero-based line-start byte offsets in LF source to 1-based lines.
+// The index can serve repeated diagnostic lookups without rescanning the input.
+func locate(path, queries) {
+    let source := lines(read_file(path))
+    mut by_offset := {}
+    mut offset := 0
+    mut i := 0
+    while i < len(source) {
+        by_offset[offset] = i + 1
+        offset += byte_length(source[i]) + 1
+        i += 1
+    }
+    for query in queries {
+        let key := to_int(query)
+        if has_key(by_offset, key) {
+            let line := by_offset[key]
+            print(to_string(key) + " " + to_string(line) + " " + source[line - 1])
+        } else {
+            print(to_string(key) + " is not a line start")
+        }
+    }
+}
+let argv := args()
+locate(argv[0], slice(argv, 1, len(argv)))

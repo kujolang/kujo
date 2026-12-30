@@ -1,0 +1,8 @@
+{
+  "offices": [
+    {"name":"UTC","offset":0,"opens":540,"closes":1020},
+    {"name":"UTC-5","offset":-300,"opens":480,"closes":960},
+    {"name":"UTC+5:30","offset":330,"opens":540,"closes":1020}
+  ],
+  "shifts":[[0,480],[540,1020],[1380,1500],[123456,123900],[525120,525600]]
+}
