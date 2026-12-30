@@ -1205,7 +1205,7 @@ impl VM {
                 idx.and_then(|i| values.get(i).cloned()).unwrap_or(Value::Null)
             }
             Value::IntDict(dict) => match field.parse::<i64>() {
-                Ok(int_key) => dict.get(&int_key).cloned().unwrap_or(Value::Null),
+                Ok(int_key) => dict.get_cloned(&int_key).unwrap_or(Value::Null),
                 Err(_) => Value::Null,
             },
             Value::DenseIntDict(values) => match field.parse::<i64>() {
@@ -2294,7 +2294,7 @@ impl VM {
             }
             (Value::IntDict(dict), Value::Int(i)) => {
                 hashmap_profile_bump(&HASHMAP_GET_INTDICT);
-                dict.get(i).cloned().ok_or_else(|| Self::missing_map_key_error(index))
+                dict.get_cloned(i).ok_or_else(|| Self::missing_map_key_error(index))
             }
             (Value::DenseIntDict(values), Value::Int(i)) => {
                 hashmap_profile_bump(&HASHMAP_GET_DENSE);
@@ -2331,7 +2331,7 @@ impl VM {
             }
             (Value::IntDict(dict), Value::Str(key)) => match Value::dict_index(key) {
                 Ok(int_key) => {
-                    dict.get(&int_key).cloned().ok_or_else(|| Self::missing_map_key_error(index))
+                    dict.get_cloned(&int_key).ok_or_else(|| Self::missing_map_key_error(index))
                 }
                 Err(_) => Err(Self::missing_map_key_error(index)),
             },
@@ -4881,12 +4881,12 @@ impl VM {
                             }
                             Value::IntDict(dict) => {
                                 for key in current_index..limit_index {
-                                    match dict.get(&key) {
-                                        Some(Value::Int(int_value)) => {
+                                    match dict.get_int(&key) {
+                                        Some(int_value) => {
                                             running_sum = Value::checked_int_arithmetic(
                                                 running_sum,
                                                 "+",
-                                                *int_value,
+                                                int_value,
                                             )?;
                                         }
                                         _ => {

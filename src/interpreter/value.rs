@@ -67,8 +67,8 @@ impl Drop for PrivateSpoolState {
 // Forward declaration - Environment is in a sibling module
 use super::environment::Environment;
 
-/// Hash map for integer-keyed dictionaries.
-pub type IntDictMap = HashMap<i64, Value, BuildHasherDefault<NoHashHasher<i64>>>;
+mod int_dict;
+pub use int_dict::IntDictMap;
 
 /// Dense vector for integer-keyed dictionaries with non-negative keys.
 pub type DenseIntDict = Vec<Value>;
@@ -2428,9 +2428,7 @@ impl Value {
     fn map_values_equal(left: &Value, right: &Value) -> bool {
         match (left, right) {
             (Value::Dict(left), Value::Dict(right)) => Self::hash_map_values_equal(left, right),
-            (Value::IntDict(left), Value::IntDict(right)) => {
-                Self::hash_map_values_equal(left, right)
-            }
+            (Value::IntDict(left), Value::IntDict(right)) => left.same_entries(right),
             (Value::DenseIntDict(left), Value::DenseIntDict(right)) => {
                 left.len() == right.len()
                     && left.iter().zip(right.iter()).all(|(lhs, rhs)| Self::equals(lhs, rhs))
@@ -2496,7 +2494,7 @@ impl Value {
             Self::FixedDict { keys, values } => {
                 keys.iter().position(|k| k.as_ref() == key).and_then(|i| values.get(i).cloned())
             }
-            Self::IntDict(map) => map.get(&Self::dict_index(key).ok()?).cloned(),
+            Self::IntDict(map) => map.get_cloned(&Self::dict_index(key).ok()?),
             Self::DenseIntDict(values) => {
                 values.get(usize::try_from(Self::dict_index(key).ok()?).ok()?).cloned()
             }

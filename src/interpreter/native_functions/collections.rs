@@ -1023,7 +1023,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             } else if let Some(Value::IntDict(dict)) = arg_values.first() {
                 let mut keys: Vec<i64> = dict.keys().copied().collect();
                 keys.sort();
-                let vals: Vec<Value> = keys.iter().map(|k| dict.get(k).unwrap().clone()).collect();
+                let vals: Vec<Value> = keys.iter().map(|k| dict.get_cloned(k).unwrap()).collect();
                 Value::Array(Arc::new(vals))
             } else if let Some(Value::DenseIntDict(values)) = arg_values.first() {
                 Value::Array(Arc::new(values.iter().cloned().collect()))
@@ -1128,7 +1128,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                     .map(|k| {
                         Value::Array(Arc::new(vec![
                             Value::Str(Arc::new(k.to_string())),
-                            dict.get(k).unwrap().clone(),
+                            dict.get_cloned(k).unwrap(),
                         ]))
                     })
                     .collect();
@@ -1196,7 +1196,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                     _ => None,
                 };
                 if let Some(key) = int_key {
-                    dict.get(&key).cloned().unwrap_or(default)
+                    dict.get_cloned(&key).unwrap_or(default)
                 } else {
                     default
                 }
@@ -1431,7 +1431,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                     _ => None,
                 };
                 if let Some(key) = int_key {
-                    dict.get(&key).cloned().unwrap_or(default_val.clone())
+                    dict.get_cloned(&key).unwrap_or(default_val.clone())
                 } else {
                     default_val.clone()
                 }

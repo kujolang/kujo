@@ -161,6 +161,7 @@ fn borrow(input: &Value, key: i64) -> Option<&Value> {
 #[inline]
 fn read_int(input: &Value, key: i64) -> Option<i64> {
     match input {
+        Value::IntDict(values) => values.get_int(&key),
         Value::DenseIntDictIntFull(values) => values.get(usize::try_from(key).ok()?).copied(),
         Value::DenseIntDictInt(values) => *values.get(usize::try_from(key).ok()?)?,
         _ => match borrow(input, key)? {
