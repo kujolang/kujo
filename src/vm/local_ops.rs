@@ -7,6 +7,7 @@ use super::{
 };
 use std::sync::Arc;
 mod buckets;
+mod fill;
 mod float;
 mod integer_branch;
 mod packed_math;
@@ -361,7 +362,8 @@ impl VM {
             }
             return Some(());
         }
-        if packed_math::span(plan, self.ip, frame).is_some()
+        if fill::run(&self.chunk, plan, self.ip, frame).is_some()
+            || packed_math::span(plan, self.ip, frame).is_some()
             || counted_stores(plan, self.ip, frame).is_some()
             || buckets::run(&self.chunk, self.ip, frame).is_some()
         {
