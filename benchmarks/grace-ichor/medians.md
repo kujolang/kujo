@@ -1,0 +1,30 @@
+| Workload | Engine | Median ms | Median peak MiB |
+|---|---|---:|---:|
+| base64 | grace | 76.04 | 74.64 |
+| base64 | ichor | 1084.68 | 76.18 |
+| base64 | auto-jit | 401.64 | 110.89 |
+| sha256 | grace | 1474.17 | 63.98 |
+| sha256 | ichor | 5678.43 | 65.51 |
+| sha256 | auto-jit | 1023.27 | 132.22 |
+| json | grace | 36.84 | 17.35 |
+| json | ichor | 123.34 | 10.13 |
+| json | auto-jit | 773.01 | 223.16 |
+| sort | grace | 77.14 | 15.41 |
+| sort | ichor | 232.32 | 16.98 |
+| sort | auto-jit | 3643.78 | 551.09 |
+| tail_lcg | grace | 1.22 | 1 |
+| tail_lcg | ichor | 2.78 | 1.75 |
+| tail_lcg | auto-jit | 3030.83 | 16.57 |
+| tail_lcg | scalar | 410.27 | 1.75 |
+| tail_lcg | vm | 22339.85 | 12.01 |
+| tail_lcg | jump | 52.48 | 12.31 |
+| collatz | grace | 333.25 | 1 |
+| collatz | ichor | 1063.4 | 1.75 |
+| collatz | auto-jit | 5300.92 | 17.46 |
+| mandelbrot | grace | 381.03 | 1 |
+| mandelbrot | ichor | 9852.07 | 1.75 |
+| mandelbrot | auto-jit | 87922.26 | 28.23 |
+| vec_sum | grace | 12.12 | 11.68 |
+| vec_sum | ichor | 31.63 | 9.48 |
+| vec_sum | auto-jit | 8752.35 | 275.83 |
+| vec_sum | hoisted | 676.22 | 275.88 |

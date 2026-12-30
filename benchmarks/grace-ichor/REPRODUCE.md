@@ -40,3 +40,5 @@ The primary Kujo column uses experimental `--auto-jit` throughout, including any
 - Kujo replaces tail calls with a loop and uses positive integer remainder for the 31-bit mask. No product overflows signed i64. The jump variant composes the affine transformation by repeated squaring because only the final state is observable.
 - Vector sum uses Kujo's built-in sum on each pass. All inputs and partial sums fit exactly in binary64. The hoisted variant computes one reduction and multiplies by 500 because the array is unchanged.
 - Collatz and Mandelbrot follow the scalar loops, including both escape checks and the double-precision operation order of Grace's Mandelbrot source.
+
+Run `./kujo run summary.kujo` in the scratch directory to summarize a complete three-round samples.csv.

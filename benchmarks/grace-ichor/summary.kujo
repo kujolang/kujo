@@ -1,0 +1,39 @@
+// Report the three-round CSV from run.sh. Each child was checked at capture.
+func median(rows, name, engine, column) {
+    mut samples := []
+    mut rounds := {}
+    for row in rows {
+        if row[0] == name && row[1] == engine {
+            rounds[row[2]] = true
+            samples = push(samples, to_float(row[column]))
+        }
+    }
+    if len(samples) != 3 || len(rounds) != 3 {
+        print("Expected three distinct rounds for " + name + " " + engine)
+        exit(1)
+    }
+    return sort(samples)[1]
+}
+
+func rounded(x) {
+    return to_string(round(x * 100.0) / 100.0)
+}
+
+mut rows := []
+for line in lines(read_file("samples.csv")) {
+    if len(line) > 0 && !starts_with(line, "case,") {
+        rows = push(rows, split(line, ","))
+    }
+}
+print("| Workload | Engine | Median ms | Median peak MiB |")
+print("|---|---|---:|---:|")
+for name in ["base64", "sha256", "json", "sort", "tail_lcg", "collatz", "mandelbrot", "vec_sum"] {
+    mut engines := ["grace", "ichor", "auto-jit"]
+    if name == "tail_lcg" { engines = [...engines, "scalar", "vm", "jump"] }
+    if name == "vec_sum" { engines = push(engines, "hoisted") }
+    for engine in engines {
+        let ms := rounded(median(rows, name, engine, 3))
+        let mib := rounded(median(rows, name, engine, 4) / 1024.0)
+        print("| " + name + " | " + engine + " | " + ms + " | " + mib + " |")
+    }
+}
