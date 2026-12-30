@@ -1,0 +1,19 @@
+// Deterministic dense embeddings, scored through Kujo RAG's public helpers.
+from src.common import dot_product, cosine_similarity
+mut a := range(0, 768)
+mut b := range(0, 768)
+mut j := 0
+while j < 768 {
+    a[j] = ((j * 31) % 97 - 48) / 97.0
+    b[j] = ((j * 13) % 127 - 63) / 127.0
+    j += 1
+}
+mut score := 0.0
+mut n := 0
+while n < 96 {
+    b[n] = a[n]
+    score += dot_product(a,b)
+    score += cosine_similarity(a,b)
+    n += 1
+}
+print(score)

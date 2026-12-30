@@ -4,14 +4,15 @@ set -euo pipefail
 root=$PWD
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
-mapfile -t offsets <offsets
+if (( $# == 0 )); then set -- fence runledger source-index shift-coverage; fi
 echo 'app,engine,round,ms,rss_kib,output_sha256'
-for app in fence runledger source-index shift-coverage; do
+for app in "$@"; do
     dir=$root
     case $app in
-        fence|runledger) dir=$root/$app; argv=(driver.kujo) ;;
-        source-index) argv=(source-index.kujo -- source.txt "${offsets[@]}") ;;
+        fence|runledger|rag|spectre) dir=$root/$app; argv=(driver.kujo) ;;
+        source-index) mapfile -t offsets <offsets; argv=(source-index.kujo -- source.txt "${offsets[@]}") ;;
         shift-coverage) argv=(shift-coverage.kujo -- shifts.json) ;;
+        *) echo "Unknown application: $app" >&2; exit 2 ;;
     esac
     for ((r=1; r<=${APP_ROUNDS:-3}; r++)); do
         engines=(main kujo)

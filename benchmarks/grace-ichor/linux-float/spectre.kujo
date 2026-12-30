@@ -1,0 +1,18 @@
+// Exercise only the offline vector scorer, with no worker or image access.
+from src.worker import vector_score
+mut a := range(0,128)
+mut b := range(0,128)
+mut i := 0
+while i < 128 {
+    a[i] = (i - 64) * 0.002
+    b[i] = (64 - i) * 0.001
+    i += 1
+}
+mut total := 0.0
+i = 0
+while i < 1500 {
+    b[i % 128] = (i % 17) * 0.01
+    total += vector_score(a,b)
+    i += 1
+}
+print(total)
