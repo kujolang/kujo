@@ -112,6 +112,9 @@ impl Events {
             if self.done {
                 return Err("unexpected data after live SSE completion".into());
             }
+            if live.is_some() && self.data.len() >= MAX_EVENTS {
+                return Err("live SSE data line limit".into());
+            }
             self.data.push(data.trim_start().to_string());
         }
         if !line.is_empty() || self.data.is_empty() {

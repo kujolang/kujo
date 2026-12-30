@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Support explicit scoped keep-alive for anonymous pinned loopback GET requests.
+
+- Add explicit live SSE callbacks to `ai_stream_chat` with bounded frames, cancellation and strict replay. The default remains buffered.
+
 - Speed up sparse integer dictionary writes, lookups and removal in checked VM loops. See the [Linux results](benchmarks/grace-ichor/linux-dict/README.md).
 
 - Speed up checked modular fills of private integer arrays and reduce the
@@ -14,7 +18,6 @@ This file records user-visible changes to Kujo, following
   Rust embedders using `IntDictMap` now receive a dedicated container.
   Code requiring the concrete standard `HashMap` type or its full method
   set may need to adapt. Kujo scripts keep the same dictionary interface.
-- Add explicit live SSE callbacks to `ai_stream_chat` with bounded frames, cancellation and strict replay. The default remains buffered.
 
 - Reuse completed counts in pure integer transition loops and process packed
   array fills and validation scans in batches. See the

@@ -339,8 +339,40 @@ pub fn build_policy_http_client(
     follow_redirects: bool,
     surface: &str,
 ) -> Result<Client, String> {
+    let destination = checked_destination(url, force_deny_private, follow_redirects, surface)?;
+    let CheckedDestination { strict, host, addresses, .. } = destination;
+    let mut builder = Client::builder().timeout(timeout);
+    if !follow_redirects {
+        builder = builder.redirect(reqwest::redirect::Policy::none());
+    } else if strict {
+        builder = builder.redirect(strict_redirect_policy());
+    }
+    if strict {
+        builder = builder.dns_resolver(Arc::new(StrictDnsResolver));
+    }
+    if pin_dns || strict {
+        // A proxy can resolve the hostname again and bypass the pinned answer set.
+        // Explicit pinning/strict destination policy therefore requires direct transport.
+        builder = builder.no_proxy().resolve_to_addrs(&host, &addresses);
+    }
+    builder.build().map_err(|error| format!("Failed to create HTTP client: {}", error))
+}
+
+struct CheckedDestination {
+    parsed: reqwest::Url,
+    host: String,
+    addresses: Vec<SocketAddr>,
+    strict: bool,
+}
+
+fn checked_destination(
+    url: &str,
+    force_deny_private: bool,
+    follow_redirects: bool,
+    surface: &str,
+) -> Result<CheckedDestination, String> {
     let strict = force_deny_private || deny_private_destinations()?;
-    let (_parsed, host, addresses) = resolved_http_destination(url, surface)?;
+    let (parsed, host, addresses) = resolved_http_destination(url, surface)?;
 
     if force_deny_private && follow_redirects {
         return Err(format!(
@@ -368,21 +400,73 @@ pub fn build_policy_http_client(
         check_destination_addresses(&addresses, surface)?;
     }
 
-    let mut builder = Client::builder().timeout(timeout);
-    if !follow_redirects {
-        builder = builder.redirect(reqwest::redirect::Policy::none());
-    } else if strict {
-        builder = builder.redirect(strict_redirect_policy());
+    Ok(CheckedDestination { parsed, host, addresses, strict })
+}
+
+// One opt-in anonymous connection per interpreter. There is no global pool,
+// no wait queue, and no opportunity to carry cookies or authorization headers.
+pub(crate) struct LoopbackGet {
+    identity: [u8; 32],
+    timeout: Duration,
+    policy: OutboundDestinationPolicy,
+    private_override: bool,
+    client: Client,
+}
+
+impl LoopbackGet {
+    pub(crate) fn acquire(
+        previous: Option<Box<Self>>,
+        url: &str,
+        scope: &str,
+        timeout: Duration,
+        force_deny_private: bool,
+    ) -> Result<(Client, Box<Self>), String> {
+        use sha2::{Digest, Sha256};
+        // The destination policy must succeed on every logical request,
+        // before even looking at the idle slot. Only literals are eligible.
+        let parsed = http_url_for_policy(url, "HTTP request")?;
+        if parsed.scheme() != "http"
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+            || !matches!(parsed.host(),Some(url::Host::Ipv4(ip)) if ip.is_loopback())
+                && !matches!(parsed.host(),Some(url::Host::Ipv6(ip)) if ip.is_loopback())
+        {
+            return Err("loopback_pool requires a literal HTTP loopback address without credentials, query or fragment".into());
+        }
+        let dest = checked_destination(url, force_deny_private, false, "HTTP request")?;
+        let policy = parse_policy_mode()?;
+        let private_override = private_destination_override_enabled();
+        if dest.strict || (policy == OutboundDestinationPolicy::DenyPrivate && !private_override) {
+            return Err("HTTP request blocked by private destination policy".into());
+        }
+        let identity: [u8; 32] = Sha256::new()
+            .chain_update((scope.len() as u64).to_le_bytes())
+            .chain_update(scope.as_bytes())
+            .chain_update(dest.parsed.as_str().as_bytes())
+            .finalize()
+            .into();
+        if let Some(slot) = previous {
+            if slot.identity == identity
+                && slot.policy == policy
+                && slot.private_override == private_override
+                && slot.timeout == timeout
+            {
+                return Ok((slot.client.clone(), slot));
+            }
+        }
+        let client = Client::builder()
+            .timeout(timeout)
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .resolve_to_addrs(&dest.host, &dest.addresses)
+            .pool_max_idle_per_host(1)
+            .pool_idle_timeout(Duration::from_secs(5))
+            .build()
+            .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
+        Ok((client.clone(), Box::new(Self { identity, timeout, policy, private_override, client })))
     }
-    if strict {
-        builder = builder.dns_resolver(Arc::new(StrictDnsResolver));
-    }
-    if pin_dns || strict {
-        // A proxy can resolve the hostname again and bypass the pinned answer set.
-        // Explicit pinning/strict destination policy therefore requires direct transport.
-        builder = builder.no_proxy().resolve_to_addrs(&host, &addresses);
-    }
-    builder.build().map_err(|error| format!("Failed to create HTTP client: {}", error))
 }
 
 fn http_url_for_policy(url: &str, surface: &str) -> Result<reqwest::Url, String> {
@@ -795,6 +879,28 @@ pub fn validate_receive_size(size: i64, surface: &str) -> Result<usize, String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loopback_slot_rechecks_authority_and_rejects_ambient_identity() {
+        with_policy_env(None, None, || {
+            let origin = "http://127.0.0.1:8080/";
+            let acquire = |prior, url, strict| {
+                LoopbackGet::acquire(prior, url, "fixture", Duration::from_secs(1), strict)
+            };
+            let (_, slot) = acquire(None, origin, false).expect("loopback slot");
+            assert!(acquire(Some(slot), origin, true).is_err());
+            for url in [
+                "http://localhost/",
+                "https://127.0.0.1/",
+                "http://user@127.0.0.1/",
+                "http://127.0.0.1/?test",
+                "http://127.0.0.1/#fragment",
+                "http://192.0.2.1/",
+            ] {
+                assert!(acquire(None, url, false).is_err());
+            }
+        });
+    }
 
     fn with_policy_env<F, T>(policy: Option<&str>, allow_private: Option<&str>, run: F) -> T
     where

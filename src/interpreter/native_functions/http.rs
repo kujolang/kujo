@@ -2247,7 +2247,10 @@ where
         Some(Value::Bool(true)) => {
             let mut delivery = live_sse::Delivery::new(
                 &mut invoke,
-                Duration::from_secs_f64(config.timeout_seconds),
+                match Duration::try_from_secs_f64(config.timeout_seconds) {
+                    Ok(timeout) => timeout,
+                    Err(_) => return Some(Value::Error("invalid AI timeout".into())),
+                },
             );
             let result = run_ai_request_inner(
                 "ai_stream_chat",
@@ -2265,6 +2268,13 @@ where
                         && config.structured_errors =>
                 {
                     ai_structured_error("cancelled", error, None, None, None, None, &config)
+                }
+                Err(error)
+                    if error.contains("live SSE")
+                        || error.starts_with("ai_stream_chat live_sse")
+                        || error.starts_with("ai_stream_chat live response exceeds") =>
+                {
+                    ai_invalid_response_error("ai_stream_chat", &config, error)
                 }
                 Err(error) => ai_transport_error("ai_stream_chat", &config, error),
             });
@@ -2647,19 +2657,56 @@ pub fn handle_with_interpreter(
                     },
                 );
 
+            let prior = interp.loopback_get.take();
+            let eligible = method_name == "GET"
+                && pin_dns
+                && !follow_redirects
+                && !incremental
+                && ["headers", "_headers", "body", "_body"]
+                    .iter()
+                    .all(|key| !options.contains_key(*key));
+            let pool = match options.get("loopback_pool") {
+                None => None,
+                Some(Value::Str(scope)) if eligible && !scope.is_empty() && scope.len() <= 128 => {
+                    Some(scope.clone())
+                }
+                Some(_) => {
+                    let reason = "loopback_pool requires a 1-128 byte scope, buffered GET, pin_dns=true, redirects=none and no headers or body";
+                    return Some(Value::Result {
+                        is_ok: false,
+                        value: Box::new(Value::Str(Arc::new(reason.into()))),
+                    });
+                }
+            };
             let request_result =
                 network_policy::run_blocking_http_task("HTTP request", move || {
                     let method = Method::from_bytes(method_name.as_bytes()).map_err(|error| {
                         format!("Invalid HTTP method '{}': {}", method_name, error)
                     })?;
-                    let client = network_policy::build_policy_http_client(
-                        &url,
-                        Duration::from_secs_f64(timeout_seconds),
-                        force_deny_private,
-                        pin_dns,
-                        follow_redirects,
-                        "HTTP request",
-                    )?;
+                    let timeout = Duration::try_from_secs_f64(timeout_seconds)
+                        .map_err(|_| "Invalid HTTP timeout")?;
+                    let (client, slot) = if let Some(scope) = pool {
+                        let (client, slot) = network_policy::LoopbackGet::acquire(
+                            prior,
+                            &url,
+                            scope.as_str(),
+                            timeout,
+                            force_deny_private,
+                        )?;
+                        (client, Some(slot))
+                    } else {
+                        (
+                            network_policy::build_policy_http_client(
+                                &url,
+                                timeout,
+                                force_deny_private,
+                                pin_dns,
+                                follow_redirects,
+                                "HTTP request",
+                            )?,
+                            None,
+                        )
+                    };
 
                     let mut request = client.request(method, &url);
                     for (key, value) in headers {
@@ -2672,18 +2719,22 @@ pub fn handle_with_interpreter(
                     let response = request
                         .send()
                         .map_err(|error| format!("HTTP request failed: {}", error))?;
-                    if incremental {
-                        Ok(HttpRequestResult::Incremental(response))
+                    let result = if incremental {
+                        HttpRequestResult::Incremental(response)
                     } else {
-                        network_policy::read_http_response_bytes_bounded(
-                            response,
-                            "HTTP request",
-                            max_response_bytes,
-                        )
-                        .map(|(status, headers, body)| {
-                            HttpRequestResult::Buffered(status, headers, body)
-                        })
-                    }
+                        let (status, headers, bytes) =
+                            network_policy::read_http_response_bytes_bounded(
+                                response,
+                                "HTTP request",
+                                max_response_bytes,
+                            )?;
+                        HttpRequestResult::Buffered(status, headers, bytes)
+                    };
+                    Ok((result, slot))
+                })
+                .map(|(result, slot)| {
+                    interp.loopback_get = slot;
+                    result
                 });
 
             match request_result {
