@@ -293,6 +293,71 @@ fn owned_except(key: i64) -> Option<Value> {
     Some(Value::Int(i64::try_from(pool.bytes.checked_sub(omitted)?).ok()?))
 }
 
+// Measure collection and text payloads reachable from all selected roots
+// together. Inline scalars occupy their parent slots. Exclude the temporary
+// roots slice, Arc headers, allocator overhead, spare hash buckets, and
+// opaque runtime values (including functions and external resources).
+fn retained_payload(roots: &[Value]) -> Option<i64> {
+    use std::collections::HashSet;
+    use std::mem::size_of;
+
+    // All roots stay live throughout the walk, so addresses cannot be reused.
+    fn first<T: ?Sized>(seen: &mut HashSet<*const ()>, data: &Arc<T>) -> bool {
+        seen.insert(Arc::as_ptr(data).cast::<()>())
+    }
+    fn storage<T>(items: &Vec<T>) -> Option<usize> {
+        items.capacity().checked_mul(size_of::<T>())
+    }
+    let mut seen = HashSet::new();
+    let mut pending: Vec<_> = roots.iter().collect();
+    let mut total = 0usize;
+    while let Some(value) = pending.pop() {
+        let bytes = match value {
+            Value::Str(s) | Value::Secret(s) if first(&mut seen, s) => s.capacity(),
+            Value::Bytes(v) if first(&mut seen, v) => storage(v)?,
+            Value::Array(v) | Value::DenseIntDict(v) if first(&mut seen, v) => {
+                pending.extend(v.iter());
+                storage(v)?
+            }
+            Value::DenseIntDictInt(v) if first(&mut seen, v) => storage(v)?,
+            Value::DenseIntDictIntFull(v) if first(&mut seen, v) => storage(v)?,
+            Value::FixedDict { keys, values } => {
+                if first(&mut seen, keys) {
+                    total = total.checked_add(storage(keys)?)?;
+                    for key in keys.iter() {
+                        if first(&mut seen, key) {
+                            total = total.checked_add(key.len())?;
+                        }
+                    }
+                }
+                if !first(&mut seen, values) { continue; }
+                pending.extend(values.iter());
+                storage(values)?
+            }
+            Value::Dict(map) if first(&mut seen, map) => {
+                for (key, item) in map.iter() {
+                    if first(&mut seen, key) {
+                        total = total.checked_add(key.len())?;
+                    }
+                    pending.push(item);
+                }
+                map.len().checked_mul(size_of::<(Arc<str>, Value)>())?
+            }
+            Value::IntDict(map) if first(&mut seen, map) => {
+                pending.extend(map.values());
+                map.len().checked_mul(size_of::<(i64, Value)>())?
+            }
+            Value::Set(v) => {
+                pending.extend(v.iter());
+                storage(v)?
+            }
+            _ => continue,
+        };
+        total = total.checked_add(bytes)?;
+    }
+    i64::try_from(total).ok()
+}
+
 fn owned_bytes() -> Option<Value> {
     Some(Value::Int(i64::try_from(OWNED.lock().ok()?.bytes).ok()?))
 }
@@ -587,6 +652,21 @@ fn invoke_ordered(
         else {
             return None;
         };
+        let kind = if let Some(inner) = kind.strip_prefix("measure:") {
+            for (index, field) in Arc::make_mut(&mut result).iter_mut().enumerate().skip(1) {
+                let Value::Array(marker) = field else { continue };
+                let (tag, roots, mask) = match marker.as_slice() {
+                    [Value::Str(tag), Value::Array(roots)] => (tag, roots, i64::MAX),
+                    [Value::Str(tag), Value::Array(roots), Value::Int(mask)] if *mask >= 0 => (tag, roots, *mask),
+                    _ => return None,
+                };
+                if tag.as_str() != "retained_bytes" { return None; }
+                let count = retained_payload(roots)? & mask;
+                if index == 1 && inner == "i32" { i32::try_from(count).ok()?; }
+                *field = Value::Int(count);
+            }
+            inner
+        } else { kind };
         ordered.stage(&mut result)?;
         if kind != "owned" || !matches!(result.as_slice(), [_, Value::Array(_)]) {
             ordered.taken.discard();

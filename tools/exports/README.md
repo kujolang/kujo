@@ -1678,3 +1678,21 @@ result. Dispatch checks the registered owner and the signed 32-bit input
 range. Replacing or unlinking the record retires its previous method.
 The caller keeps the record and callback alive through all in-flight
 calls. See set_shade and adjust_shade in counter.kujo.
+
+### Retained payload measurements
+
+A direct integer export may place `measure` before its argument types
+(see `swatch_measure` and `swatch_out`). A numeric return or output can
+then supply `["retained_bytes", roots]` instead of an integer. The host
+walks the selected values together, counting shared Arc storage once per
+measurement. An optional third nonnegative integer masks the byte count
+before the normal result conversion. Invalid markers retain the usual output initialization and fail before result
+publication. Plain integer results remain unchanged.
+
+The metric sums Vec and String capacity, occupied dictionary slots and
+text key bytes. Inline scalars occupy their parent slots. The roots list
+itself, allocation headers, unused hash buckets, VM globals, opaque
+resources and the native owned pool are excluded. This snapshot is an
+estimate of retained payload. It does not instrument allocations, enforce
+a budget or measure peak RSS. Traversal uses temporary storage proportional
+to the reachable collection graph. Ordinary exports skip the traversal.

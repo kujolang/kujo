@@ -438,6 +438,19 @@ static int blue(void *user, char **message, const struct colors *api) {
 extern void *swatch_keep(void *,long long);
 extern void *swatch_alloc(void *,long long);
 extern long long swatch_hold(long long,long long);
+extern long long swatch_measure(int);
+extern int swatch_out(int,long long *);
+static void check_retained_bytes(void){
+    long long single=swatch_measure(1),nested=swatch_measure(4),out=-2;
+    assert(swatch_measure(0)==0);
+    assert(single>=4 && swatch_measure(2)==single);
+    assert(swatch_measure(3)==2*single);
+    assert(nested>single && swatch_measure(5)==nested);
+    assert(swatch_measure(6)==4294967297LL && swatch_measure(7)==-1);
+    assert(swatch_out(5,&out)==17 && out==nested);
+    assert(swatch_out(6,&out)==17 && out==4294967297LL);
+    assert(swatch_out(7,&out)==-1 && out==0);
+}
 extern int palette_resize(long long);
 extern int palette_finish(void);
 extern long long swatch_reserve(long long,long long);
@@ -923,6 +936,7 @@ int main(void) {
     assert(palette_title()==palette_label && !strcmp(palette_label,"Artist palette 1.2"));
     check_brush();
     check_swatch();
+    check_retained_bytes();
     check_methods();
     check_resolver();
     check_locks();

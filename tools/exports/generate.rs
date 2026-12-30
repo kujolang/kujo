@@ -165,6 +165,13 @@ macro_rules! export_state {
         if fields.clone().next().is_some_and(|t| t.starts_with("->")) {
             fields.next();
         }
+        let measure = fields.clone().next() == Some("measure");
+        if measure {
+            fields.next();
+            assert!(matches!(kind, "i32" | "i64") && fields.clone().all(|ty| matches!(ty,
+                "i32" | "i64" | "handle" | "out32" | "out64" | "optout32" | "optcount64")),
+                "measure requires a direct integer export");
+        }
         if private {
             assert!(!fields.clone().any(|s| matches!(s,"varargs"|"varargs32"|"varargs64"|"valist"|"noticeargs")), "variadic entry");
         }
@@ -1263,6 +1270,12 @@ macro_rules! export_state {
             typed = format!("{kind:?}");
             typed.as_str()
         };
+        let measured_kind;
+        let invoke_kind = if measure {
+            assert_eq!(invoke, "invoke_once");
+            measured_kind = format!(r#"concat!("measure:",{invoke_kind})"#);
+            measured_kind.as_str()
+        } else { invoke_kind };
         let convert = if invoke == "invoke_visitors" {
             extra += if ordered { ",Some(ordered)" } else { ",None" };
             convert

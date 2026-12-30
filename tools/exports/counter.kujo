@@ -1085,6 +1085,24 @@ export func paint_single_input(state,owner,packet) {
 // @abi paint_erase 0 ->void slot0 i32
 export func paint_erase(state,owner,keep) { return [state,keep] }
 
+func swatch_payload(mode) {
+    if mode==0 { return ["retained_bytes",[]] }
+    let ink:=bytes([0,255,1,2])
+    if mode==1 { return ["retained_bytes",[ink]] }
+    if mode==2 { return ["retained_bytes",[ink,ink]] }
+    if mode==3 { return ["retained_bytes",[ink,bytes([0,255,1,2])]] }
+    let pair:=[ink,ink]
+    let nested:=[pair,pair]
+    if mode==4 { return ["retained_bytes",[nested]] }
+    if mode==5 { return ["retained_bytes",[ink,nested,pair,nested]] }
+    if mode==6 { return 4294967297 }
+    return ["unknown_measure",[ink]]
+}
+// @abi swatch_measure -1 ->i64 measure i32
+export func swatch_measure(state,mode) { return [state,swatch_payload(mode)] }
+// @abi swatch_out -1 measure i32 out64
+export func swatch_out(state,mode) { return [state,17,swatch_payload(mode)] }
+
 // @abi swatch_reserve -99 ->i64 pool_reserve i64 i64
 export func swatch_reserve(state,key,n) { return [state,1,key,n,state,0,0] }
 // @abi swatch_take 0 ->owned pool_take i64 utf8 i64
