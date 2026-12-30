@@ -3,6 +3,19 @@
 use super::{int, Builtins, BytecodeBindingKind, CallFrame, Globals, LocalOp, Value};
 use std::sync::Arc;
 
+// Keys repeat no sooner than modulus / gcd(multiplier, modulus)
+// iterations apart. Equal signed remainders also imply equal residues.
+// Reserve only a proven lower bound on final size, even for overwrites.
+fn distinct_prefix(count: u64, transform: Option<(i64, i64)>) -> usize {
+    let count = count.min(1 << 20);
+    let Some((scale, modulus)) = transform else { return count as usize };
+    let (mut a, mut b) = (modulus as u64, scale.unsigned_abs());
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    count.min(modulus as u64 / a) as usize
+}
+
 pub(super) fn span(
     plan: &[LocalOp],
     pc: usize,
@@ -60,6 +73,17 @@ pub(super) fn span(
             }
             let Value::IntDict(dict) = f.local_slots.get_mut(map)? else { return None };
             let table = Arc::make_mut(dict);
+            // Look ahead only when arithmetic remains valid to the end.
+            let last = limit - 1;
+            if table.len() < (1 << 20)
+                && last.checked_mul(scale).and_then(|x| x.checked_add(bias)).is_some()
+                && transform.is_none_or(|(m, _)| last.checked_mul(m).is_some())
+            {
+                let min_size = distinct_prefix(limit.abs_diff(start), transform);
+                if min_size > table.len() {
+                    table.reserve(min_size - table.len());
+                }
+            }
             for n in start..end {
                 table.insert_int(key_at(n), n * scale + bias);
             }
@@ -110,7 +134,7 @@ pub(super) fn span(
             let Value::IntDict(dict) = &mut f.local_slots[map] else { unreachable!() };
             let table = Arc::make_mut(dict);
             for n in start..end - 1 {
-                table.remove(&key_at(n));
+                table.discard(&key_at(n));
             }
             let last = table.remove(&key_at(end - 1)).unwrap_or(Value::Int(0));
             f.local_slots[pair] = Value::array(vec![Value::IntDict(dict.clone()), last]);
@@ -128,6 +152,16 @@ pub(super) fn span(
 #[cfg(test)]
 mod tests {
     use crate::{compiler::Compiler, interpreter::Value, lexer::tokenize, parser::Parser, vm::VM};
+
+    #[test]
+    fn reservations_are_bounded_by_distinct_keys() {
+        use super::distinct_prefix;
+        assert_eq!(distinct_prefix(1000, Some((0, 17))), 1);
+        assert_eq!(distinct_prefix(1000, Some((-6, 16))), 8);
+        assert_eq!(distinct_prefix(20, Some((11, 97))), 20);
+        assert_eq!(distinct_prefix(u64::MAX, Some((i64::MIN, 128))), 1);
+        assert_eq!(distinct_prefix(u64::MAX, None), 1 << 20);
+    }
 
     #[test]
     fn counted_map_loops_preserve_shared_snapshots_and_partial_last_spans() {

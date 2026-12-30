@@ -104,6 +104,9 @@ impl IntDictMap {
     pub fn insert(&mut self, key: i64, value: Value) -> Option<Value> {
         self.0.insert(key, Cell::new(value)).map(Cell::into_value)
     }
+    pub(crate) fn discard(&mut self, key: &i64) {
+        self.0.remove(key);
+    }
     pub fn remove(&mut self, key: &i64) -> Option<Value> {
         self.0.remove(key).map(Cell::into_value)
     }
