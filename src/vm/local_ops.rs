@@ -9,6 +9,7 @@ use std::sync::Arc;
 mod buckets;
 mod float;
 mod integer_branch;
+mod packed_math;
 mod reductions;
 pub(super) mod transition;
 
@@ -16,6 +17,8 @@ pub(super) mod transition;
 pub(crate) enum LocalOp {
     Stop,
     FloatExpr(float::Expression),
+    MultiplyAdd(packed_math::MultiplyAdd),
+    Adjacent(packed_math::Adjacent),
     LengthLess(usize, usize, usize),
     Push(usize, usize, usize),
     Jump(usize),
@@ -137,6 +140,10 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
             [LoadLocal(a), LoadLocal(b), Add, StoreLocal(dst), Pop, ..] if a == dst => {
                 LocalOp::AddLocal(*a, *b)
             }
+            [LoadLocal(_), LoadConst(_), Mul, LoadConst(_), Add, LoadConst(_), Mod, ..]
+            | [LoadLocal(_), LoadConst(_), Mul, LoadLocal(_), IndexGetInPlace(_), Add, LoadConst(_), Mod, ..] => {
+                LocalOp::MultiplyAdd(packed_math::MultiplyAdd::decode(chunk, pc)?)
+            }
             [LoadLocal(a), LoadConst(m), Mul, LoadConst(k), Add, StoreLocal(dst), Pop, ..]
                 if a == dst =>
             {
@@ -170,6 +177,11 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
             }
             [LoadLocal(a), LoadConst(k), op, JumpIfFalse(dest), Pop, ..] if pops(*dest) => {
                 let Constant::Int(rhs) = chunk.constants.get(*k)? else { return None };
+                if matches!(op, GreaterThan) && *rhs == 0 {
+                    if let Some(adjacent) = packed_math::Adjacent::decode(chunk, pc) {
+                        return Some(LocalOp::Adjacent(adjacent));
+                    }
+                }
                 LocalOp::CompareConst(*a, *rhs, Compare::decode(op)?, *dest + 1)
             }
             [LoadLocal(a), LoadLocal(b), op, JumpIfFalse(dest), Pop, ..] if pops(*dest) => {
@@ -349,7 +361,8 @@ impl VM {
             }
             return Some(());
         }
-        if counted_stores(plan, self.ip, frame).is_some()
+        if packed_math::span(plan, self.ip, frame).is_some()
+            || counted_stores(plan, self.ip, frame).is_some()
             || buckets::run(&self.chunk, self.ip, frame).is_some()
         {
             return Some(());
@@ -360,6 +373,8 @@ impl VM {
             self.ip = match *plan.get(pc)? {
                 Stop => return None,
                 FloatExpr(expr) => expr.execute(frame, pc)?,
+                MultiplyAdd(expr) => expr.execute(frame, pc)?,
+                Adjacent(test) => test.next(frame, pc)?,
                 LengthLess(i, a, no) => {
                     let left = int(frame, i)?;
                     let len = Self::sequence_len(frame.local_slots.get(a)?)?;
