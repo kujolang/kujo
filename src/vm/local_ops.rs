@@ -14,6 +14,7 @@ mod packed_math;
 mod reductions;
 mod sparse;
 pub(super) mod transition;
+mod typed;
 
 #[derive(Clone, Copy)]
 pub(crate) enum LocalOp {
@@ -376,6 +377,8 @@ struct Builtins {
     length: bool,
     push: bool,
     remove: bool,
+    sqrt: bool,
+    to_float: bool,
     iterable: bool,
     sum: bool,
 }
@@ -422,6 +425,8 @@ impl Builtins {
                 "len" => self.length = true,
                 "push" => self.push = true,
                 "remove" => self.remove = true,
+                "sqrt" => self.sqrt = true,
+                "to_float" => self.to_float = true,
                 "sum" => self.sum = true,
                 "__vm_for_iterable" => self.iterable = true,
                 _ => unreachable!(),
@@ -432,6 +437,21 @@ impl Builtins {
 }
 
 impl VM {
+    pub(super) fn try_numeric_loop(&mut self, back: usize) -> Option<()> {
+        if measurement::is_enabled() {
+            return None;
+        }
+        self.ip = typed::run(
+            &self.chunk,
+            self.ip,
+            back,
+            self.call_frames.last_mut()?,
+            &mut self.globals,
+            &mut self.interpreter.vm_globals,
+        )?;
+        Some(())
+    }
+
     // Enter only on a taken back edge, outside JIT, tracing and cancellable
     // execution. A bounded group gives control back to normal dispatch even
     // when malformed bytecode contains a cycle made only of jumps.
@@ -469,6 +489,7 @@ impl VM {
             return Some(());
         }
         let mut builtins = Builtins::default();
+        let entry = self.ip;
         for _ in 0..1024 {
             let pc = self.ip;
             self.ip = match *plan.get(pc)? {
@@ -515,6 +536,14 @@ impl VM {
                     let Value::Array(items) = frame.local_slots.get_mut(a)? else { return None };
                     Arc::make_mut(items).push(Value::Int(item));
                     end
+                }
+                // Give an enclosing loop its own back-edge guards. Consuming
+                // it here would prevent promotion of nested numeric loops.
+                Jump(target)
+                    if target < entry
+                        && matches!(self.chunk.instructions.get(pc), Some(OpCode::JumpBack(_))) =>
+                {
+                    return None
                 }
                 Jump(target) => target,
                 Bool(slot, no) => {

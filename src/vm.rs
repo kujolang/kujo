@@ -4252,12 +4252,15 @@ impl VM {
                     continue;
                 }
                 &OpCode::JumpBack(target) => {
+                    let back = self.ip;
                     self.ip = target;
                     if !debug_vm
                         && !self.jit_enabled
                         && self.interpreter.task_cancellation.is_none()
                     {
-                        self.run_local_ops();
+                        if self.try_numeric_loop(back).is_none() {
+                            self.run_local_ops();
+                        }
                     }
                     continue;
                 }
