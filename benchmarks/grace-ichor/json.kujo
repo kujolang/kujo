@@ -1,0 +1,2 @@
+let raw := read_file("payload.json")
+print(len(parse_json(raw)))

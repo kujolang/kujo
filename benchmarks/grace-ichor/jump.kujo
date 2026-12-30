@@ -1,0 +1,17 @@
+// Compose powers of the LCG's affine map. Every intermediate fits signed i64.
+func advance(state, steps) {
+    mut x := state
+    mut remaining := steps
+    mut a := 1103515245
+    mut b := 12345
+    while remaining > 0 {
+        if remaining % 2 == 1 {
+            x = (a * x + b) % 2147483648
+        }
+        b = ((a + 1) * b) % 2147483648
+        a = (a * a) % 2147483648
+        remaining = remaining / 2
+    }
+    return x
+}
+print(advance(42, 50000000))

@@ -1,0 +1,10 @@
+func passes() {
+    mut v := range(0, 1000000)
+    mut i := 0
+    while i < 1000000 {
+        v[i] = (i * 17 + 3) % 997
+        i += 1
+    }
+    return sum(v) * 500
+}
+print(passes())

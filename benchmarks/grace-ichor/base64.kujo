@@ -1,0 +1,11 @@
+let page := decode_base64_utf8("BQ==") + repeat(decode_base64_utf8("AA=="), 4095)
+let block := utf8_encode(repeat(page, 2048))
+let half := concat(block, block)
+let decoded := decode_base64(encode_base64(concat(half, half)))
+mut checksum := len(decoded)
+mut i := 0
+while i < 33554432 {
+    checksum += decoded[i]
+    i += 4096
+}
+print(checksum)

@@ -1,0 +1,22 @@
+func sort_check() {
+    mut data := concat(range(0, 1000000), range(0, 1000000))
+    mut state := 42
+    mut i := 0
+    while i < 2000000 {
+        state = (state * 1103515245 + 12345) % 2147483648
+        data[i] = state
+        i += 1
+    }
+    let ordered := sort(data)
+    mut checksum := 0
+    i = 0
+    while i < 2000000 {
+        if i > 0 && ordered[i - 1] > ordered[i] {
+            return -1
+        }
+        checksum = (checksum * 31 + ordered[i]) % 2147483648
+        i += 1
+    }
+    return checksum
+}
+print(sort_check())

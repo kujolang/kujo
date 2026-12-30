@@ -1,0 +1,10 @@
+func run_lcg() {
+    mut state := 42
+    mut i := 0
+    while i < 50000000 {
+        state = (state * 1103515245 + 12345) % 2147483648
+        i += 1
+    }
+    return state
+}
+print(run_lcg())

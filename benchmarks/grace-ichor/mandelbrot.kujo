@@ -1,0 +1,28 @@
+func render() {
+    mut total := 0
+    mut y := 0
+    while y < 2000 {
+        let ci := y * 0.001 - 1.0
+        mut x := 0
+        while x < 2000 {
+            let cr := x * 0.001 - 1.5
+            mut zr := 0.0
+            mut zi := 0.0
+            mut it := 0
+            while it < 200 {
+                let a := zr * zr
+                let b := zi * zi
+                if a + b > 4.0 { break }
+                let t := zr * zi
+                zi = t + t + ci
+                zr = a - b + cr
+                it += 1
+            }
+            total += it
+            x += 1
+        }
+        y += 1
+    }
+    return total
+}
+print(render())
