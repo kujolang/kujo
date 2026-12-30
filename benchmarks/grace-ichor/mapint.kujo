@@ -1,0 +1,25 @@
+func map_check() {
+    mut entries := {}
+    mut i := 0
+    while i < 1000000 {
+        let k := (i * 2654435761) % 2147483648
+        entries[k] = i * 3 + 7
+        i += 1
+    }
+    mut total := 0
+    i = 0
+    while i < 1000000 {
+        let k := (i * 2654435761) % 2147483648
+        total += entries[k]
+        i += 1
+    }
+    i = 0
+    while i < 500000 {
+        let k := (i * 2654435761) % 2147483648
+        let pair := remove(entries, k)
+        entries = pair[0]
+        i += 1
+    }
+    return total + len(entries)
+}
+print(map_check())

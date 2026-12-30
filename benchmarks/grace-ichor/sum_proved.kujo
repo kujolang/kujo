@@ -1,0 +1,28 @@
+func zeroes(n) {
+    mut b := bytes([0])
+    mut size := 1
+    while size * 2 <= n {
+        b = concat(b,b)
+        size *= 2
+    }
+    if size < n { b = concat(b, zeroes(n - size)) }
+    return b
+}
+
+// All values are in 0..255. Keep the entire buffer live across both passes.
+func fill_sum() {
+    mut data := zeroes(100000000)
+    mut i := 0
+    while i < 100000000 {
+        data[i] = (i * 13 + 7) % 256
+        i += 1
+    }
+    mut total := 0
+    i = 0
+    while i < 100000000 {
+        total += data[i]
+        i += 1
+    }
+    return total
+}
+print(fill_sum())

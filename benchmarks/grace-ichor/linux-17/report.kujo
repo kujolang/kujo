@@ -1,0 +1,104 @@
+// Run from linux-17. Compare only the primary engines, never the auxiliary controls.
+func read_samples(path) {
+    mut rows := []
+    for line in lines(read_file(path)) {
+        if len(line) > 0 && !starts_with(line, "case,") {
+            let row := split(line, ",")
+            if len(row) != 6 { exit(1) }
+            rows = push(rows, row)
+        }
+    }
+    return rows
+}
+
+func stats(rows, name, engine, expected) {
+    mut times := []
+    mut memory := []
+    mut seen := {}
+    for row in rows {
+        if row[0] == name && row[1] == engine {
+            let ms := to_float(row[3])
+            let kib := to_int(row[4])
+            if row[5] != expected || ms <= 0 || kib <= 0 || !contains(["1", "2", "3"], row[2]) {
+                print("Invalid sample for " + name + " " + engine)
+                exit(1)
+            }
+            seen[row[2]] = true
+            times = push(times, ms)
+            memory = push(memory, kib)
+        }
+    }
+    if len(times) != 3 || len(seen) != 3 {
+        print("Missing or repeated round for " + name + " " + engine)
+        exit(1)
+    }
+    return [sort(times)[1], sort(memory)[1] / 1024.0]
+}
+
+func cell(n, best) {
+    let text := format_fixed(n, 2)
+    if n == best { return "**" + text + "**" }
+    return text
+}
+
+func table(data, column, unit) {
+    print("| Workload | Kujo " + unit + " | Grace " + unit + " | Ichor " + unit + " |")
+    print("|---|---:|---:|---:|")
+    for row in data {
+        let a := row[1][column]
+        let b := row[2][column]
+        let c := row[3][column]
+        let best := sort([a,b,c])[0]
+        print("| " + row[0] + " | " + cell(a,best) + " | " + cell(b,best) + " | " + cell(c,best) + " |")
+    }
+}
+
+let original := read_samples("../linux-numeric/samples.csv")
+let extra := read_samples("extra.csv")
+if len(original) != 84 || len(extra) != 81 { exit(1) }
+let cases := [
+    ["mandelbrot","329048732",false],
+    ["sha256","c46af5afefd58e2679edfeb6c3823706b8796e6494d8c9c76d3d8dfdde43fc11",false],
+    ["base64","33595392",false],
+    ["churn","248999187750",true],
+    ["spectral_norm","1274224152",true],
+    ["heap","1701327552",true],
+    ["sort","529663518",false],
+    ["nbody","-338158298",true],
+    ["tail_lcg","1042931114",false],
+    ["json","100000",false],
+    ["mapint","1500006000000",true],
+    ["collatz","131434424",false],
+    ["sum_proved","12750000000",true],
+    ["quicksort_2m","529663518",true],
+    ["crc32c","2380675165",true],
+    ["vec_sum","248998078500",false],
+    ["sieve_50m","72619546875435",true]
+]
+mut data := []
+mut grace_wins := 0
+mut ichor_wins := 0
+mut first := 0
+for item in cases {
+    let name := item[0]
+    mut rows := original
+    if item[2] { rows = extra }
+    mut other := item[1]
+    if name == "nbody" { other = "-33815829" }
+    let k := stats(rows, name, "auto-jit", item[1])
+    let g := stats(rows, name, "grace", item[1])
+    let h := stats(rows, name, "ichor", other)
+    if k[0] < g[0] { grace_wins += 1 }
+    if k[0] < h[0] { ichor_wins += 1 }
+    if k[0] < g[0] && k[0] < h[0] { first += 1 }
+    data = push(data, [name, k, g, h])
+}
+print("# Linux medians across 17 workloads")
+print("")
+print("Kujo placed first on " + to_string(first) + ", beat Grace on " + to_string(grace_wins) + " and beat Ichor on " + to_string(ichor_wins) + ". Lower is better. Bold marks the lowest median.")
+print("")
+table(data, 0, "ms")
+print("")
+print("## Median peak resident memory")
+print("")
+table(data, 1, "MiB")

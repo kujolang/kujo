@@ -1,0 +1,132 @@
+// Five-body benchmark initial conditions, AU and years.
+func energy(x, y, z, vx, vy, vz, mass) {
+    mut e := 0.0
+    mut i := 0
+    while i < 5 {
+        e += 0.5 * mass[i] * (vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i])
+        mut j := i + 1
+        while j < 5 {
+            let dx := x[i] - x[j]
+            let dy := y[i] - y[j]
+            let dz := z[i] - z[j]
+            e -= mass[i] * mass[j] / sqrt(dx * dx + dy * dy + dz * dz)
+            j += 1
+        }
+        i += 1
+    }
+    return e
+}
+
+func simulate() {
+    let pi := 3.141592653589793
+    let solar_mass := 4.0 * pi * pi
+    let days_per_year := 365.24
+    let dt := 0.01
+    mut x := [
+        0.0,
+        4.841431442464721,
+        8.34336671824458,
+        12.894369562139131,
+        15.379697114850917
+    ]
+    mut y := [
+        0.0,
+        -1.1603200440274284,
+        4.124798564124305,
+        -15.111151401698631,
+        -25.919314609987964
+    ]
+    mut z := [
+        0.0,
+        -0.10362204447112311,
+        -0.4035234171143214,
+        -0.22330757889265573,
+        0.17925877295037118
+    ]
+    mut vx := [
+        0.0,
+        0.001660076642744037 * days_per_year,
+        -0.002767425107268624 * days_per_year,
+        0.002964601375647616 * days_per_year,
+        0.0026806777249038932 * days_per_year
+    ]
+    mut vy := [
+        0.0,
+        0.007699011184197404 * days_per_year,
+        0.004998528012349172 * days_per_year,
+        0.0023784717395948095 * days_per_year,
+        0.001628241700382423 * days_per_year
+    ]
+    mut vz := [
+        0.0,
+        -0.0000690460016972063 * days_per_year,
+        0.000023041729757376393 * days_per_year,
+        -0.000029658956854023756 * days_per_year,
+        -0.00009515922545197159 * days_per_year
+    ]
+    let mass := [
+        solar_mass,
+        0.0009547919384243266 * solar_mass,
+        0.0002858859806661308 * solar_mass,
+        0.00004366244043351563 * solar_mass,
+        0.000051513890204661145 * solar_mass
+    ]
+    mut px := 0.0
+    mut py := 0.0
+    mut pz := 0.0
+    mut i := 0
+    while i < 5 {
+        px += vx[i] * mass[i]
+        py += vy[i] * mass[i]
+        pz += vz[i] * mass[i]
+        i += 1
+    }
+    vx[0] = -px / solar_mass
+    vy[0] = -py / solar_mass
+    vz[0] = -pz / solar_mass
+    let initial := energy(x, y, z, vx, vy, vz, mass)
+    mut step := 0
+    while step < 5000000 {
+        i = 0
+        while i < 4 {
+            let xi := x[i]
+            let yi := y[i]
+            let zi := z[i]
+            let mi := mass[i]
+            mut ux := vx[i]
+            mut uy := vy[i]
+            mut uz := vz[i]
+            mut j := i + 1
+            while j < 5 {
+                let dx := xi - x[j]
+                let dy := yi - y[j]
+                let dz := zi - z[j]
+                let d2 := dx * dx + dy * dy + dz * dz
+                let mag := dt / (d2 * sqrt(d2))
+                let mj := mass[j]
+                ux -= dx * mj * mag
+                uy -= dy * mj * mag
+                uz -= dz * mj * mag
+                vx[j] = vx[j] + dx * mi * mag
+                vy[j] = vy[j] + dy * mi * mag
+                vz[j] = vz[j] + dz * mi * mag
+                j += 1
+            }
+            vx[i] = ux
+            vy[i] = uy
+            vz[i] = uz
+            i += 1
+        }
+        i = 0
+        while i < 5 {
+            x[i] = x[i] + dt * vx[i]
+            y[i] = y[i] + dt * vy[i]
+            z[i] = z[i] + dt * vz[i]
+            i += 1
+        }
+        step += 1
+    }
+    let final_energy := energy(x, y, z, vx, vy, vz, mass)
+    return to_int(initial * 1000000000.0 - 0.5) + to_int(final_energy * 1000000000.0 - 0.5)
+}
+print(simulate())

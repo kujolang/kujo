@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 declare -A expected=(
+    [churn]=248999187750 [heap]=1701327552 [mapint]=1500006000000
+    [crc32c]=2380675165 [sieve_50m]=72619546875435 [quicksort_2m]=529663518
+    [spectral_norm]=1274224152 [sum_proved]=12750000000 [nbody]=-338158298
     [base64]=33595392
     [sha256]=c46af5afefd58e2679edfeb6c3823706b8796e6494d8c9c76d3d8dfdde43fc11
     [vec_sum]=248998078500 [json]=100000 [sort]=529663518 [tail_lcg]=1042931114
@@ -23,7 +26,7 @@ for name in "$@"; do
             ;;
         *) echo "Unknown KUJO_CONTROLS value" >&2; exit 2 ;;
     esac
-    for ((r=1;r<=${ROUNDS:-3};r++)); do
+    for ((r=${FIRST_ROUND:-1};r<=${ROUNDS:-3};r++)); do
         for index in "${!engines[@]}"; do
             engine=${engines[(index+r-1)%${#engines[@]}]}
             case $engine in
@@ -33,13 +36,16 @@ for name in "$@"; do
                 hoisted|jump) cmd=(./kujo run --auto-jit "$engine.kujo") ;;
                 *) cmd=("./$engine-$name") ;;
             esac
+            checksum=${expected[$name]}
+            # Ichor truncates the two energies at 1e8, Grace and Kujo round at 1e9.
+            if [[ $name == nbody && $engine == ichor ]]; then checksum=-33815829; fi
             result=$(./measure "$out" "${cmd[@]}")
             read -r ms rss rc <<< "$result"
-            if [[ $rc != 0 || $(cat "$out") != "${expected[$name]}" ]]; then
+            if [[ $rc != 0 || $(cat "$out") != "$checksum" ]]; then
                 echo "$name $engine failed ($rc), got $(head -c 128 "$out")" >&2
                 exit 1
             fi
-            echo "$name,$engine,$r,$ms,$rss,${expected[$name]}"
+            echo "$name,$engine,$r,$ms,$rss,$checksum"
         done
     done
 done

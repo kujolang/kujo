@@ -1,0 +1,37 @@
+func zeroes(n) {
+    mut b := bytes([0])
+    mut size := 1
+    while size * 2 <= n {
+        b = concat(b,b)
+        size *= 2
+    }
+    if size < n { b = concat(b, zeroes(n - size)) }
+    return b
+}
+
+func sieve() {
+    mut composite := zeroes(50000000)
+    mut p := 2
+    while p * p < 50000000 {
+        if composite[p] == 0 {
+            mut j := p * p
+            while j < 50000000 {
+                composite[j] = 1
+                j += p
+            }
+        }
+        p += 1
+    }
+    mut count := 0
+    mut total := 0
+    mut i := 2
+    while i < 50000000 {
+        if composite[i] == 0 {
+            count += 1
+            total += i
+        }
+        i += 1
+    }
+    return bit_xor(count, total)
+}
+print(sieve())

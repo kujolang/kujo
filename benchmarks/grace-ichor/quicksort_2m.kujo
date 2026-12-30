@@ -1,0 +1,62 @@
+// Hoare partition. Defer the larger side on a stack of index pairs.
+func quicksort() {
+    mut a := concat(range(0, 1000000), range(0, 1000000))
+    mut state := 42
+    mut i := 0
+    while i < 2000000 {
+        state = (state * 1103515245 + 12345) % 2147483648
+        a[i] = state
+        i += 1
+    }
+    mut stack := range(0, 64)
+    mut top := 0
+    mut lo := 0
+    mut hi := 1999999
+    while true {
+        while lo < hi {
+            let mid := lo + (hi - lo) / 2
+            let pivot := a[mid]
+            i = lo
+            mut j := hi
+            while i <= j {
+                while a[i] < pivot { i += 1 }
+                while a[j] > pivot { j -= 1 }
+                if i <= j {
+                    let tmp := a[i]
+                    a[i] = a[j]
+                    a[j] = tmp
+                    i += 1
+                    j -= 1
+                }
+            }
+            if j - lo < hi - i {
+                if i < hi {
+                    stack[top] = i
+                    stack[top + 1] = hi
+                    top += 2
+                }
+                hi = j
+            } else {
+                if lo < j {
+                    stack[top] = lo
+                    stack[top + 1] = j
+                    top += 2
+                }
+                lo = i
+            }
+        }
+        if top == 0 { break }
+        top -= 2
+        lo = stack[top]
+        hi = stack[top + 1]
+    }
+    mut checksum := 0
+    i = 0
+    while i < 2000000 {
+        if i > 0 && a[i - 1] > a[i] { return -1 }
+        checksum = (checksum * 31 + a[i]) % 2147483648
+        i += 1
+    }
+    return checksum
+}
+print(quicksort())

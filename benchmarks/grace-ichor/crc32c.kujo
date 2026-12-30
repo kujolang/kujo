@@ -1,0 +1,42 @@
+func zeroes(n) {
+    mut b := bytes([0])
+    mut size := 1
+    while size * 2 <= n {
+        b = concat(b,b)
+        size *= 2
+    }
+    if size < n { b = concat(b, zeroes(n - size)) }
+    return b
+}
+
+// Reflected Castagnoli polynomial 0x82f63b78.
+func crc32c() {
+    mut table := range(0, 256)
+    mut i := 0
+    while i < 256 {
+        mut c := i
+        mut bit := 0
+        while bit < 8 {
+            if c % 2 == 1 { c = bit_xor(c / 2, 2197175160) }
+            else { c = c / 2 }
+            bit += 1
+        }
+        table[i] = c
+        i += 1
+    }
+    mut data := zeroes(100000000)
+    i = 0
+    while i < 100000000 {
+        data[i] = (i * 19 + 7) % 256
+        i += 4096
+    }
+    mut crc := 4294967295
+    i = 0
+    while i < 100000000 {
+        let slot := bit_xor(crc % 256, data[i])
+        crc = bit_xor(crc / 256, table[slot])
+        i += 1
+    }
+    return bit_xor(crc, 4294967295)
+}
+print(crc32c())

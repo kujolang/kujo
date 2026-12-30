@@ -1,0 +1,42 @@
+func heap_check() {
+    mut h := range(0, 1000000)
+    mut state := 42
+    mut size := 0
+    while size < 1000000 {
+        state = (state * 1103515245 + 12345) % 2147483648
+        mut hole := size
+        while hole > 0 {
+            let parent := (hole - 1) / 2
+            let value := h[parent]
+            if value >= state { break }
+            h[hole] = value
+            hole = parent
+        }
+        h[hole] = state
+        size += 1
+    }
+    mut prev := 9223372036854775807
+    mut checksum := 0
+    while size > 0 {
+        let x := h[0]
+        if x > prev { return -1 }
+        prev = x
+        checksum = (checksum * 31 + x) % 2147483648
+        size -= 1
+        let last := h[size]
+        mut hole := 0
+        mut child := 1
+        while child < size {
+            let right := child + 1
+            if right < size && h[right] > h[child] { child = right }
+            let value := h[child]
+            if last >= value { break }
+            h[hole] = value
+            hole = child
+            child = hole * 2 + 1
+        }
+        h[hole] = last
+    }
+    return checksum
+}
+print(heap_check())
