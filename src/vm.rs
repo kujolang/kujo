@@ -2783,6 +2783,22 @@ impl VM {
                 (start, &self.stack[start..])
             }
         };
+        // Both calls must still name the builtins. An invalid document
+        // falls through for normal error text and exception handling.
+        if let ("parse_json", [Value::Str(text)]) = (name, args) {
+            if let [next, OpCode::Call(1), ..] = &self.chunk.instructions[load_ip + 2..] {
+                if self.borrowed_native_name(next) == Some("len") {
+                    if let Some(count) = crate::builtins::json_count::array_len(text) {
+                        self.interpreter.env.flush_indexed_publication();
+                        self.stack.truncate(start);
+                        self.stack.push(Value::Int(count));
+                        self.ip = load_ip + 4;
+                        measurement::add(Metric::Calls, 2);
+                        return Ok(true);
+                    }
+                }
+            }
+        }
         // The regular bridge handles bytecode generators specially.
         if name == "__vm_for_iterable" && !matches!(args, [Value::Array(_)]) {
             return Ok(false);
@@ -11583,6 +11599,21 @@ mod tests {
         // lifecycle contracts; await here must finish before returning a value.
         vm.cooperative_suspend_enabled = false;
         vm.execute(chunk)
+    }
+
+    #[test]
+    fn array_count_observes_shadowing_and_parse_errors() {
+        let eval = |code| VM::new_for_script().execute(compile_chunk(code));
+        assert!(matches!(eval(r#"return len(parse_json("[{},3]"))"#), Ok(Value::Int(2))));
+        assert!(matches!(
+            eval(r#"func len(x) {return 9} return len(parse_json("[]"))"#),
+            Ok(Value::Int(9))
+        ));
+        assert!(matches!(
+            eval(r#"func parse_json(x) {return [1]} return len(parse_json("[]"))"#),
+            Ok(Value::Int(1))
+        ));
+        assert!(eval(r#"return len(parse_json("[1,]"))"#).is_err());
     }
 
     #[test]

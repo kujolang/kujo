@@ -41,6 +41,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::{Date, OffsetDateTime, UtcDateTime};
 use uuid::Uuid;
 
+pub(crate) mod json_count;
 mod json_decode;
 pub(crate) use json_decode::short_integers;
 mod json_serialize;
