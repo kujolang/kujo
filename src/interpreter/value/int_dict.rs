@@ -98,6 +98,9 @@ impl IntDictMap {
     pub(crate) fn get_cloned(&self, key: &i64) -> Option<Value> {
         self.0.get(key).map(Cell::copy_value)
     }
+    pub(crate) fn insert_int(&mut self, key: i64, integer: i64) {
+        self.0.insert(key, Cell { integer, boxed: OnceLock::new() });
+    }
     pub fn insert(&mut self, key: i64, value: Value) -> Option<Value> {
         self.0.insert(key, Cell::new(value)).map(Cell::into_value)
     }

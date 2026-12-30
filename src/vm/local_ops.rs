@@ -29,7 +29,9 @@ pub(crate) enum LocalOp {
     AddLocal(usize, usize),
     Scale(usize, i64, i64),
     Divide(usize, i64),
-    MulMod(usize, i64, i64),
+    MulMod(usize, i64, i64, usize, bool),
+    MapWrite { map: usize, key: usize, input: usize, scale: i64, bias: i64, width: u8 },
+    Remove(usize, usize, usize, usize),
     ModOffset(usize, usize, i64, usize),
     CopyCell(usize, usize, usize),
     WriteConst(usize, usize, i64),
@@ -156,12 +158,45 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
                 let Constant::Int(d) = chunk.constants.get(*d)? else { return None };
                 LocalOp::Divide(*a, *d)
             }
-            [LoadLocal(a), LoadConst(m), Mul, LoadConst(d), Mod, StoreLocal(dst), Pop, ..]
-                if a == dst =>
+            [LoadLocal(map), LoadLocal(key), LoadVar(name), TryPopRebind(crate::bytecode::MutationBinding::Local(root), pair, 2, path, end), ..]
+                if name == "remove"
+                    && root == map
+                    && map != pair
+                    && key != pair
+                    && path.is_empty()
+                    && matches!(code.get(*end..),Some([DefineLocal(slot),Pop,..]) if slot==pair) =>
+            {
+                LocalOp::Remove(*map, *key, *pair, *end + 2)
+            }
+            [LoadLocal(input), LoadConst(m), Mul, LoadConst(b), Add, LoadLocal(key), IndexSetInPlace(map), Pop, ..] =>
+            {
+                let Constant::Int(scale) = chunk.constants.get(*m)? else { return None };
+                let Constant::Int(bias) = chunk.constants.get(*b)? else { return None };
+                LocalOp::MapWrite {
+                    map: *map,
+                    key: *key,
+                    input: *input,
+                    scale: *scale,
+                    bias: *bias,
+                    width: 8,
+                }
+            }
+            [LoadLocal(input), LoadConst(b), Add, LoadLocal(key), IndexSetInPlace(map), Pop, ..] => {
+                let Constant::Int(bias) = chunk.constants.get(*b)? else { return None };
+                LocalOp::MapWrite {
+                    map: *map,
+                    key: *key,
+                    input: *input,
+                    scale: 1,
+                    bias: *bias,
+                    width: 6,
+                }
+            }
+            [LoadLocal(a), LoadConst(m), Mul, LoadConst(d), Mod, op @ (StoreLocal(dst) | DefineLocal(dst)), Pop, ..] =>
             {
                 let Constant::Int(m) = chunk.constants.get(*m)? else { return None };
                 let Constant::Int(d) = chunk.constants.get(*d)? else { return None };
-                LocalOp::MulMod(*a, *m, *d)
+                LocalOp::MulMod(*a, *m, *d, *dst, matches!(op, DefineLocal(_)))
             }
             [LoadLocal(a), LoadLocal(b), LoadConst(k), Add, Mod, DefineLocal(dst), Pop, ..] => {
                 let Constant::Int(k) = chunk.constants.get(*k)? else { return None };
@@ -246,6 +281,18 @@ fn int(frame: &CallFrame, slot: usize) -> Option<i64> {
 }
 
 #[inline]
+fn integer_at(frame: &CallFrame, slot: usize, index: i64) -> Option<i64> {
+    match frame.local_slots.get(slot)? {
+        Value::IntDict(map) => map.get_int(&index),
+        Value::Array(items) => match items.get(usize::try_from(index).ok()?)? {
+            Value::Int(x) => Some(*x),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+#[inline]
 fn indexed(frame: &CallFrame, array: usize, index: usize) -> Option<&Value> {
     let i = usize::try_from(int(frame, index)?).ok()?;
     let Value::Array(v) = frame.local_slots.get(array)? else { return None };
@@ -274,6 +321,50 @@ fn put(f: &mut CallFrame, dest: usize, n: i64, define: bool) -> Option<()> {
     Some(())
 }
 
+fn map_insert(f: &mut CallFrame, slot: usize, key: i64, value: i64) -> Option<()> {
+    if f.local_slot_binding_kinds.get(slot) != Some(&BytecodeBindingKind::Mutable) {
+        return None;
+    }
+    let Value::IntDict(map) = f.local_slots.get_mut(slot)? else { return None };
+    Arc::make_mut(map).insert_int(key, value);
+    Some(())
+}
+
+// TryPopRebind already proves a fresh pair declaration and an immediate
+// rebind of the same dictionary. Keep the pair observable after the store.
+fn remove_pair(f: &mut CallFrame, slot: usize, key: usize, pair: usize) -> Option<()> {
+    let key = int(f, key)?;
+    if f.local_slot_binding_kinds.get(slot) != Some(&BytecodeBindingKind::Mutable)
+        || !matches!(f.local_slots.get(slot), Some(Value::IntDict(_)))
+        || f.packed.get(pair).is_some()
+    {
+        return None;
+    }
+    let init = f.local_slot_initialized.get_mut(pair)?;
+    let old = f.local_slots.get_mut(pair)?;
+    // Release the previous iteration's map reference before detaching.
+    // An escaped pair must retain both its old contents and its snapshot.
+    let mut out = match std::mem::replace(old, Value::Null) {
+        Value::Array(mut cells) if cells.len() == 2 => {
+            if let Some(v) = Arc::get_mut(&mut cells) {
+                v.clear();
+                cells
+            } else {
+                Arc::new(Vec::with_capacity(2))
+            }
+        }
+        _ => Arc::new(Vec::with_capacity(2)),
+    };
+    let Value::IntDict(map) = &mut f.local_slots[slot] else { unreachable!() };
+    let removed = Arc::make_mut(map).remove(&key).unwrap_or(Value::Int(0));
+    let values = Arc::get_mut(&mut out).expect("private pair");
+    values.push(Value::IntDict(map.clone()));
+    values.push(removed);
+    f.local_slots[pair] = Value::Array(out);
+    *init = true;
+    Some(())
+}
+
 type Globals = Arc<std::sync::Mutex<super::Environment>>;
 
 // Only these operations call builtins. A local plan cannot change named
@@ -283,6 +374,7 @@ struct Builtins {
     private: Option<bool>,
     length: bool,
     push: bool,
+    remove: bool,
     iterable: bool,
     sum: bool,
 }
@@ -328,6 +420,7 @@ impl Builtins {
             match name {
                 "len" => self.length = true,
                 "push" => self.push = true,
+                "remove" => self.remove = true,
                 "sum" => self.sum = true,
                 "__vm_for_iterable" => self.iterable = true,
                 _ => unreachable!(),
@@ -430,11 +523,10 @@ impl VM {
                     // Read both operands before the store, even if dest is the index.
                     // Leave negative indices, coercions and errors to ordinary dispatch.
                     let lhs = int(frame, dest)?;
-                    let i = usize::try_from(int(frame, index)?.checked_sub(offset)?).ok()?;
-                    let Value::Array(items) = frame.local_slots.get(array)? else { return None };
-                    let Value::Int(rhs) = items.get(i)? else { return None };
+                    let i = int(frame, index)?.checked_sub(offset)?;
+                    let rhs = integer_at(frame, array, i)?;
                     let result =
-                        if subtract { lhs.checked_sub(*rhs) } else { lhs.checked_add(*rhs) }?;
+                        if subtract { lhs.checked_sub(rhs) } else { lhs.checked_add(rhs) }?;
                     put(frame, dest, result, false)?;
                     pc + usize::from(width)
                 }
@@ -453,9 +545,32 @@ impl VM {
                     put(frame, a, result, false)?;
                     pc + 5
                 }
-                MulMod(a, m, d) => {
+                MapWrite { map, key, input, scale, bias, width } => {
+                    let value = int(frame, input)?.checked_mul(scale)?.checked_add(bias)?;
+                    let key = int(frame, key)?;
+                    map_insert(frame, map, key, value)?;
+                    pc + usize::from(width)
+                }
+                Remove(map, key, pair, end) => {
+                    if !builtins.remove
+                        && !builtins.resolve(
+                            frame,
+                            &mut self.globals,
+                            &mut self.interpreter.vm_globals,
+                            "remove",
+                        )
+                    {
+                        return None;
+                    }
+                    remove_pair(frame, map, key, pair)?;
+                    end
+                }
+                MulMod(a, m, d, dst, define) => {
+                    if frame.packed.get(dst).is_some() {
+                        return None;
+                    }
                     let result = int(frame, a)?.checked_mul(m)?.checked_rem(d)?;
-                    put(frame, a, result, false)?;
+                    put(frame, dst, result, define)?;
                     pc + 7
                 }
                 ModOffset(a, b, k, dst) => {
@@ -509,8 +624,7 @@ impl VM {
                     let x = if let Some(buf) = frame.packed.get(a) {
                         i64::from(*buf.get(usize::try_from(int(frame, i)?).ok()?)?)
                     } else {
-                        let Value::Int(x) = indexed(frame, a, i)? else { return None };
-                        *x
+                        integer_at(frame, a, int(frame, i)?)?
                     };
                     put(frame, to, x, define)?;
                     pc + 4
@@ -519,6 +633,13 @@ impl VM {
                     if frame.local_slot_binding_kinds.get(a) != Some(&BytecodeBindingKind::Mutable)
                     {
                         return None;
+                    }
+                    if let (Index::Slot(key), Some(Value::IntDict(_))) =
+                        (i, frame.local_slots.get(a))
+                    {
+                        map_insert(frame, a, int(frame, key)?, int(frame, v)?)?;
+                        self.ip = pc + 4;
+                        continue;
                     }
                     let index = match i {
                         Index::Slot(slot) => usize::try_from(int(frame, slot)?).ok()?,

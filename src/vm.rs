@@ -13709,6 +13709,102 @@ mod tests {
     }
 
     #[test]
+    fn local_map_ops_preserve_aliases_and_removed_pairs() {
+        let code = r#"
+            func exercise() {
+                mut entries := {}
+                entries[-1] = 77
+                let snapshot := entries
+                mut i := 0
+                while i < 100 {
+                    let key := (i * 13) % 101
+                    entries[key] = i * 5 + 3
+                    i += 1
+                }
+                let before := entries
+                i = 0
+                mut total := 0
+                while i < 100 {
+                    let key := (i * 13) % 101
+                    total += entries[key]
+                    i += 1
+                }
+                i = 0
+                mut saved := []
+                while i < 100 {
+                    let key := (i * 13) % 101
+                    let pair := remove(entries,key)
+                    entries = pair[0]
+                    if i == 2 { saved = pair }
+                    total += pair[1]
+                    i += 1
+                }
+                return [total, len(snapshot), len(before), len(entries), saved[0][39], saved[1]]
+            }
+            return exercise()
+        "#;
+        let actual = run_vm_code_with_natives(code, &["remove", "len"]).unwrap();
+        assert!(Value::equals(
+            &actual,
+            &Value::array([50100, 1, 101, 1, 18, 13].into_iter().map(Value::Int).collect())
+        ));
+    }
+
+    #[test]
+    fn local_map_ops_honor_shadowed_remove() {
+        let code = r#"
+            func remove(m, key) { return [m, 44] }
+            func exercise(){
+                mut entries := {}
+                entries[-1] = 7
+                mut i := 0
+                mut total := 0
+                while i < 5 {
+                    let key := (i * 3) % 7
+                    let result := remove(entries,key)
+                    entries = result[0]
+                    total += result[1]
+                    i += 1
+                }
+                return total
+            }
+            return exercise()
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(220))));
+    }
+
+    #[test]
+    fn local_map_ops_resume_on_missing_mixed_and_overflowing_values() {
+        let code = r#"
+            func exercise(){
+                mut d := {}
+                d[-1] = 0
+                mut i := 0
+                while i < 5 {
+                    let key := (i * 3) % 7
+                    d[key] = i + 1
+                    i += 1
+                }
+                REPLACE
+                i = 0
+                mut sum := 0
+                while i < 6 {
+                    let key := (i * 3) % 7
+                    sum += d[key]
+                    i += 1
+                }
+                return sum
+            }
+            return exercise()
+        "#;
+        for extra in ["", "d[6] = true", "d[6] = 9223372036854775807"] {
+            let fast = code.replace("REPLACE", extra);
+            let scalar = fast.replace("sum += d[key]", "sum += d[key + 0]");
+            assert_eq!(run_vm_code(&fast).unwrap_err(), run_vm_code(&scalar).unwrap_err());
+        }
+    }
+
+    #[test]
     fn local_ops_push_retains_earlier_snapshots() {
         let code = r#"
             func extend(values, seed) {
