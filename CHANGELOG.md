@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reuse completed counts in pure integer transition loops and process packed
+  array fills and validation scans in batches. See the
+  [Linux comparison](benchmarks/grace-ichor/linux-numeric/README.md).
+
 - Speed up checked numeric loops, private integer array construction and sorting,
   and immediate JSON array length queries. Reduce eligible counted loops with
   invariant integer sums or overflow-safe affine updates. See the

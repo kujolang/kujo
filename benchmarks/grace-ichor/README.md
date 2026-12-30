@@ -1,5 +1,7 @@
 # Kujo vs Grace and Ichor
 
+[Numeric and sort rerun](linux-numeric/README.md) compares the optimized VM with main, the previous branch, 1.11.0, Grace and Ichor. [All Kujo rounds](linux-numeric/rounds.md) show the differences by workload.
+
 [Optimized Linux rerun](linux-optimized/README.md) compares the updated VM with fresh Grace, Ichor and Kujo release measurements.
 
 [See the matched before-and-after runtime measurements](IMPROVEMENTS.md) for subsequent Kujo optimizations.

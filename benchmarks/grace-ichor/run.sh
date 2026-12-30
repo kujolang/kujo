@@ -14,6 +14,8 @@ for name in "$@"; do
     engines=(grace ichor auto-jit)
     case ${KUJO_CONTROLS:-0} in
         main) engines=(main auto-jit) ;;
+        release) engines=(release) ;;
+        tiering) engines=(release release-vm) ;;
         previous) engines=(prior release auto-jit) ;;
         0)
             if [[ $name == vec_sum ]]; then engines+=(hoisted); fi
@@ -26,6 +28,7 @@ for name in "$@"; do
             engine=${engines[(index+r-1)%${#engines[@]}]}
             case $engine in
                 main|prior|release) cmd=("./$engine" run --auto-jit "$name.kujo") ;;
+                release-vm) cmd=(./release run --vm "$name.kujo") ;;
                 auto-jit|vm) cmd=(./kujo run "--$engine" "$name.kujo") ;;
                 hoisted|jump) cmd=(./kujo run --auto-jit "$engine.kujo") ;;
                 *) cmd=("./$engine-$name") ;;
