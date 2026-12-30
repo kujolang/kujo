@@ -43,14 +43,15 @@ fn eligible(chunk: &BytecodeChunk, slot: usize) -> bool {
                             code[pc - 1..],
                             [LoadLocal(_), LoadLocal(_), Equal | NotEqual, ..]
                         ));
-                if !pair && !matches!(code.get(pc + 1), Some(Return)) {
+                let consumer = matches!(&code[pc+1..], [LoadVar(name) | LoadGlobal(name), Call(1), ..] if name == "sort" || name == "sum");
+                if !consumer && !pair && !matches!(code.get(pc + 1), Some(Return)) {
                     return false;
                 }
             }
             IndexGetInPlace(s) | IndexSetInPlace(s) => indexed |= *s == slot,
             LoadConst(_) | LoadLocal(_) | LoadVar(_) | LoadGlobal(_) | DefineLocal(_)
             | StoreLocal(_) | Pop | Add | Sub | Mul | Div | Mod | Negate | Equal | NotEqual
-            | LessThan | LessEqual | GreaterThan | GreaterEqual | Not | Jump(_)
+            | LessThan | LessEqual | GreaterThan | GreaterEqual | Not | Jump(_) | And | Or
             | JumpIfFalse(_) | JumpIfTrue(_) | JumpBack(_) | Call(_) | MakeArray(_) | Return
             | ReturnNone | BeginTry(_) | EndTry | BeginCatch(_) | EndCatch | Throw => {}
             _ => return false,
@@ -183,5 +184,87 @@ mod tests {
         chunk.instructions.push(MakeClosure(1));
         frame.pack_local(&chunk, 0);
         assert!(frame.packed.get(0).is_none());
+    }
+}
+
+impl CallFrame {
+    fn define_packed(&mut self, slot: usize, data: Vec<u32>) -> Option<()> {
+        if slot >= self.local_slots.len() || slot >= self.local_slot_initialized.len() {
+            return None;
+        }
+        self.packed.0.resize_with(self.local_slots.len(), || None);
+        self.packed.0[slot] = Some(data);
+        self.local_slots[slot] = Value::Null;
+        self.local_slot_initialized[slot] = true;
+        Some(())
+    }
+}
+
+fn bounded_range(start: i64, end: i64) -> Option<std::ops::Range<u32>> {
+    let range = u32::try_from(start).ok()?..u32::try_from(end).ok()?;
+    (range.len() <= crate::runtime_limits::MAX_GENERATED_SEQUENCE_ITEMS).then_some(range)
+}
+
+impl VM {
+    // Avoid constructing a temporary array of dynamic values when the only
+    // consumer is a private local, including concat(range(...), range(...)).
+    pub(super) fn packed_range(&mut self) -> Option<()> {
+        use super::Constant;
+        use OpCode::*;
+        let [first, Call(2), tail @ ..] = &self.chunk.instructions[self.ip..] else { return None };
+        let [.., Value::Int(lo), Value::Int(hi)] = self.stack.as_slice() else { return None };
+        let left = bounded_range(*lo, *hi)?;
+        let (right, slot, width, calls) = match tail {
+            [DefineLocal(slot), Pop, ..] => (0..0, *slot, 4, 1),
+            [LoadConst(a), LoadConst(b), second, Call(2), join, Call(2), DefineLocal(slot), Pop, ..]
+                if self.resolved_builtin(second) == Some("range")
+                    && self.resolved_builtin(join) == Some("concat") =>
+            {
+                let Constant::Int(lo) = self.chunk.constants.get(*a)? else { return None };
+                let Constant::Int(hi) = self.chunk.constants.get(*b)? else { return None };
+                (bounded_range(*lo, *hi)?, *slot, 10, 3)
+            }
+            _ => return None,
+        };
+        if left.len() + right.len() < 256
+            || self.resolved_builtin(first) != Some("range")
+            || !eligible(&self.chunk, slot)
+        {
+            return None;
+        }
+        let frame = self.call_frames.last_mut()?;
+        frame.define_packed(slot, left.chain(right).collect())?;
+        self.stack.truncate(self.stack.len() - 2);
+        self.ip += width;
+        self.interpreter.env.flush_indexed_publication();
+        super::measurement::add(super::Metric::Calls, calls);
+        Some(())
+    }
+
+    pub(super) fn packed_call(&mut self, slot: usize) -> Option<()> {
+        use OpCode::*;
+        let [load, Call(1), tail @ ..] = &self.chunk.instructions[self.ip + 1..] else {
+            return None;
+        };
+        let name = self.resolved_builtin(load)?;
+        let frame = self.call_frames.last_mut()?;
+        let data = frame.packed.get(slot)?;
+        match (name, tail) {
+            ("sort", [DefineLocal(to), Pop, ..]) if eligible(&self.chunk, *to) => {
+                let mut sorted = data.to_vec();
+                sorted.sort_unstable();
+                frame.define_packed(*to, sorted)?;
+                self.ip += 5;
+            }
+            ("sum", _) => {
+                let sum = data.iter().try_fold(0i64, |a, &x| a.checked_add(i64::from(x)))?;
+                self.stack.push(Value::Int(sum));
+                self.ip += 3;
+            }
+            _ => return None,
+        }
+        self.interpreter.env.flush_indexed_publication();
+        super::measurement::add(super::Metric::Calls, 1);
+        Some(())
     }
 }

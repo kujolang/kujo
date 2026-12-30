@@ -2724,13 +2724,15 @@ impl VM {
     // Resolve on every invocation so that shadowing in a frame, closure
     // or global scope remains observable.
     fn borrowed_native_name<'a>(&self, load: &'a OpCode) -> Option<&'a str> {
-        let name = match load {
-            OpCode::LoadVar(n) | OpCode::LoadGlobal(n) => n,
-            _ => return None,
-        };
+        let (OpCode::LoadVar(name) | OpCode::LoadGlobal(name)) = load else { return None };
         if !Self::borrows_native_arguments(name) && name != "__vm_for_iterable" {
             return None;
         }
+        self.resolved_builtin(load)
+    }
+
+    fn resolved_builtin<'a>(&self, load: &'a OpCode) -> Option<&'a str> {
+        let (OpCode::LoadVar(name) | OpCode::LoadGlobal(name)) = load else { return None };
         if matches!(load, OpCode::LoadVar(_))
             && self.call_frames.last().is_some_and(|frame| {
                 frame.captured.contains_key(name) || frame.locals.contains_key(name)
@@ -3987,7 +3989,15 @@ impl VM {
                                 if !debug_vm
                                     && !matches!(self.chunk.instructions.get(self.ip + 1), Some(OpCode::LoadVar(name)) if name == "len") =>
                             {
-                                self.try_named_native_call(Some(slot))?
+                                if self
+                                    .call_frames
+                                    .last()
+                                    .is_some_and(|f| f.packed.get(slot).is_some())
+                                {
+                                    self.packed_call(slot).is_some()
+                                } else {
+                                    self.try_named_native_call(Some(slot))?
+                                }
                             }
                             Some(
                                 OpCode::Add
@@ -4006,8 +4016,8 @@ impl VM {
                             continue;
                         }
                     }
-                    // Packed locals are only eligible for return and equality
-                    // loads. Resolve them after the integer and indexing paths
+                    // Remaining packed loads need equality, return or fallback
+                    // after a shadowed or unsupported call. Resolve them after the integer and indexing paths
                     // above, none of which consume those instruction shapes.
                     if let Some(frame) = self.call_frames.last_mut() {
                         if let Some(a) = frame.packed.get(slot) {
@@ -4119,6 +4129,14 @@ impl VM {
                     continue;
                 }
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
+                    if !debug_vm
+                        && !self.jit_enabled
+                        && self.interpreter.task_cancellation.is_none()
+                        && matches!(&self.chunk.instructions[self.ip], OpCode::LoadVar(n) if n == "range")
+                        && self.packed_range().is_some()
+                    {
+                        continue;
+                    }
                     if entry == DispatchEntry::DetachedSlots
                         && self.disposable_cli
                         && self.try_script_range()
@@ -11614,6 +11632,42 @@ mod tests {
             Ok(Value::Int(1))
         ));
         assert!(eval(r#"return len(parse_json("[1,]"))"#).is_err());
+    }
+
+    #[test]
+    fn packed_calls_keep_inputs_limits_and_shadowed_bindings() {
+        let eval = |code| VM::new_for_script().execute(compile_chunk(code));
+        let result = eval(
+            r#"
+            func check() {
+                mut a := concat(range(0, 256), range(0, 256))
+                a[0] = 600
+                let b := sort(a)
+                a[1] = -7
+                return [a[0], a[1], b[0], b[-1], sum(b)]
+            }
+            return check()
+        "#,
+        )
+        .unwrap();
+        assert!(matches!(result,Value::Array(a) if matches!(a.as_slice(),
+            [Value::Int(600),Value::Int(-7),Value::Int(0),Value::Int(600),Value::Int(65880)])));
+        assert!(eval("func f(){ let v := range(0,1000001) return v[0] } return f()").is_err());
+        let custom = eval(
+            r#"
+            func sum(a) { return a[0] + 7 }
+            func sort(a) { return [a[0]] }
+            func f() {
+                mut a := range(0, 300)
+                a[0] = 18
+                let b := sort(a)
+                return b[0] + sum(a)
+            }
+            return f()
+        "#,
+        )
+        .unwrap();
+        assert!(matches!(custom, Value::Int(43)));
     }
 
     #[test]
