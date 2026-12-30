@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add optional `runtime-http2` for HTTPS protocol negotiation using the existing native TLS backend.
+
 - Support explicit scoped keep-alive for anonymous pinned loopback GET requests.
 
 - Add explicit live SSE callbacks to `ai_stream_chat` with bounded frames, cancellation and strict replay. The default remains buffered.

@@ -28,3 +28,18 @@ bodies, URL credentials, queries and fragments are rejected. Use this only for
 anonymous endpoints. Requests go directly to the pinned destination. Every
 request checks policy again. A different scope, URL, timeout or policy cannot
 reuse the slot. Omitting the option keeps normal per-call client construction.
+
+### Negotiated HTTP/2 over TLS
+
+Build with `cargo build --locked --release --bin kujo --features runtime-http2`.
+This enables ALPN on the existing Reqwest native TLS backend. The TLS peer
+can select HTTP/2 or HTTP/1.1. Support depends on the host TLS provider.
+The option applies to the build, including AI HTTPS clients. No extra
+capability is granted. Certificate verification, endpoint checks, redirect
+rules, deadlines and body limits continue to apply. A successful HTTPS
+request alone does not establish the negotiated protocol. Inspect it at
+the server or proxy when verifying interoperability.
+
+This option does not force plaintext HTTP/2 or enable sharing TLS connections
+across authorization contexts. The anonymous loopback pool remains HTTP-only.
+To revert, rebuild with the default features.
