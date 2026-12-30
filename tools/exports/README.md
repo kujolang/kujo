@@ -1696,3 +1696,25 @@ resources and the native owned pool are excluded. This snapshot is an
 estimate of retained payload. It does not instrument allocations, enforce
 a budget or measure peak RSS. Traversal uses temporary storage proportional
 to the reachable collection graph. Ordinary exports skip the traversal.
+
+### Sampling retained payload across calls
+
+Shared programs may specify `// @observe selector entry1 entry2` for
+committed calls through the ordinary dispatcher, including their resume
+functions. A selector takes the current state and returns an array of
+roots. Use one consistent projection across the program. The projection
+must be deterministic, have no effects and never invoke foreign code.
+The host walks its graph once, deduplicating shared storage. It replaces
+the previous retained estimate under the pool lock. An invalid selector
+result leaves the prior estimate in effect without undoing the call.
+
+`// @observe_read selector getter` refreshes the estimate just before an
+owned_bytes or owned_sample export reads the pool. Invalid refreshes
+take the ordinary failure path. Unmarked calls have no graph walk.
+See the pigment store, replace, payload and drop example. Byte totals,
+byte peaks and new pool growth admission include the latest estimate.
+Counts, request sizes, disposal and owned_except still concern actual
+pool blocks. Observations do not reserve memory or bound the VM heap.
+Transient allocations between observations may be missed. Selectors
+and traversal execute under the instance lock, so avoid placing them
+on high-frequency calls without measuring the cost.

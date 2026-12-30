@@ -256,6 +256,7 @@ struct OwnedPool {
     private: std::collections::BTreeMap<i64, Vec<u64>>,
     blocks: std::collections::BTreeMap<usize, Vec<u64>>,
     bytes: usize,
+    retained: usize,
     workspaces: usize,
     peaks: [usize; 3],
 }
@@ -267,7 +268,7 @@ impl OwnedPool {
         }
     }
     fn record_peak(&mut self, bytes: usize) {
-        self.peaks[0] = self.peaks[0].max(self.bytes);
+        self.peaks[0] = self.peaks[0].max(self.bytes.saturating_add(self.retained));
         self.peaks[1] = self.peaks[1].max(self.blocks.len() + self.private.len() + self.workspaces);
         self.peaks[2] = self.peaks[2].max(bytes);
     }
@@ -283,6 +284,7 @@ static OWNED: Mutex<OwnedPool> = Mutex::new(OwnedPool {
     private: std::collections::BTreeMap::new(),
     blocks: std::collections::BTreeMap::new(),
     bytes: 0,
+    retained: 0,
     workspaces: 0,
     peaks: [0; 3],
 });
@@ -358,8 +360,31 @@ fn retained_payload(roots: &[Value]) -> Option<i64> {
     i64::try_from(total).ok()
 }
 
+fn observe_payload(host: &mut Instance, selector: &str) -> Option<()> {
+    let function = host.globals.lock().ok()?.get(selector)?;
+    let Value::Array(roots) = host.vm.call_bytecode_function_from_interpreter(
+        function, vec![host.state.clone()]
+    ).ok()? else { return None };
+    let bytes = usize::try_from(retained_payload(&roots)?).ok()?;
+    let mut pool = OWNED.lock().ok()?;
+    pool.retained = bytes;
+    pool.record_peak(0);
+    Some(())
+}
+
+// Refresh under the same lock order as committed transitions. A first
+// read before the instance exists has no graph to measure.
+fn refresh_payload(selector: &str) -> Option<()> {
+    INSTANCE.with(|cell| {
+        let mut slot = cell.try_borrow_mut().ok()?;
+        if let Some(host) = slot.as_mut() { observe_payload(host, selector)?; }
+        Some(())
+    })
+}
+
 fn owned_bytes() -> Option<Value> {
-    Some(Value::Int(i64::try_from(OWNED.lock().ok()?.bytes).ok()?))
+    let pool = OWNED.lock().ok()?;
+    Some(Value::Int(i64::try_from(pool.bytes.checked_add(pool.retained)?).ok()?))
 }
 
 // Capture and reset under the allocation lock. No VM or foreign callback
@@ -367,7 +392,7 @@ fn owned_bytes() -> Option<Value> {
 fn owned_sample(mask: i64) -> Option<Value> {
     if !(0..=7).contains(&mask) { return None; }
     let mut pool = OWNED.lock().ok()?;
-    let current = [pool.bytes, pool.blocks.len() + pool.private.len() + pool.workspaces, 0];
+    let current = [pool.bytes.checked_add(pool.retained)?, pool.blocks.len() + pool.private.len() + pool.workspaces, 0];
     let mut sample = Vec::with_capacity(6);
     for (i, n) in current.into_iter().enumerate() {
         sample.push(Value::Int(i64::try_from(n).ok()?));
@@ -430,7 +455,7 @@ fn resize_block(
     // the bound never invalidates a live block or prevents a shrink.
     let after = pool.bytes.checked_sub(before)?.checked_add(words.checked_mul(8)?)?;
     let admission = pool.bytes.checked_sub(before)?.checked_add(request)?;
-    if after > pool.bytes && u64::try_from(admission).ok()? > pool.bound {
+    if after > pool.bytes && u64::try_from(admission.checked_add(pool.retained)?).ok()? > pool.bound {
         return None;
     }
     let mut fresh = Vec::new();
@@ -485,7 +510,7 @@ fn resize_private(key: i64, n: i64, retire: i64, classed: bool, preserve: bool, 
     pool.bytes -= before;
     pool.retire(retire);
     if words > data.len()
-        && (u64::try_from(admission).ok()? > pool.bound
+        && (admission.checked_add(pool.retained).is_none_or(|n| n as u64 > pool.bound)
             || data.try_reserve_exact(words - data.len()).is_err())
     {
         // Legacy reservations are destructive. Resize can instead roll
@@ -568,7 +593,7 @@ impl TakenBlocks {
         let after = pool.bytes.checked_add(words.max(block.len()).checked_mul(8)?)?;
         let growth = words > block.len();
         if growth {
-            if u64::try_from(after).ok()? > pool.bound { return None; }
+            if u64::try_from(after.checked_add(pool.retained)?).ok()? > pool.bound { return None; }
             block.try_reserve_exact(words - block.len()).ok()?;
             block.resize(words, 0);
         }
@@ -639,12 +664,7 @@ fn invoke_ordered(
     ordered: &mut OrderedOutputs,
 ) -> Option<(i64, Vec<i64>)> {
     let mut retired = None;
-    let output = INSTANCE.with(|cell| {
-        let mut slot = cell.try_borrow_mut().ok()?;
-        if slot.is_none() {
-            *slot = Instance::new();
-        }
-        let host = slot.as_mut()?;
+    let call = |host: &mut Instance| {
         let function = host.globals.lock().ok()?.get(name)?;
         args.insert(0, host.state.clone());
         let Value::Array(mut result) =
@@ -844,6 +864,19 @@ fn invoke_ordered(
         host.state = result[0].clone();
         retired = release.and_then(detach_callback);
         Some((code, values))
+    };
+    let output = INSTANCE.with(|cell| {
+        let mut slot = cell.try_borrow_mut().ok()?;
+        if slot.is_none() { *slot = Instance::new(); }
+        let host = slot.as_mut()?;
+        let result = call(host);
+        if result.is_some() {
+            if let Some(selector) = payload_selector(name) {
+                // Telemetry must not change a committed result or its outputs.
+                let _ = observe_payload(host, selector);
+            }
+        }
+        result
     });
     // Publish the independent output and unlock both stores before reentry.
     drop(retired);
@@ -1401,7 +1434,7 @@ fn workspace(owner: i64, bytes: i64, metered: bool) -> i64 {
         let charge = if metered { words * 16 } else { 0 };
         let mut guard = if metered {
             let Ok(pool) = OWNED.lock() else { return 0 };
-            if pool.bytes.checked_add(request).is_none_or(|n| n as u64 > pool.bound)
+            if pool.bytes.checked_add(request).and_then(|n| n.checked_add(pool.retained)).is_none_or(|n| n as u64 > pool.bound)
                 || pool.bytes.checked_add(charge).is_none() { return 0; }
             Some(pool)
         } else { None };

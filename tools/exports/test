@@ -140,7 +140,7 @@ grep -Fq 'pool_resize' "$d/invalid.err"
 sed '/^\/\/ @shared$/d' "$d/program.kujo" >"$d/local.kujo"
 if "$d/generate" "$d/local.kujo" >/dev/null 2>"$d/local.err"; then exit 1; fi
 grep -Fq "guard requires a shared export" "$d/local.err"
-sed -i.bak "/^\/\/ @guard/d" "$d/local.kujo"
+sed -i.bak -e "/^\/\/ @guard/d" -e "/^\/\/ @observe/d" "$d/local.kujo"
 if "$d/generate" "$d/local.kujo" >/dev/null 2>"$d/local.err"; then exit 1; fi
 grep -Fq 'synchronize requires a shared direct export' "$d/local.err"
 sed "s/fn:paint_channel/fn:missing_channel/" "$d/program.kujo" >"$d/invalid.kujo"
@@ -937,6 +937,21 @@ int main(void) {
     check_brush();
     check_swatch();
     check_retained_bytes();
+    {
+        extern int pigment_store(void),pigment_drop(void);
+        extern int pigment_replace(void);
+        extern long long pigment_payload(void);
+        long long hi,blocks,request;
+        assert(!paint_total() && !paint_metrics(7,&hi,&blocks,&request));
+        assert(!pigment_store() && !pigment_drop());
+        assert(!paint_total() && !paint_metrics(7,&hi,&blocks,&request));
+        assert(hi==swatch_measure(1));
+        assert(!pigment_store() && paint_total()==hi);
+        assert(!pigment_replace() && paint_total()==hi);
+        assert(!pigment_payload() && !paint_total());
+        assert(!pigment_drop() && !paint_total());
+        assert(!paint_metrics(7,&hi,&blocks,&request));
+    }
     check_methods();
     check_resolver();
     check_locks();

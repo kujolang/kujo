@@ -133,6 +133,18 @@ macro_rules! export_state {
         }
         map
     };
+    let mut observers = hooks("// @observe ");
+    let mut readers = hooks("// @observe_read ");
+    println!("fn payload_selector(name: &str) -> Option<&'static str> {{ match name {{");
+    for (name, selector) in &observers {
+        println!("{name:?} => Some({selector:?}),");
+        let resume = format!("{name}_resume");
+        if exports.contains(resume.as_str()) {
+            assert!(!observers.contains_key(resume.as_str()), "duplicate resume observer");
+            println!("{resume:?} => Some({selector:?}),");
+        }
+    }
+    println!("_ => None }} }}");
     let mut lends = hooks("// @lend ");
     let mut pairs = hooks("// @lend_pair ");
     let mut managed_pairs = hooks("// @lend_managed_pair ");
@@ -159,6 +171,9 @@ macro_rules! export_state {
                 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         );
         if constants.contains(name) { continue; }
+        if observers.remove(name).is_some() {
+            assert!(shared, "state observation requires shared exports");
+        }
         assert!(exports.contains(name));
         let failure = fields.next().unwrap().parse::<i32>().unwrap();
         let kind = fields.clone().next().and_then(|t| t.strip_prefix("->")).unwrap_or("i32");
@@ -318,6 +333,11 @@ macro_rules! export_state {
         let mut init = String::new();
         let mut store = String::new();
         let arguments = fields.clone().collect::<Vec<_>>();
+        let refresh = if let Some(selector) = readers.remove(name) {
+            assert!(shared && arguments.iter().any(|a| matches!(*a, "owned_sample" | "owned_bytes")),
+                "observation reader requires shared pool statistics");
+            format!("refresh_payload({selector:?})?;")
+        } else { String::new() };
         let mut exported = name.to_string();
         let mut gather = String::new();
         let mut ordered = false;
@@ -1297,6 +1317,7 @@ pub unsafe extern "C" fn {exported}({}) -> {ret} {{
     {init}
     std::panic::catch_unwind(|| -> Option<{ret}> {{
         {prelude}
+        {refresh}
         let args=vec![{}];
         {gather}
         {unpin}
@@ -1318,5 +1339,7 @@ pub unsafe extern "C" fn {exported}({}) -> {ret} {{
     }
     assert!(lends.is_empty() && pairs.is_empty() && managed_pairs.is_empty() && resolves.is_empty(),"unknown loan export");
     assert!(guards.is_empty(), "unknown guarded export");
+    assert!(observers.is_empty(), "unknown observed export");
+    assert!(readers.is_empty(), "unknown observation reader");
     assert!(count > 0, "no exports");
 }

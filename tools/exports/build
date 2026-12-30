@@ -27,6 +27,7 @@ if test "$#" -eq 3; then
 #![allow(dead_code)]
 const SOURCE: &str = include_str!("program.kujo");
 const POOL_CLASSES: &[(usize,usize)] = &[];
+fn payload_selector(_: &str) -> Option<&'static str> { None }
 use std::thread_local as export_state;
 include!("host.rs");
 // Standalone programs have no native module dispatch authority.

@@ -1296,3 +1296,18 @@ export func paint_label(state,tag,level) {
     if tag==9 {return [state,0,"indigo"]}
     return [state,7,null]
 }
+
+// @observe pigment_roots pigment_store pigment_drop
+export func pigment_roots(state) {
+    if type_of(state)!="array" || len(state)!=2 { return [] }
+    return [state[1],state[1]]
+}
+// @abi pigment_store -1
+export func pigment_store(state) {return [[state,bytes([0,255,1,2])],0]}
+// @abi pigment_drop -1
+export func pigment_drop(state) {return [state[0],0]}
+// @abi pigment_replace -1
+export func pigment_replace(state) {return [[state[0],null],0]}
+// @observe_read pigment_roots pigment_payload
+// @abi pigment_payload -1 ->i64 owned_bytes
+export func pigment_payload(state,n) { return [state,n] }
