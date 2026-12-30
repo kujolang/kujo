@@ -29,7 +29,7 @@ if test "${1:-}" = --dynamic-only; then
         if "$d/generate" "$d/rejected.kujo" >/dev/null 2>"$d/error"; then exit 1; fi
         grep -Eq "overlapping selectors|write-only selector" "$d/error"
     done
-    if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
+    case "$(uname -s)" in Darwin|Linux) cat variadic.kujo >>"$d/program.kujo";; esac
     "$d/generate" "$d/program.kujo" >"$d/lib.rs"
     "$d/generate" "$d/program.kujo" --variadic >"$d/variadic.c"
     ext=so
@@ -1744,10 +1744,11 @@ int main(int argc,char **argv) {
 }
 C
 DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/modules" "$d/palette.plugin"
-if test "$(uname -s)" != Darwin; then exit 0; fi
+if test "$(uname -s)" != Darwin && ! { test "$(uname -s)" = Linux && test "${1:-}" = --dynamic-only; }; then exit 0; fi
 cat >"$d/var.c" <<'C'
 #include <assert.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <string.h>
 extern long long tally(int,...);
 extern int choose_marker(int,...);
@@ -1797,8 +1798,86 @@ extern int byte_position(int,...);
 extern char *swatches(int,char *,const char *,va_list);
 extern char *label_direct(int,char *,const char *,...);
 extern char *label_list(int,char *,const char *,va_list);
+extern char *swatch_marks(int,char *,const char *,...);
+extern char *swatch_marks_list(int,char *,const char *,va_list);
+static char *mark_list(char *buf,int *first,const char *label,...) {
+    va_list args;
+    va_start(args,label);
+    char *result=swatch_marks_list(4,buf,label,args);
+    assert(va_arg(args,int*)==first);
+    va_end(args);
+    return result;
+}
+static void check_marks(void) {
+    char buf[]="XXXXX";
+    int start=81,end=82;
+    assert(swatch_marks(4,buf,"blue",&start,-2,&end)==buf);
+    assert(!memcmp(buf,"blu\0X",5) && start==-2 && end==2);
+    assert(swatch_marks(4,buf,"gold",&end,3,&end)==buf && end==7);
+    assert(mark_list(buf,&end,"red",&end,10,&end)==buf && end==13);
+    assert(mark_list(buf,&start,"skip",&start,9,&end)==buf && start==9 && end==13);
+    assert(swatch_marks(4,buf,"skip",&start,7,(int*)0)==buf && start==7);
+    assert(swatch_marks(4,buf,"cyan",(int*)0,10,&end)==buf && end==14);
+    assert(!swatch_marks(4,buf,"bad",&start,0,&end));
+    assert(!swatch_marks(4,buf,"overflow",&start,1,&end));
+    assert(!mark_list(buf,&start,"short",&start,2,&end));
+    assert(!swatch_marks(4,buf,"long",&start,3,&end));
+    assert(!mark_list(buf,&start,"red",&start,4,(int*)0));
+    assert(!swatch_marks(4,NULL,"red",&start,5,&end));
+    assert(start==7 && end==14 && !memcmp(buf,"cya\0X",5));
+    assert(swatch_marks(0,buf,"red",&start,1,&end)==buf);
+    assert(start==1 && end==4 && !memcmp(buf,"cya\0X",5));
+}
 extern long long paint_bound(long long);
 extern long long paint_total(void);
+extern char *paint_copy(const char *);
+extern long long paint_size(const void *);
+extern void paint_release(void *);
+extern char *join_pigments(int,...);
+extern char *join_pigments_list(int,va_list);
+static char *mix_list(int slot,...) {
+    va_list args;
+    va_start(args,slot);
+    char *result=join_pigments_list(slot,args);
+    va_end(args);
+    return result;
+}
+static void check_pigments(void) {
+    assert(!paint_total());
+    int capacity=-1;
+    char *prefix=paint_copy("red"), *base=paint_copy("blue with spare capacity");
+    assert(prefix && base);
+    base[4]=0;
+    long long original=paint_size(base);
+    uintptr_t address=(uintptr_t)base;
+    char *color=join_pigments(3,prefix,&capacity,base);
+    assert(color && (uintptr_t)color==address && !strcmp(color,"redblue"));
+    assert(capacity==original && paint_size(color)==original && paint_total()==original);
+    color=mix_list(3,(char*)0,&capacity,color);
+    assert(color && (uintptr_t)color==address && !strcmp(color,"redblue"));
+    paint_release(color);
+    assert(!paint_total());
+
+    prefix=paint_copy("ultra");
+    base=paint_copy("blue");
+    assert(prefix && base && paint_size(base)==8);
+    color=mix_list(3,prefix,&capacity,base);
+    assert(color && !strcmp(color,"ultrablue") && capacity==8);
+    assert(paint_size(color)==16 && paint_total()==16);
+    paint_release(color);
+    assert(!paint_total());
+
+    capacity=-1;
+    prefix=paint_copy("red");
+    base=paint_copy("blue");
+    assert(prefix && base && !join_pigments(2,prefix,&capacity,base));
+    assert(capacity==-1 && !paint_total());
+    prefix=paint_copy("extra long ");
+    base=paint_copy("blue");
+    assert(prefix && base && paint_bound(0)==0);
+    assert(!mix_list(3,prefix,&capacity,base));
+    assert(capacity==-1 && !paint_total() && paint_bound(1000000)==1000000);
+}
 static void direct(const char *label,...) {
     va_list ap;
     va_start(ap,label);
@@ -1847,6 +1926,8 @@ int main(void){
     const char suffix[3]={'d','e','f'};
     check("RGB:",3,prefix,suffix);
     direct("RGB:",0);
+    check_marks();
+    check_pigments();
     extern int tint_adjust(int,...);
     extern int palette_mask(int,...);
     unsigned long long mask=19;
@@ -1870,8 +1951,9 @@ int main(void){
 }
 C
 if test "${1:-}" = --dynamic-only; then
-    cc "$d/var.c" "$d/variadic.c" "$d/libkujo_exports.dylib" -Wl,-rpath,"$d" -o "$d/dynamic"
-    DYLD_LIBRARY_PATH="$d" "$d/dynamic"
+    cc "$d/var.c" "$d/variadic.c" "$d/libkujo_exports.$ext" -Wl,-rpath,"$d" -o "$d/dynamic"
+    LD_LIBRARY_PATH="$d" DYLD_LIBRARY_PATH="$d" "$d/dynamic"
+    echo "Variadic direct and va_list probes passed"
     exit 0
 fi
 cc "$d/var.c" "$d/libkujo_exports.dylib" -Wl,-rpath,"$d" -o "$d/dynamic"

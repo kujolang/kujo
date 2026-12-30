@@ -1,5 +1,14 @@
 type Pull = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> u64;
 
+impl OrderedOutputs {
+    // Repeated destinations are intentional. The last non-skipped value wins.
+    unsafe fn publish(self) {
+        for (ptr, value) in self.pointers.into_iter().zip(self.staged) {
+            if let Some(n) = value { unsafe { ptr.write_unaligned(n); } }
+        }
+    }
+}
+
 type PendingCodeNotice = (i64, i64, Option<Registered>);
 
 // A declaration owns one slot. Commit only after the Kujo handler succeeds.
@@ -20,6 +29,7 @@ unsafe fn collect_arguments(
     pull: Pull,
     mut output: Option<&mut *mut i32>,
     mut wide: Option<&mut *mut u64>,
+    mut ordered: Option<&mut OrderedOutputs>,
     stateful: bool,
     allow_notice: bool,
 ) -> Option<Option<PendingCodeNotice>> {
@@ -79,9 +89,10 @@ unsafe fn collect_arguments(
             "ptr" => 5,
             "utf8" => 6,
             "take" => 7,
+            "take_sized" if ordered.is_some() => 7,
             "long" => 8,
             "ulong" => 9,
-            "out32" if output.is_some() => 10,
+            "out32" if output.is_some() || ordered.is_some() => 10,
             "out64" if wide.is_some() => 12,
             "code_notice" if allow_notice && pending.is_none() => 11,
             _ => return None,
@@ -105,7 +116,11 @@ unsafe fn collect_arguments(
                 Value::Int(token)
             }
             10 => {
-                *output.take()? = raw as *mut i32;
+                if let Some(slots) = ordered.as_mut() {
+                    slots.pointers.push(raw as *mut i32);
+                } else {
+                    *output.take()? = raw as *mut i32;
+                }
                 Value::Bool(raw != 0)
             }
             4 => Value::Float(f64::from_bits(raw)),
@@ -145,12 +160,23 @@ unsafe fn collect_arguments(
             }
             7 if raw == 0 => Value::Null,
             7 => {
-                let block = OWNED.lock().ok()?.remove(&(raw as usize))?;
+                let consumed;
+                let block: &[u64] = if tag == "take_sized" {
+                    ordered.as_mut()?.taken.take(values.len(), raw as usize)?
+                } else {
+                    consumed = OWNED.lock().ok()?.remove(&(raw as usize))?;
+                    &consumed
+                };
                 let data = unsafe {
                     std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), block.len() * 8)
                 };
                 let end = data.iter().position(|b| *b == 0)?;
-                Value::Str(std::str::from_utf8(&data[..end]).ok()?.to_owned().into())
+                let text = Value::Str(std::str::from_utf8(&data[..end]).ok()?.to_owned().into());
+                if tag == "take_sized" {
+                    Value::Array(vec![text, Value::Int(i64::try_from(data.len()).ok()?)].into())
+                } else {
+                    text
+                }
             }
             _ => Value::Int(raw as i64),
         };

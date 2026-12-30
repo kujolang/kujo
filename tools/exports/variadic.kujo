@@ -105,3 +105,33 @@ export func label_direct(state,size,label,items) {
 // @abi label_list 0 ->write_z i32 destination utf8 valist
 export func label_list_types(size,label) { return ["i32"] }
 export func label_list(state,size,label,items) { return label_direct(state,size,label,items) }
+
+// @abi swatch_marks 0 ->write_z i32 destination utf8 varargs
+export func swatch_marks_types(size,label) { return ["out32","i32","out32"] }
+export func swatch_marks(state,size,label,items) {
+    let start := items[1]
+    if label=="bad" { return [state,null,[start,2]] }
+    if label=="overflow" { return [state,label,[start,2147483648]] }
+    if label=="short" { return [state,label,[start]] }
+    if label=="long" { return [state,label,[start,0,1]] }
+    if label=="skip" { return [state,label,[start,null]] }
+    if !items[0] { return [state,label,[null,start+len(label)]] }
+    return [state,label,[start,start+len(label)]]
+}
+// @abi swatch_marks_list 0 ->write_z i32 destination utf8 valist
+export func swatch_marks_list_types(size,label) { return swatch_marks_types(size,label) }
+export func swatch_marks_list(state,size,label,items) { return swatch_marks(state,size,label,items) }
+
+// @abi join_pigments 0 ->owned i32 varargs
+export func join_pigments_types(slot) {
+    return ["native_le","take_sized","out32","take_sized"]
+}
+export func join_pigments(state,slot,items) {
+    let base := items[3]
+    if base == null { return [state,null,[null]] }
+    if items[1] == null { return [state,[base[0],slot],[base[1]]] }
+    return [state,[items[1][0]+base[0],slot],[base[1]]]
+}
+// @abi join_pigments_list 0 ->owned i32 valist
+export func join_pigments_list_types(slot) { return join_pigments_types(slot) }
+export func join_pigments_list(state,slot,items) { return join_pigments(state,slot,items) }

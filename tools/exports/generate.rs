@@ -313,6 +313,7 @@ macro_rules! export_state {
         let arguments = fields.clone().collect::<Vec<_>>();
         let mut exported = name.to_string();
         let mut gather = String::new();
+        let mut ordered = false;
         let mut prelude = String::new();
         let pair = pairs.remove(name);
         let managed = managed_pairs.remove(name);
@@ -504,6 +505,11 @@ macro_rules! export_state {
                         helper = true;
                     }
                     exported = format!("kujo_va_{name}");
+                    ordered = !dispatch && matches!(ty, "varargs" | "valist");
+                    let slots = if ordered {
+                        prelude += "let mut ordered = OrderedOutputs::default();";
+                        "Some(&mut ordered)"
+                    } else { "None" };
                     let destination = if ty == "varargs32" {
                         assert!(outputs.is_empty() && kind == "i32");
                         outputs.push("destination".to_string());
@@ -525,7 +531,7 @@ macro_rules! export_state {
                         #[allow(unused_mut,unused_variables)]
                         let mut wide: *mut u64 = std::ptr::null_mut();
                         #[allow(unused_variables)]
-                        let pending_notice=unsafe {{collect_arguments("{name}_types",&mut args,{arg},pull,{destination},{stateful},{staged})?}};"#);
+                        let pending_notice=unsafe {{collect_arguments("{name}_types",&mut args,{arg},pull,{destination},{slots},{stateful},{staged})?}};"#);
                     "*mut std::ffi::c_void,pull:Pull"
                 }
                 "u8" => {
@@ -955,7 +961,7 @@ macro_rules! export_state {
                     assert!(matches!(kind, "i32" | "void"));
                     assert!(arguments.iter().all(|s| matches!(*s, "handle" | "i32" | "i64" | "utf8") || s.starts_with("record:") || s.starts_with("fill:")));
                     invoke = "invoke_fill";
-                    extra = format!("{arg},{count}");
+                    extra = format!("{arg},{count},&mut OrderedOutputs::default()");
                     "*mut u8"
                 }
                 "outdouble" => {
@@ -1252,11 +1258,21 @@ macro_rules! export_state {
             r#""write_z""#
         } else if kind == "write" {
             assert!(!gather.is_empty());
-            r#""owned""#
+            r#""write""#
         } else {
             typed = format!("{kind:?}");
             typed.as_str()
         };
+        let convert = if ordered {
+            if invoke == "invoke_once" { invoke = "invoke_ordered"; }
+            extra += ",&mut ordered";
+            let publish = if kind == "owned" {
+                "if code != 0 { unsafe { ordered.publish(); } }"
+            } else {
+                "unsafe { ordered.publish(); }"
+            };
+            format!("let answer = {convert}?; {publish} Some(answer)")
+        } else { convert };
         println!(
             r#"
 {visibility}

@@ -463,12 +463,105 @@ fn take_private(key: i64, payload: &Value, retire: i64) -> Option<i64> {
     Some(ptr as usize as i64)
 }
 
+// Hide consumed addresses immediately, but keep each block charged as a
+// workspace until it is discarded or transferred back to the caller.
+#[derive(Default)]
+struct TakenBlocks(std::collections::BTreeMap<usize, Vec<u64>>);
+
+impl TakenBlocks {
+    fn take(&mut self, slot: usize, address: usize) -> Option<&[u64]> {
+        let mut pool = OWNED.lock().ok()?;
+        let block = pool.blocks.remove(&address)?;
+        pool.workspaces += 1;
+        self.0.insert(slot, block);
+        self.0.get(&slot).map(Vec::as_slice)
+    }
+
+    fn discard(&mut self) {
+        if self.0.is_empty() { return; }
+        if let Ok(mut pool) = OWNED.lock() {
+            for block in self.0.values() {
+                pool.bytes -= block.len() * 8;
+                pool.workspaces -= 1;
+            }
+            self.0.clear();
+        }
+    }
+
+    fn reuse(&mut self, fields: &[Value]) -> Option<i64> {
+        let [Value::Str(text), Value::Int(index)] = fields else { return None };
+        let mut block = self.0.remove(&usize::try_from(*index).ok()?)?;
+        self.discard();
+        let mut pool = OWNED.lock().ok()?;
+        pool.bytes -= block.len() * 8;
+        pool.workspaces -= 1;
+        let size = text.len().checked_add(1)?;
+        let (_, words) = allocation_shape(size, false)?;
+        let after = pool.bytes.checked_add(words.max(block.len()).checked_mul(8)?)?;
+        let growth = words > block.len();
+        if growth {
+            if u64::try_from(after).ok()? > pool.bound { return None; }
+            block.try_reserve_exact(words - block.len()).ok()?;
+            block.resize(words, 0);
+        }
+        let ptr = block.as_mut_ptr().cast::<u8>();
+        unsafe {
+            std::ptr::copy_nonoverlapping(text.as_bytes().as_ptr(), ptr, text.len());
+            ptr.add(text.len()).write(0);
+        }
+        pool.blocks.insert(ptr as usize, block);
+        pool.bytes = after;
+        if growth { pool.record_peak(size); }
+        Some(ptr as usize as i64)
+    }
+}
+
+impl Drop for TakenBlocks {
+    fn drop(&mut self) { self.discard(); }
+}
+
+// Only native code holds the destinations. Validate the complete suffix
+// before changing state, allocating a result, or writing any caller memory.
+#[derive(Default)]
+struct OrderedOutputs {
+    pointers: Vec<*mut i32>,
+    staged: Vec<Option<i32>>,
+    taken: TakenBlocks,
+}
+
+impl OrderedOutputs {
+    fn stage(&mut self, result: &mut Arc<Vec<Value>>) -> Option<()> {
+        if self.pointers.is_empty() { return Some(()); }
+        let Value::Array(fields) = Arc::make_mut(result).pop()? else { return None };
+        if fields.len() != self.pointers.len() { return None; }
+        for (pointer, field) in self.pointers.iter().zip(fields.iter()) {
+            self.staged.push(match field {
+                Value::Null => None,
+                Value::Int(n) if !pointer.is_null() => Some(i32::try_from(*n).ok()?),
+                _ => return None,
+            });
+        }
+        Some(())
+    }
+}
+
 fn invoke_once(
+    name: &str,
+    args: Vec<Value>,
+    outputs: usize,
+    kind: &str,
+    pair: Option<&mut Option<(Value, Value, Value)>>,
+) -> Option<(i64, Vec<i64>)> {
+    invoke_ordered(name, args, outputs, kind, pair, &mut OrderedOutputs::default())
+}
+
+fn invoke_ordered(
     name: &str,
     mut args: Vec<Value>,
     outputs: usize,
     kind: &str,
     pair: Option<&mut Option<(Value, Value, Value)>>,
+    ordered: &mut OrderedOutputs,
 ) -> Option<(i64, Vec<i64>)> {
     let mut retired = None;
     let output = INSTANCE.with(|cell| {
@@ -484,6 +577,10 @@ fn invoke_once(
         else {
             return None;
         };
+        ordered.stage(&mut result)?;
+        if kind != "owned" || !matches!(result.as_slice(), [_, Value::Array(_)]) {
+            ordered.taken.discard();
+        }
         let returning = kind.strip_prefix("release_slot:");
         let kind = returning.unwrap_or(kind);
         let mut release = None;
@@ -537,6 +634,7 @@ fn invoke_once(
                  failure, Value::Int(error), Value::Int(retire)] = result.as_slice()
             else { return None; };
             let ok = reserve_private(*key, *n, *retire, kind == "class_reserve")?;
+            if !ok { ordered.staged.clear(); }
             host.state = if ok { state } else { failure }.clone();
             return Some((if ok { *code } else { *error }, Vec::new()));
         }
@@ -565,13 +663,14 @@ fn invoke_once(
             host.state = state.clone();
             return Some((ptr, vec![*length]));
         }
-        if matches!(kind, "owned" | "resize" | "class_resize" | "retain_resize") {
+        if matches!(kind, "owned" | "write" | "resize" | "class_resize" | "retain_resize") {
             if outputs != 0 {
                 return None;
             }
             let ptr = match (kind, result.as_slice()) {
-                ("owned", [_, Value::Null]) => 0,
-                ("owned", [_, value]) => {
+                ("owned", [_, Value::Array(fields)]) => ordered.taken.reuse(fields)?,
+                ("owned" | "write", [_, Value::Null]) => 0,
+                ("owned" | "write", [_, value]) => {
                     let src: &[u8] = match value {
                         Value::Bytes(b) => b,
                         Value::Str(s) => s.as_bytes(),
@@ -630,6 +729,9 @@ fn invoke_once(
             Value::Float(n) if kind == "f64" => n.to_bits() as i64,
             _ => return None,
         };
+        if kind == "i32" && !ordered.pointers.is_empty() {
+            i32::try_from(code).ok()?;
+        }
         if let Some(layout) = kind.strip_prefix("outputs:") {
             i32::try_from(code).ok()?;
             let values = typed_outputs(layout, &result[2..], || {
@@ -2130,6 +2232,7 @@ unsafe fn invoke_fill(
     kind: &str,
     dest: *mut u8,
     capacity: i32,
+    ordered: &mut OrderedOutputs,
 ) -> Option<(i64, Vec<i64>)> {
     let terminated = kind == "write_z";
     let capacity = if terminated { capacity.max(0) as usize } else { usize::try_from(capacity).ok()? };
@@ -2140,9 +2243,10 @@ unsafe fn invoke_fill(
         let host = slot.as_mut()?;
         let function = host.globals.lock().ok()?.get(name)?;
         args.insert(0, host.state.clone());
-        let Value::Array(result) =
+        let Value::Array(mut result) =
             host.vm.call_bytecode_function_from_interpreter(function, args).ok()?
         else { return None; };
+        ordered.stage(&mut result)?;
         if terminated {
             let [state, payload] = result.as_slice() else { return None; };
             let bytes: &[u8] = match payload {

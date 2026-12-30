@@ -15,7 +15,8 @@ accumulate with one int argument and fallback -1. Types include i32, handle
 (pointer and signed int byte count, negative for NUL terminated), out
 (pointer to handle), and tail (pointer to a pointer into the first span).
 The caller must supply valid readable input and writable, nonaliasing output
-pointers for the call. Null input text maps to null. Positive lengths must
+pointers unless a profile explicitly permits aliasing. Null input text
+maps to null. Positive lengths must
 describe readable memory. Invalid UTF-8 in a text input selects the fallback. Output slots
 may be null. The Kujo function takes prior state (initially null), followed
 by inputs, and returns [next state, int result, ...integer outputs] with
@@ -375,14 +376,17 @@ is released without replacing the prior slot. The `u8` descriptor accepts
 an unsigned byte. The counter test exercises both ownership paths, 255
 and UINT64_MAX with a three-byte fixture.
 
-### Variable argument exports on Darwin
+### Variable argument exports
 
 Rust 1.96 rejects definitions of C variadic functions with E0658.
 For declarations ending in `varargs` or `valist`, the generator emits
 variadic.c and exports.txt. The target C compiler implements va_start,
 va_copy, typed va_arg and va_end. The build adds the resulting object to
 the archive and links the dynamic library using the public symbol list.
-Only the Intel macOS route has been exercised.
+The packaged archive route targets Intel macOS. On Linux x86-64,
+`tools/exports/test --dynamic-only /absolute/path/to/libkujo.rlib` links
+the generated variadic C into the probe against the lean shared library.
+It exercises the variadic calls and does not certify a Linux package.
 
 See variadic.kujo and tools/exports/test. An exported function named
 tally_types receives the fixed inputs without state and supplies the list
@@ -403,6 +407,24 @@ supplies a capacity and writable pointer. Kujo receives the capacity,
 omitting the pointer, and returns [state,text]. The bridge writes at most
 capacity minus one bytes plus a zero terminator when capacity is positive.
 The temporary allocation is freed before return. A failed call returns null.
+
+For direct `varargs` and `valist` calls, `take_sized` consumes a live
+`char *` from this library and supplies `[text,capacity_bytes]` to Kujo.
+Text ends at the first NUL. Capacity is the whole allocation, including
+space for the terminator and any spare bytes. A typed null gives Kujo
+null. Transfer each allocation only once, even when passing a copied
+argument list.
+
+An `->owned` handler can return `[state,[text,slot]]` to reuse a taken
+allocation. Supply a string and the zero-based index of a non-null
+`take_sized` in the complete plan, counting synthetic and output entries.
+For example, `join_pigments` selects slot 3 in
+`["native_le","take_sized","out32","take_sized"]` and appends an
+output array reporting the original capacity. If the string and its NUL
+fit, the returned address and capacity stay the same. Growth follows
+the pool limit and eight-byte rounding. Only the returned pointer
+remains live. Release it once. A bad slot or failed growth returns NULL,
+leaves integer outputs unchanged and releases all consumed allocations.
 
 The chars and chars_at descriptor pairs count complete UTF-8 scalars.
 The utf8_abs_at and chars_abs_at forms use the absolute value of a prior
@@ -624,8 +646,25 @@ Release each temporary owner before reusing its handle.
 
 ### Variadic integer outputs
 
-An ordinary variadic type plan can read inputs but cannot pass back an
-integer through an optional argument. For i32 status functions ending
+Direct `varargs` and `valist` plans can interleave `out32` descriptors with
+inputs. Each consumes an `int *` and passes a presence boolean to Kujo.
+When the plan includes outputs, append one array to the normal result.
+For example, `swatch_marks` in `variadic.kujo` uses
+`["out32","i32","out32"]` and returns `[state,label,[start,end]]`.
+Without outputs, keep the original result shape.
+
+Supply exactly one signed 32-bit integer or null per output in plan order.
+Null skips a write and is required for a typed null pointer. All values
+and the main result must validate before any output is written. The
+integer destinations may alias each other. The last non-skipped value
+wins. Keep them separate from the text destination. Truncation and zero
+capacity in `->write_z` still publish valid integer outputs. A null text
+result suppresses writes.
+
+This form supports direct `->i32`, `->i64`, `->void`, `->owned`, `->write`
+and `->write_z` exports. Dispatch and `noticeargs` exclude these outputs.
+
+For i32 status functions ending
 in `varargs32`, the plan may consume one `out32` argument. The caller
 must supply an int pointer or a typed null where the plan requests it.
 The VM receives a presence boolean and returns [state, status, value].
