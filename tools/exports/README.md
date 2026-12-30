@@ -1290,11 +1290,22 @@ signed decimal values separated by commas. For example,
 `exchange32:0:3,5` accepts selector 3 or 5 and ignores 4. The generator
 validates each value as an i32 before emitting the match.
 
-An optional last field lists output-only selectors. With
+An optional third field lists output-only integer selectors. With
 `exchange32:0:3:5,7`, selector 3 exchanges an integer as above. Selectors
 5 and 7 pass null to Kujo and may store a returned integer without reading
 the caller’s buffer. Other selectors leave it untouched. A null result or
 pointer skips the store. The two lists must be disjoint.
+
+For a direct status export with just one output, a fourth field can
+select an owned UTF-8 string. In `exchange32:0:1:2:9` the C caller passes
+an int pointer for selectors 1 and 2 and a char double pointer for 9.
+Use a void pointer parameter in the public declaration. Selector 9 passes
+null into Kujo. Return a string to transfer an allocation to the caller
+or null to leave the destination unchanged. A null destination discards
+the result without allocating. Release a returned string via the same
+library's `release_owned` operation. The selector must be disjoint from
+both integer lists. The paint_label fixture checks the three operations,
+unknown selectors, null destinations and pool accounting.
 
 ### Synchronous visitor lifetime
 

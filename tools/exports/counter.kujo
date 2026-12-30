@@ -1269,3 +1269,12 @@ export func paint_level(state,tag,level) {
     if tag==7 {return [state,0,null]}
     return [state,0,83]
 }
+
+// @abi paint_label -71 i32 exchange32:0:1:2:9
+export func paint_label(state,tag,level) {
+    if tag==1 && level!=null {return [state,0,level+1]}
+    if level!=null {return [state,9,null]}
+    if tag==2 {return [state,0,42]}
+    if tag==9 {return [state,0,"indigo"]}
+    return [state,7,null]
+}

@@ -307,6 +307,7 @@ macro_rules! export_state {
         let mut layout = String::new();
         let mut string_vector = None;
         let mut owned_output = None;
+        let mut selected_text = None;
         let mut init = String::new();
         let mut store = String::new();
         let arguments = fields.clone().collect::<Vec<_>>();
@@ -987,6 +988,10 @@ macro_rules! export_state {
                     outputs.push(arg.clone());
                     layout.push('o');
                     inputs.push(format!("if matches!(a{slot},{tags}) && !{arg}.is_null() {{Value::Int(i64::from(unsafe {{ {arg}.read_unaligned() }}))}} else {{Value::Null}}"));
+                    let (write_only, text) = match write_only.and_then(|v| v.split_once(':')) {
+                        Some((w, t)) => (Some(w), Some(t)),
+                        None => (write_only, None),
+                    };
                     if let Some(extra) = write_only {
                         for value in extra.split(',') {
                             let value = value.parse::<i32>().expect("write-only selector").to_string();
@@ -994,6 +999,15 @@ macro_rules! export_state {
                             tags.push('|');
                             tags.push_str(&value);
                         }
+                    }
+                    if let Some(text) = text {
+                        let selector = text.parse::<i32>().expect("owned selector");
+                        assert!(!tags.split('|').any(|v| v == selector.to_string()), "overlapping selectors");
+                        let test = format!("a{slot}=={selector}");
+                        // The selector chooses the destination width. No read or initialization
+                        // is valid on this branch. A null result leaves the buffer untouched.
+                        store += &format!("if {test} && !{arg}.is_null() && values[{index}]!=0 {{unsafe {{ {arg}.cast::<*mut i8>().write_unaligned(values[{index}] as usize as *mut i8); }} }}");
+                        selected_text = Some((test, arg.clone()));
                     }
                     store += &format!("if matches!(a{slot},{tags}) && !{arg}.is_null() && values[{index}] != i64::MIN {{unsafe {{ {arg}.write_unaligned(values[{index}] as i32); }} }}");
                     "*mut i32"
@@ -1161,7 +1175,13 @@ macro_rules! export_state {
             }
         }
         let typed;
-        let invoke_kind = if retire_input {
+        let invoke_kind = if let Some((test, arg)) = selected_text {
+            assert_eq!(layout, "o", "selected text must be the only output");
+            assert_eq!(kind, "i32");
+            assert!(invoke == "invoke_once" && !pool_bound && pool_effect.is_none() && !retire_input && !release_slot);
+            typed = format!(r#"if {test} {{ if {arg}.is_null() {{"outputs:x"}} else {{"outputs:a"}} }} else {{"outputs:o"}}"#);
+            typed.as_str()
+        } else if retire_input {
             r#""retire_input""#
         } else if release_slot {
             typed = format!("\"release_slot:{kind}\"");
