@@ -12,6 +12,7 @@ mod float;
 mod integer_branch;
 mod packed_math;
 mod reductions;
+mod sparse;
 pub(super) mod transition;
 
 #[derive(Clone, Copy)]
@@ -453,6 +454,11 @@ impl VM {
                 self.interpreter.env.flush_indexed_publication();
                 measurement::add(Metric::Calls, calls);
             }
+            return Some(());
+        }
+        if sparse::span(plan, self.ip, frame, &mut self.globals, &mut self.interpreter.vm_globals)
+            .is_some()
+        {
             return Some(());
         }
         if fill::run(&self.chunk, plan, self.ip, frame).is_some()
