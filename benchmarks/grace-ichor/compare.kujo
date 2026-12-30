@@ -1,0 +1,41 @@
+// Run in a macOS scratch copy of the workloads with payload.json present.
+// kujo run compare.kujo /absolute/path/before /absolute/path/after
+let expected := {
+    "sha256": "c46af5afefd58e2679edfeb6c3823706b8796e6494d8c9c76d3d8dfdde43fc11",
+    "base64": "33595392", "json": "100000", "sort": "529663518",
+    "tail_lcg": "1042931114", "collatz": "131434424",
+    "mandelbrot": "329048732", "vec_sum": "248998078500"
+}
+let binaries := args()
+let labels := ["before", "after"]
+if len(binaries) != 2 { exit(2) }
+
+func measure(name, index, round_id) {
+    let start := time_ns()
+    let result := spawn_process(
+        ["/usr/bin/time", "-l", binaries[index], "run", "--auto-jit", name + ".kujo"],
+        {"timeout_ms": 900000}
+    )
+    let ms := (time_ns() - start) / 1000000.0
+    let actual := trim(result.stdout)
+    if !result.success || actual != expected[name] {
+        print(name + " failed " + actual + " " + result.stderr)
+        exit(1)
+    }
+    mut rss := 0
+    for line in lines(result.stderr) {
+        if contains(line, "maximum resident set size") {
+            rss = to_int(words(line)[0]) / 1024
+        }
+    }
+    if rss <= 0 { exit(1) }
+    print(join([name, labels[index], to_string(round_id), to_string(ms), to_string(rss), actual], ","))
+}
+
+print("case,engine,round,ms,rss_kib,checksum")
+for name in ["json","tail_lcg","sort","vec_sum","collatz","mandelbrot","sha256","base64"] {
+    for r in [1,2,3] {
+        measure(name, (r - 1) % 2, r)
+        measure(name, r % 2, r)
+    }
+}

@@ -6,6 +6,11 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Speed up checked numeric loops, private integer array construction and sorting,
+  and immediate JSON array length queries. Reduce eligible counted loops with
+  invariant integer sums or overflow-safe affine updates. See the
+  [matched runtime measurements](benchmarks/grace-ichor/IMPROVEMENTS.md).
+
 - Reduce VM overhead for nested dictionary reads and common native calls.
   Reuse layout plans and skip unnecessary Markdown processing for plain text.
   Concurrent text writes now create new files exclusively unless the caller
