@@ -1221,7 +1221,17 @@ fn lock_package_manifest(path: &Path) -> std::io::Result<(fs::File, fs::File)> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).follow(FollowSymlinks::No).nonblock(true);
     let lock = directory
-        .open_with(PACKAGE_ADD_LOCK_NAME, options.clone().create(true).truncate(false))?
+        .open_with(PACKAGE_ADD_LOCK_NAME, options.clone().create(true).truncate(false))
+        .or_else(|error| {
+            // Concurrent first opens on macOS can report NotFound even though a
+            // peer just created the lock. Only reopen an existing lock, once,
+            // with the same directory handle and no-follow/nonblocking flags.
+            if cfg!(target_os = "macos") && error.kind() == ErrorKind::NotFound {
+                directory.open_with(PACKAGE_ADD_LOCK_NAME, &options)
+            } else {
+                Err(error)
+            }
+        })?
         .into_std();
     if !lock.metadata()?.is_file() {
         return Err(Error::new(ErrorKind::InvalidInput, "manifest lock must be a regular file"));
