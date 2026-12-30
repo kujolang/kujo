@@ -1,5 +1,7 @@
 # Kujo vs Grace and Ichor
 
+[Modular fills and integer dictionary follow-up](linux-fills/README.md) compares the two affected workloads against the previous main, Grace and Ichor, with application checks.
+
 [Complete 17-workload Linux comparison](linux-17/README.md) · [Time and memory scorecard](linux-17/medians.md)
 
 [Numeric and sort rerun](linux-numeric/README.md) compares the optimized VM with main, the previous branch, 1.11.0, Grace and Ichor. [All Kujo rounds](linux-numeric/rounds.md) show the differences by workload.

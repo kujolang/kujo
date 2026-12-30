@@ -409,6 +409,28 @@ observable arrays or maps, unsupported control flow and instrumentation
 fall back to ordinary execution. No partial result is published. Profiling
 with VM measurements deliberately observes the ordinary bytecode path.
 
+### Modular array fills and sparse integer dictionaries
+
+The checked VM can process up to 65,536 stores at a time for a private
+packed array filled with `a[i] = (i * scale + bias) % modulus`. The scale
+and bias can be omitted. The decoder in `src/vm/local_ops/fill.rs`
+requires an exclusive upper bound, unit increment, identical source and
+destination index, and loop-invariant local operands or integer constants.
+It checks nonnegative arithmetic, the final product and addition, the
+modulus and the full slice before writing. Every position receives its
+original value. The VM rechecks the loop at the next index. A rejected
+slice resumes normal execution before any store in that slice.
+
+`src/interpreter/value/int_dict.rs` stores an integer in each sparse
+integer dictionary bucket with optional boxed storage for a full value.
+An ordinary indexed read copies the integer. A Rust operation requiring
+a stable `&Value` materializes the box on first borrow. Once present the
+box is authoritative, including after mutable access. A copy-on-write
+clone can compact integer values again. Borrowing every value, for
+example during serialization, can consume more memory than scalar
+lookups. Other value types require a box on insertion. Dense integer
+dictionaries and string dictionaries use their existing representations.
+
 ### Full CLI startup
 
 Native macOS builds of `kujo` probe the linker for delayed initialization of

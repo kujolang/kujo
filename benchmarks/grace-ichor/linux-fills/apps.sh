@@ -13,9 +13,9 @@ for app in fence runledger source-index shift-coverage; do
         source-index) argv=(source-index.kujo -- source.txt "${offsets[@]}") ;;
         shift-coverage) argv=(shift-coverage.kujo -- shifts.json) ;;
     esac
-    for r in 1 2 3; do
+    for ((r=1; r<=${APP_ROUNDS:-3}; r++)); do
         engines=(main kujo)
-        if (( r == 2 )); then engines=(kujo main); fi
+        if (( r % 2 == 0 )); then engines=(kujo main); fi
         for engine in "${engines[@]}"; do
             stats=$(cd "$dir" && "$root/measure" "$tmp/out" "$root/$engine" run --auto-jit "${argv[@]}")
             read -r ms rss rc <<< "$stats"

@@ -6,6 +6,13 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Speed up checked modular fills of private integer arrays and reduce the
+  storage needed for sparse integer dictionaries. See the
+  [Linux and application measurements](benchmarks/grace-ichor/linux-fills/README.md).
+  Rust embedders using `IntDictMap` now receive a dedicated container.
+  Code requiring the concrete standard `HashMap` type or its full method
+  set may need to adapt. Kujo scripts keep the same dictionary interface.
+
 - Reuse completed counts in pure integer transition loops and process packed
   array fills and validation scans in batches. See the
   [Linux comparison](benchmarks/grace-ichor/linux-numeric/README.md).
