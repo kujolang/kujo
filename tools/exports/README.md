@@ -1515,8 +1515,11 @@ When the old extent is within the declared schedule, the word-rounded
 request fits the old extent, and its destination class is strictly
 larger than half the old extent, no storage is released. The entire
 old extent remains charged. Exact half shrinks to the destination class.
-An unchanged word request equal to the old extent returns immediately,
-without recording a new peak request. Zero releases, growth, failures,
+For both address-based and private resizes with `retain_half`, a positive
+request that rounds to the old extent in eight-byte units returns immediately
+without recording a new peak request, even above the last class limit.
+For example, a 313-byte request keeps a 320-byte block above a 256-byte
+class limit. Zero releases, growth, failures,
 and ordinary classed or strict exports keep their usual behavior.
 
 ### Bounded direct destinations

@@ -336,6 +336,16 @@ fn allocation_shape(bytes: usize, classed: bool) -> Option<(usize, usize)> {
     Some((request, extent / 8))
 }
 
+// An unchanged word-rounded request is a no-op at every size. Only
+// actual shrinks depend on the declared allocation classes.
+fn retain_extent(before: usize, request: usize, words: usize) -> bool {
+    if request == 0 { return false; }
+    if request == before { return true; }
+    request < before
+        && POOL_CLASSES.last().is_some_and(|c| before <= c.0)
+        && words * 8 > before / 2
+}
+
 fn resize_block(
     address: usize, length: i64, initial: Option<&[u8]>, classed: bool, retain_half: bool,
 ) -> Option<i64> {
@@ -347,12 +357,7 @@ fn resize_block(
         pool.remove(&address);
         return Some(0);
     }
-    // Optional small-shrink retention. Never turn previously charged space
-    // into new capacity, change a foreign block or suppress a release.
-    if retain_half && request <= before
-        && POOL_CLASSES.last().is_some_and(|c| before <= c.0)
-        && words.checked_mul(8)? > before / 2
-    {
+    if retain_half && retain_extent(before, request, words) {
         if request != before { pool.record_peak(bytes); }
         return Some(address as i64);
     }
@@ -406,10 +411,8 @@ fn resize_private(key: i64, n: i64, retire: i64, classed: bool, preserve: bool, 
     let remaining = pool.bytes.checked_sub(before)?;
     let admission = remaining.checked_add(request)?;
     remaining.checked_add(words.checked_mul(8)?)?;
-    if retain_half && request <= before
-        && POOL_CLASSES.last().is_some_and(|c| before <= c.0)
-        && words*8 > before/2
-    {
+    if retain_half && retain_extent(before, request, words) {
+        pool.retire(retire);
         if request != before { pool.record_peak(bytes); }
         return Some(true);
     }
