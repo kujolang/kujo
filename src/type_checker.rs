@@ -2975,9 +2975,21 @@ impl TypeChecker {
             FunctionSignature { param_types: vec![None], return_type: Some(TypeAnnotation::Bool) },
         );
         self.functions.insert(
-            "io_handle_size".to_string(),
-            FunctionSignature { param_types: vec![None], return_type: Some(TypeAnnotation::Int) },
+            "io_path_access".to_string(),
+            FunctionSignature {
+                param_types: vec![Some(TypeAnnotation::String), Some(TypeAnnotation::Int)],
+                return_type: Some(TypeAnnotation::Bool),
+            },
         );
+        for name in ["io_handle_size", "io_handle_last_error"] {
+            self.functions.insert(
+                name.to_string(),
+                FunctionSignature {
+                    param_types: vec![None],
+                    return_type: Some(TypeAnnotation::Int),
+                },
+            );
+        }
         self.functions.insert(
             "io_handle_sync_mode".to_string(),
             FunctionSignature {

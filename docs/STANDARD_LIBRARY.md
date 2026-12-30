@@ -333,6 +333,8 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `io_handle_size` | `io_handle_size(handle)` | exact 1 | int | Returns the current length of the open file in bytes. Errors on a closed handle or an out-of-range length. | `filesystem-read` | `io_handle_size(handle)` |
 | `io_handle_copy_mode` | `io_handle_copy_mode(target, source)` | exact 2 | bool | Copy ordinary Unix mode bits between retained descriptors. | `filesystem-write`, `filesystem-read` | `io_handle_copy_mode(output, input)` |
 | `io_handle_matches` | `io_handle_matches(handle, path)` | exact 2 | bool | See retained files below. | `filesystem-read` | `io_handle_matches(handle, path)` |
+| `io_path_access` | `io_path_access(path, mask)` | exact 2 | bool | Check POSIX access using the process's real user and group IDs. | `filesystem-read` | `io_path_access(folder, 3)` |
+| `io_handle_last_error` | `io_handle_last_error(handle)` | exact 1 | int | Return the last raw OS error recorded on the open handle, initially zero. | `filesystem-read` | `io_handle_last_error(reader)` |
 | `io_range_lock` | `io_range_lock(handle, start, count, mode)` | exact 4 | bool | See retained files below. | `filesystem-write` | `io_range_lock(handle, start, count, mode)` |
 | `io_handle_read_at` | `io_handle_read_at(handle, offset, count)` | exact 3 | bytes | See retained files below. | `filesystem-read` | `io_handle_read_at(handle, offset, count)` |
 | `io_handle_write_at` | `io_handle_write_at(handle, bytes, offset)` | exact 3 | bool | See retained files below. | `filesystem-write` | `io_handle_write_at(handle, bytes, offset)` |
@@ -964,6 +966,20 @@ Final release also closes the file. `io_handle_matches(handle, path)` checks
 device and inode at that instant. It cannot prevent a later rename.
 `io_handle_size(handle)` reads the open descriptor directly, so renaming or
 replacing the original path leaves the reported file identity unchanged.
+
+On Linux and macOS, `io_path_access(path, mask)` calls POSIX `access`.
+Use zero to check existence or add read (4), write (2) and execute (1)
+bits. For directories, execute means search permission. For example, mask
+3 checks whether the directory is writable and searchable. Paths containing
+NUL and masks outside 0 through 7 raise an error.
+The call follows symlinks and returns false
+when the OS check fails. The result can change before a later open.
+
+`io_handle_last_error(handle)` returns zero until a retained operation
+reports a raw OS error. Aliases share the code. Successful operations
+preserve it, and independent opens of the same file have separate codes.
+Error numbers are platform-specific. Use `io_try_open_read` or
+`io_try_open_update` to inspect a failure before a handle exists.
 
 `io_open_new(path)` atomically creates an empty regular file on macOS and
 Linux and retains the original read/write descriptor. It requests mode

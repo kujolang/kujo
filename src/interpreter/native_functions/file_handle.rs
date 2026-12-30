@@ -14,6 +14,8 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
         | "io_handle_truncate"
         | "io_handle_sync"
         | "io_handle_sync_mode"
+        | "io_path_access"
+        | "io_handle_last_error"
         | "io_handle_size"
         | "io_handle_copy_mode"
         | "io_handle_matches"
@@ -250,8 +252,29 @@ mod unix {
         Ok(Value::Bool(true))
     }
 
+    // Update under the same close guard as the operation. Aliases see the
+    // last propagated OS failure, even after successful calls or input errors.
+    fn track<T>(
+        file: &mut RetainedFile,
+        operation: impl FnOnce(&mut RetainedFile) -> io::Result<T>,
+    ) -> io::Result<T> {
+        operation(file).inspect_err(|err| {
+            if let Some(code) = err.raw_os_error() {
+                file.last_error = code;
+            }
+        })
+    }
+
     pub(super) fn dispatch(name: &str, args: &[Value]) -> io::Result<Value> {
         let invalid = || io::Error::other("invalid arguments or transfer range");
+        if name == "io_path_access" {
+            let [Value::Str(path), Value::Int(mask)] = args else { return Err(invalid()) };
+            if !(0..=7).contains(mask) || path.as_bytes().contains(&0) {
+                return Err(io::Error::other("expected a NUL-free path and access mask 0..7"));
+            }
+            let access = rustix::fs::Access::from_bits(*mask as _).ok_or_else(invalid)?;
+            return Ok(Value::Bool(rustix::fs::access(path.as_str(), access).is_ok()));
+        }
         if name == "io_open_temporary" {
             if !args.is_empty() {
                 return Err(invalid());
@@ -266,6 +289,7 @@ mod unix {
             return Ok(Value::FileHandle(Arc::new(Mutex::new(Some(RetainedFile {
                 file,
                 path: None,
+                last_error: 0,
                 groups: HashMap::new(),
             })))));
         }
@@ -288,6 +312,7 @@ mod unix {
             return Ok(Value::FileHandle(Arc::new(Mutex::new(Some(RetainedFile {
                 file,
                 path: Some(path.as_str().into()),
+                last_error: 0,
                 groups: HashMap::new(),
             })))));
         }
@@ -298,18 +323,21 @@ mod unix {
             // Snapshot before taking the target lock. Aliases and opposite-direction
             // copies must never require two close guards at the same time.
             let mode = {
-                let guard = source.lock().map_err(|_| io::Error::other("poisoned file handle"))?;
-                let src = guard.as_ref().ok_or_else(|| io::Error::other("closed file handle"))?;
-                src.metadata()?.mode() & 0o777
+                let mut guard =
+                    source.lock().map_err(|_| io::Error::other("poisoned file handle"))?;
+                let src = guard.as_mut().ok_or_else(|| io::Error::other("closed file handle"))?;
+                track(src, |file| file.metadata())?.mode() & 0o777
             };
-            let guard = target.lock().map_err(|_| io::Error::other("poisoned file handle"))?;
-            let dst = guard.as_ref().ok_or_else(|| io::Error::other("closed file handle"))?;
-            require_update(dst)?;
-            dst.set_permissions(fs::Permissions::from_mode(mode))?;
-            if dst.metadata()?.mode() & 0o7777 != mode {
-                return Err(io::Error::other("mode verification failed"));
-            }
-            return Ok(Value::Bool(true));
+            let mut guard = target.lock().map_err(|_| io::Error::other("poisoned file handle"))?;
+            let dst = guard.as_mut().ok_or_else(|| io::Error::other("closed file handle"))?;
+            return track(dst, |dst| {
+                require_update(dst)?;
+                dst.set_permissions(fs::Permissions::from_mode(mode))?;
+                if dst.metadata()?.mode() & 0o7777 != mode {
+                    return Err(io::Error::other("mode verification failed"));
+                }
+                Ok(Value::Bool(true))
+            });
         }
         let [Value::FileHandle(handle), rest @ ..] = args else { return Err(invalid()) };
         let mut guard = handle.lock().map_err(|_| io::Error::other("poisoned file handle"))?;
@@ -317,7 +345,8 @@ mod unix {
             return Ok(Value::Bool(guard.take().is_some()));
         }
         let file = guard.as_mut().ok_or_else(|| io::Error::other("closed file handle"))?;
-        match (name, rest) {
+        track(file, |file| match (name, rest) {
+            ("io_handle_last_error", []) => Ok(Value::Int(i64::from(file.last_error))),
             ("io_handle_fence", []) => {
                 require_update(file)?;
                 std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
@@ -417,6 +446,6 @@ mod unix {
                 Ok(Value::bytes(buf))
             }
             _ => Err(invalid()),
-        }
+        })
     }
 }

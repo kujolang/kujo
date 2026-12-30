@@ -8417,6 +8417,8 @@ impl VM {
                     | "io_try_open_read"
                     | "io_open_update"
                     | "io_try_open_update"
+                    | "io_path_access"
+                    | "io_handle_last_error"
                     | "io_handle_size"
                     | "io_handle_copy_mode"
                     | "io_handle_matches"

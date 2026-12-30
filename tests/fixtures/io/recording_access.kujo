@@ -1,0 +1,26 @@
+// Check the recording directory and keep a failed lookup local to one reader.
+let folder := "."
+let track := path_join(folder,"recording.raw")
+assert_equal(io_path_access(folder,3),true)
+assert_equal(io_path_access(track,0),false)
+let writer := io_open_new(track)
+assert_equal(io_path_access(track,6),true)
+assert_equal(io_path_access(track,1),false)
+let reader := io_open_read(track)
+let alias := reader
+assert_equal(io_handle_last_error(reader),0)
+mut failed := false
+try {
+    io_handle_matches(reader,path_join(track,"channel"))
+} except err {
+    failed = true
+}
+assert_equal(failed,true)
+// ENOTDIR on Linux and macOS. A successful operation preserves the code.
+assert_equal(io_handle_last_error(alias),20)
+assert_equal(io_handle_matches(alias,track),true)
+assert_equal(io_handle_last_error(reader),20)
+assert_equal(io_handle_last_error(writer),0)
+assert_equal(io_handle_close(reader),true)
+assert_equal(io_handle_close(writer),true)
+print("recording access passed")

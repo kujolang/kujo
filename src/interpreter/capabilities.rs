@@ -176,6 +176,8 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         | "io_read_at"
         | "io_open_read"
         | "io_try_open_read"
+        | "io_path_access"
+        | "io_handle_last_error"
         | "io_handle_size"
         | "io_handle_matches"
         | "io_handle_read_at"

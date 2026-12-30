@@ -48,6 +48,7 @@ use zip::ZipWriter;
 pub struct RetainedFile {
     pub(crate) file: File,
     pub(crate) path: Option<PathBuf>,
+    pub(crate) last_error: i32,
     pub(crate) groups: HashMap<(i64, i64), Arc<File>>,
 }
 

@@ -432,7 +432,10 @@ fn copy_palette_permissions_by_descriptor() {
         if vm {
             let output = Command::new(env!("CARGO_BIN_EXE_kujo-run"))
                 .current_dir(dir.path())
-                .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/io/copy_palette_mode.kujo"))
+                .arg(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/tests/fixtures/io/copy_palette_mode.kujo"
+                ))
                 .output()
                 .unwrap();
             assert!(output.status.success(), "{output:?}");
@@ -457,4 +460,49 @@ fn copy_palette_permissions_by_descriptor() {
         assert_eq!(std::fs::read(file).unwrap(), [0, 127, 255]);
     }
     assert_eq!(Interpreter::native_function_capabilities("io_handle_copy_mode").len(), 2);
+}
+
+#[test]
+fn recording_access_and_handle_errors() {
+    use kujo::interpreter::RuntimeCapabilityPolicy;
+    let dir = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_kujo-run"))
+        .current_dir(dir.path())
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/io/recording_access.kujo"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"recording access passed\n");
+
+    let folder = dir.path().join("studio");
+    std::fs::create_dir(&folder).unwrap();
+    let source = include_str!("fixtures/io/recording_access.kujo")
+        .replace("\".\"", &serde_json::to_string(&folder).unwrap());
+    let mut parser = kujo::parser::Parser::new(kujo::lexer::tokenize(&source).unwrap());
+    let parsed = parser.parse_with_diagnostics();
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let mut host = Interpreter::new();
+    host.eval_stmts(&parsed.stmts);
+    assert!(host.return_value.is_none(), "{:?}", host.return_value);
+
+    let path = Value::Str(folder.join("recording.raw").to_str().unwrap().to_owned().into());
+    let handle = host.call_native_function_impl("io_open_read", std::slice::from_ref(&path));
+    assert!(matches!(handle, Value::FileHandle(_)));
+    for mask in [-1, 8] {
+        let result =
+            host.call_native_function_impl("io_path_access", &[path.clone(), Value::Int(mask)]);
+        assert!(matches!(result, Value::Error(_)));
+    }
+    let nul = Value::Str("recording.raw\0extra".to_owned().into());
+    let result = host.call_native_function_impl("io_path_access", &[nul, Value::Int(0)]);
+    assert!(matches!(result, Value::Error(_)));
+    let mut policy = RuntimeCapabilityPolicy::restricted();
+    policy.filesystem_write = true;
+    host.set_capability_policy(policy);
+    for (name, args) in
+        [("io_path_access", vec![path, Value::Int(0)]), ("io_handle_last_error", vec![handle])]
+    {
+        let result = host.call_native_function_impl(name, &args);
+        assert!(matches!(result, Value::Error(e) if e.contains("filesystem-read")));
+    }
 }
