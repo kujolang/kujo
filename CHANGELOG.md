@@ -14,6 +14,7 @@ This file records user-visible changes to Kujo, following
   Rust embedders using `IntDictMap` now receive a dedicated container.
   Code requiring the concrete standard `HashMap` type or its full method
   set may need to adapt. Kujo scripts keep the same dictionary interface.
+- Add explicit live SSE callbacks to `ai_stream_chat` with bounded frames, cancellation and strict replay. The default remains buffered.
 
 - Reuse completed counts in pure integer transition loops and process packed
   array fills and validation scans in batches. See the

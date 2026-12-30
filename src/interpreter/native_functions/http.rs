@@ -1473,59 +1473,8 @@ fn response_is_event_stream(headers: &DictMap, body: &str) -> bool {
         || body.contains("\ndata:")
 }
 
-fn parse_ai_event_stream_body(body: &str) -> Result<Value, String> {
-    let mut choices = Vec::new();
-    let mut usage = None;
-    let mut data_lines = Vec::new();
-
-    fn process_event(
-        data_lines: &mut Vec<String>,
-        choices: &mut Vec<Value>,
-        usage: &mut Option<Value>,
-    ) -> Result<bool, String> {
-        if data_lines.is_empty() {
-            return Ok(true);
-        }
-        let data = data_lines.join("\n");
-        data_lines.clear();
-        if data.trim() == "[DONE]" {
-            return Ok(false);
-        }
-        let event = builtins::parse_json(data.trim())
-            .map_err(|error| format!("event-stream JSON decode error: {}", error))?;
-        let Value::Dict(event_dict) = event else {
-            return Ok(true);
-        };
-        if let Some(Value::Array(event_choices)) = event_dict.get("choices") {
-            choices.extend(event_choices.iter().cloned());
-        }
-        if let Some(event_usage) = event_dict.get("usage") {
-            usage.replace(event_usage.clone());
-        }
-        Ok(true)
-    }
-
-    for line in body.lines() {
-        let line = line.trim_end_matches('\r');
-        if line.is_empty() {
-            if !process_event(&mut data_lines, &mut choices, &mut usage)? {
-                break;
-            }
-            continue;
-        }
-        if let Some(data) = line.strip_prefix("data:") {
-            data_lines.push(data.trim_start().to_string());
-        }
-    }
-    let _ = process_event(&mut data_lines, &mut choices, &mut usage)?;
-
-    let mut root = DictMap::default();
-    root.insert("choices".into(), Value::Array(Arc::new(choices)));
-    if let Some(usage) = usage {
-        root.insert("usage".into(), usage);
-    }
-    Ok(Value::Dict(Arc::new(root)))
-}
+mod live_sse;
+use live_sse::buffered as parse_ai_event_stream_body;
 
 fn parse_ai_response_body(body: &str, headers: &DictMap) -> (Option<Value>, Option<String>) {
     match builtins::parse_json(body) {
@@ -1544,6 +1493,15 @@ fn replay_ai_cassette(
     surface: &str,
     dir: &Path,
     key: &str,
+) -> Result<Option<AiHttpResponse>, String> {
+    read_ai_cassette(surface, dir, key, None)
+}
+
+fn read_ai_cassette(
+    surface: &str,
+    dir: &Path,
+    key: &str,
+    live: Option<&mut live_sse::Delivery<'_>>,
 ) -> Result<Option<AiHttpResponse>, String> {
     let path = cassette_path(dir, key);
     let contents = runtime_limits::read_regular_file_bounded(&path, MAX_AI_CASSETTE_BYTES)
@@ -1591,7 +1549,13 @@ fn replay_ai_cassette(
     }
 
     let headers = cassette_headers_to_dict(&cassette.response.headers);
-    let (json, decode_error) = parse_ai_response_body(&cassette.response.body, &headers);
+    let (json, decode_error) =
+        if let Some(delivery) = live.filter(|_| (200..300).contains(&cassette.response.status)) {
+            let (_, parsed) = delivery.read(cassette.response.body.as_bytes(), &headers)?;
+            (Some(parsed), None)
+        } else {
+            parse_ai_response_body(&cassette.response.body, &headers)
+        };
     Ok(Some(AiHttpResponse {
         status: cassette.response.status,
         headers,
@@ -1672,10 +1636,23 @@ fn run_ai_request(
     config: &AiRequestConfig,
     payload: Value,
 ) -> Result<AiHttpResponse, String> {
+    run_ai_request_inner(surface, config, payload, None)
+}
+
+fn run_ai_request_inner(
+    surface: &str,
+    config: &AiRequestConfig,
+    payload: Value,
+    mut live: Option<&mut live_sse::Delivery<'_>>,
+) -> Result<AiHttpResponse, String> {
     let (cassette_key, normalized_request) = ai_request_key(config, &payload)?;
+    let mut replay = |dir: &Path| match live.as_deref_mut() {
+        Some(delivery) => read_ai_cassette(surface, dir, &cassette_key, Some(delivery)),
+        None => replay_ai_cassette(surface, dir, &cassette_key),
+    };
     match &config.cassette {
         AiCassetteMode::ReplayStrict { dir } => {
-            return match replay_ai_cassette(surface, dir, &cassette_key)? {
+            return match replay(dir)? {
                 Some(response) => Ok(response),
                 None => Err(format!(
                     "{} failed: kind:\"replay_miss\" cassette '{}' was not found; strict replay does not use the network",
@@ -1685,7 +1662,7 @@ fn run_ai_request(
             };
         }
         AiCassetteMode::ReplayFallthrough { dir, .. } => {
-            if let Some(response) = replay_ai_cassette(surface, dir, &cassette_key)? {
+            if let Some(response) = replay(dir)? {
                 return Ok(response);
             }
         }
@@ -1703,6 +1680,7 @@ fn run_ai_request(
     let timeout_seconds = config.timeout_seconds;
     let surface_for_task = surface.to_string();
 
+    let incremental = live.is_some();
     let request_result = network_policy::run_blocking_http_task(surface, move || {
         let client = network_policy::build_ai_http_client(
             &endpoint,
@@ -1739,10 +1717,26 @@ fn run_ai_request(
             }
             format!("{} failed: {}", surface_for_task, error)
         })?;
-        network_policy::read_http_response_bytes(response, surface_for_task.as_str())
+        if incremental && response.status().is_success() {
+            if response
+                .content_length()
+                .is_some_and(|length| length > network_policy::MAX_NETWORK_BODY_BYTES as u64)
+            {
+                return Err("ai_stream_chat live response exceeds body limit".into());
+            }
+            return Ok(HttpRequestResult::Incremental(response));
+        }
+        let (status, headers, body) =
+            network_policy::read_http_response_bytes(response, surface_for_task.as_str())?;
+        Ok(HttpRequestResult::Buffered(status, headers, body))
     })?;
 
-    let (status, response_headers, body_bytes) = request_result;
+    let (status, response_headers) = match &request_result {
+        HttpRequestResult::Buffered(status, headers, _) => (*status, headers),
+        HttpRequestResult::Incremental(response) => {
+            (response.status().as_u16(), response.headers())
+        }
+    };
     let mut headers_dict = DictMap::default();
     for (name, value) in response_headers.iter() {
         if let Ok(value_str) = value.to_str() {
@@ -1752,9 +1746,19 @@ fn run_ai_request(
             );
         }
     }
-    let body_text = String::from_utf8(body_bytes)
-        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
-    let (parsed_body, decode_error) = parse_ai_response_body(&body_text, &headers_dict);
+    let (body_text, parsed_body, decode_error) = match request_result {
+        HttpRequestResult::Buffered(_, _, body_bytes) => {
+            let text = String::from_utf8(body_bytes)
+                .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
+            let (parsed, error) = parse_ai_response_body(&text, &headers_dict);
+            (text, parsed, error)
+        }
+        HttpRequestResult::Incremental(response) => {
+            let (text, parsed) =
+                live.ok_or("missing AI stream callback")?.read(response, &headers_dict)?;
+            (text, Some(parsed), None)
+        }
+    };
 
     match &config.cassette {
         AiCassetteMode::Record { dir } => {
@@ -2239,6 +2243,35 @@ where
         return Some(error);
     }
 
+    match options.get("live_sse") {
+        Some(Value::Bool(true)) => {
+            let mut delivery = live_sse::Delivery::new(
+                &mut invoke,
+                Duration::from_secs_f64(config.timeout_seconds),
+            );
+            let result = run_ai_request_inner(
+                "ai_stream_chat",
+                &config,
+                Value::Dict(Arc::new(payload)),
+                Some(&mut delivery),
+            );
+            if let Some(error) = delivery.error {
+                return Some(error);
+            }
+            return Some(match result {
+                Ok(response) => build_ai_stream_chat_result(&config, response, None),
+                Err(error)
+                    if error == "ai_stream_chat live delivery cancelled"
+                        && config.structured_errors =>
+                {
+                    ai_structured_error("cancelled", error, None, None, None, None, &config)
+                }
+                Err(error) => ai_transport_error("ai_stream_chat", &config, error),
+            });
+        }
+        None | Some(Value::Bool(false)) => {}
+        _ => return Some(Value::Error("ai_stream_chat() live_sse must be boolean".into())),
+    }
     let request = run_ai_request("ai_stream_chat", &config, Value::Dict(Arc::new(payload)));
     match request {
         Ok(response) => {
@@ -2955,6 +2988,11 @@ pub fn handle_with_interpreter(
                 });
             }
 
+            if !matches!(options.get("live_sse"), None | Some(Value::Bool(false))) {
+                return Some(Value::Error(
+                    "ai_stream_chat() live_sse requires a callback and a boolean option".into(),
+                ));
+            }
             let request = run_ai_request("ai_stream_chat", &config, Value::Dict(Arc::new(payload)));
             match request {
                 Ok(response) => build_ai_stream_chat_result(&config, response, None),
