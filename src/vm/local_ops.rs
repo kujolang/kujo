@@ -9,6 +9,7 @@ use std::sync::Arc;
 mod buckets;
 mod float;
 mod integer_branch;
+mod reductions;
 
 #[derive(Clone, Copy)]
 pub(crate) enum LocalOp {
@@ -269,6 +270,7 @@ struct Builtins {
     length: bool,
     push: bool,
     iterable: bool,
+    sum: bool,
 }
 
 impl Builtins {
@@ -309,6 +311,7 @@ impl Builtins {
             match name {
                 "len" => self.length = true,
                 "push" => self.push = true,
+                "sum" => self.sum = true,
                 "__vm_for_iterable" => self.iterable = true,
                 _ => unreachable!(),
             }
@@ -325,6 +328,20 @@ impl VM {
         use LocalOp::*;
         let frame = self.call_frames.last_mut()?;
         let plan = self.chunk.local_ops()?;
+        if let Some(calls) = reductions::run(
+            &self.chunk,
+            plan,
+            self.ip,
+            frame,
+            &mut self.globals,
+            &mut self.interpreter.vm_globals,
+        ) {
+            if calls != 0 {
+                self.interpreter.env.flush_indexed_publication();
+                measurement::add(Metric::Calls, calls);
+            }
+            return Some(());
+        }
         if counted_stores(plan, self.ip, frame).is_some()
             || buckets::run(&self.chunk, self.ip, frame).is_some()
         {

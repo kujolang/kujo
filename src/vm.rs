@@ -11746,6 +11746,51 @@ mod tests {
     }
 
     #[test]
+    fn counted_reductions_preserve_observable_loop_state() {
+        let eval = |code| VM::new_for_script().execute(compile_chunk(code));
+        let result = eval(
+            r#"
+            func f(n) {
+                mut a := range(0, 300)
+                a[0] = 1
+                mut total := -1
+                mut i := 2
+                while i < n { total += sum(a) i += 1 }
+                return total + i
+            }
+            return f(7)
+        "#,
+        )
+        .unwrap();
+        assert!(matches!(result, Value::Int(224261)));
+        let result = eval(
+            r#"
+            func f() {
+                mut x := 1
+                mut i := 0
+                while i < 10 { x = (x * 2 + 1) % 17 i += 1 }
+                return x + i
+            }
+            return f()
+        "#,
+        )
+        .unwrap();
+        assert!(matches!(result, Value::Int(17)));
+        let result = eval(
+            r#"
+            func f() {
+                mut x := 1
+                while x < 10 { x = (x * 2 + 1) % 100 x += 1 }
+                return x
+            }
+            return f()
+        "#,
+        )
+        .unwrap();
+        assert!(matches!(result, Value::Int(10)));
+    }
+
+    #[test]
     fn global_leaf_borrows_through_loop_scopes_and_respects_shadowing() {
         let mut vm = VM::new_for_script();
         vm.execute(compile_chunk("func inc(n) { return n + 1 }")).unwrap();
