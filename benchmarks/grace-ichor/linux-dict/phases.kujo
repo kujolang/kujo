@@ -1,0 +1,32 @@
+func map_check() {
+    let start := time_us()
+    mut entries := {}
+    mut i := 0
+    while i < 1000000 {
+        let k := (i * 2654435761) % 2147483648
+        entries[k] = i * 3 + 7
+        i += 1
+    }
+    let inserted := time_us()
+    mut total := 0
+    i = 0
+    while i < 1000000 {
+        let k := (i * 2654435761) % 2147483648
+        total += entries[k]
+        i += 1
+    }
+    let looked := time_us()
+    i = 0
+    while i < 500000 {
+        let k := (i * 2654435761) % 2147483648
+        let pair := remove(entries, k)
+        entries = pair[0]
+        i += 1
+    }
+    let erased := time_us()
+    print(inserted - start)
+    print(looked - inserted)
+    print(erased - looked)
+    return total + len(entries)
+}
+print(map_check())

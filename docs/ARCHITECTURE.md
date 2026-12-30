@@ -431,6 +431,22 @@ example during serialization, can consume more memory than scalar
 lookups. Other value types require a box on insertion. Dense integer
 dictionaries and string dictionaries use their existing representations.
 
+Checked local operations also handle sparse integer reads, arithmetic
+writes and immediate removal rebinds. Removal checks builtin identity
+and reuses a pair only when uniquely owned. The bounded loop path in
+`src/vm/local_ops/sparse.rs` handles a single operation with a unit
+counter and a direct or modular key. It checks up to 65,536 iterations
+per span. Accumulation stops before the first missing, non-integer or
+overflowing operation and resumes ordinary execution there. A removal
+span requires private builtin resolution and publishes the final pair.
+
+For a modular key, the number of consecutive distinct keys is at least
+the modulus divided by its greatest common divisor with the multiplier,
+up to the iteration count. When arithmetic is safe through the end,
+the VM can reserve this lower bound on final size, capped at 1,048,576
+entries. Existing entries count toward the bound. The cap limits the
+reservation only and does not limit dictionary size.
+
 ### Full CLI startup
 
 Native macOS builds of `kujo` probe the linker for delayed initialization of

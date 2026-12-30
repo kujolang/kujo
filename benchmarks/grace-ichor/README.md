@@ -1,5 +1,7 @@
 # Kujo vs Grace and Ichor
 
+[Sparse dictionary performance](linux-dict/README.md) compares each VM change, loop timings and application results.
+
 [Modular fills and integer dictionary follow-up](linux-fills/README.md) compares the two affected workloads against the previous main, Grace and Ichor, with application checks.
 
 [Complete 17-workload Linux comparison](linux-17/README.md) · [Time and memory scorecard](linux-17/medians.md)

@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Speed up sparse integer dictionary writes, lookups and removal in checked VM loops. See the [Linux results](benchmarks/grace-ichor/linux-dict/README.md).
+
 - Speed up checked modular fills of private integer arrays and reduce the
   storage needed for sparse integer dictionaries. See the
   [Linux and application measurements](benchmarks/grace-ichor/linux-fills/README.md).
