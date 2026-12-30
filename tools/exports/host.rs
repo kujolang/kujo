@@ -530,6 +530,13 @@ struct OrderedOutputs {
 }
 
 impl OrderedOutputs {
+    // Repeated destinations are intentional. The last non-skipped value wins.
+    unsafe fn publish(self) {
+        for (ptr, value) in self.pointers.into_iter().zip(self.staged) {
+            if let Some(n) = value { unsafe { ptr.write_unaligned(n); } }
+        }
+    }
+
     fn stage(&mut self, result: &mut Arc<Vec<Value>>) -> Option<()> {
         if self.pointers.is_empty() { return Some(()); }
         let Value::Array(fields) = Arc::make_mut(result).pop()? else { return None };
@@ -592,6 +599,11 @@ fn invoke_ordered(
         if let Some(slot) = pair {
             if let [state, Value::Array(event)] = result.as_slice() {
                 if event.len() != 3 {
+                    return None;
+                }
+                if !ordered.pointers.is_empty()
+                    && !matches!(event.as_slice(), [_, Value::Int(_), Value::Array(_)])
+                {
                     return None;
                 }
                 *slot = Some((event[0].clone(), event[1].clone(), event[2].clone()));
@@ -1775,13 +1787,22 @@ fn invoke_visitors(
     outputs: usize,
     kind: &str,
     force_status: Option<()>,
+    mut ordered: Option<OrderedOutputs>,
 ) -> Option<(i64, Vec<i64>)> {
     let continuation = format!("{name}_resume");
     let mut entry = name;
     let mut inputs = args;
     loop {
         let mut event = None;
-        let result = invoke_once(entry, inputs, outputs, kind, Some(&mut event))?;
+        // Only the initial result carries a suffix. Publish after the VM
+        // borrow ends and before reentry can change the same destinations.
+        let result = if let Some(mut slots) = ordered.take() {
+            let result = invoke_ordered(entry, inputs, outputs, kind, Some(&mut event), &mut slots)?;
+            unsafe { slots.publish(); }
+            result
+        } else {
+            invoke_once(entry, inputs, outputs, kind, Some(&mut event))?
+        };
         let Some((id, Value::Int(ctx), Value::Array(items))) = event else {
             return if event.is_none() { Some(result) } else { None };
         };
@@ -2125,8 +2146,14 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             return Some(Some(i64::from(status)));
         }
         Registered::CodeNotice(send) => {
-            let [Value::Int(user), Value::Int(code), Value::Str(text)] = items else { return None };
-            let message = std::ffi::CString::new(text.as_bytes()).ok()?;
+            let [Value::Int(user), Value::Int(code), text] = items else { return None };
+            // A byte-limited message may end inside a UTF-8 sequence.
+            let bytes = match text {
+                Value::Str(s) => s.as_bytes(),
+                Value::Bytes(b) => b.as_slice(),
+                _ => return None,
+            };
+            let message = std::ffi::CString::new(bytes).ok()?;
             unsafe { send(*user as usize as NativeObject, i32::try_from(*code).ok()?, message.as_ptr()) };
             return Some(None);
         }

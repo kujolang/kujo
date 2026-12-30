@@ -1,14 +1,5 @@
 type Pull = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> u64;
 
-impl OrderedOutputs {
-    // Repeated destinations are intentional. The last non-skipped value wins.
-    unsafe fn publish(self) {
-        for (ptr, value) in self.pointers.into_iter().zip(self.staged) {
-            if let Some(n) = value { unsafe { ptr.write_unaligned(n); } }
-        }
-    }
-}
-
 type PendingCodeNotice = (i64, i64, Option<Registered>);
 
 // A declaration owns one slot. Commit only after the Kujo handler succeeds.

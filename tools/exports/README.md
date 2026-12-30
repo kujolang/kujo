@@ -662,7 +662,14 @@ capacity in `->write_z` still publish valid integer outputs. A null text
 result suppresses writes.
 
 This form supports direct `->i32`, `->i64`, `->void`, `->owned`, `->write`
-and `->write_z` exports. Dispatch and `noticeargs` exclude these outputs.
+and `->write_z` exports. `noticeargs` excludes these outputs.
+
+For `->void dispatch` with `varargs` or `valist`, append the array only
+to the initial reply, either `[state,event,outputs]` or `[state,0,outputs]`.
+An invalid array prevents all writes and suppresses the callback. The
+callback sees the writes immediately and can change those destinations.
+Resumption uses the ordinary two-field reply and never repeats the writes.
+See `mark_edges` and `mark_edges_list` in `variadic.kujo`.
 
 For i32 status functions ending
 in `varargs32`, the plan may consume one `out32` argument. The caller
@@ -1289,7 +1296,9 @@ callers with the declared argument types.
 For `noticeargs` and `->void dispatch ... varargs`, the type planner
 receives state before the fixed arguments. It can return an empty plan
 to consume nothing. Dispatch a registered token with context pointer,
-integer and text. The NUL-terminated string lasts for that callback.
+integer and text or bytes. Both forms must exclude interior NULs. Bytes
+can end in an incomplete UTF-8 sequence. The bridge adds a trailing zero
+and keeps the data alive through callback return.
 See the marker examples in variadic.kujo and the Darwin C fixture in test.
 
 ### Owned binary output with status

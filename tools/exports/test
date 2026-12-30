@@ -1764,6 +1764,39 @@ static void erase(void *ctx,int code,const char *text) {
     changes+=5;
 }
 
+extern void mark_edges(int,...);
+extern void mark_edges_list(int,va_list);
+static int left_edge, right_edge, edge_calls;
+static void inspect_edges(void *ctx,int code,const char *text) {
+    assert(ctx==&edge_calls && code==0 && !memcmp(text,"R\303\0",3));
+    assert(left_edge==-5 && right_edge==-3);
+    right_edge=99;
+    edge_calls++;
+}
+static void edges_list(int mode,...) {
+    va_list args;
+    va_start(args,mode);
+    mark_edges_list(mode,args);
+    assert(va_arg(args,int*)==&right_edge);
+    va_end(args);
+}
+static void check_edges(void) {
+    mark_edges(0,&left_edge,6,&right_edge);
+    assert(left_edge==6 && right_edge==0);
+    assert(!choose_marker(0,inspect_edges,(void*)&edge_calls));
+    mark_edges(1,&left_edge,8,&right_edge);
+    mark_edges(2,&left_edge,9,&right_edge);
+    mark_edges(3,&left_edge,10,(int*)0);
+    assert(!edge_calls && left_edge==6 && right_edge==0);
+    mark_edges(0,&left_edge,-5,&right_edge);
+    assert(edge_calls==1 && right_edge==99);
+    edges_list(0,&right_edge,-5,&right_edge);
+    assert(edge_calls==2 && right_edge==99);
+    mark_edges(0,(int*)0,-5,&right_edge);
+    assert(edge_calls==3 && right_edge==99);
+    assert(!choose_marker(0,(marker)0,(void*)0));
+}
+
 extern int tile_length(void*);
 extern unsigned char *tile_pixels(void*);
 extern void paint_tile(void*,int,...);
@@ -1918,6 +1951,7 @@ int main(void){
     assert(!choose_marker(0,(marker)0,(void*)0));
     mark_canvas(8);
     assert(changes==7);
+    check_edges();
 
     unsigned short mark=1;
     assert(byte_position(37,37)==*(unsigned char*)&mark);

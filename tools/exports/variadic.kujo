@@ -135,3 +135,22 @@ export func join_pigments(state,slot,items) {
 // @abi join_pigments_list 0 ->owned i32 valist
 export func join_pigments_list_types(slot) { return join_pigments_types(slot) }
 export func join_pigments_list(state,slot,items) { return join_pigments(state,slot,items) }
+
+// @abi mark_edges 0 ->void dispatch i32 varargs
+export func mark_edges_types(state,mode) { return ["out32","i32","out32"] }
+export func mark_edges(state,mode,items) {
+    let start := items[1]
+    if state==null { return [state,0,[start,null]] }
+    let event := [state[0],0,[state[1],mode,bytes([82,195])]]
+    if mode==1 { return [state,event,[start,2147483648]] }
+    if mode==2 { return [state,event,[start]] }
+    if mode==3 { return [state,event,[start,start+2]] }
+    if !items[0] { return [state,event,[null,start+2]] }
+    return [state,event,[start,start+2]]
+}
+export func mark_edges_resume(state,id) { return [state,0] }
+
+// @abi mark_edges_list 0 ->void dispatch i32 valist
+export func mark_edges_list_types(state,mode) { return mark_edges_types(state,mode) }
+export func mark_edges_list(state,mode,items) { return mark_edges(state,mode,items) }
+export func mark_edges_list_resume(state,id) { return [state,0] }

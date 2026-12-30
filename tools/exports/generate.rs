@@ -494,7 +494,7 @@ macro_rules! export_state {
                     let dispatch = invoke == "invoke_visitors";
                     let stateful = dispatch || staged;
                     assert!(i > 0 && i + 1 == arguments.len());
-                    assert!(invoke == "invoke_once" || (dispatch && ty == "varargs" && kind == "void"));
+                    assert!(invoke == "invoke_once" || (dispatch && matches!(ty, "varargs" | "valist") && kind == "void"));
                     if staged {
                         assert!(shared && !dispatch && kind == "i32");
                         store += "if code == 0 { publish_code_notice(pending_notice); }";
@@ -505,7 +505,7 @@ macro_rules! export_state {
                         helper = true;
                     }
                     exported = format!("kujo_va_{name}");
-                    ordered = !dispatch && matches!(ty, "varargs" | "valist");
+                    ordered = matches!(ty, "varargs" | "valist");
                     let slots = if ordered {
                         prelude += "let mut ordered = OrderedOutputs::default();";
                         "Some(&mut ordered)"
@@ -1263,7 +1263,10 @@ macro_rules! export_state {
             typed = format!("{kind:?}");
             typed.as_str()
         };
-        let convert = if ordered {
+        let convert = if invoke == "invoke_visitors" {
+            extra += if ordered { ",Some(ordered)" } else { ",None" };
+            convert
+        } else if ordered {
             if invoke == "invoke_once" { invoke = "invoke_ordered"; }
             extra += ",&mut ordered";
             let publish = if kind == "owned" {
