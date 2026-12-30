@@ -8,7 +8,7 @@ Kujo ran **5.07× faster** than the incoming main and used **29.8% less peak mem
 
 | Build | Median ms | Median peak MiB |
 |---|---:|---:|
-| Grace | 159.01 | 18.49 |
+| Grace | 159.00 | 18.49 |
 | Ichor | 367.44 | 20.32 |
 | Updated Kujo 5c5025ba | 728.34 | 77.69 |
 | Kujo main eebb8a39 | 3,693.44 | 110.63 |
