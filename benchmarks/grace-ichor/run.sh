@@ -12,12 +12,20 @@ printf 'case,engine,round,ms,rss_kib,checksum\n'
 if (( $# == 0 )); then set -- base64 sha256 json sort tail_lcg collatz mandelbrot vec_sum; fi
 for name in "$@"; do
     engines=(grace ichor auto-jit)
-    if [[ $name == vec_sum ]]; then engines+=(hoisted); fi
-    if [[ $name == tail_lcg ]]; then engines+=(scalar vm jump); fi
+    case ${KUJO_CONTROLS:-0} in
+        main) engines=(main auto-jit) ;;
+        previous) engines=(prior release auto-jit) ;;
+        0)
+            if [[ $name == vec_sum ]]; then engines+=(hoisted); fi
+            if [[ $name == tail_lcg ]]; then engines+=(scalar vm jump); fi
+            ;;
+        *) echo "Unknown KUJO_CONTROLS value" >&2; exit 2 ;;
+    esac
     for ((r=1;r<=${ROUNDS:-3};r++)); do
         for index in "${!engines[@]}"; do
             engine=${engines[(index+r-1)%${#engines[@]}]}
             case $engine in
+                main|prior|release) cmd=("./$engine" run --auto-jit "$name.kujo") ;;
                 auto-jit|vm) cmd=(./kujo run "--$engine" "$name.kujo") ;;
                 hoisted|jump) cmd=(./kujo run --auto-jit "$engine.kujo") ;;
                 *) cmd=("./$engine-$name") ;;
