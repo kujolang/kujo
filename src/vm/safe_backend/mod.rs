@@ -9,7 +9,10 @@ mod frontend;
 pub(crate) use frontend::{private_steps, same_binding, IntCC, Step};
 pub(crate) mod recursion;
 
+use super::local_ops::transition::Transition;
+
 enum Plan {
+    Transition(Transition),
     Recursion(recursion::Plan),
     Reduction(fold::Fold),
 }
@@ -17,7 +20,9 @@ enum Plan {
 impl Plan {
     fn lower(chunk: &BytecodeChunk) -> Option<Self> {
         if chunk.call_metadata().has_loop {
-            fold::Fold::lower(chunk).map(Self::Reduction)
+            fold::Fold::lower(chunk)
+                .map(Self::Reduction)
+                .or_else(|| Transition::lower(chunk).map(Self::Transition))
         } else {
             recursion::plan(chunk).map(Self::Recursion)
         }
@@ -56,6 +61,7 @@ impl Backend {
                 recursion::run(p, args, depth, None)?
             }
             Plan::Reduction(p) if depth > 1 => p.run(args)?,
+            Plan::Transition(p) if depth > 1 => p.run(args)?,
             _ => return None,
         };
         self.calls = self.calls.saturating_add(1);

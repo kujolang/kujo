@@ -10,6 +10,7 @@ mod buckets;
 mod float;
 mod integer_branch;
 mod reductions;
+pub(super) mod transition;
 
 #[derive(Clone, Copy)]
 pub(crate) enum LocalOp {
@@ -273,6 +274,21 @@ struct Builtins {
     sum: bool,
 }
 
+fn private_globals(globals: &mut Globals, interpreter_globals: &mut Option<Globals>) -> bool {
+    // Temporarily release the VM's own duplicate handle. get_mut
+    // rejects external strong AND weak owners atomically. Restore
+    // the interpreter handle before any lookup or fallible operation.
+    let duplicate = interpreter_globals.as_ref().is_some_and(|g| Arc::ptr_eq(g, globals));
+    if duplicate {
+        drop(interpreter_globals.take());
+    }
+    let unique = Arc::get_mut(globals).is_some();
+    if duplicate {
+        *interpreter_globals = Some(Arc::clone(globals));
+    }
+    unique
+}
+
 impl Builtins {
     fn resolve(
         &mut self,
@@ -287,20 +303,8 @@ impl Builtins {
         {
             return false;
         }
-        let private = *self.private.get_or_insert_with(|| {
-            // Temporarily release the VM's own duplicate handle. get_mut
-            // rejects external strong AND weak owners atomically. Restore
-            // the interpreter handle before any lookup or fallible operation.
-            let duplicate = interpreter_globals.as_ref().is_some_and(|g| Arc::ptr_eq(g, globals));
-            if duplicate {
-                drop(interpreter_globals.take());
-            }
-            let unique = Arc::get_mut(globals).is_some();
-            if duplicate {
-                *interpreter_globals = Some(Arc::clone(globals));
-            }
-            unique
-        });
+        let private =
+            *self.private.get_or_insert_with(|| private_globals(globals, interpreter_globals));
         let Ok(env) = globals.lock() else { return false };
         if !env.module_native_is_unshadowed(name)
             && (env.contains_binding(name) || !Interpreter::is_builtin_name(name))
@@ -326,6 +330,9 @@ impl VM {
     // when malformed bytecode contains a cycle made only of jumps.
     pub(super) fn run_local_ops(&mut self) -> Option<()> {
         use LocalOp::*;
+        if transition::reduce(self).is_some() {
+            return Some(());
+        }
         let frame = self.call_frames.last_mut()?;
         let plan = self.chunk.local_ops()?;
         if let Some(calls) = reductions::run(
