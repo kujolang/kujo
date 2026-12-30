@@ -1,5 +1,7 @@
 # Kujo vs Grace and Ichor
 
+[Floating-point execution](linux-float/README.md) covers N-body, spectral norm, Mandelbrot and application scoring.
+
 [Sparse dictionary performance](linux-dict/README.md) compares each VM change, loop timings and application results.
 
 [Modular fills and integer dictionary follow-up](linux-fills/README.md) compares the two affected workloads against the previous main, Grace and Ichor, with application checks.

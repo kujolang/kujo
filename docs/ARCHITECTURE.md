@@ -447,6 +447,29 @@ the VM can reserve this lower bound on final size, capped at 1,048,576
 entries. Existing entries count toward the bound. The cap limits the
 reservation only and does not limit dictionary size.
 
+### Typed floating-point loops
+
+After an ordinary iteration, the checked VM can lower a numeric loop
+into operations on integer and floating-point registers. The plan in
+`src/vm/local_ops/typed.rs` requires initialized locals with stable
+types, stack-neutral jumps and checked destinations. It preserves the
+order of arithmetic, including integer division and conversions. The only
+eligible calls are private, unshadowed sqrt and to_float builtins.
+
+Indexed arrays must contain only floats. Each participating local gets
+a private contiguous f64 buffer. Only written buffers are published at a
+successful batch boundary, with copy-on-write for shared arrays. Types
+and ordinary Kujo indexing behavior remain unchanged. A failed check
+discards the batch before ordinary execution replays it from the header.
+The plan rejects oversized loops and limits scratch space and executed
+instructions. Debugging, measurement and cancellable tasks skip this path.
+
+Imported functions also have a tree-walking path. In
+`src/interpreter/float_fold.rs` a local sum of indexed floating products
+can use borrowed inputs when the entire loop is proven safe. The helper
+checks binding kinds, indices and element types before publishing the
+accumulator and any counter. Unsupported loops keep normal evaluation.
+
 ### Full CLI startup
 
 Native macOS builds of `kujo` probe the linker for delayed initialization of
