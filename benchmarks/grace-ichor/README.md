@@ -1,5 +1,7 @@
 # Kujo vs Grace and Ichor
 
+[Optimized Linux rerun](linux-optimized/README.md) compares the updated VM with fresh Grace, Ichor and Kujo release measurements.
+
 [See the matched before-and-after runtime measurements](IMPROVEMENTS.md) for subsequent Kujo optimizations.
 
 On this Intel Linux guest, Kujo 1.11.0 with automatic JIT had the lowest median time for SHA-256 and beat Ichor on Base64. Grace led the other seven tests. Kujo paid a large memory cost for sorting and JSON. For code that runs today, the largest gains came from eliminating repeated work.
