@@ -11620,18 +11620,78 @@ mod tests {
     }
 
     #[test]
-    fn array_count_observes_shadowing_and_parse_errors() {
-        let eval = |code| VM::new_for_script().execute(compile_chunk(code));
-        assert!(matches!(eval(r#"return len(parse_json("[{},3]"))"#), Ok(Value::Int(2))));
-        assert!(matches!(
-            eval(r#"func len(x) {return 9} return len(parse_json("[]"))"#),
-            Ok(Value::Int(9))
-        ));
-        assert!(matches!(
-            eval(r#"func parse_json(x) {return [1]} return len(parse_json("[]"))"#),
-            Ok(Value::Int(1))
-        ));
-        assert!(eval(r#"return len(parse_json("[1,]"))"#).is_err());
+    fn numeric_plans_preserve_breaks_and_type_changes() {
+        let result = run_vm_code(
+            r#"
+            func f() {
+                mut i := 0
+                mut x := 1.0
+                while i < 10 {
+                    let square := x * x
+                    if square + x > 8.0 { break }
+                    x = square + x + x
+                    i += 1
+                }
+                return x
+            }
+            return f()
+        "#,
+        )
+        .unwrap();
+        assert!(matches!(result, Value::Float(3.0)));
+        let result = run_vm_code(
+            r#"
+            func f() {
+                mut x := 2.0
+                mut i := 0
+                while i < 4 {
+                    x = x * x
+                    if i == 1 { x = 3 }
+                    i += 1
+                }
+                return x
+            }
+            return f()
+        "#,
+        )
+        .unwrap();
+        assert!(matches!(result, Value::Int(81)));
+    }
+
+    #[test]
+    fn numeric_plans_keep_integer_branches_and_checked_errors() {
+        let result = run_vm_code(
+            r#"
+            func reduce(x) {
+                mut n := x
+                mut steps := 0
+                while n != 1 {
+                    if n % 2 == 0 { n = n / 2 } else { n = n * 3 + 1 }
+                    steps += 1
+                }
+                return steps
+            }
+            return reduce(27)
+        "#,
+        )
+        .unwrap();
+        assert!(matches!(result, Value::Int(111)));
+        let err = run_vm_code(
+            r#"
+            func fail() {
+                mut n := 2
+                mut i := 0
+                while i < 4 {
+                    n = (n * 3000000000 + 1) % 9000000000
+                    i += 1
+                }
+                return n
+            }
+            return fail()
+        "#,
+        )
+        .unwrap_err();
+        assert!(err.contains("Integer overflow"), "{err}");
     }
 
     #[test]
@@ -11668,6 +11728,21 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(custom, Value::Int(43)));
+    }
+
+    #[test]
+    fn array_count_observes_shadowing_and_parse_errors() {
+        let eval = |code| VM::new_for_script().execute(compile_chunk(code));
+        assert!(matches!(eval(r#"return len(parse_json("[{},3]"))"#), Ok(Value::Int(2))));
+        assert!(matches!(
+            eval(r#"func len(x) {return 9} return len(parse_json("[]"))"#),
+            Ok(Value::Int(9))
+        ));
+        assert!(matches!(
+            eval(r#"func parse_json(x) {return [1]} return len(parse_json("[]"))"#),
+            Ok(Value::Int(1))
+        ));
+        assert!(eval(r#"return len(parse_json("[1,]"))"#).is_err());
     }
 
     #[test]

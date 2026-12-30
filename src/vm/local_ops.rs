@@ -7,11 +7,13 @@ use super::{
 };
 use std::sync::Arc;
 mod buckets;
+mod float;
 mod integer_branch;
 
 #[derive(Clone, Copy)]
 pub(crate) enum LocalOp {
     Stop,
+    FloatExpr(float::Expression),
     LengthLess(usize, usize, usize),
     Push(usize, usize, usize),
     Jump(usize),
@@ -19,6 +21,8 @@ pub(crate) enum LocalOp {
     CompareConst(usize, i64, Compare, usize),
     Accumulate { dest: usize, array: usize, index: usize, offset: i64, subtract: bool, width: u8 },
     AddLocal(usize, usize),
+    Scale(usize, i64, i64),
+    Divide(usize, i64),
     MulMod(usize, i64, i64),
     ModOffset(usize, usize, i64, usize),
     CopyCell(usize, usize, usize),
@@ -131,6 +135,17 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
             [LoadLocal(a), LoadLocal(b), Add, StoreLocal(dst), Pop, ..] if a == dst => {
                 LocalOp::AddLocal(*a, *b)
             }
+            [LoadLocal(a), LoadConst(m), Mul, LoadConst(k), Add, StoreLocal(dst), Pop, ..]
+                if a == dst =>
+            {
+                let Constant::Int(m) = chunk.constants.get(*m)? else { return None };
+                let Constant::Int(k) = chunk.constants.get(*k)? else { return None };
+                LocalOp::Scale(*a, *m, *k)
+            }
+            [LoadLocal(a), LoadConst(d), Div, StoreLocal(dst), Pop, ..] if a == dst => {
+                let Constant::Int(d) = chunk.constants.get(*d)? else { return None };
+                LocalOp::Divide(*a, *d)
+            }
             [LoadLocal(a), LoadConst(m), Mul, LoadConst(d), Mod, StoreLocal(dst), Pop, ..]
                 if a == dst =>
             {
@@ -196,7 +211,10 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
             [LoadLocal(a), LoadLocal(i), ForNext(end), StoreLocal(dest), Pop, ..] => {
                 LocalOp::Next(*a, *i, *dest, *end)
             }
-            _ => LocalOp::ArithmeticBranch(integer_branch::Branch::decode(chunk, pc)?),
+            _ => match integer_branch::Branch::decode(chunk, pc) {
+                Some(branch) => LocalOp::ArithmeticBranch(branch),
+                None => LocalOp::FloatExpr(float::Expression::decode(chunk, pc)?),
+            },
         })
     };
     let ops: Vec<_> = (0..code.len()).map(|pc| decode_at(pc).unwrap_or(LocalOp::Stop)).collect();
@@ -317,6 +335,7 @@ impl VM {
             let pc = self.ip;
             self.ip = match *plan.get(pc)? {
                 Stop => return None,
+                FloatExpr(expr) => expr.execute(frame, pc)?,
                 LengthLess(i, a, no) => {
                     let left = int(frame, i)?;
                     let len = Self::sequence_len(frame.local_slots.get(a)?)?;
@@ -380,6 +399,16 @@ impl VM {
                 }
                 AddLocal(a, b) => {
                     let result = int(frame, a)?.checked_add(int(frame, b)?)?;
+                    put(frame, a, result, false)?;
+                    pc + 5
+                }
+                Scale(a, m, k) => {
+                    let result = int(frame, a)?.checked_mul(m)?.checked_add(k)?;
+                    put(frame, a, result, false)?;
+                    pc + 7
+                }
+                Divide(a, d) => {
+                    let result = int(frame, a)?.checked_div(d)?;
                     put(frame, a, result, false)?;
                     pc + 5
                 }

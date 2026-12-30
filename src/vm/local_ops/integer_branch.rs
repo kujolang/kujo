@@ -22,7 +22,7 @@ enum Limit {
 #[derive(Clone, Copy)]
 pub(crate) struct Branch {
     lhs: u16,
-    rhs: u16,
+    rhs: Limit,
     arithmetic: Arithmetic,
     limit: Limit,
     comparison: Compare,
@@ -43,7 +43,7 @@ impl Branch {
             }
             _ => return None,
         };
-        let [LoadLocal(lhs), LoadLocal(rhs), op, limit, cmp, tail @ ..] = &code[start..] else {
+        let [LoadLocal(lhs), rhs, op, limit, cmp, tail @ ..] = &code[start..] else {
             return None;
         };
         let branch = if conjunction {
@@ -56,9 +56,17 @@ impl Branch {
         if !matches!(code.get(*no), Some(Pop)) {
             return None;
         }
+        let operand = |load: &OpCode| match load {
+            LoadLocal(slot) => Some(Limit::Slot(u16::try_from(*slot).ok()?)),
+            LoadConst(k) => {
+                let Constant::Int(n) = chunk.constants.get(*k)? else { return None };
+                Some(Limit::Literal(*n))
+            }
+            _ => None,
+        };
         Some(Self {
             lhs: u16::try_from(*lhs).ok()?,
-            rhs: u16::try_from(*rhs).ok()?,
+            rhs: operand(rhs)?,
             arithmetic: match op {
                 Add => Arithmetic::Add,
                 Sub => Arithmetic::Sub,
@@ -67,14 +75,7 @@ impl Branch {
                 Mod => Arithmetic::Mod,
                 _ => return None,
             },
-            limit: match limit {
-                LoadLocal(slot) => Limit::Slot(u16::try_from(*slot).ok()?),
-                LoadConst(k) => {
-                    let Constant::Int(n) = chunk.constants.get(*k)? else { return None };
-                    Limit::Literal(*n)
-                }
-                _ => return None,
-            },
+            limit: operand(limit)?,
             comparison: Compare::decode(cmp)?,
             yes: u16::try_from(branch + 2).ok()?,
             no: u16::try_from(*no + 1).ok()?,
@@ -84,11 +85,12 @@ impl Branch {
     #[inline]
     pub(super) fn next(self, frame: &CallFrame) -> Option<usize> {
         let a = int(frame, self.lhs.into())?;
-        let b = int(frame, self.rhs.into())?;
-        let limit = match self.limit {
-            Limit::Slot(slot) => int(frame, slot.into())?,
-            Limit::Literal(n) => n,
+        let read = |operand| match operand {
+            Limit::Slot(slot) => int(frame, slot.into()),
+            Limit::Literal(n) => Some(n),
         };
+        let b = read(self.rhs)?;
+        let limit = read(self.limit)?;
         let result = match self.arithmetic {
             Arithmetic::Add => a.checked_add(b),
             Arithmetic::Sub => a.checked_sub(b),
