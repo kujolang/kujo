@@ -2630,6 +2630,17 @@ impl Environment {
         self.module_default(name)
     }
 
+    /// Only the current private scope can participate in a numeric reduction.
+    pub(super) fn numeric_local(&self, name: &str) -> Option<&Value> {
+        if self.scopes.len() < 2
+            || self.pending_visible(name)
+            || self.live_capture.as_ref().is_some_and(|link| self.scopes.len() <= link.limit)
+        {
+            return None;
+        }
+        self.scopes.last()?.get(name)
+    }
+
     /// Borrow the innermost stored value only when there is no external
     /// capture owner or unpublished write. Other reads must go through get.
     pub(crate) fn direct_binding(&self, name: &str) -> Option<&Value> {

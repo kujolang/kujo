@@ -32,6 +32,7 @@ pub mod database_handle;
 mod dictionary_insertion_proof;
 mod dictionary_publication;
 mod environment;
+mod float_fold;
 pub mod generator;
 mod generator_lowering;
 mod indexed_publication;
@@ -4911,6 +4912,9 @@ impl Interpreter {
                             }
                         }
                         Value::Array(arr) => {
+                            if interp.indexed_product_sum(body, Some((var, arr)), None).is_some() {
+                                return;
+                            }
                             // Array iteration: for item in [1, 2, 3] { ... }
                             let arr_clone = arr.as_ref().clone();
                             for item in arr_clone {
@@ -5005,6 +5009,9 @@ impl Interpreter {
             }
             Stmt::While { condition, body } => {
                 self.with_loop_context(|interp| {
+                    if interp.indexed_product_sum(body, None, Some(condition)).is_some() {
+                        return;
+                    }
                     // While loop: execute body while condition is truthy
                     loop {
                         let cond_val = interp.eval_expr(condition);
