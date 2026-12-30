@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Native dispatch exports can yield cooperatively between continuations without registering a foreign callback.
+
 - Linux and macOS retained files support copying verified permission bits between open descriptors using io_handle_copy_mode(target, source).
 - Native exports can declare output-only selectors alongside bidirectional integer selectors without reading uninitialized caller storage.
 - Added exact-range shared lock groups and non-mutating conflict queries to retained files on Linux and macOS. The Rust FileHandle payload now wraps the file with its group memberships.

@@ -1,4 +1,17 @@
 // @shared
+// @abi wait_for_paint -1 dispatch_status handle
+export func wait_for_paint(previous,key) {
+    if previous!=0 {return [previous,-2]}
+    return [11,["yield",key,[]]]
+}
+export func wait_for_paint_resume(previous,key,status) {
+    if status!=0 || key!=73 {return [previous,-3]}
+    if previous==11 {return [previous,["yield",key,[]]]}
+    return [previous,previous]
+}
+// @abi invalid_yield -1 dispatch_status handle
+export func invalid_yield(previous,key) {return [previous,["yield",key,[1]]]}
+export func invalid_yield_resume(previous,key,status) {return [previous,0]}
 // @abi palette_label cstr
 // @abi palette_title 0 ->cstr:palette_label
 export func palette_title(state) { return [state,"Artist palette 1.2"] }

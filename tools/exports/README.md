@@ -152,6 +152,15 @@ Use fresh argument handles. Their pinned output buffers expire at visitor
 return. Visitors may reenter the same instance and must return normally.
 A continuation can yield again. Kujo owns termination and context cleanup.
 
+For cooperative scheduling, return [state, ["yield", contextHandle, []]].
+The bridge publishes state and releases the VM borrow before yielding
+the thread to the scheduler. It then calls the ordinary continuation with
+the latest state. With `dispatch_status` the status is zero. No visitor
+is required. Payloads must be empty. Call guards remain held, so another
+entry must be able to run without acquiring a conflicting guard. Scheduling
+is advisory. This does not guarantee fairness or a time bound. A caller
+that requires interruption must inspect state at each continuation.
+
 `->void` discards the Kujo status on return. The input forms `copy:-1`,
 `copyz:-1` and `copy16z:-1` take the same pointer, signed byte length and
 release arguments as `lease`, `leasez` and `lease16z`, respectively. For

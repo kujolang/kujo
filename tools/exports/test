@@ -471,6 +471,14 @@ extern void palette_unlock(void*);
 enum { ENTER, TRY, LEAVE, HELD, FREE, WAITING };
 enum { WORKERS=4, SWATCHES=16 };
 static _Atomic int inside;
+extern int wait_for_paint(void *);
+extern int invalid_yield(void *);
+static void *paint_worker(void *unused) {
+    (void)unused;
+    while (accumulate(0)==0) sched_yield();
+    assert(accumulate(1)==12);
+    return NULL;
+}
 static void *open_palette(void *unused) {
     (void)unused;
     return palette_lock(151,1);
@@ -554,6 +562,11 @@ static void check_locks(void) {
     palette_unlock(key);
     for (int i=0;i<WORKERS;i++) assert(!pthread_join(workers[i],NULL));
     assert(accumulate(-11-WORKERS*SWATCHES)==0);
+    assert(invalid_yield((void *)73)==-1);
+    assert(!pthread_create(workers,NULL,paint_worker,NULL));
+    assert(wait_for_paint((void *)73)==12);
+    assert(!pthread_join(workers[0],NULL));
+    assert(accumulate(-12)==0);
     assert(!palette_action(key,HELD) && !palette_action(key,WAITING));
     assert(palette_action(key,FREE)==1);
     void *next=palette_lock(151,1);

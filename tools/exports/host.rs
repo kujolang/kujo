@@ -1792,6 +1792,13 @@ fn invoke_visitors(
 }
 
 fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>> {
+    // invoke_once published the new state and released the VM borrow.
+    // Keep the export's outer guards, just as for a foreign callback.
+    if matches!(action, Value::Str(name) if name.as_ref() == "yield") {
+        if !items.is_empty() { return None; }
+        std::thread::yield_now();
+        return Some(None);
+    }
     if let Value::Str(name) = action {
         if name.as_ref() == "class_reserve" {
             let [Value::Int(key), Value::Int(size)] = items else { return None };
