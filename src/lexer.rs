@@ -118,6 +118,21 @@ impl LexOutput {
     }
 }
 
+/// Split source using the lexer newline rules, retaining terminator bytes.
+pub(crate) fn source_lines(source: &str) -> impl Iterator<Item = (&str, &str)> {
+    let mut remaining = Some(source);
+    std::iter::from_fn(move || {
+        let line = remaining.take()?;
+        let Some(end) = memchr::memchr2(b'\r', b'\n', line.as_bytes()) else {
+            return Some((line, ""));
+        };
+        let tail = &line[end..];
+        let terminator_len = if tail.starts_with("\r\n") { 2 } else { 1 };
+        remaining = Some(&tail[terminator_len..]);
+        Some((&line[..end], &tail[..terminator_len]))
+    })
+}
+
 pub fn tokenize(source: &str) -> Result<Vec<Token>, Vec<LexerDiagnostic>> {
     tokenize_with_file(source, None)
 }

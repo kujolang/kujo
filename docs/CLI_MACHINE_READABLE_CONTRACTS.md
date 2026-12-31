@@ -93,6 +93,26 @@ exit code `4` if a required interpreter or VM run fails, including when a
 listed source file cannot be read. The JIT row is informational, so an
 unsupported or unavailable JIT does not affect the exit status.
 
+### `kujo test` fixtures
+
+Fixtures run in filename order. A fixture passes when both its normalized
+output and its exit code match. The default exit code is 0. A fixture that
+intentionally exits with a different code can specify a decimal value from
+0 to 255 in a sibling file such as `example.exit` for `example.kujo`.
+This setting applies to every runtime mode.
+
+Each child has a 120-second deadline and a 1 MiB limit per output stream.
+Timeouts, oversized output, unreadable snapshots, and publication failures
+fail verification with exit code 3. Updating or creating a snapshot requires
+a matching exit code and publishes a complete regular file by replacement.
+Snapshot destinations that are symbolic links are refused.
+
+### `kujo serve`
+
+TLS startup reads the certificate and private key from regular files, with a
+4 MiB limit on each. The startup URL shows the bound address and actual port,
+including the port assigned by the OS when `--port 0` is used.
+
 ### `kujo format --json`
 
 The `--check` and `--write` flags are mutually exclusive in both output modes.
@@ -102,7 +122,12 @@ A formatting mismatch with `--check` returns exit code `4` and reports
 Formatting preserves block comments and interpolated string contents. Editor
 range formatting returns an empty edit list when a selection cuts through
 a protected comment or string.
-The CLI accepts regular UTF-8 inputs up to 8 MiB. CLI and editor formatting
+Both `format` and `lint` accept regular UTF-8 inputs up to 8 MiB.
+Plain formatter previews print the exact formatted bytes. `format --write`
+and `lint --fix` stage a sibling replacement, preserve permission bits and
+update a symbolic link’s target. Hard links retain the previous file contents.
+An edit fails if it detects a concurrent source change.
+CLI and editor formatting
 cap formatted output at 8 MiB. The CLI returns exit code `5` for an oversized
 input and `4` for oversized output, with no file mutation. An unchanged
 `--write` leaves the file's modification time intact.
@@ -121,6 +146,9 @@ Top-level object fields:
   - `write` (boolean)
 - `formatted_source` (string or null)
 
+The formatter preserves the bytes inside string literals, interpolation
+expressions, and comments. Line endings outside those spans are normalized to LF.
+
 ### `kujo lint --json`
 
 With `--fix`, stdout contains only the issue array, including when fixes are
@@ -134,6 +162,7 @@ produces diagnostics, lint suppresses prefix fixes for that module. A single
 Each reported replacement line is based on the original input. The
 fallible-call warning uses source tokens to identify calls, try braces, and
 inline error handling.
+Autofixes preserve LF, CRLF, and bare CR line endings.
 
 Top-level array of issue objects. Per item fields:
 
@@ -312,6 +341,14 @@ exits with code `2` and emits `kujo-agent-error/v1`. `doctor agent --json`
 includes the failed `agent.dependencies.manifest` check in its Doctor report.
 If a child stream exceeds 8 MiB, the Agent Project command exits with code `1`.
 In JSON mode it emits `kujo-agent-error/v1` on stderr and no result on stdout.
+
+Agent Project manifests, provider and integration JSON files, and file prompts
+must be regular UTF-8 files no larger than 8 MiB. Input failures use the
+existing error payload when JSON output is requested. Agent runs without
+`--workcell` reject prompts longer than 6,000 Unicode scalar values with
+exit code 2 before invoking integrations. Workcell runs in one checkout
+serialize image preparation and execution with `.kujo-agent/workcell.lock`.
+Each receipt can refer to its own private `.kujo-agent/workcell-run-*.json`.
 
 Agent credentials must never be accepted as ordinary command arguments because
 arguments may be retained in shell history or visible in process listings.

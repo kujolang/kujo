@@ -1053,3 +1053,172 @@ fn captured_vm_stderr_excludes_debug_optimizer_statistics() {
     assert_eq!(output.stdout, b"3\n4\n");
     assert!(output.stderr.is_empty(), "{output:?}");
 }
+#[test]
+fn formatter_preview_matches_written_bytes_and_rejects_excessive_indentation() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("format.kujo");
+    let source = "func f(){\nif true {\nprint(1)\n}\n}\n";
+    fs::write(&input, source).unwrap();
+    let path = input.to_str().unwrap();
+    let excessive = usize::MAX.to_string();
+    let invalid = run_kujo(&["format", path, "--indent", &excessive, "--write"]);
+    assert_eq!(invalid.status.code(), Some(EXIT_RUNTIME_ERROR), "{invalid:?}");
+    assert_eq!(fs::read_to_string(&input).unwrap(), source);
+
+    let preview = run_kujo(&["format", path]);
+    assert!(preview.status.success(), "{preview:?}");
+    assert!(run_kujo(&["format", path, "--write"]).status.success());
+    assert_eq!(preview.stdout, fs::read(&input).unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn format_and_lint_publish_source_edits_atomically_through_symlinks() {
+    use std::io::Read;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("target.kujo");
+    let alias = dir.path().join("alias.kujo");
+    symlink(&target, &alias).unwrap();
+    let path = alias.to_str().unwrap();
+
+    for (command, flag, source, expected) in [
+        ("format", "--write", "let x:=1\n", "let x := 1\n"),
+        ("lint", "--fix", "let unused := 1\r", "let _unused := 1\r"),
+    ] {
+        fs::write(&target, source).unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o640)).unwrap();
+        let mut previous_handle = fs::File::open(&target).unwrap();
+        let edited = run_kujo(&[command, path, flag]);
+        assert!(edited.status.success(), "{edited:?}");
+        let mut previous = String::new();
+        previous_handle.read_to_string(&mut previous).unwrap();
+        assert_eq!(previous, source);
+        assert_eq!(fs::read_to_string(&alias).unwrap(), expected);
+        assert!(fs::symlink_metadata(&alias).unwrap().is_symlink());
+        assert_eq!(fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o640);
+    }
+}
+
+#[test]
+fn benchmark_reports_required_runtime_failures_with_a_nonzero_exit() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("bench.kujo");
+    let path = input.to_str().unwrap();
+    fs::write(&input, "let malformed := \n").unwrap();
+
+    let result = run_kujo(&["bench", path, "-i", "1", "-w", "0"]);
+    assert_eq!(result.status.code(), Some(EXIT_RUNTIME_ERROR), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stdout).contains("Parse error"));
+
+    let result = run_kujo(&["bench", path, "-i", "0"]);
+    assert_eq!(result.status.code(), Some(EXIT_USAGE_ERROR), "{result:?}");
+
+    fs::write(&input, "let usable := 1\n").unwrap();
+    let result = run_kujo(&["bench", path, "-i", "1", "-w", "0"]);
+    assert!(result.status.success(), "{result:?}");
+}
+
+#[test]
+fn lean_launcher_applies_the_source_limit_before_decoding() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("source.kujo");
+    let limit = kujo::parser::DEFAULT_MAX_SOURCE_BYTES;
+    let mut source = vec![b' '; limit];
+    source[0] = b'#';
+    fs::write(&file, &source).unwrap();
+
+    let launch = || Command::new(env!("CARGO_BIN_EXE_kujo-run")).arg(&file).output().unwrap();
+    assert!(launch().status.success());
+
+    source.push(0xff);
+    fs::write(&file, &source).unwrap();
+    let output = launch();
+    assert_eq!(output.status.code(), Some(1));
+    let diagnostic = String::from_utf8_lossy(&output.stderr);
+    assert!(diagnostic.contains("[KUJOPARSE001]"), "{diagnostic}");
+    assert!(diagnostic.contains("1048577 bytes exceeds maximum allowed 1048576"), "{diagnostic}");
+}
+
+#[test]
+fn fixture_checks_exit_code_even_when_stdout_matches_and_preserves_snapshots() {
+    let workspace = tempfile::tempdir().unwrap();
+    let tests = workspace.path().join("tests");
+    fs::create_dir(&tests).unwrap();
+    write_fixture(&tests.join("status.kujo"), "print(\"identical\")\nexit(7)\n");
+    let snapshot = tests.join("status.out");
+    write_fixture(&snapshot, "identical\n");
+
+    for extra in [None, Some("--update")] {
+        let mut args = vec!["test", "--runtime", "vm"];
+        args.extend(extra);
+        let result = run_kujo_in_dir(&args, workspace.path());
+        assert_eq!(result.status.code(), Some(EXIT_VERIFICATION_ERROR), "{result:?}");
+        assert_eq!(fs::read_to_string(&snapshot).unwrap(), "identical\n");
+    }
+    write_fixture(&tests.join("status.exit"), "7\n");
+    let result = run_kujo_in_dir(&["test", "--runtime", "vm"], workspace.path());
+    assert!(result.status.success(), "{result:?}");
+}
+
+#[test]
+fn fixture_reports_snapshot_publication_failure_and_discovery_order() {
+    let workspace = tempfile::tempdir().unwrap();
+    let tests = workspace.path().join("tests");
+    fs::create_dir(&tests).unwrap();
+    for name in ["z", "a"] {
+        write_fixture(&tests.join(format!("{name}.kujo")), "print(1)\n");
+    }
+    fs::create_dir(tests.join("z.out")).unwrap();
+
+    let result =
+        run_kujo_in_dir(&["test", "--runtime", "vm", "--update", "--verbose"], workspace.path());
+    assert_eq!(result.status.code(), Some(EXIT_VERIFICATION_ERROR), "{result:?}");
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert!(stdout.find("a.kujo").unwrap() < stdout.find("z.kujo").unwrap());
+    assert!(stdout.contains("Cannot write"), "{stdout}");
+    assert_eq!(fs::read_to_string(tests.join("a.out")).unwrap(), "1");
+    assert!(tests.join("z.out").is_dir());
+}
+
+#[test]
+fn fixture_rejects_unreadable_snapshots_and_truncated_child_output() {
+    let workspace = tempfile::tempdir().unwrap();
+    let tests = workspace.path().join("tests");
+    fs::create_dir(&tests).unwrap();
+    let source = tests.join("fixture.kujo");
+    let snapshot = tests.join("fixture.out");
+    write_fixture(&source, "let value := 1\n");
+    fs::write(&snapshot, [0xff]).unwrap();
+    let args = ["test", "--runtime", "vm"];
+    let result = run_kujo_in_dir(&args, workspace.path());
+    assert_eq!(result.status.code(), Some(EXIT_VERIFICATION_ERROR), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stdout).contains("Cannot read"));
+    assert_eq!(fs::read(&snapshot).unwrap(), [0xff]);
+
+    fs::remove_file(&snapshot).unwrap();
+    let block = "x".repeat(4096);
+    write_fixture(
+        &source,
+        &format!("let payload := \"{block}\"\nfor item in range(0, 260) {{ print(payload) }}\n"),
+    );
+    let result = run_kujo_in_dir(&args, workspace.path());
+    assert_eq!(result.status.code(), Some(EXIT_VERIFICATION_ERROR), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stdout).contains("Fixture output exceeds"),
+        "{result:?}"
+    );
+    assert!(!snapshot.exists());
+}
+
+#[test]
+fn lint_rejects_oversized_inputs_without_publishing_an_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("large.kujo");
+    let size = kujo::runtime_limits::MAX_FILE_IO_BYTES as u64 + 1;
+    fs::File::create(&file).unwrap().set_len(size).unwrap();
+    let output = run_kujo(&["lint", file.to_str().unwrap(), "--fix"]);
+    assert_eq!(output.status.code(), Some(EXIT_IO_ERROR));
+    assert_eq!(fs::metadata(file).unwrap().len(), size);
+}

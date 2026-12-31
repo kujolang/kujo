@@ -29,6 +29,11 @@ pub(crate) fn format_source_with_limit(
     limit: usize,
 ) -> Option<String> {
     let (protected, fragments) = protect_non_code(source);
+    let protected = if protected.contains('\r') {
+        Cow::Owned(protected.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        protected
+    };
     let trailing_newline = protected.ends_with('\n');
     let mut lines: Vec<&str> = protected.lines().map(str::trim_end).collect();
 
@@ -358,6 +363,40 @@ mod tests {
         let input = format!("if true {{\r\nprint({arguments}) # {{ }}\r\n}}\r\n");
         let expected = format!("if true {{\n    print({formatted}) # {{ }}\n}}\n");
         assert_eq!(format_source(&input, &FormatterOptions::default()), expected);
+    }
+
+    #[test]
+    fn formatter_preserves_block_comments_and_interpolation_bytes() {
+        let source = concat!(
+            "func run(){\r\n",
+            "/* {  block\r\n  a+b } */\r\n",
+            "let greeting:=\"outer ${\"a+b\"} ${(1+\r\n  2)} end\"\r\n",
+            "print(greeting) /* trailing   */\r\n",
+            "}\r\n",
+        );
+        let expected = concat!(
+            "func run(){\n",
+            "    /* {  block\r\n  a+b } */\n",
+            "    let greeting := \"outer ${\"a+b\"} ${(1+\r\n  2)} end\"\n",
+            "    print(greeting) /* trailing   */\n",
+            "}\n",
+        );
+        let formatted = format_source(source, &FormatterOptions::default());
+        assert_eq!(formatted, expected);
+        let kinds = |source: &str| {
+            lexer::tokenize(source).unwrap().into_iter().map(|t| t.kind).collect::<Vec<_>>()
+        };
+        assert_eq!(kinds(source), kinds(&formatted));
+        assert_eq!(format_source(&formatted, &FormatterOptions::default()), formatted);
+    }
+
+    #[test]
+    fn formatter_sorts_quoted_import_paths_by_their_source_spelling() {
+        let source = "import \"z.kujo\"\rimport \"a.kujo\"\r";
+        assert_eq!(
+            format_source(source, &FormatterOptions::default()),
+            "import \"a.kujo\"\nimport \"z.kujo\"\n"
+        );
     }
 
     #[test]
