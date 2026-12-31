@@ -11,7 +11,7 @@ The library embeds source and runs it with Kujo's bytecode VM on first use.
 
 Large declaration-only libraries can compile in smaller batches on first
 use. The host proposes boundaries at unindented function declarations
-after 128 KiB. The lexer and parser must accept every complete section,
+after 512 KiB. The lexer and parser must accept every complete section,
 and the AST must contain only function definitions or exported functions.
 Each function already compiles separately and top-level function bodies
 resolve globals when called. The VM installs definitions in source order

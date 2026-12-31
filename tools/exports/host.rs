@@ -235,7 +235,7 @@ fn region_pointer(value: &[Value], len: i64) -> Option<i64> {
 // cut inside a block or comment fails validation and retries the full source.
 fn function_batches(source: &str) -> Option<Vec<kujo::bytecode::BytecodeChunk>> {
     use kujo::ast::Stmt;
-    const TARGET: usize = 128 * 1024;
+    const TARGET: usize = 512 * 1024;
     if source.len() <= TARGET {
         return None;
     }

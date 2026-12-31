@@ -10,7 +10,7 @@ rustc --edition=2021 generate.rs -o "$d/generate"
 
 # Each pad crosses a cut threshold without a giant token or a huge AST.
 pad_strip() {
-    awk 'BEGIN {for(i=0;i<4096;i++) print "// calibration marks along the pigment strip"}'
+    awk 'BEGIN {for(i=0;i<16384;i++) print "// calibration marks along the pigment strip"}'
 }
 {
     echo '// @shared'
@@ -49,7 +49,7 @@ for panel in pure comment global broken; do
     cat >>"$d/main.rs" <<'RUST'
 fn main() {
     let panel = std::env::args().nth(1).unwrap();
-    assert!(SOURCE.len() > 2 * 128 * 1024);
+    assert!(SOURCE.len() > 2 * 512 * 1024);
     assert!(function_batches("func tiny() { return 0 }").is_none());
     let expected = match panel.as_str() {
         "pure" => {
