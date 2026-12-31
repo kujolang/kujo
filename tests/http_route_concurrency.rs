@@ -163,6 +163,58 @@ fn concurrent_requests_keep_request_state_isolated() {
     });
 }
 
+fn hold_request(
+    script: &Path,
+    interpreter: bool,
+    port: u16,
+) -> (Child, thread::JoinHandle<std::io::Result<(u16, String)>>, thread::JoinHandle<()>) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_kujo"));
+    command.arg("run").arg(script);
+    if interpreter {
+        command.arg("--interpreter");
+    }
+    let mut child = command
+        .args(["--allow-net-server", "--allow-clock"])
+        .env("KUJO_HTTP_SERVER_MAX_IN_FLIGHT", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("launch held request probe");
+
+    // Use the actual first request as the readiness probe. A separate
+    // /ready response can still own the only worker after client EOF.
+    // The caller releases the admitted handler through stdin.
+    let first = thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match request(port, "/hold") {
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::ConnectionRefused
+                        && Instant::now() < deadline =>
+                {
+                    thread::sleep(Duration::from_millis(10))
+                }
+                result => break result,
+            }
+        }
+    });
+    let out = child.stdout.take().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let reader = thread::spawn(move || {
+        use std::io::BufRead;
+        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            if line.trim() == "holding" {
+                let _ = tx.send(());
+            }
+        }
+    });
+    if rx.recv_timeout(Duration::from_secs(6)).is_err() {
+        terminate(child, script);
+        panic!("first handler did not acquire capacity");
+    }
+    (child, first, reader)
+}
+
 #[test]
 fn exhausted_capacity_returns_service_unavailable() {
     for_each_runtime(|interpreter| {
@@ -173,55 +225,13 @@ fn exhausted_capacity_returns_service_unavailable() {
                 "server := http_server({port})\nserver = server.route(\"GET\", \"/hold\", func(req) {{ print(\"holding\") input(\"\") return http_response(200, \"done\") }})\nserver.listen()\n"
             ),
         );
-        let mut command = Command::new(env!("CARGO_BIN_EXE_kujo"));
-        command.arg("run").arg(&script);
-        if interpreter {
-            command.arg("--interpreter");
-        }
-        let mut child = command
-            .args(["--allow-net-server", "--allow-clock"])
-            .env("KUJO_HTTP_SERVER_MAX_IN_FLIGHT", "1")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("launch capacity probe");
-
-        // Use the actual first request as the readiness probe. A separate
-        // /ready response can still own the only worker after client EOF.
-        // Hold that worker until the second response is fully received.
-        let first = thread::spawn(move || {
-            let deadline = Instant::now() + Duration::from_secs(5);
-            loop {
-                match request(port, "/hold") {
-                    Err(e)
-                        if e.kind() == std::io::ErrorKind::ConnectionRefused
-                            && Instant::now() < deadline =>
-                    {
-                        thread::sleep(Duration::from_millis(10))
-                    }
-                    result => break result,
-                }
-            }
-        });
-        let out = child.stdout.take().unwrap();
-        let (tx, rx) = std::sync::mpsc::channel();
-        let reader = thread::spawn(move || {
-            use std::io::BufRead;
-            for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                if line.trim() == "holding" {
-                    let _ = tx.send(());
-                }
-            }
-        });
-        let admitted = rx.recv_timeout(Duration::from_secs(6));
-        let second = admitted.map(|()| request(port, "/hold"));
+        let (mut child, first, reader) = hold_request(&script, interpreter, port);
+        let second = request(port, "/hold");
         let release = child.stdin.take().unwrap().write_all(b"release\n");
         let response = first.join();
         terminate(child, &script);
         reader.join().unwrap();
-        let (status, body) = second
-            .expect("first handler did not acquire capacity")
-            .expect("overload response should complete");
+        let (status, body) = second.expect("overload response should complete");
         assert_eq!(status, 503);
         assert_eq!(body, "Service Unavailable");
         release.expect("release first worker");
@@ -237,18 +247,18 @@ fn process_shutdown_terminates_in_flight_handlers() {
         let script = temp_script(
             "shutdown",
             &format!(
-                "server := http_server({port})\nserver = server.route(\"GET\", \"/ready\", func(req) {{ return http_response(200, \"ready\") }})\nserver = server.route(\"GET\", \"/hold\", func(req) {{ sleep(350) return http_response(200, \"done\") }})\nserver.listen()\n"
+                "server := http_server({port})\nserver = server.route(\"GET\", \"/hold\", func(req) {{ print(\"holding\") input(\"\") sleep(350) return http_response(200, \"done\") }})\nserver.listen()\n"
             ),
         );
-        let mut child = spawn_server(&script, interpreter, 2);
-        wait_until_ready(port, 200);
-        let pending = thread::spawn(move || request(port, "/hold"));
-        thread::sleep(Duration::from_millis(60));
+        // Signal only after the request has entered its handler, even on a busy runner.
+        let (mut child, pending, reader) = hold_request(&script, interpreter, port);
 
         let started = Instant::now();
         use rustix::process::{kill_process, Pid, Signal};
         kill_process(Pid::from_child(&child), Signal::TERM).expect("SIGTERM should be delivered");
+        child.stdin.take().unwrap().write_all(b"release\n").expect("release handler");
         let status = child.wait().expect("terminated server should be waitable");
+        reader.join().unwrap();
         assert!(status.success(), "graceful server shutdown should succeed");
         assert!(started.elapsed() < Duration::from_secs(1));
         let (pending_status, pending_body) = pending
