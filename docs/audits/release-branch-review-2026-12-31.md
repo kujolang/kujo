@@ -47,6 +47,19 @@ byte for byte. Applying that patch would undo later work beginning at
 
 ## Local verification
 
+The default Rust suite passed 3,528 tests with 14 ignored. All 150 runnable
+Kujo fixtures passed in VM, dual and interpreter modes. The separate Tiny
+Builds compiler passed its locked tests with a refreshed lockfile.
+
+**Confirm the hosted dependency status before tagging.** GitHub reported four
+moderate alerts when pushing `52dc2657`. The root and Tiny Builds lockfiles
+passed strict dependency audits. The separate Linux keyring compatibility
+fixture now resolves patched zbus, zvariant, ctutils and rustix versions.
+Its audit reports only the three documented legacy maintenance warnings.
+The hosted [alert list](https://github.com/kujolang/kujo/security/dependabot)
+requires authenticated access to confirm the affected manifests and closure.
+Check the Linux interop run and the release workflows on the selected commit.
+
 See the [pre-version evidence](../../notes/2026-12-31_08-34_kujo-release-readiness.md)
 for scope, results and platform limits.
 
