@@ -25,6 +25,21 @@ fn shared_integer_overflow_is_catchable_and_preserves_store() {
     );
 }
 
+#[test]
+fn await_all_preserves_mixed_cached_and_pending_promise_order() {
+    all_runtimes(
+        r#"
+        async func sample(value) { return value }
+        let first := sample(42)
+        let completed := await first
+        let pending := sample(19)
+        let result := await await_all([first, pending, first, pending], 1)
+        print(completed == 42 && result == [42, 19, 42, 19])
+        "#,
+        false,
+    );
+}
+
 fn all_runtimes(source: &str, restricted: bool) {
     for runtime in ["vm", "interpreter", "jit"] {
         if runtime == "jit" && !cfg!(feature = "runtime-jit") {
