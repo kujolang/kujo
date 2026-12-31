@@ -1,77 +1,63 @@
 # Kujo release branch review · 31 December 2026
 
-## What remains before the next tag
+## Release decision
 
-1. **Review the remaining December hardening tests.** Start with writes,
-   database lifecycle and fixture exits below. Recover any reproducible failures
-   individually. The larger branch still conflicts with main.
-2. **Resolve the local search edits** before cleaning the old checkout. Neither
-   committed search tip needs a merge.
-3. **Select the release scope.** SQLite reuse, workflow pins and the deferred
-   features below can ship separately. No whole branch is recommended for a bulk merge.
-4. **Qualify the chosen candidate.** Follow the [release process](../RELEASE_PROCESS.md)
-   for the version, notes, platform checks, native archives and npm artifacts.
-   The published baseline remains [v1.11.0](../RELEASE_NOTES_1_11_0.md).
+**The next version is undecided.** The published baseline remains
+[v1.11.0](../RELEASE_NOTES_1_11_0.md). No further branch merge is recommended
+for the maintenance scope. Keep the experiments below separate.
 
-## Three priority fixes integrated
+### Before a tag
 
-| Fix | Main commit | Scope |
+1. Choose a version and review the [Unreleased changes](../../CHANGELOG.md).
+   Call out stricter input limits, nonzero fixture exits and module initialization
+   semantics. Update versioned manifests, lockfiles, notes and documentation
+   together using the [release process](../RELEASE_PROCESS.md).
+2. Qualify that exact commit in CI. Confirm the minimum Rust job, feature
+   combinations and native Windows filesystem tests. Repeat release gates and
+   check the development and published version strings independently.
+3. Obtain release approval before signing or pushing a tag. Verify the native
+   archives and npm packages on Linux and macOS x64/arm64 and Windows x64,
+   including checksums, source, notices and clean installs. Record publication
+   evidence before changing the stable baseline.
+
+## Work integrated
+
+The December hardening branch at `895fbfe3` conflicted on 23 paths. The
+maintenance changes were ported by topic, retaining newer main implementations
+for launcher and benchmark input bounds, package metadata and bundled modules.
+The historical audit files and benchmark claims remain on the source branch.
+
+| Area | Commits | Outcome |
 |---|---|---|
-| File copy | `858f17ea` | Ported the open-file identity guard from `45af2f9b`. Same paths, hard links and symlink aliases fail before truncation. The separate ZIP changes remain under review. |
-| Promise aggregation | `4f992499` | Ported `a98f9145`. Mixed cached and pending results retain their input positions, including repeated promises. The separate cancellation change `f2793194` remains under review. |
-| HTTP callbacks | `2d9e593e` | Ported `94767d49` with bytecode coverage from `9353e61b`. Routed handlers stay on a private VM stack. No temporary global names are added. |
+| File copy and promises | `858f17ea`, `4f992499` | Reject same-file aliases before truncation and preserve mixed cached and pending result order. |
+| HTTP callbacks | `2d9e593e`, `2ac479ad`, `bdd68a8e` | Use a private request stack and test shutdown after request admission. |
+| Dependencies | `33a67f5b`, `20699304`, `5213d414` | Pin upstream ArcForge with the unused password store disabled. No third-party Rust source was added to the inventory. Add an exact-version MPL-2.0 exception and source notice for the existing Windows dependency `bcode_confined_fs`. |
+| Database | `7815fccd` | Recover abandoned leases, enforce deadlines, reset sessions, preserve scalar types and honor PostgreSQL trust roots. |
+| Agent Project and Doctor | `8aaefeb5`, `8040767c` | Bound prompts and metadata, isolate Workcell runs and limit npm script discovery. |
+| Fixtures and DocGen | `b885f00c`, `fbe453fd` | Verify expected exits, supervise output, stage generated files and allow resolver startup in the localhost diagnostic test. |
+| TLS and static serving | `f1434b7c` | Bound certificate and key inputs and report the bound listener. |
+| Data and archives | `f194716b` | Coordinate KV and JSONL writes, stream hashes and ZIP inputs and check archive aliases and cycles. |
+| Source editing | `b763f2ca` | Preserve source positions, line endings and previews and stage bounded file edits. |
+| Modules and concurrency | `d59663c9` | Evaluate selective imports once, refresh module snapshots, verify cached bytecode, interrupt blocked waits and preserve async write order. |
 
-### Verification on macOS x64
+**Local search review is closed.** Both committed search tips are ancestors
+of main. The three uncommitted files in the older checkout match `a6f46b94`
+byte for byte. Applying that patch would undo later work beginning at
+`ddb4df71`. The checkout and its local files were left intact.
 
-- The locked default Rust suite ran in batches across the library, binaries,
-  all 313 integration targets and doctests. Final results after the shutdown
-  test correction were 3,484 passed, 14 ignored and zero failed.
+## Local verification
 
-- Formatting, locked Cargo check and the library tests passed (1,653 passed,
-  two ignored). The six integration suites for promises, concurrency, the
-  interpreter, HTTP callbacks, request concurrency and uploads passed all 306 tests.
-- The shutdown test initially raced request admission. Commit `2ac479ad`
-  waits for the handler to signal entry before sending SIGTERM. Ten consecutive
-  reruns passed with the original one-second shutdown bound.
-- All 150 runnable fixtures passed in each of VM, dual and interpreter modes
-  with 11 configured skips per mode and no dual fallback.
-- Direct CLI checks verified identical paths, hard links, symlink aliases,
-  regular copies and permission preservation in both engines. The original
-  mixed-promise failure case passed ten times per engine.
+See the [pre-version evidence](../../notes/2026-12-31_kujo-release-readiness.md)
+for scope, results and platform limits.
 
-These results cover the local default build. The manifest has no selectable
-`runtime-jit` feature. Release binaries and other platforms still require
-their own qualification.
-## Remaining work in detail
+## Deferred by scope
 
-- **Finish triaging the December 12 hardening series.** The 24 commits at
-  `895fbfe3` change 65 files and conflict on 23. Start with the seven audit
-  reports under `docs/audits/repository-hardening-2026-12-12*` on that branch.
-  Compare tests against current main before porting each group.
-  - Check cancellation while waiting on promises and full channels (`f2793194`),
-    ZIP input and output handling (`45af2f9b`), JSONL and ordered async writes (`edf85304`), KV locking
-    (`17e7d80b`, `ed32459e`) and fixture exit validation (`bf774b03`).
-  - Check database lease cleanup and scalar handling (`81eed172`, `c243d984`)
-    before considering optional PostgreSQL reuse. Recheck module freshness and
-    single evaluation (`ed1b6519`, `df2bea93`).
-  - Review formatting, launcher input limits, Agent Project isolation, editor
-    positions, DocGen publication and TLS loading against later main changes.
-    These are candidates for regression tests, not confirmed failures across the board.
-- **Keep the benchmark changes separate.** SQLite bind and statement reuse
-  (`6e8350e1`) also conflicts only in the changelog when isolated. Require database
-  lifecycle tests and a measured benefit. The profile branch records interrupted
-  builds and an incomplete log run. Its 249-file diff is unnecessary now that the HTTP fix is on main.
-- **Refresh CI changes if included.** `d801f8ca` applies cleanly across 16 workflows
-  but leaves 18 stable Rust action references in the simulated tree. Check the
-  intended stable and Rust 1.89 jobs. The Kennel branch overlaps main's import
-  and type-checker work. Review its separate fuzz pin `4c64b915` against today's
-  smoke targets. Main still uses a floating nightly.
-- **Preserve local work.** Both committed tips of `codex/native-search` are in
-  main. The older local checkout has uncommitted edits in `src/search/{command,scan,walk}.rs`
-  (+236/−707). Compare the working diff with later search changes before resetting
-  or cleaning anything. The other two worktrees were clean and the stash was empty.
-
-## Defer unless explicitly selected
+- SQLite reuse at `6e8350e1` needs a measured benefit. The larger profiling
+  branch contains incomplete runs. Its HTTP fix was recovered separately.
+- CI changes at `d801f8ca` leave 18 stable Rust action references in the
+  simulated tree. Refresh with separate stable and minimum-version coverage.
+  The older toolchain pin at `4c64b915` predates the PDF/HTML and search
+  smoke targets. Keep current coverage and revisit the pin independently.
 
 | Work | Recommendation |
 |---|---|
@@ -83,7 +69,7 @@ their own qualification.
 | Cargo registry | `23eb4ca2` changes the identity of the vendored HTTP dependency. Verify registry availability and normalized packaging separately if publishing a crate. The [release process](../RELEASE_PROCESS.md) makes this optional for native/npm. |
 | Evidence, demos and media | Keep historical timings, proof assets, films, concept notes and Swarm Studio out of the release merge queue. Requalify any performance claims on the candidate. |
 
-## Complete inventory of tips outside main
+## Original inventory of tips outside main
 
 At the runtime baseline `2d9e593e`, excluding this report branch, 83 local
 and 84 remote refs were outside main. These represent 93 branch names, 94 distinct
@@ -176,7 +162,7 @@ owners decide on cleanup.
 | `codex/quoteflow-pool-fairness-v1.4` | L+R | `f1a45d3b` | Conflict 8 | FIFO already present, historical backport |
 | `codex/release-v1.2.1` | L | `6c9eb286` | Conflict 14 | Historical release only |
 | `codex/release-v1.7.0-evidence` | L+R | `f1a220f2` | Conflict 1 | Historical release only |
-| `codex/runtime-hardening-20261212` | L+R | `895fbfe3` | Conflict 23 | Copy and promise fixes ported, review remaining tests |
+| `codex/runtime-hardening-20261212` | L+R | `895fbfe3` | Conflict 23 | Maintenance fixes ported by topic, retain historical evidence separately |
 | `codex/rust-toolchain-action-pin-20261209` | R | `d801f8ca` | Clean 16 | Refresh pin coverage |
 | `codex/string-cache-dispatch-experiment-20261031` | L+R | `7e07db7f` | Conflict 1 | Hold for renewed JIT gates |
 | `codex/swarm-studio` | L+R | `93f5b963` | Clean 97 | Optional example only |
