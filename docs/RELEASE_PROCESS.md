@@ -1,10 +1,10 @@
 # Kujo Release Process
 
-Exact published 1.11.0 source: `82c79a67849d8b8c1ddf6998df3a64dea2c7aadc`.
+Exact published 1.12.0 source: `c664762ef0e364e5183209b72a74c165e0a252f7`.
 
-Current published stable runtime: `1.11.0` (five native platforms and npm).
+Current published stable runtime: `1.12.0` (five native platforms and npm).
 The source, signed tag, artifacts and install verification are recorded in
-`release/kujo-1.11.0-publication.json`.
+`release/kujo-1.12.0-publication.json`.
 
 This document is the canonical release and compatibility policy for Kujo.
 It defines how maintainers cut releases, what compatibility guarantees apply, and which gates must pass before a tag is created.

@@ -1,6 +1,6 @@
 # Kujo
 
-[![Version](https://img.shields.io/badge/version-1.11.0-black)](docs/RELEASE_NOTES_1_11_0.md)
+[![Version](https://img.shields.io/badge/version-1.12.0-black)](docs/RELEASE_NOTES_1_12_0.md)
 [![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![built with Rust](https://img.shields.io/badge/built%20with-Rust-white.svg)](https://www.rust-lang.org/)
 
@@ -9,16 +9,20 @@ and practical application scripting. The runtime is written in Rust. `kujo run`
 uses the bytecode VM by default; a tree-walking interpreter remains available for
 compatibility and debugging.
 
+[Kujo 1.12.0](docs/RELEASE_NOTES_1_12_0.md) adds array and dictionary
+comprehensions, offline builtin lookup with `kujo api`, and optional type
+checks with `kujo check --strict`. When upgrading a test suite, add a sibling
+`.exit` file for each fixture that intentionally exits with a nonzero status.
 
 The [standalone compiler experiment](docs/EXPERIMENTAL_AOT.md) adds
 `kujo native` only when built with `--features experimental-aot`. It targets
 bounded stdin filters and computation on Linux x86-64. See the
 [example sizes and reproduction steps](docs/AOT_PREVIEW_RESULTS.md).
 
-Native filesystem discovery is available in development builds through [`kujo find` and `std.find`](docs/find/README.md). See the
+Discover files with [`kujo find` and `std.find`](docs/find/README.md) and search text with `kujo grep`. See the
 [workspace discovery example](examples/native_find_workspace.kujo).
 
-The source candidate uses checked Rust execution plans with bytecode fallback.
+Kujo 1.12.0 uses checked Rust execution plans with bytecode fallback.
 Use `kujo run --vm` to compare ordinary bytecode. The older `--jit` and
 `--auto-jit` options remain compatible with scripts that pass those flags.
 The [native runtime studies](docs/PERFORMANCE.md) refer to earlier builds.
@@ -35,7 +39,7 @@ On macOS or Linux, the Kujo installer sets up the current runtime and the core
 Kujo toolset in user-owned directories:
 
 ```bash
-curl -fsSL https://kujolang.ai/install.sh | KUJO_RELEASE_VERSION=v1.11.0 bash
+curl -fsSL https://kujolang.ai/install.sh | KUJO_RELEASE_VERSION=v1.12.0 bash
 export PATH="$HOME/.local/bin:$PATH"
 kujo --version
 ```
@@ -221,8 +225,8 @@ See [AI runtime](docs/AI_RUNTIME.md) and the
 
 - Use `kujo run <file>` for normal work. Developers should not need `--interpreter` for ordinary modular project layouts.
 - Use `--interpreter` to isolate a compatibility or runtime-path problem.
-- This release candidate uses guarded Rust plans by default. Unsupported calls run as ordinary bytecode. Use `--vm` to bypass function plans.
-- The legacy `--jit` and `--auto-jit` flags select the same safe runtime. Native code generation and the Cargo feature `runtime-jit` are unavailable on this candidate.
+- Kujo uses guarded Rust plans by default. Unsupported calls run as ordinary bytecode. Use `--vm` to bypass function plans.
+- The legacy `--jit` and `--auto-jit` flags select the same safe runtime. Native code generation and the Cargo feature `runtime-jit` are unavailable in this release.
 - To inspect the legacy flag, use `DEBUG_JIT=1 kujo run --jit file.kujo`. The diagnostic reports checked execution and counts dispatches for up to 512 distinct bytecode function names in the main VM. These counts include ordinary bytecode calls and do not measure optimized plan hits.
 - The [source inventory](docs/generated/UNSAFE_INVENTORY.md) covers repository Rust, including vendored source. Third-party dependencies downloaded by Cargo are outside this count.
 - Use `kujo package-install --frozen` to check `kujo.toml` and `kujo.lock`
@@ -234,10 +238,10 @@ See the [VM/interpreter migration playbook](docs/VM_INTERPRETER_MIGRATION_PLAYBO
 
 ## 1.0 Release Status
 
-Release boundary: Kujo `v1.11.0` is the current stable release; explicit deferrals and compatibility guarantees are governed by `docs/V1_SCOPE.md`.
+Release boundary: Kujo `v1.12.0` is the current stable release; explicit deferrals and compatibility guarantees are governed by `docs/V1_SCOPE.md`.
 
-- Kujo 1.11.0 is released for Linux x64/arm64, macOS x64/arm64 and Windows x64; see [release notes](docs/RELEASE_NOTES_1_11_0.md).
-- The source tree is currently at `1.12.0` in `Cargo.toml`; the latest published stable release tag is `v1.11.0`.
+- Kujo 1.12.0 is released for Linux x64/arm64, macOS x64/arm64 and Windows x64; see [release notes](docs/RELEASE_NOTES_1_12_0.md).
+- The source tree is currently at `1.12.0` in `Cargo.toml`; the latest published stable release tag is `v1.12.0`.
 - The signed release, native/source archives, checksums, and all six npm packages
   passed their published-install verification matrices.
 - Prebuilt Linux x64/arm64, macOS x64/arm64, and Windows x64 binaries ship with

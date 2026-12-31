@@ -1,6 +1,6 @@
 # Experimental native owned-value lifetime mechanism
 
-This document includes historical Cranelift research. The current candidate
+This document includes historical Cranelift research. Kujo 1.12.0
 uses checked Rust plans. Native entry pointers, executable mappings and
 `runtime-jit` build instructions refer to the archived native backend.
 
@@ -410,7 +410,7 @@ the VM-lifetime validation cache with UpdateBindingPath. Dynamic indexes execute
 after the guard, preserving RHS effects and destination replacement. Captured
 named loop destinations remain VM-only until frame-cell mutation is supported.
 
-## Experimental automatic tiering (unreleased)
+## Historical automatic tiering trials
 
 The integer recursion worker accepts no owned operands. Its enclosing direct call owns the context until return. Failed descendants propagate status to that boundary. Measured or cancellable calls retain ordinary native frames.
 See the [engineering record](audits/native-runtime-performance-2026-12-18.md).

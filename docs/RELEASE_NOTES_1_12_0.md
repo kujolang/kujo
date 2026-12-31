@@ -1,7 +1,10 @@
-# Kujo 1.12.0 release candidate
+# Kujo 1.12.0
 
-Kujo 1.12.0 is being qualified. The published stable release remains
-[1.11.0](RELEASE_NOTES_1_11_0.md). The VM remains the default runtime.
+[Download Kujo 1.12.0](https://github.com/kujolang/kujo/releases/tag/v1.12.0)
+for Linux and macOS on x64 or arm64, or Windows on x64. The release includes
+checksums and a source archive. The same platforms are available through
+`npm install --global @kujolang/kujo-runtime@1.12.0`. The VM remains the default.
+See [installation and upgrades](../INSTALLATION.md) for other options.
 
 ## Language and developer tools
 

@@ -38,7 +38,7 @@ $Script:Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $Script:InstallerVersion = Get-EnvValue "KUJO_INSTALL_VERSION" "0.1.0"
 $Script:Owner = Get-EnvValue "KUJO_GITHUB_OWNER" "kujolang"
 $Script:DefaultRef = Get-EnvValue "KUJO_ECOSYSTEM_REF" "main"
-$Script:ReleaseVersion = Get-EnvValue "KUJO_RELEASE_VERSION" "v1.11.0"
+$Script:ReleaseVersion = Get-EnvValue "KUJO_RELEASE_VERSION" "v1.12.0"
 $Script:ReleaseBaseUrl = Get-EnvValue "KUJO_RELEASE_BASE_URL" ""
 $Script:SelectedRef = $Script:DefaultRef
 $Script:PrefixPath = ""
@@ -119,7 +119,7 @@ Install options:
                          Load immutable repo=ref pins before installing
   -Prefix <dir>          Install root (default: %USERPROFILE%\.kujo)
   -BinDir <dir>          User command directory (default: <Prefix>\bin)
-  -Version <tag>         Release tag for the prebuilt runtime (default: v1.11.0)
+  -Version <tag>         Release tag for the prebuilt runtime (default: v1.12.0)
   -Source                Build Kujo from source instead of a release artifact
   -WithDeps              Install optional Node dependencies for app/tool repos
   -DryRun                Print actions without downloading or writing files

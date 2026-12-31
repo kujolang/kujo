@@ -1,6 +1,11 @@
 # VM/Interpreter/Compiler Parity Matrix
 
-Last updated: 2026-11-02
+Last updated: 2026-12-31
+
+**Kujo 1.12.0** uses checked Rust execution plans with bytecode fallback.
+References to Cranelift, native JIT tiers and executable memory below record
+earlier implementations. The [current execution flags](CLI_MACHINE_READABLE_CONTRACTS.md#execution-flags-in-kujo-1120)
+retain compatibility without native compilation.
 
 This matrix is the release-facing record for VM, interpreter, and compiler
 parity. New runtime work must update the table and its named test evidence.
@@ -223,7 +228,7 @@ Each element is an integer in 0–255. Iteration retains the original byte snaps
 mutating another binding detaches its storage. Empty inputs, break/continue,
 return, body errors and generator suspension follow ordinary loop semantics.
 
-## Experimental automatic tiering (unreleased)
+## Historical automatic tiering trials
 
 Experimental `run --auto-jit` starts in the VM. It shares the explicit JIT fallback rules and does not select the interpreter. The feature probes compare checked output across runtime choices.
 See the [engineering record](audits/native-runtime-performance-2026-12-18.md).

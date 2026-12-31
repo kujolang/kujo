@@ -1,13 +1,18 @@
 # Kujo Architecture
 
-Current stable runtime: **1.11.0**, with native and npm artifacts for Linux
+Current stable runtime: **1.12.0**, with native and npm artifacts for Linux
 x64/arm64, macOS x64/arm64 and Windows x64. Wave C beta and Wave D alpha remain
 experimental; participant SDKs remain unpublished.
-See [1.11.0 release notes](RELEASE_NOTES_1_11_0.md) for runtime versus experimental ecosystem scope.
+See [1.12.0 release notes](RELEASE_NOTES_1_12_0.md) for runtime versus experimental ecosystem scope.
 
 
-Last updated: 2026-10-10
-Current stable release: `v1.11.0`
+Last updated: 2026-12-31
+
+**Kujo 1.12.0** uses checked Rust execution plans with bytecode fallback.
+References to Cranelift, native JIT tiers and executable memory below record
+earlier implementations. The [current execution flags](CLI_MACHINE_READABLE_CONTRACTS.md#execution-flags-in-kujo-1120)
+retain compatibility without native compilation.
+Current stable release: `v1.12.0`
 
 This document describes the current Kujo architecture as implemented in this repository.
 It is intentionally execution-path and release-readiness oriented.
@@ -269,7 +274,7 @@ Current runtime behavior and explicit unsupported domains include:
 
 ## 7. Release Posture
 
-Kujo `v1.11.0` is the current stable release.
+Kujo `v1.12.0` is the current stable release.
 
 - `ROADMAP.md` tracks historical v1 work and post-1.0 planning.
 - `docs/PRE_V1_MASTER_UNFINISHED_CHECKLIST.md` preserves historical pre-launch closure evidence.
@@ -328,7 +333,7 @@ loaded. Loading and copying the shared image are part of the cost of
 commands that enter the language CLI. The Find qualification records
 those costs in separate VM and interpreter workloads.
 
-## Experimental automatic tiering (unreleased)
+## Historical automatic tiering trials
 
 VM local fusion uses existing bytecode. Cranelift consumes bounded integer data-flow facts and guards a second entry for eligible loops. Closed integer recursion uses a private worker and the shared logical depth limit.
 See the [engineering record](audits/native-runtime-performance-2026-12-18.md).

@@ -6,7 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
-## [1.12.0] - Candidate
+## [1.12.0] - 2026-12-31
 
 - Update the VS Code extension to minimatch 11.0.31 and the nonrecursive glob matcher 1.1.14.
 

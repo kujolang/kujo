@@ -1,16 +1,16 @@
 # Kujo Roadmap
 
-Exact published 1.11.0 source: `82c79a67849d8b8c1ddf6998df3a64dea2c7aadc`.
+Exact published 1.12.0 source: `c664762ef0e364e5183209b72a74c165e0a252f7`.
 
 Updated: 2026-12-31
-Stable release: [v1.11.0](https://github.com/kujolang/kujo/releases/tag/v1.11.0)
+Stable release: [v1.12.0](https://github.com/kujolang/kujo/releases/tag/v1.12.0)
 
 > Current crate version: `1.12.0` in [Cargo.toml](Cargo.toml)
 
-Kujo **1.11.0 is released** for Linux x64/arm64, macOS x64/arm64 and Windows x64,
+Kujo **1.12.0 is released** for Linux x64/arm64, macOS x64/arm64 and Windows x64,
 with matching lifecycle-script-free npm packages. See the
-[1.11.0 release notes](docs/RELEASE_NOTES_1_11_0.md) and
-[publication record](release/kujo-1.11.0-publication.json) for exact source and
+[1.12.0 release notes](docs/RELEASE_NOTES_1_12_0.md) and
+[publication record](release/kujo-1.12.0-publication.json) for exact source and
 artifact verification. Wave C beta and Wave D alpha remain experimental;
 participant SDK packages remain unpublished. Human adopter usability remains
 post-release validation.
@@ -58,7 +58,7 @@ selection remains a trial while any mandatory gate is open.
 - The language, CLI, LSP, capability model, AI runtime primitives, and supported
   machine-readable contracts are stable within the v1 compatibility policy.
 - Linux x64/arm64, macOS x64/arm64, and Windows x64 release binaries ship with
-  SHA-256 checksums. The public npm 1.11.0 runtime package covers the same targets
+  SHA-256 checksums. The public npm 1.12.0 runtime package covers the same targets
   with trusted-publisher provenance.
 - The official Kennel registry is live at
   [kennel.kujolang.ai](https://kennel.kujolang.ai/). Kennel 1.1.0 manages project
@@ -84,7 +84,7 @@ Automatic JIT selection has its own evaluation below.
 
 The [pinned HTTP pong experiment](https://github.com/kujolang/kujo/tree/2c744b8b080007c05d5110090cd67505f7b97e37/benchmarks/http-pong)
 demonstrates direct machine-code and ELF generation for a restricted subset.
-Kujo 1.11.0 does not ship this compiler. Preserve the benchmark branch and
+Kujo 1.12.0 does not ship this compiler. Preserve the benchmark branch and
 develop the feature from reviewed changes on new branches based on `main`.
 
 Follow the [phased implementation checklist](docs/NATIVE_COMPILATION_CHECKLIST.md).

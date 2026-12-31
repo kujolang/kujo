@@ -2,9 +2,8 @@
 
 ## Release decision
 
-The selected candidate is [1.12.0](../RELEASE_NOTES_1_12_0.md). The published baseline remains
-[v1.11.0](../RELEASE_NOTES_1_11_0.md). No further branch merge is recommended
-for the maintenance scope. Keep the experiments below separate.
+[Kujo 1.12.0](../RELEASE_NOTES_1_12_0.md) is published. No further branch
+merge is needed for this release. Keep the experiments below separate.
 
 ### Qualification
 
@@ -21,12 +20,18 @@ passed all 150 runnable fixtures. The first [artifact rehearsal](https://github.
 stopped on a database pool timing assertion. The revised test retains both
 leases until all workers finish and checks ten timeouts.
 
-### Before a tag
+### Publication
 
-1. Confirm a green release gate and five-platform rehearsal on the final
-   commit. Check the source bundle, notices, checksums and npm packages.
-2. Obtain release approval before signing or pushing a tag. After publication,
-   verify clean installs and record evidence before changing the stable baseline.
+The [final rehearsal](https://github.com/kujolang/kujo/actions/runs/53007350925)
+passed on `c664762e`. After approval, the signed tag
+[v1.12.0](https://github.com/kujolang/kujo/releases/tag/v1.12.0) shipped
+all five native archives, the source archive, checksums and notices. The
+[publishing workflow](https://github.com/kujolang/kujo/actions/runs/53035654550)
+finished after npm processed the Linux x64 package. All six npm packages
+matched the reviewed build artifacts. Clean native installs, upgrades from
+1.11.0 and clean npm installs passed on all five targets. The
+[publication record](../../release/kujo-1.12.0-publication.json) includes
+the workflow IDs, artifact hashes and npm attestations.
 
 ## Work integrated
 

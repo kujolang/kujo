@@ -1,6 +1,6 @@
 # Install Kujo
 
-Kujo 1.11.0 is the current stable native release. Choose the install that matches what
+Kujo 1.12.0 is the current stable native release. Choose the install that matches what
 you need.
 
 ## Kujo and the core toolset
@@ -9,12 +9,12 @@ On macOS or Linux, this installs the current Kujo runtime, Kennel, and the core
 Kujo tools without `sudo`:
 
 ```bash
-curl -fsSL https://kujolang.ai/install.sh | KUJO_RELEASE_VERSION=v1.11.0 bash
+curl -fsSL https://kujolang.ai/install.sh | KUJO_RELEASE_VERSION=v1.12.0 bash
 export PATH="$HOME/.local/bin:$PATH"
 kujo --version
 ```
 
-The version override pins the runtime to 1.11.0. Use a reviewed release
+The version override pins the runtime to 1.12.0. Use a reviewed release
 manifest to pin the separate ecosystem source snapshots.
 
 The installer downloads a prebuilt Kujo release, verifies its SHA-256 checksum,
@@ -26,7 +26,7 @@ Inspect the available profiles before installing more:
 ```bash
 curl -fsSL https://kujolang.ai/install.sh -o install.sh
 bash install.sh --list
-KUJO_RELEASE_VERSION=v1.11.0 bash install.sh --group ai
+KUJO_RELEASE_VERSION=v1.12.0 bash install.sh --group ai
 ```
 
 `--all` installs every profile. `--source` builds Kujo from source instead of
@@ -36,7 +36,7 @@ for profile contents and pinned multi-repository installs.
 ## Windows (PowerShell)
 
 On Windows x64, use the native PowerShell installer. It verifies the SHA-256
-checksum of `kujo-v1.11.0-windows-x64.zip`, publishes `kujo.exe` atomically,
+checksum of `kujo-v1.12.0-windows-x64.zip`, publishes `kujo.exe` atomically,
 checks required prerequisites before modifying an existing installation, and
 updates the User `PATH` idempotently (no administrator privileges needed).
 
@@ -74,13 +74,13 @@ shims). `-NoModifyPath` (or `$env:KUJO_NO_MODIFY_PATH="1"`) leaves the User
 default the installer uses `%USERPROFILE%\.kujo` as the root and
 `%USERPROFILE%\.kujo\bin` as the command directory. Installing `kujo.exe` there
 is recognized as a standalone install by `kujo upgrade`. Use
-`$env:KUJO_RELEASE_VERSION="v1.11.0"` or `-Version v1.11.0` to pin the runtime
+`$env:KUJO_RELEASE_VERSION="v1.12.0"` or `-Version v1.12.0` to pin the runtime
 release, and `-DryRun` to preview actions without downloading or writing files.
 
 Verify a manual Windows x64 `.zip` download with PowerShell:
 
 ```powershell
-$KujoVersion = "v1.11.0"
+$KujoVersion = "v1.12.0"
 $Archive = "kujo-$KujoVersion-windows-x64.zip"
 $BaseUrl = "https://github.com/kujolang/kujo/releases/download/$KujoVersion"
 Invoke-WebRequest "$BaseUrl/$Archive" -OutFile $Archive
@@ -98,15 +98,15 @@ unsupported architectures, use `-Source` to build from source.
 ## Runtime only
 
 Download the checksum file and matching archive from the
-[v1.11.0 GitHub release](https://github.com/kujolang/kujo/releases/tag/v1.11.0).
+[v1.12.0 GitHub release](https://github.com/kujolang/kujo/releases/tag/v1.12.0).
 Release assets use these names:
 
 ```text
-kujo-v1.11.0-linux-x64.tar.gz
-kujo-v1.11.0-linux-arm64.tar.gz
-kujo-v1.11.0-macos-x64.tar.gz
-kujo-v1.11.0-macos-arm64.tar.gz
-kujo-v1.11.0-windows-x64.zip
+kujo-v1.12.0-linux-x64.tar.gz
+kujo-v1.12.0-linux-arm64.tar.gz
+kujo-v1.12.0-macos-x64.tar.gz
+kujo-v1.12.0-macos-arm64.tar.gz
+kujo-v1.12.0-windows-x64.zip
 ```
 
 Each archive has a matching `.sha256` file, and `checksums.txt` lists them all.
@@ -114,12 +114,12 @@ Verify the published checksums and release provenance. The annotated release tag
 identifies source; it is not a signed assertion over archive digests.
 Read [release binaries](docs/RELEASE_BINARIES.md) for manual verification steps.
 
-The lifecycle-script-free npm channel publishes Kujo **1.11.0** for Linux x64
+The lifecycle-script-free npm channel publishes Kujo **1.12.0** for Linux x64
 and arm64, macOS x64 and arm64, and Windows x64. Node.js 18 or newer can install
 the current runtime package:
 
 ```bash
-npm install --global @kujolang/kujo-runtime@1.11.0
+npm install --global @kujolang/kujo-runtime@1.12.0
 kujo --version
 ```
 
@@ -219,14 +219,14 @@ kujo upgrade --check
 kujo upgrade
 ```
 
-Select an exact version with `kujo upgrade 1.11.0`. Downgrades require
+Select an exact version with `kujo upgrade 1.12.0`. Downgrades require
 `--allow-downgrade`. The command verifies the release checksum and keeps a backup
 of the previous executable.
 
 Use the original manager for managed installs:
 
 ```bash
-npm install --global @kujolang/kujo-runtime@1.11.0
+npm install --global @kujolang/kujo-runtime@1.12.0
 cargo install --path . --locked --force
 ```
 

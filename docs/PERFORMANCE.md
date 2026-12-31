@@ -37,7 +37,7 @@ startup and file I/O when comparing end-to-end CLI performance.
 ## Historical native runtime trials
 
 These studies describe pinned development builds. Reproduce native runs
-at the recorded revisions. The candidate builds a single `kujo` executable
+at the recorded revisions. Kujo 1.12.0 builds a single `kujo` executable
 with checked plans and bytecode fallback.
 
 [Phases XIII–XVII](audits/native-runtime-13-17/README.md) document the ARM64 array path, checked arithmetic blocks, five-host trial, standalone integer experiment and [dashboard](audits/native-runtime-13-17/comparison.html). Automatic execution remains opt-in.
@@ -119,7 +119,7 @@ flags, script arguments, runtime measurements, interpreter fallback,
 process-lifetime controls, or scheduler deadlines.
 
 The legacy `--jit` and `--auto-jit` flags select the default checked backend.
-The candidate has no `runtime-jit` or `native-default` feature.
+Kujo 1.12.0 has no `runtime-jit` or `native-default` feature.
 
 The default feature set includes
 `runtime-network`; add that feature explicitly to a reduced build that needs

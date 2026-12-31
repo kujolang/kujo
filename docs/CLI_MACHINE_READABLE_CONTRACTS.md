@@ -408,7 +408,7 @@ local version is preserved when resolving latest, even with downgrade opt-in.
 Explicit older targets require `--allow-downgrade` only when installing.
 See [runtime upgrade](RUNTIME_UPGRADE.md) for integrity and recovery limits.
 
-## Installed-tool import isolation (unreleased)
+## Installed-tool import isolation
 
 `kujo run --isolated-imports FILE -- ARGS...` disables implicit `.`/`./modules` roots and automatic Kennel lockfile discovery. Imports use entry-file roots and explicit `KUJO_MODULE_PATH` roots; filesystem operations still use the caller's current directory. The mode propagates to child Kujo processes through `KUJO_ISOLATED_IMPORTS=1`. Isolated mode passes exact script arguments through a JSON array in `KUJO_SCRIPT_ARGS_JSON`, including empty argv and empty arguments. Non-isolated runs ignore this JSON override. This does not restrict program permissions and is not a sandbox. Default runs retain existing import lookup behavior.
 
@@ -471,14 +471,16 @@ stderr for recoverable traversal faults. See the
 [Native Find wire contract](find/README.md#compatibility-with-fd-1052) for
 field shapes, raw-path encodings and exit statuses.
 
-## Experimental automatic tiering (unreleased)
+## Execution flags in Kujo 1.12.0
 
-The experimental boolean `run --auto-jit` conflicts with `--jit` and `--interpreter` (usage exit 2). With DISABLE_JIT set or without runtime-jit it stays on the VM. Existing diagnostic JSON, measurement schema and exit codes are unchanged.
+`kujo run` uses checked Rust execution plans with bytecode fallback. The
+compatibility flags `--jit` and `--auto-jit` use that same runtime without
+native compilation. Use `--vm` for ordinary bytecode or `--interpreter` for
+the tree-walking interpreter. Combining `--vm` or `--auto-jit` with any other selector above is a
+usage error (exit 2). The JSON output and diagnostic channels are unchanged.
 
-The development flag `run --vm` conflicts with `--auto-jit`, `--jit` and
-`--interpreter` (usage exit 2). A `native-default` build selects automatic
-tiering for unflagged trusted runs without measurements or DEBUG_VM.
-DISABLE_JIT disables automatic compilation. No output fields change.
+### Historical engineering trials
+
 See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
 
 Phase VI changes when the CLI creates a worker pool. The check payload,
