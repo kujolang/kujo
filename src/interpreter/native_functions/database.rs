@@ -1594,49 +1594,51 @@ mod tests {
 
     #[test]
     fn pool_capacity_reservation_is_atomic_and_acquisition_is_bounded() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Barrier;
-        use std::time::Duration;
 
-        let db_path = tmp_db_path("sqlite_pool_race.db");
+        let dir = tempfile::tempdir().expect("temporary database directory");
+        let db_path = dir.path().join("sqlite_pool_race.db");
         let mut config = HashMap::new();
         config.insert("min_connections".to_string(), Value::Int(0));
         config.insert("max_connections".to_string(), Value::Int(2));
-        config.insert("acquisition_timeout_ms".to_string(), Value::Int(100));
+        config.insert("acquisition_timeout_ms".to_string(), Value::Int(1_000));
         let pool = Arc::new(
-            ConnectionPool::new("sqlite".to_string(), db_path.clone(), config)
-                .expect("bounded pool"),
+            ConnectionPool::new(
+                "sqlite".to_string(),
+                db_path.to_string_lossy().into_owned(),
+                config,
+            )
+            .expect("bounded pool"),
         );
         let barrier = Arc::new(Barrier::new(13));
-        let successes = Arc::new(AtomicUsize::new(0));
-        let peak_total = Arc::new(AtomicUsize::new(0));
         let mut threads = Vec::new();
         for _ in 0..12 {
             let pool = Arc::clone(&pool);
             let barrier = Arc::clone(&barrier);
-            let successes = Arc::clone(&successes);
-            let peak_total = Arc::clone(&peak_total);
             threads.push(std::thread::spawn(move || {
                 barrier.wait();
-                if let Ok(connection) = pool.acquire() {
-                    successes.fetch_add(1, Ordering::AcqRel);
-                    peak_total.fetch_max(pool.stats()["total"], Ordering::AcqRel);
-                    std::thread::sleep(Duration::from_millis(150));
-                    pool.release(connection).expect("single valid release");
-                }
+                pool.acquire()
             }));
         }
         barrier.wait();
+        // Hold every lease until all contenders finish, regardless of scheduling order.
+        let mut connections = Vec::new();
         for thread in threads {
-            thread.join().expect("acquisition worker");
+            match thread.join().expect("acquisition worker") {
+                Ok(connection) => connections.push(connection),
+                Err(message) => assert_eq!(message, "database pool acquisition deadline exceeded"),
+            }
         }
         let stats = pool.stats();
-        assert_eq!(successes.load(Ordering::Acquire), 2);
-        assert!(peak_total.load(Ordering::Acquire) <= 2);
+        assert_eq!(connections.len(), 2);
         assert_eq!(stats["total"], 2);
+        assert_eq!(stats["in_use"], 2);
+        assert_eq!(stats["connection_errors"], 0);
         assert_eq!(stats["acquire_timeouts"], 10);
+        for connection in connections {
+            pool.release(connection).expect("single valid release");
+        }
         pool.close();
-        let _ = std::fs::remove_file(db_path);
     }
 
     #[test]

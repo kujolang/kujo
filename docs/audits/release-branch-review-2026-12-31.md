@@ -6,18 +6,27 @@ The selected candidate is [1.12.0](../RELEASE_NOTES_1_12_0.md). The published ba
 [v1.11.0](../RELEASE_NOTES_1_11_0.md). No further branch merge is recommended
 for the maintenance scope. Keep the experiments below separate.
 
+### Qualification
+
+GitHub reported **zero open Dependabot alerts** after the direct extension
+update in `6837df1e`. All four alerts cleared without merging a bot PR.
+The clean extension install, checks and npm audit passed. The candidate notes
+were reviewed against the changelog.
+
+The [main gate](https://github.com/kujolang/kujo/actions/runs/52990822048)
+passed on `df25df82`, including minimum Rust and feature combinations.
+Windows filesystem checks passed. The local macOS x64 archive and offline npm
+installation reported 1.12.0 and matched byte for byte. Each runtime mode
+passed all 150 runnable fixtures. The first [artifact rehearsal](https://github.com/kujolang/kujo/actions/runs/52997354902)
+stopped on a database pool timing assertion. The revised test retains both
+leases until all workers finish and checks ten timeouts.
+
 ### Before a tag
 
-1. Confirm GitHub has closed the four extension alerts listed below.
-   Check the [candidate notes](../RELEASE_NOTES_1_12_0.md) against the
-   [changelog](../../CHANGELOG.md) before approving the release.
-2. Qualify the candidate commit in CI. Confirm the minimum Rust job, feature
-   combinations and native Windows filesystem tests. Repeat release gates and
-   check the development and published version strings independently.
-3. Obtain release approval before signing or pushing a tag. Verify the native
-   archives and npm packages on Linux and macOS x64/arm64 and Windows x64,
-   including checksums, source, notices and clean installs. Record publication
-   evidence before changing the stable baseline.
+1. Confirm a green release gate and five-platform rehearsal on the final
+   commit. Check the source bundle, notices, checksums and npm packages.
+2. Obtain release approval before signing or pushing a tag. After publication,
+   verify clean installs and record evidence before changing the stable baseline.
 
 ## Work integrated
 
