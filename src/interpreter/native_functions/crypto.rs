@@ -1483,8 +1483,13 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
 
             if let Some(Value::Str(path)) = arg_values.first() {
-                match std::fs::read(path.as_ref()) {
-                    Ok(contents) => Value::Str(Arc::new(md5_hex(&contents))),
+                let hash = File::open(path.as_ref()).and_then(|mut file| {
+                    let mut hasher = Md5::new();
+                    std::io::copy(&mut file, &mut hasher)?;
+                    Ok(format!("{:x}", hasher.finalize()))
+                });
+                match hash {
+                    Ok(digest) => Value::Str(Arc::new(digest)),
                     Err(e) => {
                         error_object(format!("Failed to read file '{}': {}", path.as_ref(), e))
                     }
