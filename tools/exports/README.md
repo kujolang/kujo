@@ -1079,6 +1079,24 @@ Zero leaves the allocation with the producer.
 The swatch example exercises borrowed, transferred, empty, malformed,
 and non-UTF-8 results and validates the existing five-field dispatch.
 
+To forward a plugin-owned label without reading it, opt in with
+`[pointer_offset, transfer_flag_offset, batch_token]`. The last item
+must select a registered batch callback of the same owner. Output ranges
+cannot include the pointer. Normal pool and transfer rules still apply.
+For a successful callback with a non-pool address and a zero transfer
+flag, the third result is an opaque single-element array. Supply this
+array unchanged as the batch label. The host passes the original pointer
+to that callback without inspecting or freeing the plugin's storage.
+
+The plugin must keep storage valid through the last callback. Frame
+storage and pool interiors are rejected. The receipt works only in
+its originating registry for the designated owner and batch. Comparing,
+serializing or rebuilding its bytes cannot establish identity. The host
+keeps weak references, sweeps expired entries on insertion in batches
+and rejects further borrows at 65,536 live entries per registry. Forgetting
+or retiring the owner removes its receipts. No registry lock spans a
+plugin call. See the pigment catalog in `counter.kujo` and `test`.
+
 ### Observing a writable buffer
 
 An `editbuf` input ends the old pointer's lifetime. That is unsafe for a

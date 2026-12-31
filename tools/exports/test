@@ -708,6 +708,64 @@ static void check_swatch(void){
     assert(!last_swatch && !swatch_render(&workshop,0));
     assert(last_swatch && !swatch_tag((const void*)last_swatch));
 }
+struct pigment_ops {
+    int (*pick)(void *,void *);
+    int (*mix)(void *,int,const char *,int,void **);
+    int (*other)(void *,int,const char *,int,void **);
+};
+extern int pigment_catalog(void *,const struct pigment_ops *);
+extern int pigment_pick(void *,int);
+extern int pigment_mix(void *,int);
+extern int pigment_end(void *);
+extern int pigment_expire(void *);
+extern int pigment_refresh(void *,const struct pigment_ops *);
+static int supplier, picks, mixtures;
+static const char pigment_name[]={'b',(char)255,'u','e',0};
+static int pick_pigment(void *owner,void *packet){
+    unsigned char *p=packet;
+    int mode=p[12];
+    assert(owner==&supplier && mode<4 && swatch_tag(NULL)==0);
+    const char *label=mode==2 ? (const char *)p+14 : pigment_name;
+    int32_t transfer=mode==1;
+    memcpy(p,&label,sizeof label);
+    memcpy(p+8,&transfer,sizeof transfer);
+    p[13]=47;
+    ++picks;
+    return 0;
+}
+static int mix_pigment(void *owner,int code,const char *label,int n,void **values){
+    assert(owner==&supplier && code==67 && !n && !values);
+    assert(label==pigment_name && palette_size(NULL)==-2);
+    ++mixtures;
+    return 29;
+}
+static int other_mixer(void *owner,int code,const char *label,int n,void **values){
+    (void)owner; (void)code; (void)label; (void)n; (void)values;
+    assert(0 && "receipt reached an unrelated mixer");
+    return 99;
+}
+static void check_pigment_label(void){
+    struct pigment_ops ops={pick_pigment,mix_pigment,other_mixer};
+    assert(!pigment_catalog(&supplier,&ops));
+    assert(!pigment_pick(&supplier,0));
+    assert(pigment_mix(&supplier,0)==29);
+    assert(pigment_mix(&supplier,1)==-1); /* forged receipt */
+    assert(pigment_mix(&supplier,2)==-1); /* different batch */
+    assert(pigment_mix(&ink,0)==-1);
+    assert(!pigment_pick(&supplier,1)); /* foreign transfer */
+    assert(!pigment_pick(&supplier,2)); /* address inside frame */
+    assert(!pigment_pick(&supplier,3)); /* legacy capture */
+    assert(pigment_pick(&supplier,4)==-1); /* pointer output overlap */
+    assert(pigment_mix(&supplier,0)==29);
+    assert(picks==4 && mixtures==2 && !paint_total());
+    assert(!pigment_expire(&supplier));
+    assert(!pigment_refresh(&supplier,&ops));
+    assert(pigment_mix(&supplier,0)==-1); /* old receipt */
+    assert(!pigment_pick(&supplier,0));
+    assert(pigment_mix(&supplier,0)==29);
+    assert(picks==5 && mixtures==3);
+    assert(!pigment_end(&supplier));
+}
 struct palette_methods {
     int (*child)(void *,void **);
     int (*batch)(void *,int,const char *,int,void **);
@@ -1009,6 +1067,7 @@ int main(void) {
     assert(palette_title()==palette_label && !strcmp(palette_label,"Artist palette 1.2"));
     check_brush();
     check_swatch();
+    check_pigment_label();
     check_retained_bytes();
     {
         extern int pigment_store(void),pigment_drop(void);

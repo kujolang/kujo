@@ -706,13 +706,13 @@ macro_rules! export_state {
                     inputs.push("Value::Int(a0 as usize as i64)".into());
                     outputs.push(arg.clone());
                     layout.push('f');
-                    store += "if values[0]==1 {VISITORS.with(|m|m.borrow_mut().retain(|_,v|v.0!=a0 as usize as i64));clear_buffers(a0 as usize as i64,true);}";
+                    store += "if values[0]==1 {forget_visitors(a0 as usize as i64);clear_buffers(a0 as usize as i64,true);}";
                     "*mut std::ffi::c_void"
                 }
                 "forget" => {
                     assert_eq!(i, 0);
                     inputs.push("Value::Int(a0 as usize as i64)".into());
-                    store+="if code==0 {VISITORS.with(|m|m.borrow_mut().retain(|_,v|v.0!=a0 as usize as i64));clear_buffers(a0 as usize as i64,true);}";
+                    store+="if code==0 {forget_visitors(a0 as usize as i64);clear_buffers(a0 as usize as i64,true);}";
                     "*mut std::ffi::c_void"
                 }
                 s if s.starts_with("lease64:") || s.starts_with("copy64:") => {

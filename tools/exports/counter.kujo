@@ -744,6 +744,45 @@ export func swatch_title_resume(state,key,result) {
     return [state,0]
 }
 
+// A pigment supplier lends a catalog label to its own mixer. The VM
+// retains the opaque receipt across calls without reading the label.
+// @abi pigment_catalog -1 handle callbacks:frame@0,batch@1,batch@2
+export func pigment_catalog(state,owner,ops) {
+    return [[state,ops,null],0]
+}
+// @abi pigment_pick -1 dispatch_status handle i32
+export func pigment_pick(state,owner,mode) {
+    let packet:=bytes([0,0,0,0,0,0,0,0,0,0,0,0,mode,0,0,0])
+    mut capture:=[0,8,state[1][2]]
+    if mode==3 { capture=[0,8] }
+    if mode==4 { return [state,[state[1][1],94,[owner,owner,packet,[],[[0,0]],capture]]] }
+    return [state,[state[1][1],mode+90,[owner,owner,packet,[],[[13,13]],capture]]]
+}
+export func pigment_pick_resume(state,key,result) {
+    if len(result)!=3 || result[0]!=0 || result[1]!=bytes([0,0,0,0,0,0,0,0,0,0,0,0,0,47,0,0]) { return [state,-2] }
+    if key!=90 {
+        if result[2]!=false { return [state,-3] }
+        return [state,0]
+    }
+    if result[2]!=[bytes([])] { return [state,-4] }
+    return [[state[0],state[1],result[2]],0]
+}
+// @abi pigment_mix -1 dispatch_status handle i32
+export func pigment_mix(state,owner,mode) {
+    mut label:=state[2]
+    mut batch:=state[1][2]
+    if mode==1 { label=[bytes([])] }
+    if mode==2 { batch=state[1][3] }
+    return [state,[batch,owner,[owner,owner,67,label,[]]]]
+}
+export func pigment_mix_resume(state,owner,status) { return [state,status] }
+// @abi pigment_end -1 forget
+export func pigment_end(state,owner) { return [state[0],0] }
+// @abi pigment_expire -1 forget
+export func pigment_expire(state,owner) { return [state,0] }
+// @abi pigment_refresh -1 handle callbacks:frame@0,batch@1,batch@2
+export func pigment_refresh(state,owner,ops) { return [[state[0],ops,state[2]],0] }
+
 // @abi palette_tools -1 handle callbacks:child@0,batch@1,field@2,number@3,vector_i64@4
 export func palette_tools(state,owner,ops) { return [[state,ops,0],0] }
 

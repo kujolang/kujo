@@ -1744,9 +1744,56 @@ impl Drop for ActiveFrame {
         ACTIVE_FRAMES.with(|stack| { stack.borrow_mut().pop(); });
     }
 }
+// The plugin owns the address. Only the original VM value and its clones
+// can carry the borrow. Recreating the bytes does not recreate identity.
+struct FrameBorrow {
+    witness: std::sync::Weak<Vec<u8>>,
+    owner: i64,
+    batch: i64,
+    address: usize,
+}
+export_state! {
+    static FRAME_BORROWS: RefCell<std::collections::BTreeMap<usize,FrameBorrow>> =
+        const {RefCell::new(std::collections::BTreeMap::new())};
+}
+fn forget_visitors(owner: i64) {
+    VISITORS.with(|m| m.borrow_mut().retain(|_, (key, _)| *key != owner));
+    FRAME_BORROWS.with(|m| m.borrow_mut().retain(|_, item| item.owner != owner));
+}
+fn batch_registered(owner: i64, batch: i64) -> bool {
+    VISITORS.with(|cell| matches!(cell.borrow().get(&batch),
+        Some((key, Registered::Batch(_))) if *key == owner))
+}
+fn frame_borrow(owner: i64, batch: i64, address: usize) -> Option<Value> {
+    if !batch_registered(owner, batch) { return None; }
+    FRAME_BORROWS.with(|cell| {
+        let mut map = cell.borrow_mut();
+        if map.len() >= 65536 || map.len() % 256 == 255 {
+            map.retain(|_, item| item.witness.strong_count() != 0);
+        }
+        if map.len() >= 65536 { return None; }
+        let key = Arc::new(Vec::new());
+        map.insert(Arc::as_ptr(&key) as usize, FrameBorrow {
+            witness: Arc::downgrade(&key), owner, batch, address,
+        });
+        Some(Value::Array(vec![Value::Bytes(key)].into()))
+    })
+}
+fn frame_address(owner: i64, batch: i64, key: &Arc<Vec<u8>>) -> Option<*const i8> {
+    FRAME_BORROWS.with(|cell| {
+        let map = cell.borrow();
+        let item = map.get(&(Arc::as_ptr(key) as usize))?;
+        if item.owner != owner || item.batch != batch ||
+            !Arc::ptr_eq(key, &item.witness.upgrade()?) { return None; }
+        Some(item.address as *const i8)
+    })
+}
 fn frame_range(pair: &Value, size: usize) -> Option<(usize,usize)> {
     let Value::Array(pair) = pair else { return None };
-    let [Value::Int(a),Value::Int(b)] = pair.as_slice() else { return None };
+    frame_offsets(pair.as_slice(),size)
+}
+fn frame_offsets(pair: &[Value], size: usize) -> Option<(usize,usize)> {
+    let [Value::Int(a),Value::Int(b)] = pair else { return None };
     let a = usize::try_from(*a).ok()?;
     let b = usize::try_from(*b).ok()?;
     (a < size && b < size).then_some((a,b))
@@ -1782,8 +1829,16 @@ fn dispatch_frame(callback: Frame, owner: i64, ctx: i64, items: &[Value]) -> Opt
     }
     let capture = match extra {
         [] => None,
-        [pair] => {
-            let (slot, flag) = frame_range(pair, n)?;
+        [Value::Array(pair)] => {
+            let (offsets, batch) = match pair.as_slice() {
+                [_,_,Value::Int(id)] if batch_registered(owner,*id) => (&pair[..2],Some(*id)),
+                [_,_] => (pair.as_slice(),None),
+                _ => return None,
+            };
+            let (slot, flag) = frame_offsets(offsets, n)?;
+            if batch.is_some() && spans.iter().any(|&(start,len)| start < slot + width && slot < start + len) {
+                return None;
+            }
             if slot % width != 0 || flag % 4 != 0 || slot + width > n || flag + 4 > n
                 || (slot < flag + 4 && flag < slot + width)
                 || fields.iter().any(|&p| {
@@ -1793,7 +1848,7 @@ fn dispatch_frame(callback: Frame, owner: i64, ctx: i64, items: &[Value]) -> Opt
             {
                 return None;
             }
-            Some((slot, flag))
+            Some((slot, flag, batch))
         }
         _ => return None,
     };
@@ -1806,7 +1861,7 @@ fn dispatch_frame(callback: Frame, owner: i64, ctx: i64, items: &[Value]) -> Opt
         unsafe { std::ptr::copy_nonoverlapping(base.add(start),result.as_mut_ptr().add(start),len) };
     }
     let mut reply = vec![Value::Int(i64::from(code)), Value::Bytes(result.into())];
-    if let Some((slot, flag)) = capture {
+    if let Some((slot, flag, batch)) = capture {
         // Both fields are aligned and within the initialized frame. Treat
         // the address as an opaque pool key, never as a readable pointer.
         let address = unsafe { base.add(slot).cast::<usize>().read() };
@@ -1815,6 +1870,11 @@ fn dispatch_frame(callback: Frame, owner: i64, ctx: i64, items: &[Value]) -> Opt
             Value::Null
         } else {
             let mut pool = OWNED.lock().ok()?;
+            let foreign = batch.is_some() && !transfer && code == 0
+                && !pool.blocks.contains_key(&address)
+                && address.wrapping_sub(base as usize) >= words.len() * 8
+                && !pool.blocks.range(..=address).next_back()
+                    .is_some_and(|(start,data)| address - *start < data.len() * 8);
             let value = pool.blocks.get(&address).and_then(|data| {
                 // Blocks contain initialized words and remain locked while copied.
                 let bytes = unsafe {
@@ -1824,7 +1884,12 @@ fn dispatch_frame(callback: Frame, owner: i64, ctx: i64, items: &[Value]) -> Opt
                 Some(Value::Bytes(bytes[..end].to_vec().into()))
             });
             if transfer { pool.remove(&address); }
-            value.unwrap_or(Value::Bool(false))
+            drop(pool);
+            if foreign {
+                frame_borrow(owner,batch?,address).unwrap_or(Value::Bool(false))
+            } else {
+                value.unwrap_or(Value::Bool(false))
+            }
         };
         reply.push(text);
     }
@@ -1838,7 +1903,7 @@ fn object_handles(handles: &[Value]) -> Option<Vec<NativeObject>> {
 }
 // Object methods are invoked without retaining a borrow of the registry.
 // The native plugin owns each object and all of its backing storage.
-fn object_method(callback: Registered, items: &[Value]) -> Option<Value> {
+fn object_method(owner: i64, token: i64, callback: Registered, items: &[Value]) -> Option<Value> {
     let [Value::Int(address), args @ ..] = items else { return None };
     let object = *address as usize as NativeObject;
     let (rc, value) = match (callback, args) {
@@ -1877,6 +1942,10 @@ fn object_method(callback: Registered, items: &[Value]) -> Option<Value> {
                 Value::Str(s) => {
                     temporary = std::ffi::CString::new(s.as_bytes()).ok()?;
                     temporary.as_ptr().cast()
+                }
+                Value::Array(parts) if parts.len()==1 => {
+                    let Value::Bytes(key) = &parts[0] else { return None };
+                    frame_address(owner, token, key)?
                 }
                 Value::Array(parts) => {
                     let [data @ Value::Bytes(bytes), owner, index] = parts.as_slice() else { return None };
@@ -1967,7 +2036,7 @@ fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>
         if let Some((key, method @ (Registered::Child(_) | Registered::Number(_)
             | Registered::Field(_) | Registered::VectorI64(_) | Registered::Batch(_)))) = cb {
             if key != *owner { return None; }
-            return Some(Some(object_method(method,args)?));
+            return Some(Some(object_method(*owner,*token,method,args)?));
         }
     }
     if let Value::Int(token) = id {
@@ -2156,7 +2225,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
     // native call that could carry it as a forget argument. Do not clear
     // unrelated workspace, leases, or buffers when retiring visitors.
     if matches!(action, Value::Str(name) if name.as_ref() == "retire") && items.is_empty() {
-        VISITORS.with(|m| m.borrow_mut().retain(|_, (owner, _)| *owner != ctx));
+        forget_visitors(ctx);
         return Some(None);
     }
     if matches!(action, Value::Str(name) if name.as_ref() == "unlease") {
