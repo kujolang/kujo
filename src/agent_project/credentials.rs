@@ -437,31 +437,43 @@ fn project_directory(root: &Path) -> Result<Dir, AgentError> {
 }
 
 fn lock_project_credentials(root: &Dir) -> Result<std::fs::File, AgentError> {
+    lock_project_state(root, "credential.lock", "credential")
+}
+
+pub(super) fn lock_workcell_run(root: &Path) -> Result<std::fs::File, AgentError> {
+    lock_project_state(&project_directory(root)?, "workcell.lock", "Workcell")
+}
+
+fn lock_project_state(
+    root: &Dir,
+    file_name: &str,
+    label: &str,
+) -> Result<std::fs::File, AgentError> {
     const LOCK_DIR: &str = ".kujo-agent";
     match root.create_dir(LOCK_DIR) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-        Err(e) => return Err(ioerr(format!("Could not create credential lock directory: {e}"))),
+        Err(e) => return Err(ioerr(format!("Could not create {label} lock directory: {e}"))),
     }
     let directory = root
         .open_dir_nofollow(LOCK_DIR)
-        .map_err(|e| ioerr(format!("Could not open credential lock directory: {e}")))?;
+        .map_err(|e| ioerr(format!("Could not open {label} lock directory: {e}")))?;
     let mut options = OpenOptions::new();
     options.read(true).write(true).create_new(true).follow(FollowSymlinks::No).nonblock(true);
-    let lock = match directory.open_with("credential.lock", &options) {
+    let lock = match directory.open_with(file_name, &options) {
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            directory.open_with("credential.lock", options.create_new(false))
+            directory.open_with(file_name, options.create_new(false))
         }
         result => result,
     }
-    .map_err(|e| ioerr(format!("Could not open project credential lock: {e}")))?;
+    .map_err(|e| ioerr(format!("Could not open project {label} lock: {e}")))?;
     if !lock.metadata().map_err(|e| ioerr(e.to_string()))?.is_file() {
-        return Err(ioerr("Project credential lock must be a regular file."));
+        return Err(ioerr(format!("Project {label} lock must be a regular file.")));
     }
     // Keep the lock file in place so concurrent waiters always lock the same inode.
     let lock = lock.into_std();
     FileExt::lock_exclusive(&lock)
-        .map_err(|e| ioerr(format!("Could not lock project credentials: {e}")))?;
+        .map_err(|e| ioerr(format!("Could not acquire project {label} lock: {e}")))?;
     Ok(lock)
 }
 

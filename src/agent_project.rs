@@ -2,6 +2,7 @@ use clap::{Args, Subcommand};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::{fs, io};
@@ -21,6 +22,7 @@ const CONTRACT: &str = "kujo-agent-project/v1";
 const INSPECT_CONTRACT: &str = "kujo-agent-inspect/v1";
 const RUN_CONTRACT: &str = "kujo-agent-run/v1";
 const EVAL_CONTRACT: &str = "kujo-agent-eval/v1";
+const MAX_AGENT_PROMPT_CHARS: usize = 6000;
 const ERROR_CONTRACT: &str = "kujo-agent-error/v1";
 const PROFILES: &[&str] =
     &["basic", "tools", "knowledge", "workflow", "hardened", "observable", "full"];
@@ -996,7 +998,7 @@ fn prepare_integrations(
     } else {
         format!("{prompt}\n\nRepository integration context:\n{}", context.join("\n\n"))
     };
-    Ok(PreparedRun { prompt: truncate_text(&effective, 6000), evidence })
+    Ok(PreparedRun { prompt: truncate_text(&effective, MAX_AGENT_PROMPT_CHARS), evidence })
 }
 
 fn installed_package(root: &Path, package: &str) -> Result<PathBuf, AgentError> {
@@ -1089,6 +1091,11 @@ fn run(a: RunArgs) -> Result<(), AgentError> {
     let prompt = prompt_from(&a, &root)?;
     if a.workcell {
         return run_in_workcell(&root, &m, &prompt, &a);
+    }
+    if prompt.chars().nth(MAX_AGENT_PROMPT_CHARS).is_some() {
+        return Err(usage(format!(
+            "Agent prompt exceeds {MAX_AGENT_PROMPT_CHARS} characters. Shorten the prompt and rerun."
+        )));
     }
     let agents_sdk = root.join("kennel_packages/agents-sdk");
     if !agents_sdk.join("src/agents/runner.kujo").is_file() {
@@ -1231,6 +1238,8 @@ fn run_in_workcell(
         .as_ref()
         .ok_or_else(|| usage("This Agent Project profile does not configure Workcell."))?;
     let agents_sdk = installed_package(root, "agents-sdk")?;
+    // Keep the shared image context stable until the Workcell child has finished.
+    let _lock = credentials::lock_workcell_run(root)?;
     let mut git = Command::new("git");
     git.args(["rev-parse", "--verify", "HEAD"]).current_dir(root);
     let head = capture_agent_process(git, "Agent Project Git revision", |error| {
@@ -1264,9 +1273,13 @@ fn run_in_workcell(
     *last = Value::String(prompt.to_string());
     let runtime_dir = root.join(".kujo-agent");
     fs::create_dir_all(&runtime_dir).map_err(|e| ioerr(e.to_string()))?;
-    let runtime_definition = runtime_dir.join("workcell-run.json");
-    fs::write(&runtime_definition, format!("{}\n", serde_json::to_string_pretty(&value).unwrap()))
+    let mut staged = tempfile::Builder::new()
+        .prefix("workcell-run-")
+        .suffix(".json")
+        .tempfile_in(&runtime_dir)
         .map_err(|e| ioerr(e.to_string()))?;
+    serde_json::to_writer_pretty(staged.as_file_mut(), &value).map_err(|e| ioerr(e.to_string()))?;
+    staged.write_all(b"\n").map_err(|e| ioerr(e.to_string()))?;
 
     let local = root.join("kennel_packages/workcell/bin/workcell");
     let mut command = if local.is_file() { Command::new(local) } else { Command::new("workcell") };
@@ -1275,7 +1288,7 @@ fn run_in_workcell(
     fs::create_dir_all(&workcell_temp).map_err(|e| ioerr(e.to_string()))?;
     command
         .args(["run", "--file"])
-        .arg(&runtime_definition)
+        .arg(staged.path())
         .arg("--repo")
         .arg(root)
         .arg("--no-pull")
@@ -1308,6 +1321,10 @@ fn run_in_workcell(
             "Workcell profile, manifest, and backend overrides require a portable v2 definition.",
         ));
     }
+    // A Workcell receipt can retain the definition path. Keep each run's
+    // private file at that path so later runs cannot change its evidence.
+    let (definition_file, _) = staged.keep().map_err(|e| ioerr(e.to_string()))?;
+    drop(definition_file);
     command.env("KUJO_BIN", kujo).env("TMPDIR", &workcell_temp).current_dir(root);
     let output = capture_agent_process(command, "Workcell", |e| {
         fail(format!(
@@ -1352,21 +1369,22 @@ fn run_in_workcell(
 fn prepare_workcell_agents_sdk(root: &Path, source: &Path) -> Result<(), AgentError> {
     let image_root = root.join("workcell-image");
     let target = image_root.join("agents-sdk");
-    let stage = image_root.join(format!(".agents-sdk-stage-{}", std::process::id()));
-    if stage.exists() {
-        return Err(ioerr("Workcell Agents SDK staging path already exists."));
-    }
-    copy_tree_bounded(source, &stage, 0)?;
-    fs::write(stage.join(".kujo-agent-managed"), "agents-sdk\n")
+    fs::create_dir_all(&image_root).map_err(|e| ioerr(e.to_string()))?;
+    let stage = tempfile::Builder::new()
+        .prefix(".agents-sdk-stage-")
+        .tempdir_in(&image_root)
+        .map_err(|e| ioerr(e.to_string()))?;
+    let staged_sdk = stage.path().join("agents-sdk");
+    copy_tree_bounded(source, &staged_sdk, 0)?;
+    fs::write(staged_sdk.join(".kujo-agent-managed"), "agents-sdk\n")
         .map_err(|e| ioerr(e.to_string()))?;
     if target.exists() {
         if !target.join(".kujo-agent-managed").is_file() {
-            let _ = fs::remove_dir_all(&stage);
             return Err(usage("Refusing to replace unmanaged workcell-image/agents-sdk content."));
         }
         fs::remove_dir_all(&target).map_err(|e| ioerr(e.to_string()))?;
     }
-    fs::rename(&stage, &target).map_err(|e| ioerr(e.to_string()))
+    fs::rename(&staged_sdk, &target).map_err(|e| ioerr(e.to_string()))
 }
 
 fn copy_tree_bounded(source: &Path, target: &Path, depth: usize) -> Result<(), AgentError> {
