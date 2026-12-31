@@ -592,8 +592,10 @@ export func try_label(previous,key,data,release,accept) {
 }
 export func try_label_resume(current,key) { return [current,-3] }
 
-// @record INK i32:4 link:WHITE str:black
-// @record WHITE i32:5 link str:white
+// @record INK i32:4 link:WHITE str:black fn:ink_bias
+// @record WHITE i32:5 link str:white fn:ink_bias
+// @entry ink_bias -71 handle i32
+export func ink_bias(state,key,value) { return [state,value] }
 // @abi first_ink 0 ->handle record:INK
 export func first_ink(state,base) { return [state,base] }
 
@@ -618,6 +620,33 @@ export func recall_ink(state,base) { return [state,0,[base,state]] }
 export func reset_ink(state,base,white) { return [state,0,[base,white]] }
 // @abi restore_ink -71 node:INK:2
 export func restore_ink(state,item,label,base) { return [state,0,[base,state]] }
+
+// Lookup may restore the defaults on first use. Invalid results must
+// neither replace the retained callback nor publish a different chain.
+// @abi find_ink 0 ->handle utf8 relink:INK record:WHITE
+export func find_ink(state,label,base,white) {
+    if label=="invented" { return [null,999,[white,base]] }
+    if label=="omitted" { return [null,white,[base]] }
+    if label=="duplicate" { return [null,base,[base,white,white]] }
+    mut order:=null
+    if type_of(state)!="array" {
+        order=[base,white]
+        state=[0,0]
+    }
+    if label=="unknown" { return [null,999,null] }
+    if label=="cyan" { return [state,state[0],order] }
+    if label=="white" { return [state,white,order] }
+    if label==null || label=="black" { return [state,base,order] }
+    return [state,0,order]
+}
+// @abi add_ink -71 node:INK:2:step@3 record:WHITE
+export func add_ink(state,item,label,base,method,white) {
+    if label!="cyan" { return [state,-1,[base,white]] }
+    return [[item,method],0,[base,item,white]]
+}
+// @abi apply_ink -71 dispatch_status handle i32
+export func apply_ink(state,item,value) { return [state,[state[1],item,[value]]] }
+export func apply_ink_resume(state,item,result) { return [state,result] }
 
 // @abi palette_swatches -71 i32 utf8v:0:2:2
 export func palette_swatches(state,n,swatches) {

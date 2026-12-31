@@ -968,6 +968,14 @@ order may only include named static records and addresses retained by
 the same list. Unknown, duplicate or removed addresses fail before
 publication. The ordinary lifetime rules for retained records apply.
 
+For lazy initialization, a shared `->handle utf8 relink:INK record:WHITE`
+lookup receives a copied name followed by the static addresses after state.
+Return `[state, address, order]` to publish the initial order and select
+one of its members, or `[state, address, null]` to select a retained or
+declared static record without writing any links or changing callbacks.
+Zero means no match in either case. An invalid address rejects the whole
+result before any state or link changes.
+
 A direct i32 export whose first descriptor is `node:INK:2` takes a
 pointer to a writable INK layout and passes its opaque address, the
 UTF-8 string at field 2 and the static record address to Kujo. Null

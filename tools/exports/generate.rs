@@ -394,13 +394,17 @@ macro_rules! export_state {
             let arg = format!("a{i}");
             let native = match ty {
                 token if token.starts_with("relink:") => {
-                    // Reorder a retained list without accepting any caller address.
-                    assert!(shared && i == 0 && invoke == "invoke_once" && kind == "i32");
+                    // A lookup adds one copied name before the synthetic records.
+                    // Neither form accepts a caller-supplied link address.
+                    let reset = kind == "i32" && i == 0;
+                    let lookup = kind == "handle" && i == 1 && arguments[0] == "utf8";
+                    assert!(shared && invoke == "invoke_once" && pool_effect.is_none()
+                        && (reset || lookup), "relink requires a shared direct i32 reset or utf8 handle lookup");
                     let id = &token[7..];
                     assert!(records.contains(id));
                     records::validate_member(&source, id, id);
                     let mut statics = vec![format!("std::ptr::addr_of!(RECORD_{id}) as usize")];
-                    for ty in &arguments[1..] {
+                    for ty in &arguments[i + 1..] {
                         let member = ty.strip_prefix("record:").expect("expected linked record");
                         records::validate_member(&source, id, member);
                         statics.push(format!("std::ptr::addr_of!(RECORD_{member}) as usize"));

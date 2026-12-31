@@ -159,6 +159,11 @@ done
 sed "s/i32 record:WHITE/i32 record:PAINT/" "$d/program.kujo" >"$d/invalid.kujo"
 if "$d/generate" "$d/invalid.kujo" >/dev/null 2>"$d/invalid.err"; then exit 1; fi
 grep -Fq 'incompatible linked records' "$d/invalid.err"
+for signature in '0 ->handle i32' '0 ->handle utf8 utf8' '-71 utf8'; do
+    sed "s/find_ink 0 ->handle utf8 relink:/find_ink $signature relink:/" "$d/program.kujo" >"$d/invalid.kujo"
+    if "$d/generate" "$d/invalid.kujo" >/dev/null 2>"$d/invalid.err"; then exit 1; fi
+    grep -Fq 'relink requires' "$d/invalid.err"
+done
 if test "$(uname -s)" = Darwin; then
     nm -gUj "$d/libkujo_exports.dylib" >"$d/public"
     grep -Fxq _paint_table "$d/public"
@@ -930,6 +935,8 @@ static int choose_tint(void *ctx,int tag,void *paint){
 struct shade { int bias; struct shade *next; const char *name; int (*apply)(void *,int); };
 static int adjust(void *p,int n){ return n+((struct shade *)p)->bias; }
 static int subtract_bias(void *p,int n){ return n-((struct shade *)p)->bias; }
+struct ink { int code; struct ink *next; const char *label; int (*apply)(void *,int); };
+static int ink_adjust(void *p,int n){ return n+((struct ink *)p)->code; }
 extern const char palette_label[];
 extern const char *palette_title(void);
 int main(void) {
@@ -1286,12 +1293,13 @@ int main(void) {
     brush_shade.apply=NULL;
     assert(!set_shade(&brush_shade,1) && adjust_shade(&brush_shade,1)==-98);
     assert(!set_shade(&brush_shade,0));
-    struct ink { int code; struct ink *next; const char *label; };
     extern struct ink *first_ink(void);
+    extern struct ink *find_ink(const char *);
+    extern int add_ink(struct ink *),apply_ink(struct ink *,int);
     extern int link_ink(struct ink *,int);
     extern int restore_ink(struct ink *);
     extern int recall_ink(void), reset_ink(void);
-    struct ink *black=first_ink(), cyan={7,black,"cyan"};
+    struct ink *black=first_ink(), cyan={7,black,"cyan",ink_adjust};
     assert(black && black->next && !strcmp(black->label,"black"));
     struct ink *white=black->next;
     assert(!white->next && white->code==5 && !strcmp(white->label,"white"));
@@ -1310,6 +1318,23 @@ int main(void) {
     assert(recall_ink()==-71 && !black->next);
     assert(!reset_ink() && black->next==white && !white->next);
     assert(!reset_ink() && black->next==white && !white->next);
+    assert(!link_ink(NULL,8) && !black->next);
+    assert(!find_ink("invented") && !black->next && !white->next);
+    assert(!find_ink("omitted") && !black->next);
+    assert(!find_ink("duplicate") && !black->next);
+    assert(find_ink("white")==white && black->next==white && !white->next);
+    assert(find_ink(NULL)==black && find_ink("black")==black && !find_ink("cyan"));
+    assert(!link_ink(NULL,8) && !black->next);
+    assert(!find_ink("missing") && black->next==white && !white->next);
+    assert(!add_ink(&cyan) && black->next==&cyan && cyan.next==white);
+    assert(find_ink("cyan")==&cyan && find_ink("white")==white && !find_ink("missing"));
+    assert(apply_ink(find_ink("cyan"),-2)==5 && apply_ink(black,3)==-71);
+    assert(!find_ink("unknown") && !find_ink("invented") && !find_ink("omitted"));
+    assert(!find_ink("duplicate") && black->next==&cyan && cyan.next==white && !white->next);
+    assert(find_ink("cyan")==&cyan && apply_ink(&cyan,4)==11);
+    /* Reset removes cyan. Neither the stale handle nor its callback may survive. */
+    assert(!reset_ink() && black->next==white && !white->next);
+    assert(!find_ink("cyan") && apply_ink(&cyan,4)==-71 && find_ink("white")==white);
     assert(!paint_memory(owner,0) && !release_brush(owner));
     assert(!paint_total() && paint_bound(16)==16);
     assert(!strip_size(owner,17) && !paint_total());

@@ -12,7 +12,7 @@ fn invoke_links(
     name: &str,
     mut args: Vec<Value>,
     _: usize,
-    _: &str,
+    kind: &str,
     layout: LinkLayout<'_>,
 ) -> Option<(i64, Vec<i64>)> {
     INSTANCE.with(|cell| {
@@ -28,17 +28,33 @@ fn invoke_links(
         else {
             return None;
         };
-        let [state, Value::Int(code), Value::Array(order)] = result.as_slice() else {
+        let [state, Value::Int(code), publication] = result.as_slice() else {
             return None;
         };
-        i32::try_from(*code).ok()?;
         let mut known = layout.known.lock().ok()?;
+        let handle = *code as usize;
+        if kind == "handle" {
+            if handle as i64 != *code {
+                return None;
+            }
+            // A warm lookup must not write links or retire callbacks.
+            if matches!(publication, Value::Null) {
+                if handle != 0 && !known.contains(&handle) && !layout.statics.contains(&handle) {
+                    return None;
+                }
+                host.state = state.clone();
+                return Some((*code, Vec::new()));
+            }
+        } else {
+            i32::try_from(*code).ok()?;
+        }
+        let Value::Array(order) = publication else { return None };
         let mut seen = std::collections::BTreeSet::new();
         let mut keys = Vec::new();
         for item in order.iter() {
             let Value::Int(key) = item else { return None };
             let address = *key as usize;
-            if address == 0
+            if address == 0 || address as i64 != *key
                 || !(address == layout.incoming
                     || layout.statics.contains(&address)
                     || known.contains(&address))
@@ -47,6 +63,9 @@ fn invoke_links(
                 return None;
             }
             keys.push(address);
+        }
+        if kind == "handle" && handle != 0 && !seen.contains(&handle) {
+            return None;
         }
         // The complete order has been validated. Under the instance lock
         // publish only caller-supplied, retained or static addresses.
