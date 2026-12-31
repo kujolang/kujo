@@ -2,17 +2,16 @@
 
 ## Release decision
 
-**The next version is undecided.** The published baseline remains
+The selected candidate is [1.12.0](../RELEASE_NOTES_1_12_0.md). The published baseline remains
 [v1.11.0](../RELEASE_NOTES_1_11_0.md). No further branch merge is recommended
 for the maintenance scope. Keep the experiments below separate.
 
 ### Before a tag
 
-1. Choose a version and review the [Unreleased changes](../../CHANGELOG.md).
-   Call out stricter input limits, nonzero fixture exits and module initialization
-   semantics. Update versioned manifests, lockfiles, notes and documentation
-   together using the [release process](../RELEASE_PROCESS.md).
-2. Qualify that exact commit in CI. Confirm the minimum Rust job, feature
+1. Confirm GitHub has closed the four extension alerts listed below.
+   Check the [candidate notes](../RELEASE_NOTES_1_12_0.md) against the
+   [changelog](../../CHANGELOG.md) before approving the release.
+2. Qualify the candidate commit in CI. Confirm the minimum Rust job, feature
    combinations and native Windows filesystem tests. Repeat release gates and
    check the development and published version strings independently.
 3. Obtain release approval before signing or pushing a tag. Verify the native
@@ -51,14 +50,17 @@ The default Rust suite passed 3,528 tests with 14 ignored. All 150 runnable
 Kujo fixtures passed in VM, dual and interpreter modes. The separate Tiny
 Builds compiler passed its locked tests with a refreshed lockfile.
 
-**Confirm the hosted dependency status before tagging.** GitHub reported four
-moderate alerts when pushing `52dc2657`. The root and Tiny Builds lockfiles
-passed strict dependency audits. The separate Linux keyring compatibility
-fixture now resolves patched zbus, zvariant, ctutils and rustix versions.
-Its audit reports only the three documented legacy maintenance warnings.
-The hosted [alert list](https://github.com/kujolang/kujo/security/dependabot)
-requires authenticated access to confirm the affected manifests and closure.
-Check the Linux interop run and the release workflows on the selected commit.
+**Dependabot remediation.** The four moderate [alerts](https://github.com/kujolang/kujo/security/dependabot)
+were all in `tools/vscode-kujo-extension/package-lock.json`. Commit `6837df1e`
+updated the language client override from minimatch 11.0.12 to 11.0.31
+(#15–17) and the resolved nonrecursive glob matcher from 1.1.0 to 1.1.14
+(#18). An independent clean install passed all five extension tests, including
+1,242 matching observations. npm audit reported zero vulnerabilities.
+
+The root and Tiny Builds lockfiles passed strict dependency audits before
+the version bump. The isolated Linux keyring fixture keeps three documented
+maintenance warnings for its legacy backend. Its hosted interop check passed
+on `d9a03945`.
 
 See the [pre-version evidence](../../notes/2026-12-31_08-34_kujo-release-readiness.md)
 for scope, results and platform limits.

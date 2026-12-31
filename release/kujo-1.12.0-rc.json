@@ -1,0 +1,13 @@
+{
+  "schema": "kujo.release-candidate/v1",
+  "version": "1.12.0",
+  "status": "candidate-unpublished",
+  "intended_tag": "v1.12.0",
+  "published_stable": "1.11.0",
+  "native_archive": "kujo-v1.12.0-{platform}.tar.gz",
+  "windows_archive": "kujo-v1.12.0-windows-x64.zip",
+  "source_archive": "kujo-v1.12.0-source.tar.gz",
+  "evidence_note": "docs/RELEASE_NOTES_1_12_0.md",
+  "release_theme": "Language and tooling additions, runtime performance, reliable file operations and database lifecycle fixes.",
+  "publication_authorized": false
+}

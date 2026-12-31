@@ -2,10 +2,10 @@
 
 Exact published 1.11.0 source: `82c79a67849d8b8c1ddf6998df3a64dea2c7aadc`.
 
-Updated: 2026-12-24
+Updated: 2026-12-31
 Stable release: [v1.11.0](https://github.com/kujolang/kujo/releases/tag/v1.11.0)
 
-> Current crate version: `1.11.0` in [Cargo.toml](Cargo.toml)
+> Current crate version: `1.12.0` in [Cargo.toml](Cargo.toml)
 
 Kujo **1.11.0 is released** for Linux x64/arm64, macOS x64/arm64 and Windows x64,
 with matching lifecycle-script-free npm packages. See the
