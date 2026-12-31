@@ -1753,7 +1753,7 @@ fn frame_range(pair: &Value, size: usize) -> Option<(usize,usize)> {
 }
 fn dispatch_frame(callback: Frame, owner: i64, ctx: i64, items: &[Value]) -> Option<Value> {
     let [Value::Int(key), Value::Int(object), Value::Bytes(input),
-         Value::Array(links), Value::Array(outputs)] = items else { return None };
+         Value::Array(links), Value::Array(outputs), extra @ ..] = items else { return None };
     let n = input.len();
     if owner != *key || n == 0 || n > 8*1024*1024 || links.len() > 4096 || outputs.len() > 4096 {
         return None;
@@ -1780,6 +1780,23 @@ fn dispatch_frame(callback: Frame, owner: i64, ctx: i64, items: &[Value]) -> Opt
         end = last+1;
         spans.push((start,end-start));
     }
+    let capture = match extra {
+        [] => None,
+        [pair] => {
+            let (slot, flag) = frame_range(pair, n)?;
+            if slot % width != 0 || flag % 4 != 0 || slot + width > n || flag + 4 > n
+                || (slot < flag + 4 && flag < slot + width)
+                || fields.iter().any(|&p| {
+                    (p < slot + width && slot < p + width) || (p < flag + 4 && flag < p + width)
+                })
+                || input[slot..slot + width].iter().chain(&input[flag..flag + 4]).any(|&b| b != 0)
+            {
+                return None;
+            }
+            Some((slot, flag))
+        }
+        _ => return None,
+    };
     ACTIVE_FRAMES.with(|stack| stack.borrow_mut().push((base as usize,owner,ctx)));
     let guard = ActiveFrame;
     let code = unsafe { callback(*object as usize as *mut _,base.cast()) };
@@ -1788,7 +1805,30 @@ fn dispatch_frame(callback: Frame, owner: i64, ctx: i64, items: &[Value]) -> Opt
     for (start,len) in spans {
         unsafe { std::ptr::copy_nonoverlapping(base.add(start),result.as_mut_ptr().add(start),len) };
     }
-    Some(Value::Array(vec![Value::Int(i64::from(code)),Value::Bytes(result.into())].into()))
+    let mut reply = vec![Value::Int(i64::from(code)), Value::Bytes(result.into())];
+    if let Some((slot, flag)) = capture {
+        // Both fields are aligned and within the initialized frame. Treat
+        // the address as an opaque pool key, never as a readable pointer.
+        let address = unsafe { base.add(slot).cast::<usize>().read() };
+        let transfer = unsafe { base.add(flag).cast::<i32>().read() } != 0;
+        let text = if address == 0 {
+            Value::Null
+        } else {
+            let mut pool = OWNED.lock().ok()?;
+            let value = pool.blocks.get(&address).and_then(|data| {
+                // Blocks contain initialized words and remain locked while copied.
+                let bytes = unsafe {
+                    std::slice::from_raw_parts(data.as_ptr().cast::<u8>(), data.len() * 8)
+                };
+                let end = bytes.iter().position(|&b| b == 0)?;
+                Some(Value::Bytes(bytes[..end].to_vec().into()))
+            });
+            if transfer { pool.remove(&address); }
+            value.unwrap_or(Value::Bool(false))
+        };
+        reply.push(text);
+    }
+    Some(Value::Array(reply.into()))
 }
 fn object_handles(handles: &[Value]) -> Option<Vec<NativeObject>> {
     handles.iter().map(|item| match item {
@@ -1831,12 +1871,20 @@ fn object_method(callback: Registered, items: &[Value]) -> Option<Value> {
             (status, number)
         }
         (Registered::Batch(send), [Value::Int(tag), label, Value::Array(handles)]) => {
-            let text = match label {
-                Value::Null => None,
-                Value::Str(s) => Some(std::ffi::CString::new(s.as_bytes()).ok()?),
+            let temporary;
+            let name = match label {
+                Value::Null => std::ptr::null(),
+                Value::Str(s) => {
+                    temporary = std::ffi::CString::new(s.as_bytes()).ok()?;
+                    temporary.as_ptr().cast()
+                }
+                Value::Array(parts) => {
+                    let [data @ Value::Bytes(bytes), owner, index] = parts.as_slice() else { return None };
+                    if bytes.contains(&0) { return None; }
+                    pin_data(data, owner, index, true)? as usize as *const i8
+                }
                 _ => return None,
             };
-            let name = text.as_ref().map_or(std::ptr::null(), |s| s.as_ptr().cast());
             let mut pointers = object_handles(handles)?;
             let n = i32::try_from(pointers.len()).ok()?;
             let ptr = if n == 0 { std::ptr::null_mut() } else { pointers.as_mut_ptr() };
@@ -1923,7 +1971,7 @@ fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>
         }
     }
     if let Value::Int(token) = id {
-        if items.len() == 5 {
+        if matches!(items.len(), 5 | 6) {
             let cb = VISITORS.with(|map| map.borrow().get(token).copied());
             if let Some((owner,Registered::Frame(callback))) = cb {
                 return Some(Some(dispatch_frame(callback,owner,ctx,items)?));

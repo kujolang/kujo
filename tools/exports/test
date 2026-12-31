@@ -638,8 +638,45 @@ struct swatch_ops {int (*render)(void*,struct swatch*);};
 extern int swatch_register(void*,const struct swatch_ops*);
 extern int swatch_tag(const void*);
 extern int swatch_render(void*,int);
+extern int swatch_title(void*,int);
 static uintptr_t last_swatch;
+static int title_calls;
+static char *borrowed_title;
+static int render_title(void *packet,int tag){
+    unsigned char *p=packet;
+    int mode=p[12];
+    assert(mode<8 && tag==80+mode && p[13]==0);
+    ++title_calls;
+    char *title=NULL;
+    int32_t owned=mode==1 || mode==4 || mode==7 ? 0 : -2;
+    if(mode==0 || mode==1) title=paint_copy("blue π");
+    if(mode==3) title=(char *)"foreign";
+    if(mode==4 || mode==5){
+        title=paint_resize(NULL,8);
+        assert(title && paint_size(title)>=8);
+        memset(title,'X',(size_t)paint_size(title));
+    }
+    if(mode==6) title=paint_copy("");
+    if(mode==7){
+        title=paint_copy("longer");
+        assert(title);
+        title[0]=(char)255;
+        title[1]='A';
+        title[2]=0;
+    }
+    if(mode!=2) assert(title);
+    if(!owned) borrowed_title=title;
+    memcpy(p,&title,sizeof title);
+    memcpy(p+8,&owned,sizeof owned);
+    p[13]=42;
+    return 31;
+}
 static int render(void *owner,struct swatch *s){
+    int tag=swatch_tag(s);
+    if(tag>=80){
+        assert(owner==&workshop);
+        return render_title(s,tag);
+    }
     assert(owner==&workshop && swatch_tag(s)==72 && !swatch_tag(s->colors));
     assert(s->input==12 && s->colors[0]==45 && s->colors[1]==67);
     s->output=23;
@@ -653,6 +690,21 @@ static void check_swatch(void){
     assert(!swatch_tag(NULL));
     assert(swatch_render(&ink,0)==-1);
     for(int i=1;i<=4;i++) assert(swatch_render(&workshop,i)==-1);
+    for(int i=8;i<=15;i++) assert(swatch_title(&workshop,i)==-1);
+    assert(!title_calls && !paint_total());
+    for(int i=0;i<8;i++){
+        assert(!swatch_title(&workshop,i) && title_calls==i+1);
+        if(i==1 || i==4 || i==7){
+            assert(borrowed_title && paint_size(borrowed_title)>0);
+            assert(paint_total()==paint_size(borrowed_title));
+            if(i==1) assert(!strcmp(borrowed_title,"blue π"));
+            if(i==4) assert(!memchr(borrowed_title,0,(size_t)paint_size(borrowed_title)));
+            if(i==7) assert(!memcmp(borrowed_title,"\377A\0ger",6));
+            paint_release(borrowed_title);
+            borrowed_title=NULL;
+        }
+        assert(!paint_total());
+    }
     assert(!last_swatch && !swatch_render(&workshop,0));
     assert(last_swatch && !swatch_tag((const void*)last_swatch));
 }
@@ -664,8 +716,10 @@ struct palette_methods {
     int (*mix)(void *,int,void **,int64_t *);
 };
 extern int palette_tools(void *,const struct palette_methods *);
+extern int palette_bad_batch(void *,int);
 extern int palette_apply(void *,void *);
 static struct {void *parent; int marker;} sample;
+static const char *batch_label;
 static int begin_sample(void *p,void **out){
     assert(!*out);
     if(!p) return 17;
@@ -675,6 +729,11 @@ static int begin_sample(void *p,void **out){
 }
 static int sample_batch(void *p,int code,const char *s,int n,void **v){
     assert(p==&sample && sample.parent==&ink && sample.marker==9);
+    if(code==43){
+        assert(!n && !v && s && !strcmp(s,"blue π"));
+        batch_label=s;
+        return 13;
+    }
     assert(code==42 && !strcmp(s,"雪") && n==2 && v[0]==&workshop && v[1]==p);
     assert(palette_size(NULL)==-2);
     return 5;
@@ -698,9 +757,16 @@ static int mix_colors(void *p,int n,void **v,int64_t *out){
 static void check_methods(void){
     struct palette_methods methods={begin_sample,sample_batch,sample_field,sample_number,mix_colors};
     assert(!palette_tools(&workshop,&methods));
+    for(int i=0;i<4;i++) assert(palette_bad_batch(&workshop,i)==-1);
     assert(palette_apply(&ink,&ink)==-1);
     assert(palette_apply(&workshop,NULL)==17);
     assert(!palette_apply(&workshop,&ink));
+    assert(batch_label && palette_index(batch_label)==0 && !strcmp(batch_label,"blue π"));
+    assert(palette_refresh(&sample)==&sample && !strcmp(batch_label,"blue π"));
+    uintptr_t retired=(uintptr_t)batch_label;
+    palette_dispose(batch_label);
+    batch_label=NULL;
+    assert(palette_index((const char *)retired)==-1);
 }
 typedef void (*stroke)(void *,int,void **);
 struct catalog_methods {

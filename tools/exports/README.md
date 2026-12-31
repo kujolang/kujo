@@ -1063,6 +1063,22 @@ to null without dereferencing. Resume receives the continuation and
 zeroed. The independent swatch client in `tools/exports/test` exercises
 pointer relocation, invalid bounds, owner checks, reentry and expiration.
 
+For a callback that returns a NUL-terminated byte string from the
+host allocation pool, append a sixth payload field
+`[pointer_offset, transfer_flag_offset]`. Both output fields start
+zeroed, must be disjoint from each other and links, and must fit the
+frame with native pointer and four-byte integer alignment respectively.
+Keep the address out of the ordinary output ranges. The continuation
+receives a third result, either null, copied bytes up to the first NUL,
+or false for an unknown address or missing terminator. Only exact live
+pool keys are recognized. The host never reads through the supplied
+address. A nonzero flag transfers ownership, releasing the block after
+inspection even if unterminated or the callback returned a failure code.
+Zero leaves the allocation with the producer.
+
+The swatch example exercises borrowed, transferred, empty, malformed,
+and non-UTF-8 results and validates the existing five-field dispatch.
+
 ### Observing a writable buffer
 
 An `editbuf` input ends the old pointer's lifetime. That is unsafe for a
@@ -1095,7 +1111,12 @@ throughout dispatch. Kujo determines when to invoke cleanup.
   The array and output expire on return. Kujo receives [status, number].
 * `batch` calls `int(void *,int,const char *,int,void **)` with a tag,
   nullable UTF-8 name, count and temporary handle array. The event supplies
-  tag, name and handle array. The name and array expire on callback return.
+  tag, name and handle array. A plain name and the array expire on return.
+  For a label that must survive the call, pass `[bytes, owner, slot]`
+  instead of a plain name. The byte string cannot contain NUL. It uses
+  the same NUL-terminated retained buffer as a `->retained` export. Reserve
+  a distinct slot and keep its owner live until the last use by the
+  plugin. Replacing the slot or disposing the owner invalidates the label.
   An empty array yields count zero and a null pointer.
 
 The palette example in `tools/exports/test` exercises owner mismatch,

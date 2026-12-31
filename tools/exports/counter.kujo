@@ -720,8 +720,39 @@ export func swatch_render_resume(state,key,result) {
     return [state[0],0]
 }
 
+// The title and ownership flag are private to the callback. Only the
+// output byte and the bounded title copy may reach the continuation.
+// @abi swatch_title -1 dispatch_status handle i32
+export func swatch_title(state,owner,mode) {
+    let packet:=bytes([0,0,0,0,0,0,0,0,0,0,0,0,mode,0,0,0])
+    mut title:=[0,8]
+    mut links:=[]
+    if mode==8 {title=[1,8]}
+    if mode==9 {title=[0,9]}
+    if mode==10 {title=[16,8]}
+    if mode==11 {title=[0,16]}
+    if mode==12 {title=[0]}
+    if mode==13 {title=[0,0]}
+    if mode==14 {title=[0,12]}
+    if mode==15 {links=[[0,12]]}
+    return [state,[state[2],80+mode,[owner,owner,packet,links,[[13,13]],title]]]
+}
+export func swatch_title_resume(state,key,result) {
+    if len(result)!=3 || result[0]!=31 || result[1]!=bytes([0,0,0,0,0,0,0,0,0,0,0,0,0,42,0,0]) {return [state,-2]}
+    let expected:=[utf8_encode("blue π"),utf8_encode("blue π"),null,false,false,false,bytes([]),bytes([255,65])]
+    if result[2]!=expected[key-80] {return [state,-3]}
+    return [state,0]
+}
+
 // @abi palette_tools -1 handle callbacks:child@0,batch@1,field@2,number@3,vector_i64@4
 export func palette_tools(state,owner,ops) { return [[state,ops,0],0] }
+
+// @abi palette_bad_batch -1 dispatch_status handle i32
+export func palette_bad_batch(state,owner,mode) {
+    let labels:=[[bytes([65]),owner],[bytes([65,0,66]),owner,0],["red",owner,0],[bytes([65]),owner,null]]
+    return [state,[state[1][2],owner,[owner,owner,44,labels[mode],[]]]]
+}
+export func palette_bad_batch_resume(state,owner,value) {return [state,-2]}
 
 // @abi palette_apply -1 dispatch_status handle handle
 export func palette_apply(state,owner,parent) {
@@ -747,7 +778,11 @@ export func palette_apply_resume(state,owner,value) {
     if state[2] == 4 && value == [9,9223372036854775807] {
         return [[state[0],ops,5,child],[ops[5],owner,[owner,child,[]]]]
     }
-    if state[2] == 5 && value == [0,-9007199254740993] { return [state[0],0] }
+    if state[2] == 5 && value == [0,-9007199254740993] {
+        let label:=[utf8_encode("blue π"),child,0]
+        return [[state[0],ops,6,child],[ops[2],owner,[owner,child,43,label,[]]]]
+    }
+    if state[2] == 6 && value == 13 { return [state[0],0] }
     return [state,-2]
 }
 
