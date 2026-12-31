@@ -19,3 +19,8 @@ exceptions = [
     { crate = "colored@2.2.0", allow = ["MPL-2.0"] },
     { crate = "bcode_confined_fs@0.0.1-alpha.1", allow = ["MPL-2.0"] },
 ]
+
+[sources]
+# ArcForge exposes its password store as an optional feature after 0.3.0.
+allow-git = ["https://github.com/stokaro/arcforge.git"]
+required-git-spec = "rev"
