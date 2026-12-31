@@ -1518,6 +1518,7 @@ type OwnerInt = Number;
 type OwnerReal = unsafe extern "C" fn(NativeObject, *mut f64) -> i32;
 type OwnerStep = unsafe extern "C" fn(NativeObject, i32) -> i32;
 type Field = unsafe extern "C" fn(NativeObject, NativeObject, i32) -> i32;
+type ObjectName = unsafe extern "C" fn(NativeObject, *const i8) -> i32;
 type VectorI64 = unsafe extern "C" fn(NativeObject, i32, *mut NativeObject, *mut i64) -> i32;
 type Batch = unsafe extern "C" fn(NativeObject, i32, *const i8, i32, *mut NativeObject) -> i32;
 type Resolver = unsafe extern "C" fn(
@@ -1591,6 +1592,7 @@ enum Registered {
     Child(Child),
     Number(Number),
     Field(Field),
+    ObjectName(ObjectName),
     VectorI64(VectorI64),
     Batch(Batch),
     Resolver(Resolver),
@@ -1630,6 +1632,7 @@ impl Registered {
             (Self::Child(a), Self::Child(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Number(a), Self::Number(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Field(a), Self::Field(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::ObjectName(a), Self::ObjectName(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::VectorI64(a), Self::VectorI64(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Batch(a), Self::Batch(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Resolver(a), Self::Resolver(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1927,6 +1930,11 @@ fn object_method(owner: i64, token: i64, callback: Registered, items: &[Value]) 
             };
             return Some(Value::Int(i64::from(status)));
         }
+        (Registered::ObjectName(send), [Value::Str(name)]) => {
+            let name = std::ffi::CString::new(name.as_bytes()).ok()?;
+            let status = unsafe { send(object, name.as_ptr()) };
+            return Some(Value::Int(i64::from(status)));
+        }
         (Registered::VectorI64(send), [Value::Array(handles)]) => {
             let n = i32::try_from(handles.len()).ok()?;
             let mut pointers = object_handles(handles)?;
@@ -2034,7 +2042,8 @@ fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>
             return Some(Some(resolve_visitor(*token, *owner, lookup, args)?));
         }
         if let Some((key, method @ (Registered::Child(_) | Registered::Number(_)
-            | Registered::Field(_) | Registered::VectorI64(_) | Registered::Batch(_)))) = cb {
+            | Registered::Field(_) | Registered::ObjectName(_) | Registered::VectorI64(_)
+            | Registered::Batch(_)))) = cb {
             if key != *owner { return None; }
             return Some(Some(object_method(*owner,*token,method,args)?));
         }
@@ -2309,7 +2318,8 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             })));
         }
         Registered::Child(_) | Registered::Number(_) | Registered::Field(_)
-        | Registered::VectorI64(_) | Registered::Batch(_) | Registered::Resolver(_) => return None,
+        | Registered::ObjectName(_) | Registered::VectorI64(_) | Registered::Batch(_)
+        | Registered::Resolver(_) => return None,
         Registered::ByteSource(_) | Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::OwnerStep(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::ByteSink(send) => {
             let [Value::Int(user), Value::Bytes(data)] = items else { return None };

@@ -1123,6 +1123,13 @@ throughout dispatch. Kujo determines when to invoke cleanup.
 * `number` calls `int(void *,int64_t *)` and returns [status, number].
 * `field` calls `int(void *,void *,int)` with an extra opaque target
   and signed index. It returns the callback status.
+* `object_name` calls `int(void *,const char *)`. Send
+  `[token,continuation,[owner,object,name]]` with a UTF-8 string.
+  The host rejects null and embedded NUL before dispatch. The terminated
+  name stays valid through reentry and expires when the callback returns.
+  The continuation receives the signed callback status. Registration
+  lasts until the owner forgets its callbacks and is independent of
+  replacement of a `stored_named_predicate` on the same owner.
 * `vector_i64` calls `int(void *,int,void **,int64_t *)` with a temporary
   handle array and zero-initialized signed output. Pass just the array
   after the object. An empty array supplies count zero and a null pointer.
@@ -1139,6 +1146,8 @@ throughout dispatch. Kujo determines when to invoke cleanup.
 
 The palette example in `tools/exports/test` exercises owner mismatch,
 failed creation, linkage, reentry, integer range and signed output.
+Run `tools/exports/test-object-name --dynamic-only /absolute/path/to/libkujo.rlib`
+for the object naming example.
 
 ### Resolving a visitor at runtime
 

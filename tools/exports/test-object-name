@@ -1,0 +1,72 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+test "${1:-}" = --dynamic-only
+rlib=${2:?supply an absolute path to the lean libkujo.rlib}
+test -s "$rlib"
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+cat >"$d/program.kujo" <<'KUJO'
+// @shared
+// @abi label_tools -91 handle callbacks:object_name@1,object_name@2
+export func label_tools(state,owner,ops) {
+    if ops[1]==0 {return [state,17]}
+    if ops[1]!=ops[2] {return [state,18]}
+    return [ops[1],0]
+}
+// @abi label_apply -91 dispatch_status handle handle utf8
+export func label_apply(state,owner,swatch,name) {
+    if name=="invalid" {name=utf8_decode(bytes([65,0,66]))}
+    return [state,[state,owner,[owner,swatch,name]]]
+}
+export func label_apply_resume(state,owner,result) {return [state,result]}
+// @abi label_filter -91 handle stored_named_predicate
+export func label_filter(state,owner,filter_fn) {return [state,0]}
+// @abi label_retire -91 forget
+export func label_retire(state,owner) {return [state,0]}
+KUJO
+rustc --edition=2021 generate.rs -o "$d/generate"
+"$d/generate" "$d/program.kujo" >"$d/lib.rs"
+ext=so
+if test "$(uname -s)" = Darwin; then ext=dylib; fi
+rustc --edition=2021 --crate-name kujo_exports --crate-type cdylib "$d/lib.rs" \
+    --extern "kujo=$rlib" -L "dependency=$(dirname "$rlib")/deps" \
+    -C link-arg=-Wl,-S -o "$d/libkujo_exports.$ext"
+cc -pthread -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
+#include <assert.h>
+#include <string.h>
+typedef int (*name_fn)(void *,const char *);
+struct tools {void *reserved; name_fn assign, alias;};
+extern int label_tools(void *,const struct tools *);
+extern int label_apply(void *,void *,const char *);
+extern int label_filter(void *,name_fn);
+extern int label_retire(void *);
+static int owner, swatch, calls;
+static int assign(void *target,const char *name) {
+    assert(target==&swatch && name);
+    ++calls;
+    if (!*name) return 42;
+    assert(!strcmp(name,"雪"));
+    assert(label_apply(&owner,&swatch,"")==42);
+    assert(!strcmp(name,"雪"));
+    return -37;
+}
+int main(void) {
+    struct tools record={NULL,assign,assign};
+    assert(label_tools(&owner,NULL)==17);
+    assert(label_tools(&owner,&record)==0);
+    record.assign=record.alias=NULL;
+    assert(label_tools(&owner,&record)==17);
+    assert(label_apply(&swatch,&swatch,"")==-91);
+    assert(label_apply(&owner,&swatch,NULL)==-91);
+    assert(label_apply(&owner,&swatch,"invalid")==-91);
+    assert(calls==0);
+    assert(label_filter(&owner,assign)==0);
+    assert(label_filter(&owner,NULL)==0);
+    assert(label_apply(&owner,&swatch,"雪")==-37 && calls==2);
+    assert(label_retire(&owner)==0);
+    assert(label_apply(&owner,&swatch,"")==-91 && calls==2);
+    return 0;
+}
+C
+DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"
