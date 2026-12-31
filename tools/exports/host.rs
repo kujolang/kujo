@@ -1520,6 +1520,13 @@ type OwnerStep = unsafe extern "C" fn(NativeObject, i32) -> i32;
 type Field = unsafe extern "C" fn(NativeObject, NativeObject, i32) -> i32;
 type ObjectName = unsafe extern "C" fn(NativeObject, *const i8) -> i32;
 type VectorI64 = unsafe extern "C" fn(NativeObject, i32, *mut NativeObject, *mut i64) -> i32;
+type VectorI64Message = VectorI64;
+#[repr(C)]
+struct MessagePrefix {
+    reserved: NativeObject,
+    tag: i32,
+    message: *mut i8,
+}
 type Batch = unsafe extern "C" fn(NativeObject, i32, *const i8, i32, *mut NativeObject) -> i32;
 type Resolver = unsafe extern "C" fn(
     NativeObject, i32, *const i8, *mut Option<Visitor>, *mut NativeObject,
@@ -1594,6 +1601,7 @@ enum Registered {
     Field(Field),
     ObjectName(ObjectName),
     VectorI64(VectorI64),
+    VectorI64Message(VectorI64Message),
     Batch(Batch),
     Resolver(Resolver),
     Frame(Frame),
@@ -1634,6 +1642,7 @@ impl Registered {
             (Self::Field(a), Self::Field(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::ObjectName(a), Self::ObjectName(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::VectorI64(a), Self::VectorI64(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::VectorI64Message(a), Self::VectorI64Message(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Batch(a), Self::Batch(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Resolver(a), Self::Resolver(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Frame(a), Self::Frame(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1725,9 +1734,27 @@ fn initializer_token(entry: Option<Initializer>, table: usize, register: bool) -
 fn take_message(pointer: *mut i8) -> Option<Value> {
     if pointer.is_null() { return Some(Value::Null); }
     let block = OWNED.lock().ok()?.remove(&(pointer as usize))?;
+    message_text(&block)
+}
+fn message_text(block: &[u64]) -> Option<Value> {
     let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), block.len() * 8) };
     let end = bytes.iter().position(|byte| *byte == 0)?;
     Some(Value::Str(String::from_utf8_lossy(&bytes[..end]).into_owned().into()))
+}
+// The opted-in plugin keeps a writable prefix alive after the call. Read
+// only its message field. A foreign address is just a failed pool lookup.
+unsafe fn take_object_message(object: *mut MessagePrefix) -> Option<Value> {
+    let slot = unsafe { std::ptr::addr_of_mut!((*object).message) };
+    let address = unsafe { slot.read() } as usize;
+    if address == 0 { return None; }
+    let mut pool = OWNED.lock().ok()?;
+    // Never transfer the object's own storage, even for a malformed reply.
+    let words = pool.blocks.get(&address)?.len();
+    if (object as usize).wrapping_sub(address) < words * 8 { return None; }
+    let block = pool.remove(&address)?;
+    drop(pool);
+    unsafe { slot.write(std::ptr::null_mut()) };
+    message_text(&block)
 }
 // Frame addresses are meaningful only on the calling thread during
 // dispatch. No native pointer is dereferenced to perform a lookup.
@@ -1935,12 +1962,21 @@ fn object_method(owner: i64, token: i64, callback: Registered, items: &[Value]) 
             let status = unsafe { send(object, name.as_ptr()) };
             return Some(Value::Int(i64::from(status)));
         }
-        (Registered::VectorI64(send), [Value::Array(handles)]) => {
+        (Registered::VectorI64(send) | Registered::VectorI64Message(send), [Value::Array(handles)]) => {
+            let with_message = matches!(callback, Registered::VectorI64Message(_));
+            let prefix = object.cast::<MessagePrefix>();
+            if with_message && (prefix.is_null() || !prefix.is_aligned()) { return None; }
             let n = i32::try_from(handles.len()).ok()?;
             let mut pointers = object_handles(handles)?;
             let ptr = if n == 0 { std::ptr::null_mut() } else { pointers.as_mut_ptr() };
             let mut number = 0;
             let status = unsafe { send(object, n, ptr, &mut number) };
+            if with_message {
+                let message = unsafe { take_object_message(prefix) }.unwrap_or(Value::Null);
+                return Some(Value::Array(vec![
+                    Value::Int(i64::from(status)), Value::Int(number), message,
+                ].into()));
+            }
             (status, number)
         }
         (Registered::Batch(send), [Value::Int(tag), label, Value::Array(handles)]) => {
@@ -2043,7 +2079,7 @@ fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>
         }
         if let Some((key, method @ (Registered::Child(_) | Registered::Number(_)
             | Registered::Field(_) | Registered::ObjectName(_) | Registered::VectorI64(_)
-            | Registered::Batch(_)))) = cb {
+            | Registered::VectorI64Message(_) | Registered::Batch(_)))) = cb {
             if key != *owner { return None; }
             return Some(Some(object_method(*owner,*token,method,args)?));
         }
@@ -2318,7 +2354,8 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             })));
         }
         Registered::Child(_) | Registered::Number(_) | Registered::Field(_)
-        | Registered::ObjectName(_) | Registered::VectorI64(_) | Registered::Batch(_)
+        | Registered::ObjectName(_) | Registered::VectorI64(_) | Registered::VectorI64Message(_)
+        | Registered::Batch(_)
         | Registered::Resolver(_) => return None,
         Registered::ByteSource(_) | Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::OwnerStep(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::ByteSink(send) => {

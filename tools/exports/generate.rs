@@ -596,6 +596,7 @@ macro_rules! export_state {
                             "field" => "Field",
                             "object_name" => "ObjectName",
                             "vector_i64" => "VectorI64",
+                            "vector_i64_message" => "VectorI64Message",
                             "batch" => "Batch",
                             "resolver" => "Resolver",
                             "frame" => "Frame",

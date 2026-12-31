@@ -1134,6 +1134,29 @@ throughout dispatch. Kujo determines when to invoke cleanup.
   handle array and zero-initialized signed output. Pass just the array
   after the object. An empty array supplies count zero and a null pointer.
   The array and output expire on return. Kujo receives [status, number].
+* `vector_i64_message` uses the same function signature and arguments as
+  `vector_i64`. It requires a non-null, aligned object whose first fields
+  follow this C layout.
+
+  ```c
+  struct message_prefix {
+      void *reserved;
+      int tag;
+      char *message;
+  };
+  ```
+
+  The plugin must keep the object live through dispatch and provide
+  exclusive access to the initialized, writable message field on return.
+  Kujo receives `[status, number, message]` for every callback status.
+  A null field yields null. A pointer to the start of a separate block
+  from this library's owned allocator transfers the block to the host.
+  The host clears the field, copies text up to the first NUL, and releases
+  the block. Invalid UTF-8 uses replacement characters. A block without
+  a terminator is still consumed and yields null. Foreign and interior
+  pointers yield null and stay in the field. The host never reads or
+  frees their targets. Plain `vector_i64` keeps its object opaque and
+  receives a distinct token even for the same function pointer.
 * `batch` calls `int(void *,int,const char *,int,void **)` with a tag,
   nullable UTF-8 name, count and temporary handle array. The event supplies
   tag, name and handle array. A plain name and the array expire on return.

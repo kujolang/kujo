@@ -1,0 +1,113 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+test "${1:-}" = --dynamic-only
+rlib=${2:?supply an absolute path to the lean libkujo.rlib}
+test -s "$rlib"
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+cat >"$d/program.kujo" <<'KUJO'
+// @shared
+// @abi brush_tools -91 handle callbacks:vector_i64_message@1,vector_i64@2
+export func brush_tools(state,owner,ops) {
+    if ops[1]==0 || ops[2]==0 || ops[1]==ops[2] {return [state,17]}
+    return [[ops,0],0]
+}
+// @abi brush_copy 0 ->owned utf8
+export func brush_copy(state,text) {return [state,text]}
+// @abi brush_total -1 ->i64 owned_bytes
+export func brush_total(state,n) {return [state,n]}
+// @abi brush_release 0 ->void release_owned
+export func brush_release(state,key) {return [state,0]}
+// @abi brush_apply -91 dispatch_status handle handle i32
+export func brush_apply(state,owner,brush,mode) {
+    let ops:=state[0]
+    mut token:=ops[1]
+    if mode==4 {token=ops[2]}
+    mut handles:=[owner,0,brush]
+    if mode==2 {handles=[]}
+    return [[ops,mode],[token,owner,[owner,brush,handles]]]
+}
+export func brush_apply_resume(state,owner,result) {
+    let mode:=state[1]
+    let value:=-9007199254740993
+    mut expected:=[-37,value,null]
+    if mode==0 {expected=[-37,value,"brush 雪"]}
+    if mode==2 {expected=[0,0,null]}
+    if mode==4 {expected=[-37,value]}
+    if mode==5 {expected=[0,value,""]}
+    if result!=expected {return [state,-92]}
+    return [state,result[0]]
+}
+// @abi brush_retire -91 forget
+export func brush_retire(state,owner) {return [state,0]}
+KUJO
+rustc --edition=2021 generate.rs -o "$d/generate"
+"$d/generate" "$d/program.kujo" >"$d/lib.rs"
+ext=so
+if test "$(uname -s)" = Darwin; then ext=dylib; fi
+rustc --edition=2021 --crate-name kujo_exports --crate-type cdylib "$d/lib.rs" \
+    --extern "kujo=$rlib" -L "dependency=$(dirname "$rlib")/deps" \
+    -C link-arg=-Wl,-S -o "$d/libkujo_exports.$ext"
+cc -pthread -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
+#include <assert.h>
+#include <string.h>
+#include <stdint.h>
+typedef int (*apply_fn)(void *,int,void **,int64_t *);
+struct tools {void *reserved; apply_fn with_message, plain;};
+struct brush {void *reserved; int tag; char *message;};
+extern int brush_tools(void *,const struct tools *);
+extern int brush_apply(void *,void *,int);
+extern char *brush_copy(const char *);
+extern int64_t brush_total(void);
+extern void brush_release(void *);
+extern int brush_retire(void *);
+static int owner, other, calls;
+static char borrowed[]="borrowed";
+static struct brush brush={&owner,0,NULL};
+static int apply(void *object,int n,void **handles,int64_t *number) {
+    assert(object==&brush && brush.reserved==&owner);
+    assert(number && !*number && !brush.message);
+    ++calls;
+    if (brush.tag==2) {
+        assert(n==0 && !handles);
+        return 0;
+    }
+    assert(n==3 && handles && handles[0]==&owner && !handles[1] && handles[2]==object);
+    *number=-INT64_C(9007199254740993);
+    if (brush.tag==1) brush.message=borrowed;
+    else if (brush.tag==3) {
+        brush.message=brush_copy("1234567");
+        assert(brush.message && brush_total()==8);
+        brush.message[7]='8';
+    } else brush.message=brush_copy(brush.tag==5 ? "" : "brush 雪");
+    assert(brush.message);
+    return brush.tag==5 ? 0 : -37;
+}
+int main(void) {
+    struct tools record={NULL,apply,apply};
+    assert(brush_tools(&owner,&record)==0);
+    assert(brush_apply(&other,&brush,0)==-91);
+    assert(brush_apply(&owner,NULL,0)==-91);
+    assert(!calls && brush_total()==0);
+    for (int mode=0; mode<6; ++mode) {
+        brush.tag=mode;
+        int rc=brush_apply(&owner,&brush,mode);
+        assert(rc==((mode==2 || mode==5) ? 0 : -37));
+        assert(calls==mode+1 && brush.reserved==&owner && brush.tag==mode);
+        if (mode==1) {
+            assert(brush.message==borrowed && !strcmp(borrowed,"borrowed"));
+            brush.message=NULL;
+        } else if (mode==4) {
+            assert(brush.message && !strcmp(brush.message,"brush 雪") && brush_total()>0);
+            brush_release(brush.message);
+            brush.message=NULL;
+        } else assert(!brush.message);
+        assert(brush_total()==0);
+    }
+    assert(brush_retire(&owner)==0);
+    assert(brush_apply(&owner,&brush,0)==-91 && calls==6);
+    return 0;
+}
+C
+DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"
