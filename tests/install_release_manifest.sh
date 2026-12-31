@@ -8,7 +8,9 @@ trap 'rm -rf "$temp_root"' EXIT
 # An unpublished candidate must not move the public bootstrap ahead of the latest
 # stable tag. The candidate remains testable through the documented override.
 version="$(awk -F '"' '/^version = / { print $2; exit }' "$repo_root/Cargo.toml")"
-stable_tag="$(git -C "$repo_root" tag --list 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -n 1)"
+# The full-history release-state guard verifies this line against Git tags.
+stable_tag="$(sed -nE 's/^Stable release: \[(v[0-9]+\.[0-9]+\.[0-9]+)\].*/\1/p' "$repo_root/ROADMAP.md")"
+[[ -n "$stable_tag" ]] || { echo "Missing stable version in ROADMAP.md" >&2; exit 1; }
 default_output="$(env -u KUJO_RELEASE_VERSION -u KUJO_ECOSYSTEM_REF bash "$repo_root/install.sh" --dry-run --prefix "$temp_root/default" --bin-dir "$temp_root/default-bin")"
 grep -F "would download and verify Kujo release $stable_tag" <<<"$default_output" >/dev/null
 candidate_output="$(KUJO_RELEASE_VERSION="v$version" bash "$repo_root/install.sh" --dry-run --prefix "$temp_root/candidate" --bin-dir "$temp_root/candidate-bin")"

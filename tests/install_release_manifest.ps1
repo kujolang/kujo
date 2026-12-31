@@ -135,23 +135,23 @@ try {
     Assert-Contains $listOutput "Kujo ecosystem profiles" "-List"
     Assert-Contains $listOutput "kujo-skills kujo-agents kujo-workflows" "-List catalog"
 
-    # 3. Default dry run advertises the latest stable tag (or Cargo version in shallow clones).
+    # 3. The release-state guard checks ROADMAP.md against tags in a full checkout.
     $cargoToml = [IO.File]::ReadAllText((Join-Path $repoRoot "Cargo.toml"))
     $cargoVersionMatch = [regex]::Match($cargoToml, '(?m)^version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"')
     Assert-True $cargoVersionMatch.Success "could not parse version from Cargo.toml"
-    $gitTags = @()
-    try {
-        $gitTags = @(git -C $repoRoot tag --list 'v[0-9]*.[0-9]*.[0-9]*' 2>$null)
-    } catch {
-        $gitTags = @()
-    }
-    if ($gitTags.Count -gt 0) {
-        $stableTag = ($gitTags | Sort-Object { [version]($_.Substring(1)) } | Select-Object -Last 1)
-    } else {
-        $stableTag = "v" + $cargoVersionMatch.Groups[1].Value
-    }
+    # Windows CI uses shallow clones, where the published tag may be absent.
+    $roadmap = [IO.File]::ReadAllText((Join-Path $repoRoot "ROADMAP.md"))
+    $stableMatch = [regex]::Match($roadmap, '(?m)^Stable release: \[(v[0-9]+\.[0-9]+\.[0-9]+)\]')
+    Assert-True $stableMatch.Success "could not parse stable version from ROADMAP.md"
+    $stableTag = $stableMatch.Groups[1].Value
     $defaultOutput = Invoke-InstallExpectSuccess @("-DryRun", "-NoModifyPath", "-Prefix", $defaultPrefix, "-BinDir", $defaultBin)
     Assert-Contains $defaultOutput "would download and verify Kujo release $stableTag" "default dry run"
+
+    $candidateTag = "v" + $cargoVersionMatch.Groups[1].Value
+    $candidateOutput = Invoke-InstallExpectSuccess @("-DryRun", "-NoModifyPath", "-Prefix", $defaultPrefix, "-BinDir", $defaultBin) @{
+        KUJO_RELEASE_VERSION = $candidateTag
+    }
+    Assert-Contains $candidateOutput "would download and verify Kujo release $candidateTag" "candidate dry run"
 
     # 4. KUJO_RELEASE_VERSION override selects the requested release.
     $overrideOutput = Invoke-InstallExpectSuccess @("-DryRun", "-NoModifyPath", "-Prefix", $defaultPrefix, "-BinDir", $defaultBin) @{
