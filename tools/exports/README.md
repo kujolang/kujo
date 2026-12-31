@@ -1829,3 +1829,25 @@ pool blocks. Observations do not reserve memory or bound the VM heap.
 Transient allocations between observations may be missed. Selectors
 and traversal execute under the instance lock, so avoid placing them
 on high-frequency calls without measuring the cost.
+
+### Registered output buffers
+
+A linked node method declared as `fill@3` must have the layout
+`handle i32 fill:1`. Its callback receives the registered owner, a signed
+length, and a writable buffer for that invocation only. The ordinary
+`fill:N` export rejects a negative size or a positive size with a null
+destination before invoking Kujo. To handle these inputs in Kujo, use
+`i32 yield_fill:0` with an i32 or void result, as in `test-owner-fill`.
+
+The initial handler receives state, the original count and a destination
+presence boolean. Return `[state, code, bytes]` to finish or return
+`[state, token, owner, size]` to call one registered method. Size must be
+1 through 8388608. The host checks method identity and owner, commits
+the yielded state, releases its VM borrow, then calls the method on a
+zero-filled buffer. The handler named with the suffix `_resume` receives
+current state after reentry, count, presence, callback result and the
+full temporary byte buffer. Only a terminal result is allowed here.
+The caller must keep its destination live throughout reentry. Empty bytes
+are legal for absent or nonpositive destinations. Invalid returns use
+the export fallback without writing the destination. Yielded state and
+any nested mutations are retained. No callback pointer enters Kujo.

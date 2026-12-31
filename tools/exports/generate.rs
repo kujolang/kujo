@@ -462,20 +462,23 @@ macro_rules! export_state {
                         match kind {
                             "scalar" if ty.starts_with("i32:") =>
                                 inputs.push(format!("Value::Int(if a0.is_null() {{0}} else {{i64::from(unsafe {{ {read}.read() }})}})")),
-                            "probe" | "remove" | "expand" | "scoped" | "step" | "out64" | "outdouble" if ty.starts_with("fn:") => {
-                                if kind == "step" || !guard.is_empty() {
+                            "probe" | "remove" | "expand" | "scoped" | "step" | "fill" | "out64" | "outdouble" if ty.starts_with("fn:") => {
+                                if matches!(kind, "step" | "fill") || !guard.is_empty() {
                                     let argument = if kind == "step" { "i32" } else { kind };
                                     let entry = &ty[3..];
                                     assert!(source.lines().any(|line| {
                                         let Some(rest) = line.strip_prefix("// @entry ").or_else(|| line.strip_prefix("// @abi ")) else { return false };
                                         let mut parts = rest.split_whitespace();
-                                        parts.next() == Some(entry) && parts.skip(1).eq(["handle", argument])
+                                        if parts.next() != Some(entry) { return false; }
+                                        if kind == "fill" { return parts.skip(1).eq(["handle","i32","fill:1"]); }
+                                        parts.skip(1).eq(["handle", argument])
                                     }), "incompatible output method signature");
                                 }
                                 let variant = match kind {
                                     "out64" => "OwnerInt",
                                     "outdouble" => "OwnerReal",
                                     "step" => "OwnerStep",
+                                    "fill" => "OwnerFill",
                                     "expand" => "Expand",
                                     "probe" => "Probe",
                                     "remove" => "Remove",
@@ -992,6 +995,14 @@ macro_rules! export_state {
                         inputs.push(format!("unsafe {{ text({arg}, n{i})? }}"));
                     }
                     "*const i8"
+                }
+                "yield_fill:0" => {
+                    assert_eq!(arguments.as_slice(), ["i32", "yield_fill:0"]);
+                    assert_eq!(invoke, "invoke_once");
+                    assert!(matches!(kind, "i32" | "void"));
+                    invoke = "invoke_yield_fill";
+                    extra = format!("{arg},a0");
+                    "*mut u8"
                 }
                 token if token.starts_with("fill:") => {
                     let count = buffer_count(&token[5..], &arguments, false);

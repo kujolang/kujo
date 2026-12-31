@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Registered output methods can return bytes across a reentrant owner callback using `fill@N` and `yield_fill:0`.
+
 - Added random-capability gated `seeded_random_bytes` for isolated reproducible byte sequences within a build.
 
 - Native dispatch exports can yield cooperatively between continuations without registering a foreign callback.

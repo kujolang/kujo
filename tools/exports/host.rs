@@ -1517,6 +1517,7 @@ type Number = unsafe extern "C" fn(NativeObject, *mut i64) -> i32;
 type OwnerInt = Number;
 type OwnerReal = unsafe extern "C" fn(NativeObject, *mut f64) -> i32;
 type OwnerStep = unsafe extern "C" fn(NativeObject, i32) -> i32;
+type OwnerFill = unsafe extern "C" fn(NativeObject, i32, *mut u8) -> i32;
 type Field = unsafe extern "C" fn(NativeObject, NativeObject, i32) -> i32;
 type ObjectName = unsafe extern "C" fn(NativeObject, *const i8) -> i32;
 type VectorI64 = unsafe extern "C" fn(NativeObject, i32, *mut NativeObject, *mut i64) -> i32;
@@ -1613,6 +1614,7 @@ enum Registered {
     OwnerInt(OwnerInt),
     OwnerReal(OwnerReal),
     OwnerStep(OwnerStep),
+    OwnerFill(OwnerFill),
     Poll(Poll),
     Progress(Progress),
     Finalizer(Finalizer),
@@ -1654,6 +1656,7 @@ impl Registered {
             (Self::OwnerInt(a), Self::OwnerInt(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::OwnerReal(a), Self::OwnerReal(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::OwnerStep(a), Self::OwnerStep(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::OwnerFill(a), Self::OwnerFill(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Poll(a), Self::Poll(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Progress(a), Self::Progress(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Filter4(a), Self::Filter4(b)) => std::ptr::fn_addr_eq(a, b),
@@ -2357,7 +2360,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
         | Registered::ObjectName(_) | Registered::VectorI64(_) | Registered::VectorI64Message(_)
         | Registered::Batch(_)
         | Registered::Resolver(_) => return None,
-        Registered::ByteSource(_) | Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::OwnerStep(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
+        Registered::ByteSource(_) | Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::OwnerStep(_) | Registered::OwnerFill(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::ByteSink(send) => {
             let [Value::Int(user), Value::Bytes(data)] = items else { return None };
             let length = i32::try_from(data.len()).ok()?;
@@ -2970,4 +2973,58 @@ fn retained_invoke(entry: &mut RetainedObject, action: &str, args: &[Value]) -> 
         _ => return None,
     };
     Some(Value::Array(vec![Value::Int(i64::from(rc)), result].into()))
+}
+
+// Optional one-shot owner call. No VM or visitor-map borrow crosses the
+// foreign invocation. The continuation sees the state after any reentry.
+unsafe fn invoke_yield_fill(
+    name: &str, mut args: Vec<Value>, _: usize, _: &str, dest: *mut u8, capacity: i32,
+) -> Option<(i64, Vec<i64>)> {
+    args.push(Value::Bool(!dest.is_null()));
+    let mut entry = name.to_owned();
+    for pass in 0..2 {
+        let event = INSTANCE.with(|cell| {
+            let mut slot = cell.try_borrow_mut().ok()?;
+            if slot.is_none() { *slot = Instance::new(); }
+            let host = slot.as_mut()?;
+            let function = host.globals.lock().ok()?.get(&entry)?;
+            let mut inputs = args.clone();
+            inputs.insert(0, host.state.clone());
+            let Value::Array(result) =
+                host.vm.call_bytecode_function_from_interpreter(function, inputs).ok()?
+            else { return None; };
+            match result.as_slice() {
+                [state, Value::Int(code), Value::Bytes(bytes)] => {
+                    i32::try_from(*code).ok()?;
+                    if bytes.len() > capacity.max(0) as usize { return None; }
+                    if !bytes.is_empty() {
+                        if dest.is_null() { return None; }
+                        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), dest, bytes.len()); }
+                    }
+                    host.state = state.clone();
+                    Some(Ok(*code))
+                }
+                [state, Value::Int(token), Value::Int(owner), Value::Int(size)]
+                    if pass == 0 && (1..=8_388_608).contains(size) => {
+                    let (key, Registered::OwnerFill(callback)) =
+                        VISITORS.with(|map| map.borrow().get(token).copied())? else { return None; };
+                    if key != *owner { return None; }
+                    host.state = state.clone();
+                    Some(Err((callback, key, *size as i32)))
+                }
+                _ => None,
+            }
+        })?;
+        match event {
+            Ok(code) => return Some((code, Vec::new())),
+            Err((callback, owner, size)) => {
+                let mut buf = vec![0u8; size as usize];
+                let code = unsafe { callback(owner as usize as NativeObject, size, buf.as_mut_ptr()) };
+                args.push(Value::Int(i64::from(code)));
+                args.push(Value::Bytes(buf.into()));
+                entry.push_str("_resume");
+            }
+        }
+    }
+    None
 }
