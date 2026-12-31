@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Accelerate Base64, checked byte fills and scans, and reflected CRC loops.
+  See the [Linux and application measurements](benchmarks/grace-ichor/linux-bytes/README.md).
+
 - Add optional `runtime-http2` for HTTPS protocol negotiation using the existing native TLS backend.
 
 - Support explicit scoped keep-alive for anonymous pinned loopback GET requests.

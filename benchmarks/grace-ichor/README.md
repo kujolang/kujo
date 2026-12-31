@@ -1,5 +1,7 @@
 # Kujo vs Grace and Ichor
 
+[Byte buffers and hardware acceleration](linux-bytes/README.md) covers CRC32C, the sieve, Base64 and application checks.
+
 [Floating-point execution](linux-float/README.md) covers N-body, spectral norm, Mandelbrot and application scoring.
 
 [Sparse dictionary performance](linux-dict/README.md) compares each VM change, loop timings and application results.
