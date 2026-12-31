@@ -6,6 +6,26 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Check fixture exit codes as well as output in `kujo test`. Use a sibling
+  `.exit` file for intentional nonzero exits. Fail on timeouts, excess output
+  and snapshot errors.
+- Publish source edits and DocGen artifacts through staged files. Preserve
+  mixed line endings during lint fixes and print exact formatter previews.
+- Reject local Agent Project prompts longer than 6,000 characters and keep
+  separate Workcell definitions for each run.
+- Resolve selective imports from one module evaluation. Bound initializer
+  depth and invalidate cached exports when source files are replaced.
+- Let cancellation interrupt promise waits and blocked channel sends.
+  Serialize local KV updates and preserve the order of repeated async writes.
+- Validate JSONL batches before writing, stream ZIP inputs and file hashes,
+  and reject ZIP directory cycles and output aliases.
+- Recover abandoned database leases, reset returned MySQL sessions, roll back
+  open SQLite transactions and preserve SQL scalar values. Validate parameter
+  arrays and use only the supplied trust roots for verified PostgreSQL pools.
+- Bound TLS input files and report the actual address and port of static servers.
+- Use the Windows filesystem portion of ArcForge alone and include the
+  source notice for the Windows confined filesystem dependency.
+
 - Run VM HTTP callbacks on a private stack so repeated requests no longer accumulate global bindings.
 
 - Preserve input order and repeated values when awaiting mixed cached and pending promises.

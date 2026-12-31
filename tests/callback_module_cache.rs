@@ -3,6 +3,7 @@ use std::{fs, process::Command};
 const MODULE: &str = r#"
 shared_add_int("callback_module_initializations", 1)
 export func compare_values(a, b) { return a - b }
+export offset := 0
 "#;
 
 fn check(body: &str, can_write: bool) {
@@ -18,8 +19,8 @@ fn check_with_modules(body: &str, can_write: bool, modules: &[(&str, &str)]) {
             r#"
 shared_set("callback_module_initializations", 0)
 func compare(a, b) {{
-    from marker import compare_values
-    return compare_values(a, b)
+    from marker import compare_values, offset
+    return compare_values(a, b) + offset
 }}
 {body}
 print("PASS")

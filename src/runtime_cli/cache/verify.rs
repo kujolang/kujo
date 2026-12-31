@@ -52,7 +52,10 @@ pub(super) fn valid(c: &BytecodeChunk, parent: Option<&BytecodeChunk>) -> bool {
             // Imports are resolved by the VM. No compiled module or resolution
             // decision is ever stored in an entry script.
             CallNative(n, k) => {
-                matches!((n.as_str(), *k), ("__vm_import_all", 1) | ("__vm_import_symbol", 2))
+                matches!(
+                    (n.as_str(), *k),
+                    ("__vm_import_all", 1) | ("__vm_import_symbol" | "__vm_import_symbols", 2)
+                )
             }
             _ => true,
         };

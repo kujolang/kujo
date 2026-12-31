@@ -403,6 +403,12 @@ Cross-platform module-escape coverage strategy:
 - Non-Unix environments use deterministic module-name traversal hardening coverage via `runtime_security_module_loader_rejects_parent_traversal_import_name_cross_platform` (integration) plus module-loader unit contracts that reject unsafe import names before filesystem resolution.
 - This split avoids flaky Windows symlink privilege assumptions while preserving deterministic escape-boundary coverage for release gates.
 
+Module loading bounds concurrent initializer depth and the bytes read from
+each regular source file. Candidate resolution reports unexpected I/O errors
+before trying lower-precedence modules. Module cache freshness uses metadata
+from the opened source. Host filesystem isolation remains the boundary for
+concurrent changes to trusted search-root directories.
+
 ## Bounded web-data mechanisms
 
 The web-data APIs documented in STANDARD_LIBRARY.md are capability-gated before
@@ -412,8 +418,10 @@ regular-file readers reject symlinks and, on Unix, use O_NOFOLLOW/O_NONBLOCK and
 compare pre-open/open-handle identity. Windows readers reject reparse symlinks at
 preflight but are not an OS sandbox; hostile concurrent directory substitution
 requires external filesystem isolation. Temporary output publishes without replacing
-an existing entry. JSONL appends are intended for caller-owned staging and are not
-transactional. XML disallows DTD/entity declarations and bounds expanded gzip data.
+an existing entry. JSONL validates staged batches before appending and uses an
+exclusive file lock to coordinate Kujo writers. Existing-file appends can expose
+an in-progress batch to unlocked readers and can be interrupted by process exit.
+XML disallows DTD/entity declarations and bounds expanded gzip data.
 
 Explicit DNS-pinned or deny-private HTTP clients disable ambient proxy discovery.
 A proxy could otherwise resolve the hostname independently, bypassing the pinned

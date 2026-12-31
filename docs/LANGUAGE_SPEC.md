@@ -36,6 +36,7 @@ Repository tests and fixtures remain the executable source of truth for implemen
 - Source text is UTF-8.
 - Line endings `\n` and `\r\n` are accepted by parser/lexer pathways.
 - The `kujo` CLI enforces a `1,048,576`-byte source limit for `run`, `test-run`, and its file-based parse and LSP helper commands. These commands reject oversized input with `KUJOPARSE001`. When the size cannot be determined in advance, Kujo reads at most one byte beyond the limit and reports the observed lower bound.
+- The lean `kujo-run` launcher enforces the same source limit and diagnostic code. It reports failure with its existing exit code 1.
 
 ## 3. Lexical Model
 
@@ -371,6 +372,9 @@ detached spawn now performs its body and can produce effects.
 - `spawn { ... }` executes detached work in both runtimes. It copies referenced transferable values, preserving binding mutability. Referenced channels, callables, promises, generators and host handles reject before submission; unreferenced values are ignored. Use explicit `shared_*` operations for shared state.
 - Detached work has no join and process exit does not wait for it. Detached failures go to stderr (16 messages of at most 512 characters, followed by one suppression notice per process).
 - Task globals are submission snapshots. Aliases of one captured closure retain its mutable state; separate closures retain independent snapshots. Concurrent read-modify-write is not atomic; `shared_add_int` provides the shared integer operation. Captured AST writes to different bindings do not overwrite each other.
+- Task cancellation exits channel backpressure and promise waits. When a task
+  stops awaiting a promise, its producer and other waiters retain independent
+  lifetimes. A send that completed before cancellation stays queued.
 - Channel synchronization makes preceding captured-local writes visible to aliases already executing that closure, without waiting for the writing invocation to return. Independently captured values and generator snapshots remain separate.
 - Tasks inherit the submitting capability policy. Generator resume intersects creation and resumer policies. Neither mechanism grants additional host capabilities.
 - Generator aliases share progress. Yield suspends owned state, return completes without yielding, and a terminal error is cached. Iteration is lazy; `break` does not drain the generator. Struct generator methods use the same continuation contract and snapshot their receiver at invocation. Async generators remain explicitly unsupported.
@@ -442,7 +446,9 @@ detached spawn now performs its body and can produce effects.
   during import. Missing or stale installs therefore remain an installation
   problem rather than becoming an implicit search path. The runtime reads
   regular UTF-8 Kennel lockfiles up to 8 MiB. An unreadable, malformed, or
-  larger lockfile contributes no package search roots.
+  larger lockfile contributes no package search roots. Discovery processes
+  each canonical project once per refresh. For repeated package names, the
+  first resolvable install in lockfile order supplies that package's root.
 - For each search root Kujo checks candidates in this exact precedence order:
   - `<module_name>.kujo` (legacy flat behavior),
   - for dotted module names only, `<seg1>/<seg2>/.../<segN>.kujo` (directory-backed dotted resolution).
@@ -450,18 +456,25 @@ detached spawn now performs its body and can produce effects.
   - parent traversal (`..`) is rejected,
   - absolute/drive-prefixed paths are rejected,
   - symlink-resolved canonical targets must remain inside the active search root.
-- Import cycles are rejected with deterministic runtime diagnostics that include the full cycle chain (for example `Circular import detected: a -> b -> a`).
+- Import cycles raise a runtime error with the full cycle chain, for example
+  `Circular import detected: a -> b -> a`. At most 64 module initializers
+  may be active at once. Imports satisfied by the cache require no additional
+  initialization slot.
 - Imported module sources must be regular files and share the
   `1,048,576`-byte source limit. A runtime import above the limit reports a
   module-load error. Split larger generated modules into files within the limit.
-- Module cache behavior:
-  - cache keys are scoped by package-root context plus canonical module path,
-  - cached exports are reused only while module source metadata is unchanged,
-  - when source metadata changes (mtime/size), the module is re-evaluated and cache state is refreshed.
-  - if source metadata changes during initialization, the current evaluation is
-    returned but is not cached as the replacement source; a subsequent import
-    evaluates the replacement. This remains metadata-based freshness, not a
-    content or transitive-dependency fingerprint.
+- An existing candidate that fails path resolution reports an error. A missing
+  candidate lets resolution try the next path in the documented order.
+- A selective import resolves and loads its module once. Every symbol in that
+  statement comes from the same evaluated module. A missing symbol fails the
+  statement before any selected name is bound.
+- The module cache is scoped by package-root context and canonical module path.
+  Freshness checks use size and modification time, plus file identity and
+  change time on Unix or creation time on Windows. The loader records metadata
+  from the file handle it reads. If the source changes during the read or the
+  path changes or disappears during initialization, a successful evaluation is
+  returned for that import only. The cache tracks individual source metadata.
+  Content digests and transitive dependency invalidation are outside this contract.
 
 Example:
 
@@ -486,6 +499,9 @@ from src.core.math import add
   hard links to the old manifest still point to the old contents.
 - `kujo package-install` regenerates the deterministic `kujo.lock` snapshot derived from `kujo.toml`. It stages the snapshot beside its destination and publishes it atomically. A custom lockfile destination must be separate from the manifest and resolve to a regular file if it exists.
 - `kujo package-install --frozen` verifies that the manifest and lockfile remain in sync without rewriting either file.
+- Core package commands read regular UTF-8 manifests and lockfiles up to 8 MiB each.
+  Generated manifest and lockfile updates must also fit within that limit. An I/O
+  error (exit 5) leaves existing manifest and lockfile contents intact.
 - Package workflow imports use the same package-root-aware module resolution rules as ordinary runtime imports, so nested layouts under `src/` remain available on the default VM path.
 - Installations may add shared first-party source-module roots with the platform path-list environment variable `KUJO_MODULE_PATH`; local project roots and explicit paths retain precedence over locked Kennel package roots. `KUJO_MODULE_PATH` remains available for custom modules and non-Kennel workflows.
 

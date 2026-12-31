@@ -50,17 +50,21 @@ fn module_name(name: &str) -> bool {
     !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-// Compiler emits literal module, optional literal symbol, then import helper.
+// The compiler emits the module followed by zero, one, or an array of literal names.
 fn imports(chunk: &BytecodeChunk, names: &mut BTreeSet<String>) -> Option<()> {
     for (pc, op) in chunk.instructions.iter().enumerate() {
         if let OpCode::CallNative(name, count) = op {
-            if !matches!(
-                (name.as_str(), *count),
-                ("__vm_import_all", 1) | ("__vm_import_symbol", 2)
-            ) {
-                return None;
-            }
-            let OpCode::LoadConst(i) = chunk.instructions.get(pc.checked_sub(*count)?)? else {
+            let width = match (name.as_str(), *count) {
+                ("__vm_import_all", 1) | ("__vm_import_symbol", 2) => *count,
+                ("__vm_import_symbols", 2) => {
+                    let OpCode::MakeArray(n) = chunk.instructions.get(pc.checked_sub(1)?)? else {
+                        return None;
+                    };
+                    n.checked_add(2)?
+                }
+                _ => return None,
+            };
+            let OpCode::LoadConst(i) = chunk.instructions.get(pc.checked_sub(width)?)? else {
                 return None;
             };
             let Constant::String(module) = chunk.constants.get(*i)? else { return None };

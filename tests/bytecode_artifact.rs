@@ -61,6 +61,18 @@ fn rejects_damage_and_abi_drift_without_fallback() {
 }
 
 #[test]
+fn sealed_multi_symbol_imports() {
+    let d = tempfile::tempdir().unwrap();
+    let helper = d.path().join("helper.kujo");
+    fs::write(&helper, "export left := 17\nexport right := 25\n").unwrap();
+    compile(d.path(), "from helper import left, right\nprint(left + right)");
+    fs::remove_file(helper).unwrap();
+    let result = run(d.path(), &["program.kujobc"]);
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(result.stdout, b"42\n");
+}
+
+#[test]
 fn sealed_imports() {
     let d = tempfile::tempdir().unwrap();
     fs::write(d.path().join("helper.kujo"), "export func answer() { return 42 }").unwrap();

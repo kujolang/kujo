@@ -4637,16 +4637,20 @@ impl Interpreter {
                         }
                     }
                     Some(symbol_list) => {
-                        // Selective import: from math import add, sub
-                        for symbol_name in symbol_list {
-                            match self.module_loader.get_symbol(module, symbol_name) {
-                                Ok(value) => {
-                                    self.env.define(symbol_name.clone(), value);
+                        if let [name] = symbol_list.as_slice() {
+                            match self.module_loader.get_symbol(module, name) {
+                                Ok(value) => self.env.define(name.clone(), value),
+                                Err(err) => self.return_value = Some(Value::Error(err.message)),
+                            }
+                        } else if !symbol_list.is_empty() {
+                            let names: Vec<_> = symbol_list.iter().map(String::as_str).collect();
+                            match self.module_loader.get_symbols(module, &names) {
+                                Ok(values) => {
+                                    for (name, value) in symbol_list.iter().zip(values) {
+                                        self.env.define(name.clone(), value);
+                                    }
                                 }
-                                Err(err) => {
-                                    self.return_value = Some(Value::Error(err.message));
-                                    return;
-                                }
+                                Err(err) => self.return_value = Some(Value::Error(err.message)),
                             }
                         }
                     }
@@ -6521,7 +6525,12 @@ impl Interpreter {
                             drop(recv_guard); // Release lock before blocking
 
                             // Block on the receiver using tokio runtime
-                            AsyncRuntime::block_on(actual_rx)
+                            match AsyncRuntime::block_on(
+                                actual_rx.wait(self.task_cancellation.as_deref()),
+                            ) {
+                                Some(result) => result,
+                                None => return Value::Error("Task was cancelled".to_string()),
+                            }
                         };
 
                         // Now update the cache with the result
@@ -6934,7 +6943,7 @@ impl Interpreter {
         None
     }
 
-    fn channel_send(
+    pub(crate) fn channel_send(
         &self,
         chan: &Arc<Mutex<(std::sync::mpsc::SyncSender<Value>, std::sync::mpsc::Receiver<Value>)>>,
         value: Value,
@@ -6945,9 +6954,27 @@ impl Interpreter {
         };
         let sender = chan_lock.0.clone();
         drop(chan_lock);
-        match sender.send(value) {
-            Ok(_) => Value::Bool(true),
-            Err(_) => Value::Error("Failed to send to channel".to_string()),
+        let Some(cancellation) = self.task_cancellation.as_deref() else {
+            return match sender.send(value) {
+                Ok(()) => Value::Bool(true),
+                Err(_) => Value::Error("Failed to send to channel".to_string()),
+            };
+        };
+        let mut value = value;
+        loop {
+            if cancellation.load(std::sync::atomic::Ordering::Acquire) {
+                return Value::Error("Task was cancelled".to_string());
+            }
+            match sender.try_send(value) {
+                Ok(()) => return Value::Bool(true),
+                Err(std::sync::mpsc::TrySendError::Full(pending)) => {
+                    value = pending;
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+                Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
+                    return Value::Error("Failed to send to channel".to_string());
+                }
+            }
         }
     }
 

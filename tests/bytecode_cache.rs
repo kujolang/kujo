@@ -112,6 +112,16 @@ mod enabled {
     }
 
     #[test]
+    fn cached_multi_symbol_import_reads_one_current_module() {
+        let f = Fixture::new("from payload import a, b\nprint(a + b)\n");
+        let dep = f.root.path().join("payload.kujo");
+        fs::write(&dep, "export a := 20\nexport b := 22\n").unwrap();
+        f.measure(&[], false, b"42\n");
+        fs::write(&dep, "export a := 10\nexport b := 11\n").unwrap();
+        f.measure(&[], true, b"21\n");
+    }
+
+    #[test]
     fn import_resolution_and_effects_are_live() {
         let f = Fixture::new("from payload import item\nprint(item())\n");
         let dep = f.root.path().join("payload.kujo");
