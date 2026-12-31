@@ -23,8 +23,8 @@ This file records user-visible changes to Kujo, following
   open SQLite transactions and preserve SQL scalar values. Validate parameter
   arrays and use only the supplied trust roots for verified PostgreSQL pools.
 - Bound TLS input files and report the actual address and port of static servers.
-- Use the Windows filesystem portion of ArcForge alone and include the
-  source notice for the Windows confined filesystem dependency.
+- Pin ArcForge without its optional password store and include source
+  notices for the Windows filesystem dependencies.
 
 - Run VM HTTP callbacks on a private stack so repeated requests no longer accumulate global bindings.
 

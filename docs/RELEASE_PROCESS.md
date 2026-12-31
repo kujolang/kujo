@@ -142,6 +142,12 @@ shipped crate versions. Update the source links in `THIRD_PARTY_NOTICES.md`
 when those crates change. The GitHub release attaches the notice alongside its
 single-executable native archives. The npm platform packages include the notice.
 
+The Windows filesystem dependency is pinned to an upstream ArcForge commit
+with its optional password store disabled. Cargo can fetch the Git repository
+on any host during dependency resolution. Allow for a large first checkout and
+cache it in CI. Prefer a crates.io release with the same feature split once
+available. Verify the four handle operations and Windows tests on any change.
+
 The release workflow benchmarks checked loop and collection fixtures in
 `tests/fixtures/release_bench` plus recursion, Fibonacci, sorting and text
 examples. The parent examples directory also contains legacy diagnostics

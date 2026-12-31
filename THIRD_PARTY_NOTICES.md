@@ -31,7 +31,7 @@ bindings (MIT OR Unlicense) and PCRE2 (BSD-3-Clause). The upstream ripgrep
 executable is a test oracle and is not included in Kujo artifacts.
 
 The Windows build also includes Stokaro's MIT-licensed ArcForge filesystem
-module (0.1.0). Its license follows.
+module at [revision 1106d2c4](https://github.com/stokaro/arcforge/tree/1106d2c4791f419b27187d34ae30fa0b817fdcfe/crates/platform-fs). Its license follows.
 
 MIT License
 

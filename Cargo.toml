@@ -213,7 +213,7 @@ lisy = "=0.1.0"
 
 [target.'cfg(windows)'.dependencies]
 # Handle-relative publication raises only the Windows toolchain floor to 1.100.1.
-arcforge-platform-fs = { version = "=0.1.0", path = "vendor/arcforge-platform-fs-0.1.0" }
+arcforge-platform-fs = { git = "https://github.com/stokaro/arcforge.git", rev = "1106d2c4791f419b27187d34ae30fa0b817fdcfe", default-features = false }
 bcode_confined_fs = "=0.0.1-alpha.1"
 windows-permissions = "=0.2.4"
 fs_at = "=0.2.1"
