@@ -23,6 +23,14 @@ unsafe fn zbytes(p: *const u8, limit: Option<i32>) -> Option<Value> {
     Some(Value::Bytes(unsafe { std::slice::from_raw_parts(p, n) }.to_vec().into()))
 }
 
+// Unlike zbytes alone, this descriptor requires the entire positive span
+// to be readable, even when the copied prefix ends at an earlier zero.
+unsafe fn boundedspan(p: *const u8, n: i32) -> Option<Value> {
+    let terminated = !p.is_null() && n > 0 && unsafe { p.add(n as usize - 1).read() } == 0;
+    let bytes = unsafe { zbytes(p, (n >= 0).then_some(n))? };
+    Some(Value::Array(vec![bytes, Value::Int(i64::from(n)), Value::Bool(terminated)].into()))
+}
+
 // The caller provides n readable bytes for a positive in-range count.
 // Zero includes rejected counts and must never inspect the pointer.
 unsafe fn copy_bytes(p: *const u8, n: i32) -> Option<Value> {
@@ -1277,7 +1285,8 @@ fn typed_outputs(layout: &str, fields: &[Value], commit: impl FnOnce()) -> Optio
             (b'n', Value::Int(n)) if *n >= 0 => *n,
             (b'o', Value::Null) => i64::MIN,
             (b'i' | b'o', Value::Int(n)) => i64::from(i32::try_from(*n).ok()?),
-            (b'p' | b'q', Value::Int(n)) => *n,
+            (b't', Value::Null) => -1,
+            (b'p' | b'q' | b't', Value::Int(n)) => *n,
             (b'b', Value::Array(item)) => {
                 let [Value::Null | Value::Str(_) | Value::Bytes(_), Value::Int(owner), Value::Int(slot)] =
                     item.as_slice() else { return None };

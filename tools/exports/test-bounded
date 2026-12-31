@@ -1,0 +1,43 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+test "${1:-}" = --dynamic-only
+rlib=${2:?supply an absolute path to the lean libkujo.rlib}
+test -s "$rlib"
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+cp bounded.kujo "$d/program.kujo"
+rustc --edition=2021 generate.rs -o "$d/generate"
+"$d/generate" "$d/program.kujo" >"$d/lib.rs"
+ext=so
+if test "$(uname -s)" = Darwin; then ext=dylib; fi
+rustc --edition=2021 --crate-name kujo_exports --crate-type cdylib "$d/lib.rs" \
+    --extern "kujo=$rlib" -L "dependency=$(dirname "$rlib")/deps" \
+    -C link-arg=-Wl,-S -o "$d/libkujo_exports.$ext"
+cc -pthread -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
+#include <assert.h>
+#include <stddef.h>
+extern int sample_strip(const char *, int, int, int, const char **);
+int main(void) {
+    const char ink[] = {(char)255, (char)128, 0, 'x', 0};
+    const char sentinel = '!';
+    const char *tail = &sentinel;
+    assert(sample_strip(ink, 1, 1, 1, &tail) == 255 && tail == ink+1);
+    assert(sample_strip(ink, 2, 2, 1, &tail) == 128 && tail == ink+2);
+    assert(sample_strip(ink, 3, 3, 1, &tail) == 1128 && tail == ink+2);
+    /* The copy stops at the first NUL. The flag inspects the declared end. */
+    assert(sample_strip(ink, 4, 4, 1, &tail) == 128 && tail == ink+2);
+    assert(sample_strip(ink, 5, 5, 1, &tail) == 1128 && tail == ink+2);
+    assert(sample_strip(ink, -7, -7, 0, &tail) == 128 && tail == ink);
+    assert(sample_strip(ink+5, 0, 0, 1, &tail) == 0 && tail == ink+5);
+    assert(sample_strip(ink+2, 1, 1, 1, &tail) == 1000 && tail == ink+2);
+    assert(sample_strip(NULL, 4, 4, 0, &tail) == 300 && tail == NULL);
+    tail = &sentinel;
+    assert(sample_strip(ink, 3, 3, -1, &tail) == 1128 && tail == &sentinel);
+    assert(sample_strip(ink, -1, -1, -7, &tail) == 128 && tail == &sentinel);
+    assert(sample_strip(ink, 5, 5, 1, NULL) == 1128);
+    assert(sample_strip(ink, 2, 2, -1, NULL) == 128);
+    return 0;
+}
+C
+DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"

@@ -1,0 +1,19 @@
+// @shared
+// Report the last pigment byte and whether the declared strip ends in NUL.
+// A caller can sample a strip without advancing its cursor.
+// @abi sample_strip -1 boundedspan i32 i32 optional_tail
+export func sample_strip(state,strip,expected,advance) {
+    if len(strip)!=3 || strip[1]!=expected || type_of(strip[2])!="bool" { return [state,-2,-1] }
+    let ink:=strip[0]
+    mut offset:=advance
+    mut value:=0
+    if ink==null {
+        value=300
+    } else {
+        if type_of(ink)!="bytes" {return [state,-3,-1]}
+        if len(ink)>0 { value=ink[len(ink)-1] }
+        if advance>0 {offset=len(ink)}
+    }
+    if strip[2] { value+=1000 }
+    return [state,value,offset]
+}

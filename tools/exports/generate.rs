@@ -971,6 +971,11 @@ macro_rules! export_state {
                     inputs.push(format!("Value::Int(i64::from(n{i}))"));
                     "*const u8"
                 }
+                "boundedspan" => {
+                    span_index.get_or_insert(i);
+                    inputs.push(format!("unsafe {{ boundedspan({arg}.cast(), n{i})? }}"));
+                    "*const i8"
+                }
                 "span" | "bytespan" => {
                     span_index.get_or_insert(i);
                     if ty == "bytespan" {
@@ -1127,6 +1132,16 @@ macro_rules! export_state {
                     );
                     native
                 }
+                "optional_tail" => {
+                    let j = span_index.expect("optional_tail needs preceding span");
+                    let index = outputs.len();
+                    outputs.push(arg.clone());
+                    layout.push('t');
+                    store += &format!(
+                        "if !{arg}.is_null() && values[{index}] >= 0 {{unsafe {{ {arg}.write(a{j}.wrapping_add(values[{index}] as usize).cast_mut()); }} }}"
+                    );
+                    "*mut *mut i8"
+                }
                 "out" | "outkey" | "tail" => {
                     if ty == "outkey" { inputs.push(format!("Value::Int({arg} as usize as i64)")); }
                     layout.push('p');
@@ -1186,7 +1201,7 @@ macro_rules! export_state {
             if ty == "vectors" {
                 params.push(format!("ctx{i}:*mut std::ffi::c_void"));
             }
-            if matches!(ty, "span" | "bytespan" | "units16span") || ty.starts_with("rawpair:") || ty.starts_with("textpair:") {
+            if matches!(ty, "span" | "bytespan" | "boundedspan" | "units16span") || ty.starts_with("rawpair:") || ty.starts_with("textpair:") {
                 params.push(format!("n{i}:i32"));
             }
         }
@@ -1269,12 +1284,14 @@ macro_rules! export_state {
         } else if kind == "owned" && layout == "q" {
             assert_eq!(invoke, "invoke_once", "owned length requires a direct call");
             r#""owned_length""#
-        } else if layout.contains(['i', 'b', 'o', 'q', 'n', 'd', 'f']) {
+        } else if layout.contains(['i', 'b', 'o', 'q', 'n', 'd', 'f', 't']) {
             assert_eq!(kind, "i32", "typed outputs require an i32 status");
             assert!(
                 invoke == "invoke_once"
-                    || (force_status && invoke == "invoke_visitors" && layout.bytes().all(|b| b == b'o')),
-                "typed outputs require a direct call or a status visitor with only optout32 outputs"
+                    || (force_status && invoke == "invoke_visitors"
+                        && (layout.bytes().all(|b| b == b'o')
+                            || (layout.contains('t') && layout.bytes().all(|b| matches!(b, b'p' | b't'))))),
+                "typed outputs require a direct call or a status visitor with optout32 outputs or optional tails and pointers"
             );
             typed = format!(r#""outputs:{layout}""#);
             typed.as_str()

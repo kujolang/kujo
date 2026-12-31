@@ -261,12 +261,28 @@ at the bound or the first NUL, whichever comes first. Zero returns an
 empty buffer without reading the pointer. A null pointer always gives
 Kujo null. For binary data containing zeros, use `bytes:N` instead.
 
-A tail output uses the first preceding `span`, `bytespan` or `units16span` argument.
+`boundedspan` takes the same native arguments as `bytespan` and passes
+`[bytes_or_null, declared_count, ends_in_nul]` to Kujo. The copied bytes
+still stop before the first NUL. **A non-null pointer with a positive count
+must provide the entire declared range of readable bytes**, even when
+an earlier NUL is present. The boolean reports whether the last declared
+byte is zero. It is false for a null pointer or a nonpositive count.
+Negative counts require a NUL-terminated input. Zero reads no bytes.
+Keep using `bytespan` when only the prefix through the first NUL is readable.
+
+A tail output uses the first preceding `span`, `bytespan`, `boundedspan`
+or `units16span` argument.
 Return a byte offset within the original input or at its end. The
 `next_ink` test passes invalid UTF-8 followed by a separate text span
 and verifies the tail still points inside the first input. The result type
 and dispatch modifiers consume no native arguments. The next_color test
 checks a span, an opaque output and the exact position of the tail pointer.
+
+`optional_tail` has the same native pointer type and offset convention as
+`tail`. It leaves the destination untouched on entry and when the Kujo
+result field is null or a negative integer. Zero writes the original input
+pointer. Use an i32 status with a direct call or `dispatch_status` with
+pointer and optional tail outputs.
 
 A progress callback has type int(void*,int). Yield [state, [token,
 continuationHandle, [userHandle, count]]]. Use dispatch_status instead
