@@ -15,7 +15,7 @@ Plan, inspect and repair also reject surplus arguments before taking action.
 
 ## Reproduce an HTTP read offline
 
-From the repository root use Kujo 1.11.0. The exit code for the second call
+From the repository root use Kujo 1.12.0. The exit code for the second call
 is 4 and the diagnostic contains `recorded HTTP 503`.
 
 ```sh

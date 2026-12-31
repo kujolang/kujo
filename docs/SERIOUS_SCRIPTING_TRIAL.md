@@ -11,7 +11,7 @@ order data. A CI run or the author's rehearsal cannot fill in these results.
 Start with a clean, disposable Linux or macOS account without Kujo, Kennel,
 project files or caches. Use the matching architecture. On the builder,
 follow the [delivery guide](ORDERS_REPORT.md) to verify the published
-1.11.0 runner. Set RUNNER to its absolute path and TARGET to the matching
+1.12.0 runner. Set RUNNER to its absolute path and TARGET to the matching
 target key. In a fresh checkout at the candidate revision, run
 
 ```sh

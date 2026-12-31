@@ -17,3 +17,4 @@ examples/orders-report/** text eol=lf
 modules/cli.kujo text eol=lf
 scripts/orders-bundle/** text eol=lf
 release/kujo-1.11.0-publication.json text eol=lf
+release/kujo-1.12.0-publication.json text eol=lf

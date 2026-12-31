@@ -14,7 +14,7 @@ func build(argv) {
     let runner := argv[1]
     let dest := argv[2]
     if path_exists(dest) { reject("destination exists") }
-    let publication := "release/kujo-1.11.0-publication.json"
+    let publication := "release/kujo-1.12.0-publication.json"
     let release := json_file_read(publication, 65536)
     if has_key(release["native_artifacts"], target) == 0 { reject("unknown target") }
     let expected := release["native_artifacts"][target]["executable_sha256"]

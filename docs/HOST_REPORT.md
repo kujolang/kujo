@@ -1,7 +1,7 @@
 # Calling the Orders Report from an application
 
 Run the [wrapper](../examples/report-host/invoke.kujo) from the repository
-root with a trusted Kujo executable. The clean Linux check uses 1.11.0.
+root with a trusted Kujo executable. The clean Linux check uses 1.12.0.
 For a single request, write UTF-8 JSON to stdin and close the pipe.
 
 ```sh

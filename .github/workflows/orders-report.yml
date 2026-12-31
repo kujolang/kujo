@@ -32,9 +32,9 @@ jobs:
           PACKAGE: ${{ matrix.package }}
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 "https://registry.npmjs.org/@kujolang/kujo-$PACKAGE/-/kujo-$PACKAGE-1.11.0.tgz" -o runtime.tgz
+          curl -fsSL --retry 3 "https://registry.npmjs.org/@kujolang/kujo-$PACKAGE/-/kujo-$PACKAGE-1.12.0.tgz" -o runtime.tgz
           node <<'NODE'
-          const release = require('./release/kujo-1.11.0-publication.json');
+          const release = require('./release/kujo-1.12.0-publication.json');
           const archive = require('fs').readFileSync('runtime.tgz');
           const digest = require('crypto').createHash('sha512').update(archive).digest('base64');
           const pkg = release.npm_packages['@kujolang/kujo-' + process.env.PACKAGE];

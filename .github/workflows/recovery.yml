@@ -60,9 +60,9 @@ jobs:
           path: bundle
       - name: Verify runtime and reproduce from the transferred bundle
         run: |
-          curl -fsSL --retry 3 'https://registry.npmjs.org/@kujolang/kujo-darwin-arm64/-/kujo-darwin-arm64-1.11.0.tgz' -o runtime.tgz
+          curl -fsSL --retry 3 'https://registry.npmjs.org/@kujolang/kujo-darwin-arm64/-/kujo-darwin-arm64-1.12.0.tgz' -o runtime.tgz
           node <<'NODE'
-          const release = require('./release/kujo-1.11.0-publication.json')
+          const release = require('./release/kujo-1.12.0-publication.json')
           const digest = require('crypto').createHash('sha512').update(require('fs').readFileSync('runtime.tgz')).digest('base64')
           require('assert').strictEqual('sha512-' + digest, release.npm_packages['@kujolang/kujo-darwin-arm64'].integrity)
           NODE

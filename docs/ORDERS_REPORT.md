@@ -1,12 +1,12 @@
 # Build and share the orders report
 
 The example is a directory application. It includes the published Kujo
-1.11.0 runtime, two readable Kujo files, a sample CSV, licenses and
+1.12.0 runtime, two readable Kujo files, a sample CSV, licenses and
 verification metadata. Recipients need no Kujo installation or network.
 
 ## Try the source
 
-Run from the repository root with 1.11.0 or a development checkout.
+Run from the repository root with 1.12.0 or a development checkout.
 
 ```sh
 kujo run examples/orders-report/report.kujo -- --help
@@ -25,10 +25,10 @@ for config, environment precedence and completion.
 ## Build a directory
 
 Use the target executable extracted from the corresponding
-[official release](https://github.com/kujolang/kujo/releases/tag/v1.11.0).
+[official release](https://github.com/kujolang/kujo/releases/tag/v1.12.0).
 A matching published runtime is also available in each platform npm package.
 The [workflow](../.github/workflows/orders-report.yml) checks the archive
-against the [publication record](../release/kujo-1.11.0-publication.json)
+against the [publication record](../release/kujo-1.12.0-publication.json)
 before running it. Assembly also checks the supplied executable digest.
 A development binary works as the builder, but supply the pinned release
 as the payload.

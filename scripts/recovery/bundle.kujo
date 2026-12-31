@@ -12,7 +12,7 @@ for name in sort(keys(files)) {
     write_file_atomic_beneath(root,name,data)
     hashes = push(hashes,sha256(data) + "  " + name)
 }
-let metadata := {"bundle":1,"fixture":1,"kujo":"1.11.0","permissions":["filesystem-read"],
+let metadata := {"bundle":1,"fixture":1,"kujo":"1.12.0","permissions":["filesystem-read"],
     "request":"synthetic-orders-v1","region":"us","input":approved["input"],
     "expected":[{"USD":125},"recorded HTTP 503"]}
 let data := to_json(metadata)

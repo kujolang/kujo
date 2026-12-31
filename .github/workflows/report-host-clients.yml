@@ -17,9 +17,9 @@ jobs:
       - name: Verify the published runtime and extract the reviewed source closure
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 'https://registry.npmjs.org/@kujolang/kujo-linux-x64/-/kujo-linux-x64-1.11.0.tgz' -o runtime.tgz
+          curl -fsSL --retry 3 'https://registry.npmjs.org/@kujolang/kujo-linux-x64/-/kujo-linux-x64-1.12.0.tgz' -o runtime.tgz
           node <<'NODE'
-          const release = require('./release/kujo-1.11.0-publication.json')
+          const release = require('./release/kujo-1.12.0-publication.json')
           const digest = require('crypto').createHash('sha512').update(require('fs').readFileSync('runtime.tgz')).digest('base64')
           require('assert').strictEqual('sha512-' + digest, release.npm_packages['@kujolang/kujo-linux-x64'].integrity)
           NODE
@@ -28,7 +28,7 @@ jobs:
           mkdir "$dest"
           git archive HEAD examples/report-host modules/paid_orders.kujo modules/validation.kujo scripts/report-host tests/fixtures/report_host | tar -x -C "$dest"
           cp package/bin/kujo "$dest/kujo"
-          digest=$(node -p 'require("./release/kujo-1.11.0-publication.json").native_artifacts["linux-x64"].executable_sha256')
+          digest=$(node -p 'require("./release/kujo-1.12.0-publication.json").native_artifacts["linux-x64"].executable_sha256')
           echo "$digest  $dest/kujo" | sha256sum -c -
       - name: Verify all four callers outside the repository
         run: |

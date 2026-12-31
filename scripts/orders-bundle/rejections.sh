@@ -8,7 +8,7 @@ mkdir "$stage/scripts" "$stage/modules" "$stage/examples" "$stage/release"
 cp -R scripts/orders-bundle "$stage/scripts/"
 cp modules/cli.kujo "$stage/modules/"
 cp -R examples/orders-report "$stage/examples/"
-cp release/kujo-1.11.0-publication.json "$stage/release/"
+cp release/kujo-1.12.0-publication.json "$stage/release/"
 cp LICENSE THIRD_PARTY_NOTICES.md "$stage/"
 cd "$stage"
 reject() {
