@@ -41,6 +41,7 @@ impl Drop for CallbackBridgeGuard {
 }
 
 pub const MAX_FILE_IO_BYTES: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_TLS_PEM_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_NETWORK_BODY_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_PARALLEL_HTTP_REQUESTS: usize = 128;
 
@@ -51,6 +52,14 @@ pub(crate) fn read_regular_file_bounded(
     limit: usize,
 ) -> std::io::Result<Option<Vec<u8>>> {
     let (file, metadata) = crate::path_security::open_regular_file(path)?;
+    read_file_bounded(&file, &metadata, limit)
+}
+
+pub(crate) fn read_file_bounded(
+    file: &std::fs::File,
+    metadata: &std::fs::Metadata,
+    limit: usize,
+) -> std::io::Result<Option<Vec<u8>>> {
     if metadata.len() > limit as u64 {
         return Ok(None);
     }

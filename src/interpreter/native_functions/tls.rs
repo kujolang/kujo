@@ -5,9 +5,8 @@ use crate::interpreter::tls_socket::TlsSocket;
 use crate::interpreter::{DictMap, Interpreter, Value};
 use crate::network_policy;
 use openssl::hash::MessageDigest;
-use openssl::ssl::{
-    HandshakeError, SslAcceptor, SslConnector, SslFiletype, SslMethod, SslStream, SslVersion,
-};
+use openssl::pkey::PKey;
+use openssl::ssl::{HandshakeError, SslAcceptor, SslConnector, SslMethod, SslStream, SslVersion};
 use openssl::x509::X509;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream};
@@ -149,26 +148,21 @@ fn build_connector(options: &ClientOptions) -> Result<SslConnector, String> {
     Ok(builder.build())
 }
 
-#[cfg(unix)]
-fn validate_private_key_permissions(path: &str) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
-    let metadata = std::fs::metadata(path)
-        .map_err(|_| "TLS private-key metadata could not be read".to_string())?;
-    let mode = metadata.permissions().mode() & 0o777;
-    if mode & 0o077 != 0 {
-        return Err(format!(
-            "TLS private key permissions must deny group/other access; observed mode {:03o}",
-            mode
-        ));
-    }
-    Ok(())
-}
+fn validate_private_key_permissions(metadata: &std::fs::Metadata) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
 
-#[cfg(not(unix))]
-fn validate_private_key_permissions(path: &str) -> Result<(), String> {
-    std::fs::metadata(path)
-        .map(|_| ())
-        .map_err(|_| "TLS private-key metadata could not be read".to_string())
+        let mode = metadata.permissions().mode() & 0o777;
+        if mode & 0o077 != 0 {
+            return Err(format!(
+                "TLS private key permissions must deny group/other access; observed mode {mode:03o}"
+            ));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = metadata;
+    Ok(())
 }
 
 fn build_acceptor(
@@ -176,17 +170,27 @@ fn build_acceptor(
     private_key_path: &str,
     min_version: SslVersion,
 ) -> Result<(SslAcceptor, String), String> {
-    validate_private_key_permissions(private_key_path)?;
-    let certificate_bytes = std::fs::read(certificate_chain_path)
-        .map_err(|_| "TLS certificate chain could not be read".to_string())?;
-    if certificate_bytes.len() > 4 * 1024 * 1024 {
-        return Err("TLS certificate chain exceeds the 4 MiB limit".to_string());
-    }
-    let certificates = X509::stack_from_pem(&certificate_bytes)
-        .map_err(|_| "TLS certificate chain is not valid PEM".to_string())?;
-    let certificate =
-        certificates.first().ok_or_else(|| "TLS certificate chain is empty".to_string())?;
-    let fingerprint = certificate_sha256(certificate)?;
+    use crate::runtime_limits::{read_file_bounded, read_regular_file_bounded, MAX_TLS_PEM_BYTES};
+    use std::path::Path;
+
+    let (key_file, key_metadata) =
+        crate::path_security::open_regular_file(Path::new(private_key_path))
+            .map_err(|_| "TLS private key could not be read".to_string())?;
+    validate_private_key_permissions(&key_metadata)?;
+    let certificate_bytes =
+        read_regular_file_bounded(Path::new(certificate_chain_path), MAX_TLS_PEM_BYTES)
+            .map_err(|_| "TLS certificate chain could not be read".to_string())?
+            .ok_or("TLS certificate chain exceeds the 4 MiB limit")?;
+    let mut certificates = X509::stack_from_pem(&certificate_bytes)
+        .map_err(|_| "TLS certificate chain is not valid PEM".to_string())?
+        .into_iter();
+    let certificate = certificates.next().ok_or("TLS certificate chain is empty")?;
+    let fingerprint = certificate_sha256(&certificate)?;
+    let key_bytes = read_file_bounded(&key_file, &key_metadata, MAX_TLS_PEM_BYTES)
+        .map_err(|_| "TLS private key could not be read".to_string())?
+        .ok_or("TLS private key exceeds the 4 MiB limit")?;
+    let private_key = PKey::private_key_from_pem(&key_bytes)
+        .map_err(|_| "TLS private key is not valid PEM".to_string())?;
 
     let mut builder = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls_server())
         .map_err(|_| "TLS server context initialization failed".to_string())?;
@@ -194,10 +198,15 @@ fn build_acceptor(
         .set_min_proto_version(Some(min_version))
         .map_err(|_| "TLS minimum protocol configuration failed".to_string())?;
     builder
-        .set_certificate_chain_file(certificate_chain_path)
-        .map_err(|_| "TLS certificate chain installation failed".to_string())?;
+        .set_certificate(&certificate)
+        .map_err(|_| "TLS certificate installation failed".to_string())?;
+    for certificate in certificates {
+        builder
+            .add_extra_chain_cert(certificate)
+            .map_err(|_| "TLS certificate chain installation failed".to_string())?;
+    }
     builder
-        .set_private_key_file(private_key_path, SslFiletype::PEM)
+        .set_private_key(&private_key)
         .map_err(|_| "TLS private key installation failed".to_string())?;
     builder
         .check_private_key()
@@ -618,6 +627,35 @@ mod tests {
             .unwrap();
         builder.sign(&key, MessageDigest::sha256()).unwrap();
         (builder.build().to_pem().unwrap(), key.private_key_to_pem_pkcs8().unwrap())
+    }
+
+    #[test]
+    fn acceptor_rejects_oversized_certificate_and_private_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let (certificate, private_key) = local_test_certificate();
+        let cert = dir.path().join("cert.pem");
+        let key = dir.path().join("key.pem");
+        std::fs::write(&cert, &certificate).unwrap();
+        let mut file = tempfile::Builder::new().tempfile_in(dir.path()).unwrap();
+        file.write_all(&private_key).unwrap();
+        file.persist(&key).unwrap();
+        let limit = crate::runtime_limits::MAX_TLS_PEM_BYTES as u64;
+        let build = || {
+            super::build_acceptor(
+                cert.to_str().unwrap(),
+                key.to_str().unwrap(),
+                openssl::ssl::SslVersion::TLS1_2,
+            )
+        };
+        assert!(build().is_ok());
+        let extend = |path: &std::path::Path| {
+            std::fs::OpenOptions::new().write(true).open(path).unwrap().set_len(limit + 1).unwrap()
+        };
+        extend(&key);
+        assert!(build().err().unwrap().contains("private key exceeds"));
+        std::fs::write(&key, &private_key).unwrap();
+        extend(&cert);
+        assert!(build().err().unwrap().contains("certificate chain exceeds"));
     }
 
     #[test]

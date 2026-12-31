@@ -70,27 +70,25 @@ pub fn run_static_server(
             format!("Failed to open serve directory '{}': {}", root_dir.display(), err)
         })?;
 
-    let tls_enabled = options.tls_cert.is_some() || options.tls_key.is_some();
-    if tls_enabled && (options.tls_cert.is_none() || options.tls_key.is_none()) {
-        return Err(
-            "HTTPS requires both --tls-cert and --tls-key to be provided together".to_string()
-        );
-    }
-
-    let bind_addr = format!("{}:{}", host, port);
-    let listener = std::net::TcpListener::bind(&bind_addr)
-        .map_err(|err| format!("Failed to bind {}: {}", bind_addr, err))?;
-
-    let ssl_config = if tls_enabled {
-        let certificate = fs::read(options.tls_cert.as_ref().expect("tls cert exists"))
-            .map_err(|err| format!("Failed to read TLS certificate file: {}", err))?;
-        let private_key = fs::read(options.tls_key.as_ref().expect("tls key exists"))
-            .map_err(|err| format!("Failed to read TLS private key file: {}", err))?;
-
-        Some(tiny_http::SslConfig { certificate, private_key })
-    } else {
-        None
+    let ssl_config = match (options.tls_cert.as_deref(), options.tls_key.as_deref()) {
+        (Some(certificate), Some(private_key)) => Some(tiny_http::SslConfig {
+            certificate: read_tls_pem(certificate, "certificate")?,
+            private_key: read_tls_pem(private_key, "private key")?,
+        }),
+        (None, None) => None,
+        _ => {
+            return Err(
+                "HTTPS requires both --tls-cert and --tls-key to be provided together".to_string()
+            )
+        }
     };
+    let tls_enabled = ssl_config.is_some();
+    let bind_host = host.strip_prefix('[').and_then(|host| host.strip_suffix(']')).unwrap_or(&host);
+    let listener = std::net::TcpListener::bind((bind_host, port))
+        .map_err(|err| format!("Failed to bind host '{host}' on port {port}: {err}"))?;
+    let bind_addr = listener
+        .local_addr()
+        .map_err(|err| format!("Failed to read the bound server address: {err}"))?;
     let server = Server::from_listener_with_limits(
         listener,
         ssl_config,
@@ -163,6 +161,13 @@ pub fn run_static_server(
             );
         });
     }
+}
+
+fn read_tls_pem(path: &Path, label: &str) -> Result<Vec<u8>, String> {
+    use crate::runtime_limits::{read_regular_file_bounded, MAX_TLS_PEM_BYTES};
+    read_regular_file_bounded(path, MAX_TLS_PEM_BYTES)
+        .map_err(|error| format!("Failed to read TLS {label} file: {error}"))?
+        .ok_or_else(|| format!("TLS {label} file exceeds the {MAX_TLS_PEM_BYTES}-byte limit"))
 }
 
 fn validate_server_options(options: &ServeServerOptions) -> Result<(), String> {
@@ -975,6 +980,21 @@ mod tests {
             write_timeout: Duration::from_secs(5),
             max_connections: 128,
         }
+    }
+
+    #[test]
+    fn static_tls_input_requires_regular_files_and_enforces_the_byte_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let pem = dir.path().join("key.pem");
+        let file = std::fs::File::create(&pem).unwrap();
+        let limit = crate::runtime_limits::MAX_TLS_PEM_BYTES as u64;
+        file.set_len(limit).unwrap();
+        assert_eq!(super::read_tls_pem(&pem, "private key").unwrap().len(), limit as usize);
+        file.set_len(limit + 1).unwrap();
+        assert!(super::read_tls_pem(&pem, "private key").unwrap_err().contains("byte limit"));
+        assert!(super::read_tls_pem(dir.path(), "private key")
+            .unwrap_err()
+            .contains("regular file"));
     }
 
     #[test]
