@@ -1221,7 +1221,17 @@ fn lock_package_manifest(path: &Path) -> std::io::Result<(fs::File, fs::File)> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).follow(FollowSymlinks::No).nonblock(true);
     let lock = directory
-        .open_with(PACKAGE_ADD_LOCK_NAME, options.clone().create(true).truncate(false))?
+        .open_with(PACKAGE_ADD_LOCK_NAME, options.clone().create(true).truncate(false))
+        .or_else(|error| {
+            // Concurrent first opens on macOS can report NotFound even though a
+            // peer just created the lock. Only reopen an existing lock, once,
+            // with the same directory handle and no-follow/nonblocking flags.
+            if cfg!(target_os = "macos") && error.kind() == ErrorKind::NotFound {
+                directory.open_with(PACKAGE_ADD_LOCK_NAME, &options)
+            } else {
+                Err(error)
+            }
+        })?
         .into_std();
     if !lock.metadata()?.is_file() {
         return Err(Error::new(ErrorKind::InvalidInput, "manifest lock must be a regular file"));
@@ -1483,6 +1493,21 @@ fn plain_script(args: &[std::ffi::OsString]) -> Option<RunCommandArgs> {
     Some(RunCommandArgs { file: file.into(), script_args, ..Default::default() })
 }
 
+// Only source runs accept the interpreter selector. Bytecode and every
+// combination of options still go through their original parser.
+fn plain_source_run(args: &[std::ffi::OsString]) -> Option<RunCommandArgs> {
+    if let [file, flag] = args {
+        if flag == "--interpreter" && is_plain_path(file) {
+            return Some(RunCommandArgs {
+                file: file.into(),
+                interpreter: true,
+                ..Default::default()
+            });
+        }
+    }
+    plain_script(args)
+}
+
 fn parse_fast_run_cli() -> Option<RunCommandArgs> {
     let mut raw_args = std::env::args_os();
     let executable = raw_args.next()?;
@@ -1498,7 +1523,7 @@ fn parse_fast_run_cli() -> Option<RunCommandArgs> {
     }
     let args: Vec<_> = raw_args.collect();
     Some(
-        plain_script(&args).unwrap_or_else(|| {
+        plain_source_run(&args).unwrap_or_else(|| {
             FastRunCli::parse_from(std::iter::once(executable).chain(args)).args
         }),
     )
@@ -1506,14 +1531,15 @@ fn parse_fast_run_cli() -> Option<RunCommandArgs> {
 
 pub fn run() {
     let fast_run_cli = parse_fast_run_cli();
-    // Synchronous VM scripts need a deep stack, but no executor or worker
-    // thread. Keep the same stack budget and unwind through stacker.
+    // Synchronous script setup needs a deep stack, but no extra CLI worker.
+    // run_script_mode still owns the dedicated interpreter execution thread,
+    // including its independent stack, cleanup and panic handling.
     #[cfg(all(
         any(target_os = "linux", target_os = "macos"),
         any(target_arch = "x86_64", target_arch = "aarch64")
     ))]
     let fast_run_cli = match fast_run_cli {
-        Some(args) if !args.interpreter && !args.jit => {
+        Some(args) if !args.jit => {
             stacker::grow(VM_EXECUTION_STACK_SIZE, || run_script(args));
             return;
         }
@@ -3591,6 +3617,37 @@ mod tests {
         {
             let args: Vec<std::ffi::OsString> = values.into_iter().map(Into::into).collect();
             assert!(super::plain_script(&args).is_none());
+        }
+    }
+
+    #[test]
+    fn plain_source_interpreter_matches_clap_without_consuming_script_flags() {
+        use clap::Parser;
+        for values in [
+            vec!["script.kujo", "--interpreter"],
+            vec!["dir/λ space", "--interpreter"],
+            vec!["./-flag", "--interpreter"],
+            vec!["script.kujo", "--", "--interpreter"],
+        ] {
+            let args: Vec<std::ffi::OsString> = values.iter().copied().map(Into::into).collect();
+            let expected = super::FastRunCli::try_parse_from(std::iter::once("kujo").chain(values))
+                .unwrap()
+                .args;
+            assert_eq!(
+                format!("{expected:?}"),
+                format!("{:?}", super::plain_source_run(&args).unwrap())
+            );
+        }
+        for values in [
+            vec!["", "--interpreter"],
+            vec!["--untrusted", "--interpreter"],
+            vec!["script.kujo", "--interpreter", "--untrusted"],
+            vec!["script.kujo", "--interpreter", "--allow-net-client"],
+            vec!["script.kujo", "--interpreter", "--interpreter"],
+            vec!["--interpreter", "script.kujo"],
+        ] {
+            let args: Vec<std::ffi::OsString> = values.into_iter().map(Into::into).collect();
+            assert!(super::plain_source_run(&args).is_none());
         }
     }
 

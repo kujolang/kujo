@@ -74,7 +74,7 @@ Replay lookup happens before destination-policy checks or HTTP client creation, 
 
 ## Streaming
 
-`ai_stream_chat(prompt_or_messages, options)` keeps the original aggregate-and-return behavior. Pass a third argument to receive chunks as the runtime decodes them:
+`ai_stream_chat(prompt_or_messages, options)` keeps the original aggregate-and-return behavior. By default the runtime reads the complete body before delivering the third-argument callback.
 
 ```kujo
 func on_chunk(delta, raw_chunk) {
@@ -86,6 +86,26 @@ result := ai_stream_chat("Hello", options, on_chunk)
 ```
 
 The callback receives the text delta and a raw chunk dictionary shaped like a one-choice provider response. Returning `false` cancels delivery of later chunks; any other return value continues. The returned value is still the normal `Result.ok` dictionary with `chunks`, `text`, `json`, `headers`, and available `usage`, `finish_reason`, and `provider` metadata. Replay cassettes deliver chunks in their recorded order and never open a socket.
+
+### Opt-in live SSE delivery
+
+For a verified SSE provider, set `options.live_sse` to `true` and supply a
+callback. This requires a runtime supporting this option. Earlier versions
+can ignore it and buffer. Use a delayed-event check when early delivery is
+required. The server must send `text/event-stream` and end with a complete
+`data: [DONE]` event. Blank lines delimit events, including multiline data.
+Text arrives before the next read. Usage received later is available on
+the final result. It cannot be attached retroactively to earlier callbacks.
+
+Deltas are provisional. Do not execute tools, resume approvals or retry a
+request from a partial result. Returning false stops live collection with
+an error (structured kind `cancelled`). Errors, cancellation and truncation
+do not publish a partial cassette. Successful record and strict replay use
+the original key, raw text and final result shape. Offline replay reproduces
+event order without reproducing network timing. A live event is limited to
+1 MiB including framing, with at most 65,536 data events and 65,536 choices.
+The 8 MiB body limit remains. This API keeps the body for its result.
+Callbacks apply synchronous backpressure and count toward the timeout.
 
 ## Building Messages
 
