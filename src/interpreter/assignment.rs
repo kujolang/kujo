@@ -1425,21 +1425,24 @@ pub(crate) fn concat_bytes_rebinding(
         return false;
     }
     drop(original.take());
-    if let Some(bytes) = Arc::get_mut(destination) {
+    let len = destination.len() + suffix.len();
+    // For large zero blocks the allocator can provide demand-zero pages.
+    // Bound the scan by the append size so small appends stay amortized O(1).
+    if len >= 65536
+        && len > destination.capacity()
+        && destination.len() / 4 <= suffix.len()
+        && all_zero(suffix)
+        && (Arc::ptr_eq(destination, suffix) || all_zero(destination))
+    {
+        *destination = Arc::new(vec![0; len]);
+    } else if let Some(bytes) = Arc::get_mut(destination) {
         bytes.extend_from_slice(suffix);
     } else {
-        // A shared Vec clone would allocate for the prefix, then grow
-        // again. Reserve once. For repeated zero blocks the allocator
-        // can supply demand-zero pages without dirtying the destination.
-        let len = destination.len() + suffix.len();
-        if len >= 65536 && Arc::ptr_eq(destination, suffix) && all_zero(destination) {
-            *destination = Arc::new(vec![0; len]);
-        } else {
-            let mut joined = Vec::with_capacity(len);
-            joined.extend_from_slice(destination);
-            joined.extend_from_slice(suffix);
-            *destination = Arc::new(joined);
-        }
+        // A shared Vec clone would allocate for the prefix, then grow again.
+        let mut joined = Vec::with_capacity(len);
+        joined.extend_from_slice(destination);
+        joined.extend_from_slice(suffix);
+        *destination = Arc::new(joined);
     }
     true
 }
@@ -1536,6 +1539,16 @@ pub(crate) fn concat_bytes_path(
 mod byte_concat_storage_tests {
     #[test]
     fn large_self_concat_checks_every_byte_and_preserves_alias() {
+        for (left, right) in [(0, 0), (0, 1), (1, 0)] {
+            let mut a = vec![0; 65537];
+            let mut b = vec![0; 32768];
+            a[65536] = left;
+            b[32767] = right;
+            let mut root = Value::bytes(a.clone());
+            let mut input = Some(root.clone());
+            assert!(concat_bytes_rebinding(&mut root, &mut input, &Value::bytes(b.clone())));
+            assert!(matches!(root, Value::Bytes(data) if *data == [a,b].concat()));
+        }
         for last in [0, 42] {
             let mut data = vec![0; 32771];
             data[32770] = last;

@@ -46,7 +46,6 @@ pub(super) fn run(
         || *from != counter
         || *dest != counter
         || *back != pc
-        || !matches!(chunk.constants.get(*one), Some(Constant::Int(1)))
         || f.local_slot_initialized.get(counter) != Some(&true)
         || f.local_slot_binding_kinds.get(counter) != Some(&BytecodeBindingKind::Mutable)
     {
@@ -54,18 +53,48 @@ pub(super) fn run(
     }
     let modulus = operand(modulus)?;
     let start = int(f, counter)?;
-    let end = limit.min(start.saturating_add(65536));
-    // Nonnegative inputs make remainder agree with modular addition. Prove
-    // both original arithmetic operations safe even at the last index.
-    if start < 0
-        || start >= end
-        || scale < 0
-        || bias < 0
-        || !(1..=i64::from(u32::MAX) + 1).contains(&modulus)
-    {
+    let Constant::Int(step) = chunk.constants.get(*one)? else { return None };
+    if *step <= 0 || start < 0 || start >= limit {
         return None;
     }
-    (end - 1).checked_mul(scale)?.checked_add(bias)?;
+    let count = ((limit - start - 1) / step + 1).min(65536);
+    let end = start.checked_add(count.checked_mul(*step)?)?;
+    // Nonnegative inputs make remainder agree with modular addition. Prove
+    // both original arithmetic operations safe even at the last index.
+    if scale < 0 || bias < 0 || !(1..=i64::from(u32::MAX) + 1).contains(&modulus) {
+        return None;
+    }
+    let last = end - step;
+    last.checked_mul(scale)?.checked_add(bias)?;
+    if let Some(Value::Bytes(data)) = f.local_slots.get_mut(*array) {
+        if modulus > 256
+            || f.local_slot_binding_kinds.get(*array) != Some(&BytecodeBindingKind::Mutable)
+            || f.local_slot_initialized.get(*array) != Some(&true)
+            || super::measurement::is_enabled()
+        {
+            return None;
+        }
+        let last = usize::try_from(last).ok()?;
+        let stride = usize::try_from(*step).ok()?;
+        if last >= data.len() {
+            return None;
+        }
+        let mut x = (start * scale + bias) % modulus;
+        let delta = ((step % modulus) * (scale % modulus)) % modulus;
+        for cell in std::sync::Arc::make_mut(data)[start as usize..=last].iter_mut().step_by(stride)
+        {
+            *cell = x as u8;
+            x += delta;
+            if x >= modulus {
+                x -= modulus;
+            }
+        }
+        f.local_slots[counter] = Value::Int(end);
+        return Some(());
+    }
+    if *step != 1 {
+        return None;
+    }
     let cells =
         f.packed_mut(*array)?.get_mut(usize::try_from(start).ok()?..usize::try_from(end).ok()?)?;
     let mut x = (start * scale + bias) % modulus;
@@ -84,6 +113,24 @@ pub(super) fn run(
 #[cfg(test)]
 mod tests {
     use crate::{compiler::Compiler, interpreter::Value, lexer::tokenize, parser::Parser, vm::VM};
+    #[test]
+    fn byte_fill_preserves_gaps_snapshot_and_counter() {
+        let source = r#"
+            func fill() {
+                mut data:=utf8_encode("abcdefghijkl")
+                let alias:=data
+                mut i:=1
+                while i<12 {data[i]=(i*19+7)%64; i+=4}
+                assert_equal(i,13)
+                assert_equal(utf8_decode(alias),"abcdefghijkl")
+                assert_equal([data[1],data[2],data[5],data[9]],[26,99,38,50])
+            }
+            fill()
+        "#;
+        let ast = Parser::new(tokenize(source).unwrap()).parse();
+        VM::new_for_script().execute(Compiler::new().compile(&ast).unwrap()).unwrap();
+    }
+
     fn run(expr: &str) -> Result<Value, String> {
         let src = format!(
             r#"
