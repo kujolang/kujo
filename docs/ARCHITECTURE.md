@@ -470,6 +470,25 @@ can use borrowed inputs when the entire loop is proven safe. The helper
 checks binding kinds, indices and element types before publishing the
 accumulator and any counter. Unsupported loops keep normal evaluation.
 
+### Byte execution
+
+The VM checks local byte loops at taken back edges. It can batch positive
+constant or local strides for a constant byte, strided modular fills, and
+equality scans that count hits or sum their offsets. Each batch checks
+bounds, mutability, invariant operands and integer range before publishing
+changes. Shared buffers detach on write. Failed guards resume at the
+original loop test. Traced or cancellable execution retains normal dispatch.
+
+A reflected CRC loop needs a private, unshadowed `bit_xor`, a 32-bit
+state and a complete 256-entry unsigned 32-bit table. Only an exact
+Castagnoli table selects the CRC32C library, which dispatches to hardware
+when supported and otherwise uses software. Other valid tables use the
+original recurrence. The final lookup remains explicit so the VM also
+publishes its index.
+
+Standard Base64 uses runtime SIMD dispatch in the shared builtin layer.
+Malformed input goes through the original decoder for stable diagnostics.
+
 ### Full CLI startup
 
 Native macOS builds of `kujo` probe the linker for delayed initialization of

@@ -1,0 +1,9 @@
+from src.common import utf8_size
+let text := read_file("source.txt")
+mut total := 0
+mut i := 0
+while i < 32 {
+    total += utf8_size(text)
+    i += 1
+}
+print(total)

@@ -9,7 +9,7 @@ echo 'app,engine,round,ms,rss_kib,output_sha256'
 for app in "$@"; do
     dir=$root
     case $app in
-        fence|runledger|rag|spectre) dir=$root/$app; argv=(driver.kujo) ;;
+        fence|runledger|rag|spectre|readersignal|checksum) dir=$root/$app; argv=(driver.kujo) ;;
         source-index) mapfile -t offsets <offsets; argv=(source-index.kujo -- source.txt "${offsets[@]}") ;;
         shift-coverage) argv=(shift-coverage.kujo -- shifts.json) ;;
         *) echo "Unknown application: $app" >&2; exit 2 ;;

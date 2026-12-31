@@ -1,0 +1,36 @@
+// Check a real, nonuniform source file and locate its line breaks.
+func inspect(data) {
+    mut table := range(0, 256)
+    mut i := 0
+    while i < 256 {
+        mut c := i
+        mut bit := 0
+        while bit < 8 {
+            if c % 2 == 1 { c = bit_xor(c / 2, 2197175160) }
+            else { c = c / 2 }
+            bit += 1
+        }
+        table[i] = c
+        i += 1
+    }
+    let n := len(data)
+    mut crc := 4294967295
+    i = 0
+    while i < n {
+        let slot := bit_xor(crc % 256, data[i])
+        crc = bit_xor(crc / 256, table[slot])
+        i += 1
+    }
+    mut lines := 0
+    mut offsets := 0
+    i = 0
+    while i < n {
+        if data[i] == 10 {
+            lines += 1
+            offsets += i
+        }
+        i += 1
+    }
+    print([bit_xor(crc, 4294967295), lines, offsets])
+}
+inspect(utf8_encode(read_file("source.txt")))
