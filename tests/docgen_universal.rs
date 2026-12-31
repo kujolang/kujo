@@ -2384,7 +2384,8 @@ fn docgen_external_validation_blocks_dns_hosts_resolving_to_private_ranges_by_de
             LinkValidationOptions {
                 validate_local_anchors: false,
                 validate_external_links: true,
-                external_link_timeout_ms: 100,
+                // Allow local resolver startup on loaded CI hosts. The assertion checks the address.
+                external_link_timeout_ms: 2_000,
                 external_link_allowlist: BTreeSet::from(["localhost".to_string()]),
                 allow_private_network_links: false,
                 ..LinkValidationOptions::default()
