@@ -7,6 +7,7 @@ use super::{
 };
 use std::sync::Arc;
 mod buckets;
+mod bytes;
 mod fill;
 mod float;
 mod integer_branch;
@@ -378,6 +379,7 @@ struct Builtins {
     push: bool,
     remove: bool,
     sqrt: bool,
+    bit_xor: bool,
     to_float: bool,
     iterable: bool,
     sum: bool,
@@ -426,6 +428,7 @@ impl Builtins {
                 "push" => self.push = true,
                 "remove" => self.remove = true,
                 "sqrt" => self.sqrt = true,
+                "bit_xor" => self.bit_xor = true,
                 "to_float" => self.to_float = true,
                 "sum" => self.sum = true,
                 "__vm_for_iterable" => self.iterable = true,
@@ -474,6 +477,19 @@ impl VM {
                 self.interpreter.env.flush_indexed_publication();
                 measurement::add(Metric::Calls, calls);
             }
+            return Some(());
+        }
+        if bytes::run(
+            &self.chunk,
+            plan,
+            self.ip,
+            frame,
+            &mut self.globals,
+            &mut self.interpreter.vm_globals,
+        )
+        .is_some()
+        {
+            self.interpreter.env.flush_indexed_publication();
             return Some(());
         }
         if sparse::span(plan, self.ip, frame, &mut self.globals, &mut self.interpreter.vm_globals)
