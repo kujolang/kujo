@@ -17,6 +17,16 @@ export func install_brush(state,key,label,base,method,keep) {
 }
 // @abi brush_stage -1
 export func brush_stage(state) { return [state,state[3]] }
+// @abi read_palette -1 dispatch_status i32
+export func read_palette(state,n) {
+    mut key:=state[0]
+    if n==3 {key=state[2]}
+    return [[state[0],state[1],state[2],40],[state[1],72,[key,n]]]
+}
+export func read_palette_resume(state,ctx,answer) {
+    if ctx!=72 || answer[0]!= -37 || answer[1]!=bytes([128,0,127,0]) {return [state,-2]}
+    return [state,42]
+}
 // @abi draw -1 i32 yield_fill:0
 export func draw(state,n,present) {
     if n<0 { return [state,n,bytes([])] }
@@ -48,6 +58,7 @@ struct brush {
     int (*paint)(void *,int,void *);
 };
 extern int install_brush(struct brush *,int);
+extern int read_palette(int);
 extern int draw(int,void *);
 extern int brush_stage(void);
 static struct brush brush;
@@ -81,8 +92,10 @@ int main(void) {
     assert(!memcmp(buf,expected,sizeof buf));
     assert(draw(5,buf+1)==-1 && calls==2 && brush_stage()==40);
     assert(!memcmp(buf,expected,sizeof buf));
+    assert(read_palette(3)==-1 && read_palette(0)==-1 && calls==2);
+    assert(read_palette(4)==42 && calls==3);
     assert(install_brush(&brush,0)==0);
-    assert(draw(4,buf+1)==-1 && calls==2);
+    assert(draw(4,buf+1)==-1 && calls==3);
     assert(!memcmp(buf,expected,sizeof buf));
     return 0;
 }

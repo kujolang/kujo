@@ -2041,6 +2041,16 @@ fn resolve_visitor(token: i64, owner: i64, lookup: Resolver, args: &[Value]) -> 
 }
 
 fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>> {
+    // A continuation token is independent of the registered record owner.
+    if let (Value::Int(token), [Value::Int(owner), Value::Int(size)]) = (id, items) {
+        let slot = VISITORS.with(|map| map.borrow().get(token).copied());
+        if let Some((key, Registered::OwnerFill(read))) = slot {
+            if key != *owner || !(1..=8_388_608).contains(size) { return None; }
+            let mut data = vec![0u8; *size as usize];
+            let rc = unsafe { read(key as usize as NativeObject, *size as i32, data.as_mut_ptr()) };
+            return Some(Some(Value::Array(vec![Value::Int(i64::from(rc)), Value::Bytes(data.into())].into())));
+        }
+    }
     if let (Value::Int(token), [Value::Int(value)]) = (id, items) {
         let slot = VISITORS.with(|map| map.borrow().get(token).copied());
         if let Some((owner, Registered::OwnerStep(step))) = slot {

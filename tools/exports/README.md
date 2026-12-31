@@ -1851,3 +1851,10 @@ The caller must keep its destination live throughout reentry. Empty bytes
 are legal for absent or nonpositive destinations. Invalid returns use
 the export fallback without writing the destination. Yielded state and
 any nested mutations are retained. No callback pointer enters Kujo.
+
+A status dispatcher may also issue a registered fill as
+`[state, [token, context, [owner, size]]]`. The context passed back to
+the dispatcher's resume handler is independent of the method owner.
+Only the token's registered owner is accepted. The same 1–8388608 byte
+bound and zero initialization apply. The answer is the pair
+`[method_status, buffer]`. See the read_palette checks in test-owner-fill.
