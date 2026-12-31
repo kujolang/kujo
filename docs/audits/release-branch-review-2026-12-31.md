@@ -47,7 +47,7 @@ byte for byte. Applying that patch would undo later work beginning at
 
 ## Local verification
 
-See the [pre-version evidence](../../notes/2026-12-31_kujo-release-readiness.md)
+See the [pre-version evidence](../../notes/2026-12-31_08-34_kujo-release-readiness.md)
 for scope, results and platform limits.
 
 ## Deferred by scope
