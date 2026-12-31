@@ -70,5 +70,65 @@
   "npm_install_smoke": 53047335985,
   "native_upgrade_from": "v1.11.0",
   "all_five_targets_verified": true,
-  "source_archive_verified": true
+  "source_archive_verified": true,
+  "ecosystem_promotion": {
+    "website": {
+      "source": "5fd7dd014bed3e39d62648bd2a5c530dde2520ec",
+      "deployment_workflow": 53047768114,
+      "live_routes_verified": [
+        "/install.sh",
+        "/language/",
+        "/integrations/",
+        "/ecosystem/kujo/"
+      ],
+      "installer_sha256": "fa107276df2074d0073d4d2fed83ae5813ae416f6c7f04a898a4b061334d6888"
+    },
+    "docs": {
+      "source": "d1aee3b58f16eaef3aa10dbc755f4b9d3b2434b8",
+      "verification_workflow": 53047775319,
+      "deployment_commit": "7af723297541f38ea04511cc7e38ff8845ff5fc3",
+      "deployment_workflow": 53047781951,
+      "live_routes_verified": [
+        "/install/",
+        "/upgrade/",
+        "/tools/kujo/",
+        "/ecosystem/releases/",
+        "/ecosystem/core-foundation/",
+        "/release-boundaries/"
+      ]
+    },
+    "mcp": {
+      "source": "ebb4ea235eec2ecf20dc584dd99518074e53dd53",
+      "verification_workflow": 53047791354,
+      "catalog_revision": "03ed48c68ccbb35dc038ad4014e2faed86cf1b4abab9682bccbfbdaa84a47f5c",
+      "deployment": "0dc3607b-7655-45c9-87a8-0ab8646e345b",
+      "live_records_verified": 249,
+      "installer_profiles_verified": 6
+    },
+    "course": {
+      "source": "64e58499038d78bf95c6447e37e258ab9eae40c0",
+      "verification_workflow": 53047339119,
+      "deployment": "eec0beee-8585-40a8-b237-e4f251b681d2",
+      "live_pages_verified": 55,
+      "production_receipt_commit": "9623d0004b2fe2e7b558574056d535269dee9aba"
+    },
+    "kennel": {
+      "source": "a56e58d06c4ebb83705404d0f977b5f9b9e2ebd2",
+      "registry": "1e4b8191a737ad49ebe4d29e892c944a7ad9cd54",
+      "registry_verification_workflow": 53044404455
+    },
+    "agents": {
+      "source": "146eb38c2de091c8392dbd66a6065475777f47f1",
+      "deployment_workflow": 53044386085
+    },
+    "tiny": {
+      "source": "feba7a80dc39c5dc3bc198be06ae9262d8cd023e",
+      "deployment": "aeeed08d-e483-4ada-aae3-26bf934be924"
+    },
+    "kujo_cmd": {
+      "source": "3c6a4c6fe269434a1e0765afd98447ab61f2332f",
+      "version": "0.3.3",
+      "publication_workflow": 53047480677
+    }
+  }
 }
