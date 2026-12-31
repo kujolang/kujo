@@ -438,6 +438,8 @@ enum GlobalCallEnvironment {
 }
 
 pub struct Interpreter {
+    #[cfg(feature = "runtime-network")]
+    loopback_get: Option<Box<crate::network_policy::LoopbackGet>>,
     environment_activations: Vec<EnvironmentActivation>,
     capture_storage_pool: environment::CaptureStoragePool,
 
@@ -577,6 +579,8 @@ impl Interpreter {
     ) -> Self {
         module_loader.set_capability_policy(capability_policy.clone());
         Interpreter {
+            #[cfg(feature = "runtime-network")]
+            loopback_get: None,
             environment_activations: Vec::new(),
             capture_storage_pool: environment::CaptureStoragePool::default(),
             env,
@@ -612,6 +616,10 @@ impl Interpreter {
     }
 
     pub fn set_capability_policy(&mut self, capability_policy: RuntimeCapabilityPolicy) {
+        #[cfg(feature = "runtime-network")]
+        {
+            self.loopback_get = None;
+        }
         self.module_loader.set_capability_policy(capability_policy.clone());
         self.capability_policy = capability_policy;
     }

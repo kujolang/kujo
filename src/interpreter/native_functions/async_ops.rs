@@ -663,6 +663,11 @@ fn apply_rayon_mapper(mapper_name: &str, input: RayonMapInput) -> Value {
     }
 }
 
+// The async task budget is an upper bound, not a native thread count.
+fn native_map_workers(limit: usize, inputs: usize, available: usize) -> usize {
+    limit.min(inputs).min(available).max(1)
+}
+
 fn try_parallel_map_with_rayon(
     mapper_name: &str,
     array: &Arc<Vec<Value>>,
@@ -681,7 +686,8 @@ fn try_parallel_map_with_rayon(
         return Some(resolved_promise(Ok(Value::Array(Arc::new(vec![])))));
     }
 
-    let pool = match ThreadPoolBuilder::new().num_threads(concurrency_limit.max(1)).build() {
+    let workers = native_map_workers(concurrency_limit, inputs.len(), ssg_rayon_cpu_cap());
+    let pool = match ThreadPoolBuilder::new().num_threads(workers).build() {
         Ok(pool) => pool,
         Err(err) => {
             return Some(Value::Error(format!(
@@ -2856,6 +2862,14 @@ mod tests {
         }
 
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn native_map_pool_respects_cpu_work_and_requested_limits() {
+        assert_eq!(super::native_map_workers(256, 3, 1), 1);
+        assert_eq!(super::native_map_workers(256, 3, 8), 3);
+        assert_eq!(super::native_map_workers(2, 50, 8), 2);
+        assert_eq!(super::native_map_workers(usize::MAX, 50, 8), 8);
     }
 
     #[test]

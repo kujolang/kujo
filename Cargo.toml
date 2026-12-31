@@ -87,6 +87,7 @@ runtime-pdf = ["dep:printpdf", "dep:lopdf", "runtime-image"]
 # Gates language APIs; native CLI upgrade always needs archive readers.
 runtime-archive = []
 runtime-network = ["dep:reqwest", "dep:hickory-resolver", "dep:keyring-core", "dep:apple-native-keyring-store", "dep:windows-native-keyring-store", "dep:dbus-secret-service-keyring-store"]
+runtime-http2 = ["runtime-network", "reqwest/native-tls-alpn"]
 # Retain historical native-only test guards for the comparison branch.
 # This is a lint declaration, not a buildable feature.
 [lints.rust]

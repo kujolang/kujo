@@ -113,6 +113,36 @@ fn package_add_preserves_project_metadata_and_dependency_comments() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn package_add_rejects_non_file_and_symlink_locks_without_writes() {
+    use std::os::unix::fs::symlink;
+
+    let root = tempfile::tempdir().unwrap();
+    let manifest = root.path().join("kujo.toml");
+    let original = "[package]\nname = \"lock-test\"\nversion = \"0.1.0\"\n[dependencies]\n";
+    fs::write(&manifest, original).unwrap();
+    let lock = root.path().join(".kujo-package-add.lock");
+    let other = root.path().join("other");
+    fs::write(&other, "untouched").unwrap();
+
+    let check = || {
+        let output = run_kujo(&["package-add", "alpha", "--version", "2"], root.path());
+        assert_eq!(output.status.code(), Some(5), "{}", stderr_text(&output));
+        assert_eq!(fs::read_to_string(&manifest).unwrap(), original);
+        assert_eq!(fs::read_to_string(&other).unwrap(), "untouched");
+    };
+    symlink(&other, &lock).unwrap();
+    check();
+    fs::remove_file(&lock).unwrap();
+    symlink(root.path().join("missing"), &lock).unwrap();
+    check();
+    assert!(!root.path().join("missing").exists());
+    fs::remove_file(&lock).unwrap();
+    fs::create_dir(&lock).unwrap();
+    check();
+}
+
 #[test]
 fn concurrent_package_add_preserves_every_dependency() {
     let root = tempfile::tempdir().unwrap();

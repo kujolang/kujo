@@ -47,10 +47,11 @@ fn spawn_server(script: &Path, interpreter: bool, maximum: usize) -> Child {
         .expect("failed to launch routed HTTP server")
 }
 
-fn wait_until_ready(port: u16) {
+fn wait_until_ready(port: u16, expected_status: u16) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
-        if request(port, "/ready").is_ok() {
+        if let Ok((status, _)) = request(port, "/ready") {
+            assert_eq!(status, expected_status);
             return;
         }
         thread::sleep(Duration::from_millis(20));
@@ -116,7 +117,7 @@ fn slow_handler_does_not_block_fast_handler() {
             ),
         );
         let child = spawn_server(&script, interpreter, 4);
-        wait_until_ready(port);
+        wait_until_ready(port, 200);
 
         let slow = thread::spawn(move || request(port, "/slow"));
         thread::sleep(Duration::from_millis(60));
@@ -140,11 +141,14 @@ fn concurrent_requests_keep_request_state_isolated() {
         let script = temp_script(
             "isolation",
             &format!(
-                "server := http_server({port})\nserver = server.route(\"GET\", \"/ready\", func(req) {{ return http_response(200, \"ready\") }})\nserver = server.route(\"GET\", \"/echo/:id\", func(req) {{ sleep(30) return http_response(200, req[\"params\"][\"id\"]) }})\nserver.listen()\n"
+                "server := http_server({port})\nserver = server.route(\"GET\", \"/echo/:id\", func(req) {{ sleep(30) return http_response(200, req[\"params\"][\"id\"]) }})\nserver.listen()\n"
             ),
         );
         let child = spawn_server(&script, interpreter, 8);
-        wait_until_ready(port);
+        // An unmatched route answers synchronously without taking a permit.
+        // A routed readiness handler can still own a slot after client EOF,
+        // leaving fewer than eight slots for the eight simultaneous echoes.
+        wait_until_ready(port, 404);
 
         let handles: Vec<_> = (0..8)
             .map(|id| thread::spawn(move || (id, request(port, &format!("/echo/{id}")))))
@@ -237,7 +241,7 @@ fn process_shutdown_terminates_in_flight_handlers() {
             ),
         );
         let mut child = spawn_server(&script, interpreter, 2);
-        wait_until_ready(port);
+        wait_until_ready(port, 200);
         let pending = thread::spawn(move || request(port, "/hold"));
         thread::sleep(Duration::from_millis(60));
 
