@@ -137,7 +137,7 @@ The release-binaries workflow requires the reusable supply-chain audit to pass
 before building native or source artifacts. Audit warnings fail that job.
 For local release sign-off, run both dependency checks explicitly and record their
 exit statuses. An optional-tool skip in the local gate does not satisfy sign-off.
-The `deny.toml` license policy restricts the MPL exceptions to the exact two
+The `deny.toml` license policy restricts the MPL exceptions to the exact three
 shipped crate versions. Update the source links in `THIRD_PARTY_NOTICES.md`
 when those crates change. The GitHub release attaches the notice alongside its
 single-executable native archives. The npm platform packages include the notice.

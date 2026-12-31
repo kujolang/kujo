@@ -17,4 +17,5 @@ allow = [
 exceptions = [
     { crate = "azul-simplecss@0.2.1", allow = ["MPL-2.0"] },
     { crate = "colored@2.2.0", allow = ["MPL-2.0"] },
+    { crate = "bcode_confined_fs@0.0.1-alpha.1", allow = ["MPL-2.0"] },
 ]
