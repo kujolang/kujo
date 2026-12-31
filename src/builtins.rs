@@ -2098,7 +2098,7 @@ pub fn http_get_binary(url: &str) -> Result<Vec<u8>, String> {
 /// Infrastructure for base64.encode() builtin
 #[allow(dead_code)]
 pub fn encode_base64(bytes: &[u8]) -> String {
-    general_purpose::STANDARD.encode(bytes)
+    base64_simd::STANDARD.encode_to_string(bytes)
 }
 
 /// Percent-encode one UTF-8 URI component using the RFC 3986 unreserved set.
@@ -2163,6 +2163,10 @@ pub fn decode_uri_component(value: &str) -> Result<String, String> {
 /// Infrastructure for base64.decode() builtin
 #[allow(dead_code)]
 pub fn decode_base64(s: &str) -> Result<Vec<u8>, String> {
+    if let Ok(bytes) = base64_simd::STANDARD.decode_to_vec(s.as_bytes()) {
+        return Ok(bytes);
+    }
+    // Keep the original decoder’s exact diagnostics on malformed input.
     general_purpose::STANDARD.decode(s).map_err(|e| format!("Base64 decode error: {}", e))
 }
 
@@ -3507,5 +3511,38 @@ mod regex_working_set_tests {
             cached_regex_in(&format!("churn-{i}"), &cache);
         }
         assert_eq!(cache.lock().unwrap().len(), REGEX_CACHE_CAPACITY);
+    }
+}
+
+#[cfg(test)]
+mod base64_tests {
+    use super::*;
+
+    #[test]
+    fn simd_matches_standard_including_padding_and_errors() {
+        let data: Vec<u8> = (0..4099).map(|i| (i * 157) as u8).collect();
+        for n in (0..260).chain(4094..4099) {
+            let bytes = &data[1..=n];
+            let encoded = general_purpose::STANDARD.encode(bytes);
+            assert_eq!(encode_base64(bytes), encoded);
+            assert_eq!(decode_base64(&encoded).unwrap(), bytes);
+            if n == 0 {
+                continue;
+            }
+            for suffix in ["!", " ", "=", "é", "AB==", "AAB=", "====", "_AAA", "AA\nA"] {
+                let bad = format!("{}{suffix}", &encoded[..encoded.len() - 4]);
+                assert_eq!(
+                    decode_base64(&bad),
+                    general_purpose::STANDARD
+                        .decode(&bad)
+                        .map_err(|e| format!("Base64 decode error: {e}"))
+                );
+            }
+            for i in [0, encoded.len() / 2, encoded.len() - 1] {
+                let mut bad = encoded.clone();
+                bad.replace_range(i..i + 1, "!");
+                assert!(decode_base64(&bad).is_err());
+            }
+        }
     }
 }

@@ -136,6 +136,8 @@ postgres-openssl = { version = "0.5.3", optional = true }
 mysql_async = { version = "0.37.1", default-features = false, features = ["derive", "minimal-rust"], optional = true }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "macros", "time", "io-util", "fs"] }
 base64 = "0.21"
+base64-simd = "0.8"
+crc32c = "0.6"
 bstr = "1.14"
 encoding_rs = "0.8"
 jsonwebtoken = { version = "=10.4.0", path = "vendor/jsonwebtoken-10.4.0", default-features = false }

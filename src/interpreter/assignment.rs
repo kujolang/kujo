@@ -1425,8 +1425,28 @@ pub(crate) fn concat_bytes_rebinding(
         return false;
     }
     drop(original.take());
-    Arc::make_mut(destination).extend_from_slice(suffix);
+    if let Some(bytes) = Arc::get_mut(destination) {
+        bytes.extend_from_slice(suffix);
+    } else {
+        // A shared Vec clone would allocate for the prefix, then grow
+        // again. Reserve once. For repeated zero blocks the allocator
+        // can supply demand-zero pages without dirtying the destination.
+        let len = destination.len() + suffix.len();
+        if len >= 65536 && Arc::ptr_eq(destination, suffix) && all_zero(destination) {
+            *destination = Arc::new(vec![0; len]);
+        } else {
+            let mut joined = Vec::with_capacity(len);
+            joined.extend_from_slice(destination);
+            joined.extend_from_slice(suffix);
+            *destination = Arc::new(joined);
+        }
+    }
     true
+}
+
+fn all_zero(bytes: &[u8]) -> bool {
+    static ZERO: [u8; 4096] = [0; 4096];
+    bytes.chunks(ZERO.len()).all(|part| part == &ZERO[..part.len()])
 }
 
 /// Reuse a string only when it is still the evaluated left operand. RHS calls
@@ -1514,6 +1534,19 @@ pub(crate) fn concat_bytes_path(
 
 #[cfg(test)]
 mod byte_concat_storage_tests {
+    #[test]
+    fn large_self_concat_checks_every_byte_and_preserves_alias() {
+        for last in [0, 42] {
+            let mut data = vec![0; 32771];
+            data[32770] = last;
+            let mut root = Value::bytes(data.clone());
+            let alias = root.clone();
+            let mut input = Some(root.clone());
+            assert!(concat_bytes_rebinding(&mut root, &mut input, &alias));
+            assert!(matches!(alias, Value::Bytes(b) if *b == data));
+            assert!(matches!(root, Value::Bytes(b) if *b == data.repeat(2)));
+        }
+    }
     use super::*;
     #[test]
     fn byte_growth_reuses_capacity_and_detaches_real_aliases() {
