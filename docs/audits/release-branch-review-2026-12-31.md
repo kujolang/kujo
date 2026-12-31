@@ -1,37 +1,55 @@
 # Kujo release branch review · 31 December 2026
 
-**Hold the next tag for three fixes.** No entire feature branch needs to land as a unit.
-Start with the two reproducible failures below and check the HTTP server's memory use.
-This review leaves release scope and the version number open.
+## What remains before the next tag
 
-The baseline is [main at 837e2007](https://github.com/kujolang/kujo/commit/837e2007),
-720 commits beyond [v1.11.0](../RELEASE_NOTES_1_11_0.md). The fetched local and
-remote main tips agreed. GitHub returned no open PRs. The unreleased changes
-already include VM arithmetic, dictionary, floating-point and byte optimizations,
-native worker limits, streaming AI callbacks and optional HTTP/2. See the
-[changelog](../../CHANGELOG.md). No branch integration or release certification
-was performed.
+1. **Review the remaining December hardening tests.** Start with writes,
+   database lifecycle and fixture exits below. Recover any reproducible failures
+   individually. The larger branch still conflicts with main.
+2. **Resolve the local search edits** before cleaning the old checkout. Neither
+   committed search tip needs a merge.
+3. **Select the release scope.** SQLite reuse, workflow pins and the deferred
+   features below can ship separately. No whole branch is recommended for a bulk merge.
+4. **Qualify the chosen candidate.** Follow the [release process](../RELEASE_PROCESS.md)
+   for the version, notes, platform checks, native archives and npm artifacts.
+   The published baseline remains [v1.11.0](../RELEASE_NOTES_1_11_0.md).
 
-## Review before tagging
+## Three priority fixes integrated
 
-| Priority | Work to recover | Evidence and acceptance check |
+| Fix | Main commit | Scope |
 |---|---|---|
-| 1 | Same-file copy guard from `45af2f9b` on `codex/runtime-hardening-20261212` | Main calls `std::fs::copy` directly in `src/interpreter/native_functions/filesystem.rs:2393`. A disposable eight-byte file became empty and the call returned true. Port the open-handle identity check before truncation. The file conflicts with main. Test identical paths, hard links, symlinks and ordinary copies. Review the ZIP changes separately. |
-| 2 | Promise aggregation from `a98f9145` and cancellation work in its parent `f2793194` on the same branch | In `async_ops.rs:2117` the pending count replaces the full result length. Line 2154 uses the original index. The branch's mixed-input test panicked in both VM and interpreter at index 3 of length 2. The pair applies cleanly in a merge simulation. Run `await_all_preserves_mixed_cached_and_pending_promise_order` with VM, interpreter and enabled JIT. Expect all four results in order. Check cancellation and full channels too. |
-| 3 | VM HTTP callback lifetime from `94767d49` in `bench/real-apps`, also in `bench/compiler-profiles` | Workers share globals. `src/vm.rs:7983–8015` creates a fresh key per bytecode/native call and assigns null afterward. `Environment::set` retains the key. The isolated change conflicts only in the changelog. Compare `9353e61b` on `codex/watchtower-http-callback` for bytecode coverage. Choose one implementation and keep both tests. Verify stable binding counts on success and failure, closures, uploads and concurrent routes. |
+| File copy | `858f17ea` | Ported the open-file identity guard from `45af2f9b`. Same paths, hard links and symlink aliases fail before truncation. The separate ZIP changes remain under review. |
+| Promise aggregation | `4f992499` | Ported `a98f9145`. Mixed cached and pending results retain their input positions, including repeated promises. The separate cancellation change `f2793194` remains under review. |
+| HTTP callbacks | `2d9e593e` | Ported `94767d49` with bytecode coverage from `9353e61b`. Routed handlers stay on a private VM stack. No temporary global names are added. |
 
-The first two checks used an existing macOS Kujo 1.11.0 build dated December 28,
-which predates the reviewed tip. Both faulty paths remain in the reviewed source.
-The HTTP finding is from source inspection. Recheck all three on a fresh candidate.
-The branch's historical test results apply only to its own revision.
+### Verification on macOS x64
 
-### Other work to review before freezing scope
+- The locked default Rust suite ran in batches across the library, binaries,
+  all 313 integration targets and doctests. Final results after the shutdown
+  test correction were 3,484 passed, 14 ignored and zero failed.
+
+- Formatting, locked Cargo check and the library tests passed (1,653 passed,
+  two ignored). The six integration suites for promises, concurrency, the
+  interpreter, HTTP callbacks, request concurrency and uploads passed all 306 tests.
+- The shutdown test initially raced request admission. Commit `2ac479ad`
+  waits for the handler to signal entry before sending SIGTERM. Ten consecutive
+  reruns passed with the original one-second shutdown bound.
+- All 150 runnable fixtures passed in each of VM, dual and interpreter modes
+  with 11 configured skips per mode and no dual fallback.
+- Direct CLI checks verified identical paths, hard links, symlink aliases,
+  regular copies and permission preservation in both engines. The original
+  mixed-promise failure case passed ten times per engine.
+
+These results cover the local default build. The manifest has no selectable
+`runtime-jit` feature. Release binaries and other platforms still require
+their own qualification.
+## Remaining work in detail
 
 - **Finish triaging the December 12 hardening series.** The 24 commits at
-  `895fbfe3` change 65 files and conflict on 22. Start with the seven audit
+  `895fbfe3` change 65 files and conflict on 23. Start with the seven audit
   reports under `docs/audits/repository-hardening-2026-12-12*` on that branch.
   Compare tests against current main before porting each group.
-  - Check JSONL and ordered async writes (`edf85304`), KV locking
+  - Check cancellation while waiting on promises and full channels (`f2793194`),
+    ZIP input and output handling (`45af2f9b`), JSONL and ordered async writes (`edf85304`), KV locking
     (`17e7d80b`, `ed32459e`) and fixture exit validation (`bf774b03`).
   - Check database lease cleanup and scalar handling (`81eed172`, `c243d984`)
     before considering optional PostgreSQL reuse. Recheck module freshness and
@@ -42,7 +60,7 @@ The branch's historical test results apply only to its own revision.
 - **Keep the benchmark changes separate.** SQLite bind and statement reuse
   (`6e8350e1`) also conflicts only in the changelog when isolated. Require database
   lifecycle tests and a measured benefit. The profile branch records interrupted
-  builds and an incomplete log run. Its 249-file diff is unnecessary for the HTTP fix.
+  builds and an incomplete log run. Its 249-file diff is unnecessary now that the HTTP fix is on main.
 - **Refresh CI changes if included.** `d801f8ca` applies cleanly across 16 workflows
   but leaves 18 stable Rust action references in the simulated tree. Check the
   intended stable and Rust 1.89 jobs. The Kennel branch overlaps main's import
@@ -67,8 +85,8 @@ The branch's historical test results apply only to its own revision.
 
 ## Complete inventory of tips outside main
 
-Before adding this report, 199 local and 191 remote branches yielded 83 local
-and 84 remote refs outside main. These represent 93 branch names, 94 distinct
+At the runtime baseline `2d9e593e`, excluding this report branch, 83 local
+and 84 remote refs were outside main. These represent 93 branch names, 94 distinct
 tips and 50 tips after removing ancestors. The two shared-prelude refs differ.
 The symbolic remote HEAD is excluded. Five tips produce the exact main tree,
 11 merge cleanly with changes and 78 conflict.
@@ -85,8 +103,8 @@ owners decide on cleanup.
 |---|---|---|---|---|
 | `bench/bbtree-kujo` | L+R | `7b463db2` | Conflict 1 | Review interpreter changes separately |
 | `bench/blood-kujo-111` | R | `4912b508` | Clean 7 | Separate benchmark evidence |
-| `bench/compiler-profiles` | L+R | `6b18aeac` | Conflict 1 | Extract HTTP fix, evaluate SQLite, hold benchmarks |
-| `bench/real-apps` | L+R | `5a455a29` | Conflict 1 | Extract HTTP fix, evaluate SQLite, hold benchmarks |
+| `bench/compiler-profiles` | L+R | `6b18aeac` | Conflict 2 | HTTP fixed, evaluate SQLite, hold benchmarks |
+| `bench/real-apps` | L+R | `5a455a29` | Conflict 2 | HTTP fixed, evaluate SQLite, hold benchmarks |
 | `bench/silk-go-compile` | L+R | `259fa274` | Clean 3 | Separate benchmark evidence |
 | `bench/ssg-rig` | L+R | `e7e6bf68` | Clean 21 | Separate benchmark evidence |
 | `codex/checked-assignment-validation-20261101` | L+R | `568dc612` | Identical | Already covered |
@@ -158,13 +176,13 @@ owners decide on cleanup.
 | `codex/quoteflow-pool-fairness-v1.4` | L+R | `f1a45d3b` | Conflict 8 | FIFO already present, historical backport |
 | `codex/release-v1.2.1` | L | `6c9eb286` | Conflict 14 | Historical release only |
 | `codex/release-v1.7.0-evidence` | L+R | `f1a220f2` | Conflict 1 | Historical release only |
-| `codex/runtime-hardening-20261212` | L+R | `895fbfe3` | Conflict 22 | Port priority fixes and triage remaining tests |
+| `codex/runtime-hardening-20261212` | L+R | `895fbfe3` | Conflict 23 | Copy and promise fixes ported, review remaining tests |
 | `codex/rust-toolchain-action-pin-20261209` | R | `d801f8ca` | Clean 16 | Refresh pin coverage |
 | `codex/string-cache-dispatch-experiment-20261031` | L+R | `7e07db7f` | Conflict 1 | Hold for renewed JIT gates |
 | `codex/swarm-studio` | L+R | `93f5b963` | Clean 97 | Optional example only |
 | `codex/utility-release-comparison` | L+R | `9c439d7c` | Conflict 2 | Separate benchmark evidence |
 | `codex/v1.10-locked-verification` | R | `1f9f958f` | Clean 1 | Workflow targets fixed 1.10 revision |
-| `codex/watchtower-http-callback` | L | `9353e61b` | Conflict 1 | Compare HTTP tests with 94767d49 |
+| `codex/watchtower-http-callback` | L | `9353e61b` | Conflict 1 | Bytecode coverage ported, skip alternate fix |
 | `codex/weekly-gitignore-inventory-20261220` | R | `df8ee91c` | Conflict 1 | Ignore rules present |
 | `codex/windows-cargo-fallback-38` | L+R | `ab15f99d` | Identical | Already covered |
 | `concept/dexters-laboratory` | L+R | `9871101a` | Clean 114 | Separate creative work |
