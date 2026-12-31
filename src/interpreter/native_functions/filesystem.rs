@@ -28,6 +28,41 @@ const ZIP_UNIX_FILE_TYPE_MASK: u32 = 0o170000;
 const ZIP_UNIX_SYMLINK_FILE_TYPE: u32 = 0o120000;
 const MAX_FILE_WRITE_BYTES: usize = runtime_limits::MAX_FILE_IO_BYTES;
 
+fn open_copy_destination(path: &Path) -> std::io::Result<File> {
+    let mut options = CapOpenOptions::new();
+    options.write(true).create(true).nonblock(true);
+    let file =
+        cap_std::fs::File::open_ambient_with(path, &options, ambient_authority())?.into_std();
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Destination must be a regular file",
+        ));
+    }
+    Ok(file)
+}
+
+fn copy_regular_file(source: &Path, destination: &Path) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+
+    let (source, metadata) = crate::path_security::open_regular_file(source)?;
+    // Compare the open files before truncating, including hard links and symlink aliases.
+    let destination = open_copy_destination(destination)?;
+    let mut source = same_file::Handle::from_file(source)?;
+    let mut destination = same_file::Handle::from_file(destination)?;
+    if source == destination {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            "Source and destination are the same file",
+        ));
+    }
+
+    let destination = destination.as_file_mut();
+    destination.set_len(0)?;
+    std::io::copy(source.as_file_mut(), destination)?;
+    destination.set_permissions(metadata.permissions())
+}
+
 // Retain only the smallest limit+1 matching names. Enumerating the directory is
 // still O(N); memory and the final sort are bounded independently of N.
 fn directory_page(path: &str, after: &str, limit: i64, suffix: &str) -> Result<Value, String> {
@@ -2390,7 +2425,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             if let (Some(Value::Str(source)), Some(Value::Str(dest))) =
                 (arg_values.first(), arg_values.get(1))
             {
-                match std::fs::copy(source.as_ref(), dest.as_ref()) {
+                match copy_regular_file(Path::new(source.as_ref()), Path::new(dest.as_ref())) {
                     Ok(_) => Value::Bool(true),
                     Err(e) => Value::Error(format!(
                         "Cannot copy file '{}' to '{}': {}",
@@ -2660,6 +2695,35 @@ mod beneath_tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
+
+    #[test]
+    fn copy_file_rejects_the_same_open_file_before_truncating() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("original");
+        let alias = root.path().join("alias");
+        let target = root.path().join("target");
+        fs::write(&source, b"original").unwrap();
+        fs::hard_link(&source, &alias).unwrap();
+
+        for path in [&source, &alias] {
+            assert!(copy_regular_file(&source, path).is_err());
+            assert_eq!(fs::read(&source).unwrap(), b"original");
+        }
+        #[cfg(unix)]
+        {
+            let link = root.path().join("symlink");
+            std::os::unix::fs::symlink(&source, &link).unwrap();
+            assert!(copy_regular_file(&source, &link).is_err());
+            assert_eq!(fs::read(&source).unwrap(), b"original");
+        }
+
+        copy_regular_file(&source, &target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"original");
+        fs::write(&target, b"a longer previous file").unwrap();
+        copy_regular_file(&source, &target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"original");
+        assert!(copy_regular_file(root.path(), &target).is_err());
+    }
 
     #[test]
     fn text_write_has_one_winner_and_explicit_overwrite_still_replaces() {

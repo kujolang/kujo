@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reject copies onto the same file before truncation, including hard links and symlink aliases.
+
 - Accelerate Base64, checked byte fills and scans, and reflected CRC loops.
   See the [Linux and application measurements](benchmarks/grace-ichor/linux-bytes/README.md).
 
