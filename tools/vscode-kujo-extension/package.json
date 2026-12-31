@@ -82,7 +82,7 @@
   },
   "overrides": {
     "vscode-languageclient": {
-      "minimatch": "11.0.12"
+      "minimatch": "11.0.31"
     }
   },
   "devDependencies": {
