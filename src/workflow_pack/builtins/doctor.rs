@@ -910,16 +910,14 @@ fn detect_project_signals(cwd: &Path) -> ProjectSignals {
 }
 
 fn read_npm_scripts(package_json_path: &Path) -> Vec<String> {
-    if !package_json_path.is_file() {
+    let Ok(Some(content)) = crate::runtime_limits::read_regular_file_bounded(
+        package_json_path,
+        crate::runtime_limits::MAX_FILE_IO_BYTES,
+    ) else {
         return Vec::new();
-    }
-    let content = match std::fs::read_to_string(package_json_path) {
-        Ok(content) => content,
-        Err(_) => return Vec::new(),
     };
-    let parsed: Value = match serde_json::from_str(&content) {
-        Ok(value) => value,
-        Err(_) => return Vec::new(),
+    let Ok(parsed) = serde_json::from_slice::<Value>(&content) else {
+        return Vec::new();
     };
     let scripts = match parsed.get("scripts").and_then(Value::as_object) {
         Some(scripts) => scripts,
@@ -1077,4 +1075,22 @@ fn generate_recommended_actions(checks: &[CheckResult]) -> Vec<String> {
     }
 
     actions
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_npm_scripts;
+
+    #[test]
+    fn npm_script_discovery_skips_oversized_metadata() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("package.json");
+        let mut json = String::from(r#"{"scripts":{"test":"ok","build":"ok"}}"#);
+        std::fs::write(&path, &json).unwrap();
+        assert_eq!(read_npm_scripts(&path), ["build", "test"]);
+        // Trailing whitespace keeps the oversized document valid JSON.
+        json.push_str(&" ".repeat(crate::runtime_limits::MAX_FILE_IO_BYTES + 1 - json.len()));
+        std::fs::write(&path, json).unwrap();
+        assert!(read_npm_scripts(&path).is_empty());
+    }
 }
