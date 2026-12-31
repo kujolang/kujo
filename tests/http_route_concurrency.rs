@@ -163,11 +163,13 @@ fn concurrent_requests_keep_request_state_isolated() {
     });
 }
 
+type PendingResponse = thread::JoinHandle<std::io::Result<(u16, String)>>;
+
 fn hold_request(
     script: &Path,
     interpreter: bool,
     port: u16,
-) -> (Child, thread::JoinHandle<std::io::Result<(u16, String)>>, thread::JoinHandle<()>) {
+) -> (Child, PendingResponse, thread::JoinHandle<()>) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_kujo"));
     command.arg("run").arg(script);
     if interpreter {
