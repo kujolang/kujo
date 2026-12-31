@@ -46,7 +46,6 @@ use std::sync::{Arc, Mutex};
 /// A function will be JIT-compiled after being called this many times
 const JIT_FUNCTION_THRESHOLD: usize = 100;
 mod tiering;
-static HTTP_HANDLER_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 /// Stable identifier for a suspendable VM execution context.
 pub type VmContextId = u64;
@@ -7983,39 +7982,24 @@ impl VM {
     fn call_http_handler_vm(&mut self, handler: Value, req_obj: Value) -> Result<Value, String> {
         match handler {
             Value::BytecodeFunction { .. } | Value::NativeFunction(_) => {
-                let handler_name = format!(
-                    "__http_handler_tmp_{}",
-                    HTTP_HANDLER_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-                );
-
-                {
-                    let mut globals = self.globals.lock().unwrap();
-                    globals.set(handler_name.clone(), handler);
-                }
-
-                let req_constant = Self::http_value_to_constant(&req_obj)?;
-
-                let mut wrapper_chunk = BytecodeChunk::new();
-                wrapper_chunk.name = Some("__http_handler_wrapper".to_string());
-                let request_constant_idx = wrapper_chunk.add_constant(req_constant);
-
-                wrapper_chunk.emit(OpCode::LoadConst(request_constant_idx));
-                wrapper_chunk.emit(OpCode::LoadGlobal(handler_name.clone()));
-                wrapper_chunk.emit(OpCode::Call(1));
-                wrapper_chunk.emit(OpCode::Return);
+                // Never publish a per-request binding in shared globals. Assigning
+                // null on return left every distinct name in future snapshots.
+                // Preserve request normalization and the normal Call dispatcher.
+                let request = self.constant_to_value(&Self::http_value_to_constant(&req_obj)?)?;
+                let mut wrapper = BytecodeChunk::new();
+                wrapper.name = Some("__http_handler_wrapper".to_string());
+                wrapper.emit(OpCode::Call(1));
+                wrapper.emit(OpCode::Return);
 
                 let mut temp_vm = VM::new();
                 temp_vm.jit_enabled = false;
                 temp_vm.set_capability_policy(self.interpreter.capability_policy().clone());
                 temp_vm.set_globals(Arc::clone(&self.globals));
-                let result = temp_vm.execute(wrapper_chunk);
-
-                {
-                    let mut globals = self.globals.lock().unwrap();
-                    globals.set(handler_name, Value::Null);
-                }
-
-                result
+                temp_vm.set_chunk(wrapper);
+                temp_vm.stack.push(request);
+                temp_vm.stack.push(handler);
+                temp_vm.skip_execute_reset_once = true;
+                temp_vm.execute_preloaded_callback()
             }
             Value::Function(..) => self.call_interpreter_callable(&handler, vec![req_obj]),
             _ => Err(Self::non_callable_error_message(
@@ -14003,6 +13987,48 @@ mod tests {
             Ok(other) => panic!("Expected byte values, got: {:?}", other),
             Err(e) => panic!("VM error: {}", e),
         }
+    }
+
+    #[test]
+    fn http_handler_dispatch_leaves_no_temporary_bindings() {
+        let mut chunk = BytecodeChunk::new();
+        chunk.params = vec!["request".into()];
+        chunk.local_names = vec!["request".into()];
+        chunk.local_count = 1;
+        chunk.instructions = vec![OpCode::LoadLocal(0), OpCode::Return];
+        let handler = Value::BytecodeFunction {
+            chunk,
+            captured: HashMap::new(),
+            captured_binding_kinds: HashMap::new(),
+        };
+        let mut vm = VM::new();
+        vm.globals.lock().unwrap().define("shared".into(), Value::Int(9));
+        let bindings = |vm: &VM| {
+            let globals = vm.globals.lock().unwrap();
+            globals.scopes.iter().map(|scope| scope.len()).sum::<usize>()
+        };
+        let original = bindings(&vm);
+        for id in 0..64 {
+            let response = vm.call_http_handler_vm(handler.clone(), Value::Int(id)).unwrap();
+            assert!(matches!(response, Value::Int(value) if value == id));
+        }
+        assert_eq!(bindings(&vm), original);
+        assert!(matches!(vm.globals.lock().unwrap().get("shared"), Some(Value::Int(9))));
+    }
+
+    #[test]
+    fn http_handler_invocations_do_not_accumulate_global_bindings() {
+        let mut vm = VM::new();
+        let handler = Value::NativeFunction("len".to_string());
+        let before = vm.globals.lock().unwrap().visible_bindings().len();
+        for _ in 0..32 {
+            let request = Value::Str(Arc::new("abc".to_string()));
+            let result = vm.call_http_handler_vm(handler.clone(), request).unwrap();
+            assert!(matches!(result, Value::Int(3)));
+        }
+        // Unsupported request values fail before invocation.
+        assert!(vm.call_http_handler_vm(handler.clone(), handler).is_err());
+        assert_eq!(vm.globals.lock().unwrap().visible_bindings().len(), before);
     }
 
     #[test]

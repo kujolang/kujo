@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Run VM HTTP callbacks on a private stack so repeated requests no longer accumulate global bindings.
+
 - Preserve input order and repeated values when awaiting mixed cached and pending promises.
 
 - Reject copies onto the same file before truncation, including hard links and symlink aliases.
