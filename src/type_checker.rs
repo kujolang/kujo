@@ -1337,6 +1337,13 @@ impl TypeChecker {
         );
 
         self.functions.insert(
+            "seeded_random_bytes".to_string(),
+            FunctionSignature {
+                param_types: vec![None, Some(TypeAnnotation::Int)],
+                return_type: None,
+            },
+        );
+        self.functions.insert(
             "secure_random_bytes".to_string(),
             FunctionSignature { param_types: vec![Some(TypeAnnotation::Int)], return_type: None },
         );

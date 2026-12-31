@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Added random-capability gated `seeded_random_bytes` for isolated reproducible byte sequences within a build.
+
 - Native dispatch exports can yield cooperatively between continuations without registering a foreign callback.
 
 - Linux and macOS retained files support copying verified permission bits between open descriptors using io_handle_copy_mode(target, source).

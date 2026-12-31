@@ -973,6 +973,7 @@ impl Interpreter {
             "uuid_v4",
             "random_id",
             "secure_random_bytes",
+            "seeded_random_bytes",
             "secure_random_token",
             "set_random_seed",
             "clear_random_seed",
@@ -1738,6 +1739,10 @@ impl Interpreter {
         self.env.define(
             "secure_random_bytes".to_string(),
             Value::NativeFunction("secure_random_bytes".to_string()),
+        );
+        self.env.define(
+            "seeded_random_bytes".to_string(),
+            Value::NativeFunction("seeded_random_bytes".to_string()),
         );
         self.env.define(
             "secure_random_token".to_string(),
@@ -4766,6 +4771,10 @@ impl Interpreter {
             "secure_random_bytes" => {
                 CallableArity::exact("secure_random_bytes", vec!["byte_length".to_string()])
             }
+            "seeded_random_bytes" => CallableArity::exact(
+                "seeded_random_bytes",
+                vec!["seed".to_string(), "byte_length".to_string()],
+            ),
             "secure_random_token" => {
                 CallableArity::exact("secure_random_token", vec!["byte_length".to_string()])
             }

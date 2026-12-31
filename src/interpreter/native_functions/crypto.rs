@@ -14,6 +14,7 @@ use openssl::pkey::{PKey, Private, Public};
 use openssl::rand::rand_bytes;
 use openssl::rsa::{Padding, Rsa};
 use openssl::sign::{Signer, Verifier};
+use rand::{rngs::StdRng, RngCore, SeedableRng};
 use sha2::{Digest, Sha256};
 
 use crate::builtins::{strict_charset, StrictCharset};
@@ -1176,6 +1177,30 @@ fn decrypt_file_stream(input_path: &str, output_path: &str, key: &str) -> Result
 
 pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
     let result = match name {
+        "seeded_random_bytes" => {
+            let [Value::Bytes(seed), Value::Int(n)] = arg_values else {
+                return Some(Value::Error(
+                    "seeded_random_bytes requires a Bytes seed and an integer length".into(),
+                ));
+            };
+            let Ok(seed) = <[u8; 32]>::try_from(seed.as_slice()) else {
+                return Some(Value::Error(
+                    "seeded_random_bytes seed must contain exactly 32 bytes".into(),
+                ));
+            };
+            let max = crate::runtime_limits::MAX_FILE_IO_BYTES;
+            if *n < 0 || *n > max as i64 {
+                return Some(Value::Error(format!("seeded_random_bytes length must be 0..={max}")));
+            }
+            let mut out = Vec::new();
+            if out.try_reserve_exact(*n as usize).is_err() {
+                return Some(Value::Error("seeded_random_bytes allocation failed".into()));
+            }
+            out.resize(*n as usize, 0);
+            StdRng::from_seed(seed).fill_bytes(&mut out);
+            Value::bytes(out)
+        }
+
         "secure_random_bytes" => {
             let [Value::Int(n)] = arg_values else {
                 return Some(Value::Error(

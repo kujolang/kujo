@@ -759,6 +759,7 @@ mod tests {
             "uuid_v4",
             "random_id",
             "secure_random_bytes",
+            "seeded_random_bytes",
             "secure_random_token",
             "set_random_seed",
             "clear_random_seed",
