@@ -229,6 +229,58 @@ fn region_pointer(value: &[Value], len: i64) -> Option<i64> {
     }
     Some(r.address as i64)
 }
+// Declaration-only scripts install globals in source order. Each function
+// has its own compiler and resolves other top-level functions at call time.
+// Keep all bytecode private until every part parses and compiles. A proposed
+// cut inside a block or comment fails validation and retries the full source.
+fn function_batches(source: &str) -> Option<Vec<kujo::bytecode::BytecodeChunk>> {
+    use kujo::ast::Stmt;
+    const TARGET: usize = 128 * 1024;
+    if source.len() <= TARGET {
+        return None;
+    }
+    let mut chunks = Vec::new();
+    let mut start = 0;
+    let cuts = source.match_indices('\n').filter_map(|(i, _)| {
+        let next = &source[i + 1..];
+        (next.starts_with("func ") || next.starts_with("export func ")).then_some(i + 1)
+    });
+    for end in cuts.chain(std::iter::once(source.len())) {
+        if end < source.len() && end - start < TARGET {
+            continue;
+        }
+        if start == 0 && end == source.len() {
+            return None;
+        }
+        let tokens = kujo::lexer::tokenize_with_file(&source[start..end], None).ok()?;
+        let parsed = Parser::new(tokens).parse_with_diagnostics();
+        if !parsed.diagnostics.is_empty() || !parsed.stmts.iter().all(|s| match s {
+            Stmt::FuncDef { .. } => true,
+            Stmt::Export { stmt } => matches!(stmt.as_ref(), Stmt::FuncDef { .. }),
+            _ => false,
+        }) {
+            return None;
+        }
+        drop(parsed.ast_spans);
+        chunks.push(Compiler::new().compile_with_optimization(&parsed.stmts, false).ok()?);
+        start = end;
+    }
+    Some(chunks)
+}
+
+fn program_chunks(source: &str) -> Option<Vec<kujo::bytecode::BytecodeChunk>> {
+    if let Some(chunks) = function_batches(source) {
+        return Some(chunks);
+    }
+    let tokens = kujo::lexer::tokenize_with_file(source, None).ok()?;
+    let parsed = Parser::new(tokens).parse_with_diagnostics();
+    if !parsed.diagnostics.is_empty() {
+        return None;
+    }
+    drop(parsed.ast_spans);
+    Some(vec![Compiler::new().compile_with_optimization(&parsed.stmts, false).ok()?])
+}
+
 struct Instance {
     vm: VM,
     globals: Arc<Mutex<Environment>>,
@@ -236,12 +288,7 @@ struct Instance {
 }
 impl Instance {
     fn new() -> Option<Self> {
-        let tokens = kujo::lexer::tokenize_with_file(SOURCE, None).ok()?;
-        let parsed = Parser::new(tokens).parse_with_diagnostics();
-        if !parsed.diagnostics.is_empty() {
-            return None;
-        }
-        let chunk = Compiler::new().compile_with_optimization(&parsed.stmts, false).ok()?;
+        let chunks = program_chunks(SOURCE)?;
         let mut vm = VM::new();
         vm.set_jit_enabled(false);
         let mut env = Environment::new();
@@ -251,7 +298,9 @@ impl Instance {
         env.set("null".into(), Value::Null);
         let globals = Arc::new(Mutex::new(env));
         vm.set_globals(globals.clone());
-        vm.execute(chunk).ok()?;
+        for chunk in chunks {
+            vm.execute(chunk).ok()?;
+        }
         Some(Self { vm, globals, state: Value::Null })
     }
 }

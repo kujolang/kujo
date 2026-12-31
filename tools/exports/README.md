@@ -9,6 +9,22 @@ and static libraries. Use a separate CARGO_TARGET_DIR for concurrent builds.
 The generated crate disables default features, including database and JIT.
 The library embeds source and runs it with Kujo's bytecode VM on first use.
 
+Large declaration-only libraries can compile in smaller batches on first
+use. The host proposes boundaries at unindented function declarations
+after 128 KiB. The lexer and parser must accept every complete section,
+and the AST must contain only function definitions or exported functions.
+Each function already compiles separately and top-level function bodies
+resolve globals when called. The VM installs definitions in source order
+after all batches compile. No partial module becomes visible on error.
+
+An invalid boundary, mixed top-level statements or any compiler failure
+selects ordinary whole-program compilation. In those cases speculative
+compilation can add startup work. The target size is not a hard limit
+on function size or memory. Run `tools/exports/test-batches --dynamic-only
+/absolute/path/to/libkujo.rlib` with the release dependency directory next
+to the rlib to exercise forward calls, redefinitions, whole-program
+fallback and a malformed final declaration.
+
 A declaration `// @abi accumulate -1 i32` exports a C int function named
 accumulate with one int argument and fallback -1. Types include i32, handle
 (opaque pointer token, never dereferenced), utf8 (NUL terminated), span

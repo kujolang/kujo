@@ -1,0 +1,80 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+test "${1:-}" = --dynamic-only
+rlib=${2:?supply an absolute path to the lean libkujo.rlib}
+test -s "$rlib"
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+rustc --edition=2021 generate.rs -o "$d/generate"
+
+# Each pad crosses a cut threshold without a giant token or a huge AST.
+pad_strip() {
+    awk 'BEGIN {for(i=0;i<4096;i++) print "// calibration marks along the pigment strip"}'
+}
+{
+    echo '// @shared'
+    echo 'func strength() { return 2 }'
+    pad_strip
+    echo '// @abi blend_pigment -91 i32'
+    echo 'export func blend_pigment(state,base) { return [state,finish_color(base)] }'
+    pad_strip
+    echo 'func finish_color(base) { return base+strength() }'
+    echo 'func strength() { return 7 }'
+} >"$d/pure.kujo"
+# A fake declaration starts at column zero inside a comment. Either
+# skipping the unsafe cut or falling back must preserve the real function.
+{
+    cat "$d/pure.kujo"
+    echo '/*'
+    pad_strip
+    echo 'func strength() { return 500 }'
+    echo '*/'
+    echo 'func spare_color() { return 0 }'
+} >"$d/comment.kujo"
+{
+    cat "$d/pure.kujo"
+    echo 'let tint := 19'
+    echo 'func strength() { return tint }'
+} >"$d/global.kujo"
+{
+    cat "$d/pure.kujo"
+    echo 'func unfinished_color() { return 1 + }'
+} >"$d/broken.kujo"
+
+# Link the real generated entry point into a private executable. Check
+# selection in the same module without adding a test-only public export.
+for panel in pure comment global broken; do
+    "$d/generate" "$d/$panel.kujo" >"$d/main.rs"
+    cat >>"$d/main.rs" <<'RUST'
+fn main() {
+    let panel = std::env::args().nth(1).unwrap();
+    assert!(SOURCE.len() > 2 * 128 * 1024);
+    assert!(function_batches("func tiny() { return 0 }").is_none());
+    let expected = match panel.as_str() {
+        "pure" => {
+            let chunks = function_batches(SOURCE).expect("large function-only input");
+            assert!(chunks.len() >= 3, "expected cuts before export func and func");
+            12
+        }
+        "comment" => 12,
+        "global" => {
+            assert!(function_batches(SOURCE).is_none());
+            24
+        }
+        "broken" => {
+            assert!(function_batches(SOURCE).is_none());
+            -91
+        }
+        _ => unreachable!(),
+    };
+    // A malformed last chunk must never leave a callable partial module.
+    for _ in 0..2 {
+        assert_eq!(unsafe { blend_pigment(5) }, expected, "{panel}");
+    }
+}
+RUST
+    rustc --edition=2021 "$d/main.rs" --extern "kujo=$rlib" \
+        -L "dependency=$(dirname "$rlib")/deps" -C link-arg=-Wl,-S -o "$d/check"
+    "$d/check" "$panel"
+done
