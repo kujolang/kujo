@@ -1,0 +1,259 @@
+use super::*;
+use base64::{engine::general_purpose::STANDARD, Engine};
+fn cat(o: &Opt, w: &mut dyn Write) -> Result<()> {
+    let (mut line, mut start, mut blank) = (0, true, false);
+    for path in o.files() {
+        let mut r = o.input(&path)?;
+        if o.flags.is_empty() {
+            io::copy(&mut r, w)?;
+            continue;
+        }
+        let mut b = [0; 65536];
+        loop {
+            let n = r.read(&mut b)?;
+            if n == 0 {
+                break;
+            }
+            for &c in &b[..n] {
+                if start && blank && c == 10 && o.has('s') {
+                    continue;
+                }
+                if start && if o.has('b') { c != 10 } else { o.has('n') } {
+                    line += 1;
+                    write!(w, "{line:6}\t")?
+                }
+                blank = start && c == 10;
+                start = c == 10;
+                if c == 10 {
+                    if o.flags.contains(['A', 'e', 'E']) {
+                        w.write_all(b"$")?
+                    }
+                    w.write_all(b"\n")?
+                } else if c == 9 {
+                    w.write_all(if o.flags.contains(['A', 't', 'T']) { b"^I" } else { b"\t" })?
+                } else if o.flags.contains(['A', 'e', 't', 'v']) {
+                    if c >= 128 {
+                        w.write_all(b"M-")?
+                    }
+                    match c & 127 {
+                        127 => w.write_all(b"^?")?,
+                        b @ 0..=31 => w.write_all(&[94, b + 64])?,
+                        b => w.write_all(&[b])?,
+                    }
+                } else {
+                    w.write_all(&[c])?
+                }
+            }
+        }
+    }
+    Ok(())
+}
+fn wc(o: &Opt, w: &mut dyn Write) -> Result<()> {
+    let mut rows = vec![];
+    let mut total = [0u64; 5];
+    let mut width = 1;
+    for p in o.files() {
+        let mut r = o.input(&p)?;
+        let mut t = [0u64; 5];
+        let mut col = 0;
+        let mut word = false;
+        let mut pending = Vec::new();
+        let mut buf = [0; 65536];
+        loop {
+            let n = r.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            t[3] += n as u64;
+            pending.extend_from_slice(&buf[..n]);
+            let mut offset = 0;
+            while offset < pending.len() {
+                let s = &pending[offset..];
+                let (valid, skip) = match std::str::from_utf8(s) {
+                    Ok(s) => (s, Some(0)),
+                    Err(e) => (std::str::from_utf8(&s[..e.valid_up_to()]).unwrap(), e.error_len()),
+                };
+                for c in valid.chars() {
+                    t[2] += 1;
+                    if c == '\n' {
+                        t[0] += 1
+                    }
+                    if !word && !c.is_whitespace() {
+                        t[1] += 1
+                    }
+                    word = !c.is_whitespace();
+                    match c {
+                        '\n' | '\r' | '\x0c' => col = 0,
+                        '\t' => col += 8 - col % 8,
+                        c if !c.is_control() => col += 1,
+                        _ => {}
+                    }
+                    t[4] = t[4].max(col);
+                }
+                offset += valid.len();
+                if let Some(k) = skip {
+                    offset += k
+                } else {
+                    break;
+                }
+            }
+            pending.drain(..offset);
+        }
+        for i in 0..4 {
+            total[i] += t[i]
+        }
+        total[4] = total[4].max(t[4]);
+        rows.push((p, t))
+    }
+    let flags = if o.flags.is_empty() { "lwc" } else { &o.flags };
+    if rows.len() > 1 {
+        rows.push(("total".into(), total))
+    }
+    if flags.len() > 1 || rows.len() > 1 {
+        width = if rows.iter().any(|r| r.0 == "-") { 7 } else { total[3].to_string().len() }
+    }
+    for (p, t) in rows {
+        let fields = "lwmcL"
+            .chars()
+            .zip(t)
+            .filter(|(c, _)| flags.contains(*c))
+            .map(|(_, v)| format!("{v:width$}"))
+            .collect::<Vec<_>>();
+        write!(w, "{}", fields.join(" "))?;
+        if !o.args.is_empty() {
+            write!(w, " {p}")?
+        }
+        writeln!(w)?
+    }
+    Ok(())
+}
+fn b64(o: &Opt, w: &mut dyn Write) -> Result<()> {
+    if o.args.len() > 1 {
+        return Err(bad("expected one input"));
+    }
+    let mut r = o.input(&o.files()[0])?;
+    let wrap = o.num('w', 76)?;
+    let mut col = 0;
+    let mut buf = [0; 49152];
+    let mut rem = vec![];
+    loop {
+        let n = r.read(&mut buf)?;
+        if o.has('d') {
+            rem.extend(buf[..n].iter().copied().filter(|b| {
+                *b != 10 && (!o.has('i') || b.is_ascii_alphanumeric() || b"+/=".contains(b))
+            }));
+            let size = rem.len() / 4 * 4;
+            if size > 0 {
+                w.write_all(
+                    &STANDARD
+                        .decode(&rem[..size])
+                        .map_err(|_| io::Error::other("invalid input"))?,
+                )?;
+                rem.drain(..size);
+            }
+            if n == 0 && !rem.is_empty() {
+                return Err(io::Error::other("invalid input"));
+            }
+        } else {
+            rem.extend_from_slice(&buf[..n]);
+            let size = if n == 0 { rem.len() } else { rem.len() / 3 * 3 };
+            let encoded = STANDARD.encode(&rem[..size]);
+            rem.drain(..size);
+            let mut bytes = encoded.as_bytes();
+            while !bytes.is_empty() {
+                let take = if wrap == 0 { bytes.len() } else { bytes.len().min(wrap - col) };
+                w.write_all(&bytes[..take])?;
+                bytes = &bytes[take..];
+                col += take;
+                if col == wrap {
+                    writeln!(w)?;
+                    col = 0
+                }
+            }
+        }
+        if n == 0 {
+            break;
+        }
+    }
+    if wrap != 0 && col != 0 {
+        writeln!(w)?
+    }
+    Ok(())
+}
+fn hex(o: &Opt, w: &mut dyn Write) -> Result<()> {
+    let mut skip = o.num('s', 0)?;
+    let mut left = o.num('n', usize::MAX)?;
+    let mut offset = 0;
+    let mut row = vec![];
+    let mut prev = vec![];
+    let mut repeated = false;
+    let canonical = o.has('C');
+    let width = if canonical { 8 } else { 7 };
+    for path in o.files().into_iter().map(Some).chain([None]) {
+        let mut r = match &path {
+            Some(p) => o.input(p)?,
+            None => Box::new(io::empty()) as Box<dyn BufRead>,
+        };
+        let skipped = io::copy(&mut r.by_ref().take(skip as u64), &mut io::sink())? as usize;
+        skip -= skipped;
+        offset += skipped;
+        loop {
+            let before = row.len();
+            r.by_ref().take((16 - before).min(left) as u64).read_to_end(&mut row)?;
+            left -= row.len() - before;
+            if row.is_empty() || row.len() < 16 && path.is_some() {
+                break;
+            }
+            if !o.has('v') && row == prev {
+                if !repeated {
+                    writeln!(w, "*")?
+                }
+                repeated = true
+            } else {
+                repeated = false;
+                write!(w, "{offset:0width$x}")?;
+                if canonical {
+                    for i in 0..16 {
+                        if i % 8 == 0 {
+                            write!(w, " ")?
+                        }
+                        if let Some(c) = row.get(i) {
+                            write!(w, " {c:02x}")?
+                        } else {
+                            write!(w, "   ")?
+                        }
+                    }
+                    write!(w, "  |")?;
+                    for &b in &row {
+                        w.write_all(&[if (32..127).contains(&b) { b } else { 46 }])?
+                    }
+                    writeln!(w, "|")?
+                } else {
+                    for pair in row.chunks(2) {
+                        write!(
+                            w,
+                            " {:04x}",
+                            u16::from_le_bytes([pair[0], *pair.get(1).unwrap_or(&0)])
+                        )?
+                    }
+                    writeln!(w)?
+                }
+            }
+            offset += row.len();
+            prev = std::mem::take(&mut row)
+        }
+    }
+    if offset > 0 {
+        writeln!(w, "{offset:0width$x}")?
+    }
+    Ok(())
+}
+pub(super) fn run(t: &str, o: &Opt, w: &mut dyn Write) -> Result<u8> {
+    match t {
+        "cat" => cat(o, w)?,
+        "wc" => wc(o, w)?,
+        "base64" => b64(o, w)?,
+        _ => hex(o, w)?,
+    }
+    Ok(0)
+}

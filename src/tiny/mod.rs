@@ -1,0 +1,329 @@
+//! Binary-safe native utility entry points. No workflow subprocess or shell.
+use std::{
+    collections::{HashMap, VecDeque},
+    ffi::OsString,
+    fs::File,
+    io::{self, BufRead, BufReader, BufWriter, Read, Write},
+    process::ExitCode,
+};
+mod inspect;
+mod lines;
+const MAX: usize = 8 * 1024 * 1024;
+type Result<T> = io::Result<T>;
+fn bad(s: impl Into<String>) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, s.into())
+}
+fn number(s: &str) -> Result<usize> {
+    let n = s.trim_start_matches('+');
+    let at = n.bytes().take_while(u8::is_ascii_digit).count();
+    let (value, suffix) = n.split_at(at);
+    let unit = match suffix {
+        "" => 1,
+        "b" => 512,
+        "K" | "k" | "KiB" => 1024,
+        "kB" | "KB" => 1000,
+        "M" | "MiB" => 1 << 20,
+        "MB" => 1000000,
+        "G" | "GiB" => 1 << 30,
+        "GB" => 1000000000,
+        _ => return Err(bad("invalid size suffix")),
+    };
+    value
+        .parse::<usize>()
+        .ok()
+        .and_then(|n| n.checked_mul(unit))
+        .ok_or_else(|| bad(format!("invalid count {s}")))
+}
+// Letters after the colon require a value. Remaining text describes operands.
+fn spec(tool: &str) -> Option<(&'static str, &'static str)> {
+    Some(match tool {
+        "cat" => ("AbeEnstTuv:", "[FILE]..."),
+        "wc" => ("clmwL:", "[FILE]..."),
+        "head" => ("qvz:nc", "[FILE]..."),
+        "tail" => ("qvzfF:ncp", "[FILE]..."),
+        "base64" => ("di:w", "[FILE]"),
+        "hexdump" => ("Cv:ns", "[FILE]..."),
+        _ => return None,
+    })
+}
+pub(super) fn known(n: &str) -> bool {
+    spec(n).is_some()
+}
+#[derive(Default)]
+struct Opt {
+    flags: String,
+    values: HashMap<char, Vec<String>>,
+    args: Vec<String>,
+    restricted: bool,
+    allow: bool,
+    allow_read: bool,
+    allow_write: bool,
+}
+impl Opt {
+    fn has(&self, k: char) -> bool {
+        self.flags.contains(k)
+    }
+    fn val(&self, k: char) -> Option<&str> {
+        self.values.get(&k)?.last().map(String::as_str)
+    }
+    fn num(&self, k: char, def: usize) -> Result<usize> {
+        self.val(k).map(number).unwrap_or(Ok(def))
+    }
+    fn sep(&self) -> u8 {
+        if self.has('z') {
+            0
+        } else {
+            10
+        }
+    }
+    fn files(&self) -> Vec<String> {
+        if self.args.is_empty() {
+            vec!["-".into()]
+        } else {
+            self.args.clone()
+        }
+    }
+    fn input(&self, p: &str) -> Result<Box<dyn BufRead>> {
+        if p == "-" {
+            Ok(Box::new(io::stdin().lock()))
+        } else {
+            if self.restricted && !self.allow_read {
+                return Err(bad("filesystem-read required"));
+            }
+            Ok(Box::new(BufReader::new(
+                File::open(p).map_err(|e| io::Error::new(e.kind(), format!("{p}: {e}")))?,
+            )))
+        }
+    }
+    fn writable(&self) -> Result<()> {
+        if self.restricted && !self.allow_write {
+            Err(bad("filesystem-write required"))
+        } else {
+            Ok(())
+        }
+    }
+}
+fn long(tool: &str, k: &str) -> Result<char> {
+    Ok(match k {
+        "number" => "n",
+        "number-nonblank" => "b",
+        "squeeze-blank" => "s",
+        "show-all" => "A",
+        "show-ends" => "E",
+        "show-tabs" => "T",
+        "show-nonprinting" => "v",
+        "lines" if tool == "wc" => "l",
+        "lines" | "max-args" => "n",
+        "bytes" => "c",
+        "chars" => "m",
+        "words" => "w",
+        "max-line-length" => "L",
+        "quiet" | "silent" | "brief" => "q",
+        "verbose" => "v",
+        "zero-terminated" => "z",
+        "pid" => "p",
+        "follow" => "f",
+        "decode" | "delete" | "delimiter" => "d",
+        "ignore-garbage" => "i",
+        "wrap" => "w",
+        "canonical" => "C",
+        "length" => "n",
+        "skip" => "s",
+        "bytes-list" => "b",
+        "characters" => "c",
+        "fields" => "f",
+        "only-delimited" | "squeeze-repeats" => "s",
+        "output-delimiter" => "o",
+        "complement" if tool == "cut" => "!",
+        "complement" => "c",
+        "truncate-set1" => "t",
+        "reverse" => "r",
+        "numeric-sort" => "n",
+        "unique" => "u",
+        "stable" => "s",
+        "key" => "k",
+        "field-separator" => "t",
+        "ignore-case" if tool == "sort" => "f",
+        "ignore-case" => "i",
+        "buffer-size" => "S",
+        "temporary-directory" => "T",
+        "output" => "o",
+        "check" => "c",
+        "merge" => "m",
+        "version-sort" => "V",
+        "human-numeric-sort" => "h",
+        "general-numeric-sort" => "g",
+        "count" => "c",
+        "repeated" => "d",
+        "all-repeated" => "D",
+        "skip-fields" => "f",
+        "skip-chars" => "s",
+        "check-chars" => "w",
+        "unified" => "u",
+        "context" => "c",
+        "text" => "a",
+        "report-identical-files" => "s",
+        "ignore-blank-lines" => "B",
+        "label" => "L",
+        "new-file" => "N",
+        "ignore-matching-lines" => "I",
+        "null" => "0",
+        "no-run-if-empty" => "r",
+        "max-procs" => "P",
+        "replace" => "I",
+        "max-chars" => "s",
+        "max-lines" => "L",
+        _ => return Err(bad(format!("unknown option --{k}"))),
+    }
+    .chars()
+    .next()
+    .unwrap())
+}
+fn parse(tool: &str, raw: Vec<String>) -> Result<Opt> {
+    let mut o = Opt::default();
+    let (plain, takes) = spec(tool).unwrap().0.split_once(':').unwrap();
+    let mut it = raw.into_iter();
+    while let Some(mut s) = it.next() {
+        if s == "--" {
+            o.args.extend(it);
+            break;
+        }
+        match s.as_str() {
+            "--untrusted" | "--kujo-untrusted" => {
+                o.restricted = true;
+                continue;
+            }
+            "--allow-process-exec" => {
+                o.restricted = true;
+                o.allow = true;
+                continue;
+            }
+            "--allow-fs-read" => {
+                o.restricted = true;
+                o.allow_read = true;
+                continue;
+            }
+            "--allow-fs-write" => {
+                o.restricted = true;
+                o.allow_write = true;
+                continue;
+            }
+            _ => (),
+        }
+        if !s.starts_with('-')
+            || s == "-"
+            || tool == "yes"
+            || tool == "echo" && !s[1..].chars().all(|c| plain.contains(c))
+        {
+            o.args.push(s);
+            if matches!(tool, "echo" | "yes" | "xargs") {
+                o.args.extend(it);
+                break;
+            }
+            continue;
+        }
+        if matches!(tool, "head" | "tail") && s[1..].bytes().all(|b| b.is_ascii_digit()) {
+            s.insert(1, 'n')
+        }
+        let mut attached = None;
+        if let Some(name) = s.strip_prefix("--") {
+            let k = if let Some((k, v)) = name.split_once('=') {
+                attached = Some(v.to_owned());
+                k
+            } else {
+                name
+            };
+            let c = match (tool, k) {
+                ("cut", "bytes") => 'b',
+                ("xargs", "verbose") => 't',
+                ("diff", "unified") if attached.is_some() => 'U',
+                ("diff", "context") if attached.is_some() => 'C',
+                _ => long(tool, k)?,
+            };
+            s = format!("-{c}");
+        }
+        for (i, c) in s.char_indices().skip(1) {
+            if !plain.contains(c) && !takes.contains(c) {
+                return Err(bad(format!("invalid option -{c}")));
+            }
+            o.flags.push(c);
+            if takes.contains(c) {
+                let v = attached
+                    .take()
+                    .or_else(|| s.get(i + 1..).filter(|v| !v.is_empty()).map(str::to_owned))
+                    .or_else(|| it.next())
+                    .ok_or_else(|| bad(format!("missing argument for -{c}")))?;
+                o.values.entry(c).or_default().push(v);
+                break;
+            }
+        }
+        if attached.is_some() {
+            return Err(bad("unexpected option value"));
+        }
+    }
+    Ok(o)
+}
+fn record(r: &mut dyn BufRead, sep: u8) -> Result<Option<Vec<u8>>> {
+    let mut v = Vec::new();
+    let n = r.take(MAX as u64 + 1).read_until(sep, &mut v)?;
+    if n > MAX {
+        return Err(bad("record exceeds 8 MiB"));
+    }
+    Ok((n != 0).then_some(v))
+}
+fn run(tool: &str, args: Vec<String>, out: &mut dyn Write) -> Result<u8> {
+    let o = parse(tool, args)?;
+    match tool {
+        "cat" | "wc" | "base64" | "hexdump" => inspect::run(tool, &o, out),
+        "head" | "tail" => lines::run(tool, &o, out),
+        _ => unreachable!(),
+    }
+}
+pub(super) fn cli(tool: &str, args: impl Iterator<Item = OsString>) -> ExitCode {
+    let args: Vec<_> = args.collect();
+    let (flags, usage) = spec(tool).unwrap();
+    if args.first().is_some_and(|v| v == "--help") {
+        let (f, v) = flags.split_once(':').unwrap();
+        println!("Usage: kujo {tool} [-{f}] {} {usage}\nExperimental built-in utility. See docs/utilities/RUNTIME_TOOLS.md.",v.chars().map(|c|format!("[-{c} VALUE]")).collect::<Vec<_>>().join(" "));
+        return ExitCode::SUCCESS;
+    }
+    if args.first().is_some_and(|v| v == "--version") {
+        println!("kujo {tool} {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
+    let mut out = BufWriter::new(io::stdout().lock());
+    let result = (|| {
+        if let Ok(dir) = std::env::current_dir() {
+            if kujo::workflow_pack::discovery::discover_all_packs(vec![], &dir)
+                .0
+                .iter()
+                .any(|p| p.manifest.namespace == tool)
+            {
+                return Err(bad(
+                    "workflow namespace conflicts with built-in utility. Rename the pack namespace",
+                ));
+            }
+        }
+        let a = args
+            .into_iter()
+            .map(|s| s.into_string().map_err(|_| bad("expected UTF-8 argument")))
+            .collect::<Result<_>>()?;
+        let status = run(tool, a, &mut out)?;
+        out.flush()?;
+        Ok(status)
+    })();
+    match result {
+        Ok(code) => ExitCode::from(code),
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("kujo {tool}: {e}");
+            ExitCode::from(
+                if matches!(tool, "diff" | "sort") || e.kind() == io::ErrorKind::InvalidInput {
+                    2
+                } else {
+                    1
+                },
+            )
+        }
+    }
+}
