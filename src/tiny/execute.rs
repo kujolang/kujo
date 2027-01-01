@@ -73,6 +73,13 @@ fn tokenize(o: &Opt) -> Result<Vec<(usize, String)>> {
         None
     };
     let mut args = vec![];
+    let mut push = |line, word| {
+        if args.len() >= 262144 {
+            return Err(bad("too many arguments"));
+        }
+        args.push((line, String::from_utf8(word).map_err(|_| bad("non-UTF8 argument"))?));
+        Ok(())
+    };
     let mut word = vec![];
     let mut quote = None;
     let mut escaped = false;
@@ -104,11 +111,7 @@ fn tokenize(o: &Opt) -> Result<Vec<(usize, String)>> {
         };
         if end {
             if active || delim.is_some() {
-                args.push((
-                    line,
-                    String::from_utf8(std::mem::take(&mut word))
-                        .map_err(|_| bad("non-UTF8 argument"))?,
-                ));
+                push(line, std::mem::take(&mut word))?;
                 active = false
             }
             if c == 10 || delim.is_some() {
@@ -118,15 +121,12 @@ fn tokenize(o: &Opt) -> Result<Vec<(usize, String)>> {
             active = true;
             word.push(c)
         }
-        if args.len() > 262144 {
-            return Err(bad("too many arguments"));
-        }
     }
     if escaped || quote.is_some() {
         return Err(bad("unterminated quote or escape"));
     }
     if active {
-        args.push((line, String::from_utf8(word).map_err(|_| bad("non-UTF8 argument"))?))
+        push(line, word)?;
     }
     Ok(args)
 }
@@ -156,10 +156,6 @@ fn xargs(o: &Opt, w: &mut dyn Write) -> Result<u8> {
     if o.restricted && !o.allow {
         return Err(bad("process-exec required"));
     }
-    let args = tokenize(o)?;
-    if args.is_empty() && (o.has('r') || o.has('I')) {
-        return Ok(0);
-    }
     let max = o.num('n', usize::MAX)?;
     let lines = o.num('L', usize::MAX)?;
     let parallel = match o.num('P', 1)? {
@@ -171,11 +167,16 @@ fn xargs(o: &Opt, w: &mut dyn Write) -> Result<u8> {
     if parallel > 128
         || max == 0
         || lines == 0
-        || limit <= fixed
+        || limit == 0
+        || (!o.has('I') && limit < fixed)
         || limit > MAX
         || o.val('I') == Some("")
     {
         return Err(bad("invalid argument limits"));
+    }
+    let args = tokenize(o)?;
+    if args.is_empty() && (o.has('r') || o.has('I')) {
+        return Ok(0);
     }
     let mut jobs = Jobs::default();
     let mut status = 0;
@@ -187,15 +188,16 @@ fn xargs(o: &Opt, w: &mut dyn Write) -> Result<u8> {
             if cmd.is_empty() {
                 cmd.push(value.clone())
             } else {
-                let mut budget = limit;
+                let mut budget =
+                    limit.checked_sub(cmd[0].len() + 1).ok_or_else(|| bad("argv too long"))?;
                 for s in cmd.iter_mut().skip(1) {
-                    let len = s.len().saturating_add(
-                        s.matches(token)
-                            .count()
-                            .saturating_mul(value.len().saturating_sub(token.len())),
-                    );
-                    budget =
-                        budget.checked_sub(len + 1).ok_or_else(|| bad("replacement too large"))?;
+                    // Charge unchanged bytes and substitutions before allocating the result.
+                    let count = s.matches(token).count();
+                    let fixed_bytes = s.len() - count * token.len() + 1;
+                    budget = budget
+                        .checked_sub(fixed_bytes)
+                        .and_then(|left| left.checked_sub(count.saturating_mul(value.len())))
+                        .ok_or_else(|| bad("replacement too large"))?;
                     *s = s.replace(token, value);
                 }
             }

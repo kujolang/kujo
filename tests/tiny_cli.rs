@@ -295,3 +295,19 @@ fn base64_padding_ends_the_stream() {
     let result = invoke(dir.path(), &["base64", "-di"], &data);
     assert_eq!(result.status.code(), Some(1));
 }
+
+#[test]
+fn xargs_counts_final_item_and_expanded_argv() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut data = vec![0; 262145];
+    *data.last_mut().unwrap() = b'x';
+    let result = invoke(dir.path(), &["xargs", "-0"], &data);
+    assert_eq!(result.status.code(), Some(2));
+    assert!(result.stdout.is_empty());
+    assert_eq!(invoke(dir.path(), &["xargs", "-r", "-n0"], b"").status.code(), Some(2));
+
+    let limit = (EXE.len() + 1 + 5 + 3).to_string();
+    let args = ["xargs", "-s", &limit, "-I{}", EXE, "echo", "{}{}"];
+    check(&args, b"x\n", b"xx\n");
+    assert_eq!(invoke(dir.path(), &args, b"xx\n").status.code(), Some(2));
+}

@@ -75,8 +75,9 @@ They run in the kujo process. No GNU or system utility is called implicitly.
   Temporary files close on errors. Explicit output paths overwrite files.
 - Diff limits each side to 16 MiB including record overhead. After matching
   the common prefix and suffix, the comparison matrix permits 16 million
-  cells. Xargs collects at most 8 MiB before dispatch and uses a default
-  128 KiB argument budget. OS limits may be smaller.
+  cells. Xargs collects at most 8 MiB and 262144 input items before dispatch.
+  Its default 128 KiB budget counts argv bytes after substitution, including
+  one terminator per argument. OS limits may be smaller.
 - Trusted CLI operation is the default. Use --untrusted to restrict file
   access and xargs execution. Any explicit --allow-fs-read, --allow-fs-write
   or --allow-process-exec selects restricted mode. Grant writes for sort
