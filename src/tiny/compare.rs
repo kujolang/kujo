@@ -1,6 +1,6 @@
 //! Bounded line LCS. Hunk coordinates are zero-based, half-open ranges.
 use super::*;
-use std::ops::Range;
+use std::{borrow::Cow, ops::Range};
 type Lines = Vec<Vec<u8>>;
 type Hunk = (Range<usize>, Range<usize>);
 fn read(o: &Opt, p: &str) -> Result<Lines> {
@@ -20,31 +20,50 @@ fn read(o: &Opt, p: &str) -> Result<Lines> {
     }
     Ok(lines)
 }
-fn normalized(o: &Opt, lines: &Lines) -> Lines {
-    lines
-        .iter()
-        .map(|s| {
-            let mut v = Vec::new();
-            let mut space = false;
-            for &c in s {
-                if c != 10 && c.is_ascii_whitespace() {
-                    if o.has('w') {
-                        continue;
+fn normalized<'a>(o: &Opt, lines: &'a Lines) -> Cow<'a, Lines> {
+    if !o.flags.contains(['w', 'b', 'i']) {
+        return Cow::Borrowed(lines);
+    }
+    let (ignore, collapse, fold) = (o.has('w'), o.has('b'), o.has('i'));
+    Cow::Owned(
+        lines
+            .iter()
+            .map(|s| {
+                let mut v = Vec::with_capacity(s.len());
+                let mut space = false;
+                for &c in s {
+                    if c != 10 && c.is_ascii_whitespace() {
+                        if ignore {
+                            continue;
+                        }
+                        if collapse {
+                            space = true;
+                            continue;
+                        }
                     }
-                    if o.has('b') {
-                        space = true;
-                        continue;
+                    if space && c != 10 {
+                        v.push(32)
                     }
+                    space = false;
+                    v.push(if fold { c.to_ascii_lowercase() } else { c });
                 }
-                if space && c != 10 {
-                    v.push(32)
-                }
-                space = false;
-                v.push(if o.has('i') { c.to_ascii_lowercase() } else { c });
-            }
-            v
-        })
-        .collect()
+                v
+            })
+            .collect(),
+    )
+}
+
+// Assign the same ID only after exact byte equality. Index the shorter
+// input so an asymmetric comparison cannot build a large hash table.
+fn line_ids(a: &[Vec<u8>], b: &[Vec<u8>]) -> (Vec<usize>, Vec<usize>) {
+    if a.len() > b.len() {
+        let (right, left) = line_ids(b, a);
+        return (left, right);
+    }
+    let mut index = HashMap::with_capacity(a.len());
+    let left = a.iter().enumerate().map(|(i, s)| *index.entry(s.as_slice()).or_insert(i)).collect();
+    let right = b.iter().map(|s| index.get(s.as_slice()).copied().unwrap_or(usize::MAX)).collect();
+    (left, right)
 }
 fn edits(a: &Lines, b: &Lines) -> Result<Vec<Hunk>> {
     let mut i = a.iter().zip(b).take_while(|(x, y)| x == y).count();
@@ -57,15 +76,30 @@ fn edits(a: &Lines, b: &Lines) -> Result<Vec<Hunk>> {
     if cells > 16 * 1024 * 1024 {
         return Err(bad("diff exceeds 16 million comparison cells"));
     }
-    let at = |x: usize, y: usize| (x - start) * cols + y - start;
-    let mut dp = vec![0u32; cells];
-    for x in (start..n).rev() {
-        for y in (start..m).rev() {
-            dp[at(x, y)] = if a[x] == b[y] {
-                1 + dp[at(x + 1, y + 1)]
+    if start == n || start == m {
+        return Ok(if n == m { vec![] } else { vec![(start..n, start..m)] });
+    }
+
+    // Scores only depend on the row below and the next column. Traceback
+    // needs one bit per mismatch to preserve the deletion-first tie rule.
+    let (left, right) = line_ids(&a[start..n], &b[start..m]);
+    let mut scores = vec![0u32; cols];
+    let mut deletions = vec![0u64; cells.div_ceil(64)];
+    for (x, l) in left.iter().enumerate().rev() {
+        let mut diagonal = 0;
+        for (y, r) in right.iter().enumerate().rev() {
+            let below = scores[y];
+            let next = scores[y + 1];
+            scores[y] = if l == r {
+                diagonal + 1
+            } else if below >= next {
+                let bit = x * cols + y;
+                deletions[bit / 64] |= 1 << (bit % 64);
+                below
             } else {
-                dp[at(x + 1, y)].max(dp[at(x, y + 1)])
-            }
+                next
+            };
+            diagonal = below;
         }
     }
     let mut changes = vec![];
@@ -77,7 +111,8 @@ fn edits(a: &Lines, b: &Lines) -> Result<Vec<Hunk>> {
         }
         let (x, y) = (i, j);
         while (i < n || j < m) && !(i < n && j < m && a[i] == b[j]) {
-            if j == m || i < n && dp[at(i + 1, j)] >= dp[at(i, j + 1)] {
+            let bit = (i - start) * cols + (j - start);
+            if j == m || i < n && deletions[bit / 64] & (1 << (bit % 64)) != 0 {
                 i += 1
             } else {
                 j += 1
@@ -175,10 +210,10 @@ pub(super) fn run(o: &Opt, w: &mut dyn Write) -> Result<u8> {
     let (l, r) = (name(0), name(1));
     let (a, b) = (read(o, &o.args[0])?, read(o, &o.args[1])?);
     let binary = !o.has('a') && a.iter().chain(&b).any(|v| v.contains(&0));
-    let mut h = if binary && a != b {
-        vec![(0..a.len(), 0..b.len())]
-    } else if binary || a == b {
+    let mut h = if a == b {
         vec![]
+    } else if binary {
+        vec![(0..a.len(), 0..b.len())]
     } else {
         let (x, y) = (normalized(o, &a), normalized(o, &b));
         if o.has('q') && !o.has('B') && !o.has('I') && x != y {

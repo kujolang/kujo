@@ -355,3 +355,26 @@ fn byte_ranges_and_reused_group_buffers() {
     );
     check(&["uniq", "-D"], b"\n\nx\ny\ny\n", b"\n\ny\ny\n");
 }
+
+#[test]
+fn diff_preserves_tie_order_and_cell_limit() {
+    let d = tempfile::tempdir().unwrap();
+    let left = d.path().join("left");
+    std::fs::write(&left, b"A\nB\nA\nC\n").unwrap();
+    let o = invoke(d.path(), &["diff", "left", "-"], b"B\nA\nB\nC\n");
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(o.stdout, b"1d0\n< A\n3a3\n> B\n");
+
+    std::fs::write(&left, b"one\nTWO\nthree\n").unwrap();
+    let o = invoke(d.path(), &["diff", "-ib", "left", "-"], b"ONE\ntwo  \n");
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(o.stdout, b"3d2\n< three\n");
+
+    std::fs::write(&left, b"x\n".repeat(4096)).unwrap();
+    let o = invoke(d.path(), &["diff", "left", "-"], &b"y\n".repeat(4096));
+    assert_eq!(o.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("comparison cells"));
+    let o = invoke(d.path(), &["diff", "-q", "left", "-"], &b"y\n".repeat(4096));
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(o.stdout, b"Files left and - differ\n");
+}
