@@ -3,10 +3,11 @@ use std::{
     process::{Command, Stdio},
 };
 fn script(code: &str, input: &[u8], flags: &[&str], success: bool) -> Vec<u8> {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("main.kujo"), code).unwrap();
     let mut result = vec![];
     for mode in ["--vm", "--interpreter"] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("main.kujo"), code).unwrap();
+
         let mut child = Command::new(env!("CARGO_BIN_EXE_kujo"))
             .current_dir(dir.path())
             .args(["run", mode])
@@ -111,4 +112,91 @@ child_cancel(blocked)
     assert_eq!(script(&code, b"", &[], true), b"abc");
     script("child_start([])", b"", &[], false);
     script("child_start([\"kujo\"])", b"", &["--untrusted"], false);
+}
+#[test]
+fn redirected_terminal() {
+    script(
+        "assert_true(is_null(terminal_size()))\nassert_false(terminal_is_tty(\"stdin\"))",
+        b"",
+        &[],
+        true,
+    );
+    for (s, flags) in [
+        ("terminal_key(5)", vec![]),
+        ("terminal_key(60001)", vec![]),
+        ("terminal_size()", vec!["--untrusted"]),
+        ("terminal_key(1)", vec!["--allow-env-read"]),
+    ] {
+        script(s, b"", &flags, false);
+    }
+}
+#[cfg(unix)]
+#[test]
+fn terminal_restores_echo() {
+    use nix::{
+        pty::openpty,
+        sys::termios::{tcgetattr, LocalFlags},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("key.kujo");
+    std::fs::write(&file,"assert_true(terminal_is_tty(\"stdin\"))\nassert_true(is_null(terminal_key(20)))\nlet key := terminal_key(4000)\nio_emit(key[0])").unwrap();
+    let p = openpty(None, None).unwrap();
+    let before = tcgetattr(&p.slave).unwrap();
+    let mut master = std::fs::File::from(p.master);
+    let c = Command::new(env!("CARGO_BIN_EXE_kujo"))
+        .arg("run")
+        .arg(file)
+        .stdin(Stdio::from(p.slave.try_clone().unwrap()))
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    for _ in 0..300 {
+        if !tcgetattr(&p.slave).unwrap().local_flags.contains(LocalFlags::ECHO) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    master.write_all(b"x").unwrap();
+    let o = c.wait_with_output().unwrap();
+    assert_eq!(before, tcgetattr(&p.slave).unwrap());
+    assert_eq!(o.stdout, b"x");
+}
+#[test]
+fn modules_preserve_authority() {
+    script(
+        r#"from std.stream import input
+input("main.kujo")"#,
+        b"",
+        &["--untrusted"],
+        false,
+    );
+    assert_eq!(
+        script(
+            r#"from std.stream import standard, write, close
+from std.fs import path_normalize
+from std.process import start
+from std.terminal import is_tty
+let out := standard("stdout")
+write(out,path_normalize("a/../b"))
+close(out)"#,
+            b"",
+            &[],
+            true
+        ),
+        b"b"
+    );
+}
+#[test]
+fn resource_limits_and_stale_handles() {
+    for code in [
+        "let s := stream_standard(\"stdin\")\nstream_close(s)\nstream_read(s,1,null)",
+        "for n in range(0,65) { stream_standard(\"stdin\") }",
+        "let w := watch_start(\".\")\nwatch_cancel(w)\nwatch_poll(w)",
+        "tree_copy(\".\",\".\")",
+        "child_start([repeat(\"x\",8388608)])",
+        "stream_read(stream_standard(\"stdin\"),8388609,null)",
+    ] {
+        script(code, b"", &[], false);
+    }
 }

@@ -32,6 +32,9 @@ pub(crate) const BUILTINS: &[(&str, usize)] = &[
     ("child_read", 2),
     ("child_wait", 2),
     ("child_cancel", 1),
+    ("terminal_is_tty", 1),
+    ("terminal_size", 0),
+    ("terminal_key", 1),
     // entries
 ];
 #[derive(Default)]
@@ -100,6 +103,9 @@ fn run(i: &mut Interpreter, name: &str, args: &[Value]) -> io::Result<Value> {
         return Err(invalid("handle limit"));
     }
     match (name, args) {
+        (n, _) if n.starts_with("terminal_") => {
+            terminal::call(name, args, i.task_cancellation.as_deref())
+        }
         (n, _) if n.starts_with("child_") => {
             child::call(h, name, args, i.task_cancellation.as_deref())
         }
@@ -186,4 +192,5 @@ pub(super) fn handle(i: &mut Interpreter, name: &str, args: &[Value]) -> Option<
     Some(run(i, name, args).unwrap_or_else(error))
 }
 mod child;
+mod terminal;
 mod tree;
