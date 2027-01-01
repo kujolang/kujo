@@ -438,6 +438,7 @@ enum GlobalCallEnvironment {
 }
 
 pub struct Interpreter {
+    host: native_functions::host::Handles,
     #[cfg(feature = "runtime-network")]
     loopback_get: Option<Box<crate::network_policy::LoopbackGet>>,
     environment_activations: Vec<EnvironmentActivation>,
@@ -603,6 +604,7 @@ impl Interpreter {
             vm_globals: None,
             vm_jit_requested: false,
             task_cancellation: None,
+            host: Default::default(),
             task_capture_globals: None,
         }
     }
@@ -954,6 +956,14 @@ impl Interpreter {
         "io_write_at",
         "io_seek_read",
         "io_record_fold",
+        "stream_input",
+        "stream_output",
+        "stream_standard",
+        "stream_read",
+        "stream_write",
+        "stream_seek",
+        "stream_flush",
+        "stream_close",
         "io_emit",
         "io_entry",
         "io_file_metadata",
@@ -3718,6 +3728,7 @@ impl Interpreter {
         if let Some((_, n)) = native_functions::web_data::BUILTINS
             .iter()
             .chain(native_functions::platform::BUILTINS)
+            .chain(native_functions::host::BUILTINS)
             .chain(native_functions::find::BUILTINS)
             .chain(native_functions::search::BUILTINS)
             .find(|(key, _)| *key == name)

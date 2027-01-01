@@ -341,6 +341,14 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `io_write_at` | `io_write_at(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-write` | `result := io_write_at(...)` |
 | `io_seek_read` | `io_seek_read(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_seek_read(...)` |
 | `io_entry` | `io_entry(path, follow, children)` | handler-defined | dict | Path, metadata or directory budget error. | `filesystem-read` | `io_entry(".", false, true)` |
+| `stream_input` | `stream_input(path)` | exact 1 | int | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-read` | `stream_input("input")` |
+| `stream_output` | `stream_output(path,append)` | exact 2 | int | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-write` | `stream_output("out",false)` |
+| `stream_standard` | `stream_standard(name)` | exact 1 | int | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_standard("stdin")` |
+| `stream_read` | `stream_read(id,limit,delimiter)` | exact 3 | bytes/null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_read(h,4096,10)` |
+| `stream_write` | `stream_write(id,data)` | exact 2 | null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_write(h,"ok")` |
+| `stream_seek` | `stream_seek(id,offset)` | exact 2 | null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_seek(h,0)` |
+| `stream_flush` | `stream_flush(id)` | exact 1 | null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_flush(h)` |
+| `stream_close` | `stream_close(id)` | exact 1 | null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_close(h)` |
 | `io_emit` | `io_emit(data)` | handler-defined | null | Invalid string or bytes, write failure or over 8 MiB. | `none` | `io_emit("ok")` |
 | `io_record_fold` | `io_record_fold(path, separator, initial, callback)` | handler-defined | dynamic (Value) | Invalid record, over 8 MiB, callback or I/O error. File operands require filesystem-read. | `none` | `io_record_fold(null, "json", 0, count_record)` |
 | `io_file_metadata` | `io_file_metadata(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_file_metadata(...)` |

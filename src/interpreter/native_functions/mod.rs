@@ -52,6 +52,7 @@ pub mod database {
 }
 mod file_stream;
 pub mod filesystem;
+pub(crate) mod host;
 #[cfg(feature = "runtime-network")]
 pub mod http;
 pub(crate) mod snapshot;
@@ -352,6 +353,9 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         return v;
     }
     // Try each category in order
+    if let Some(result) = host::handle(interp, canonical_name, arg_values) {
+        return result;
+    }
     if let Some(result) = records::handle(interp, canonical_name, arg_values) {
         return result;
     }

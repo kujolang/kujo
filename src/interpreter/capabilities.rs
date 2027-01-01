@@ -250,6 +250,8 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         // Filesystem delete
         "delete_file" | "os_rmdir" => Some(NativeCapability::FilesystemDelete),
 
+        "stream_input" => Some(NativeCapability::FilesystemRead),
+        "stream_output" => Some(NativeCapability::FilesystemWrite),
         // Process execution
         "exec_process" | "spawn_process" | "pipe_commands" | "pipe_bytes" => {
             Some(NativeCapability::ProcessExec)
