@@ -35,7 +35,14 @@ fn drain(mut reader: impl Read + Send + 'static, pipe: Pipe) -> io::Result<()> {
     })?;
     Ok(())
 }
+#[derive(Default)]
+struct Writes {
+    pending: usize,
+    failed: bool,
+}
+
 pub(super) struct Managed {
+    writes: Arc<Mutex<Writes>>,
     child: Child,
     #[cfg(windows)]
     job: system::command_job::CommandJob,
@@ -69,6 +76,7 @@ impl Managed {
         let child = cmd.spawn()?;
         let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(2);
         let mut m = Self {
+            writes: Default::default(),
             child,
             #[cfg(windows)]
             job,
@@ -77,9 +85,15 @@ impl Managed {
             status: None,
         };
         let mut w = m.child.stdin.take().unwrap();
+        let writes = m.writes.clone();
         thread::Builder::new().spawn(move || {
             for b in rx {
-                if w.write_all(&b).is_err() {
+                // Never hold the queue lock during blocking pipe I/O.
+                let result = w.write_all(&b);
+                let mut state = writes.lock().unwrap();
+                state.pending -= 1;
+                if result.is_err() {
+                    state.failed = true;
                     break;
                 }
             }
@@ -120,7 +134,15 @@ impl Managed {
                 self.stop();
                 return Err(io::Error::other("child read failure or output limit"));
             }
-            if self.pipes.iter().all(|p| p.lock().unwrap().done) {
+            let (failed, pending) = {
+                let writes = self.writes.lock().unwrap();
+                (writes.failed, writes.pending)
+            };
+            if failed {
+                self.stop();
+                return Err(io::Error::other("child stdin write failed"));
+            }
+            if pending == 0 && self.pipes.iter().all(|p| p.lock().unwrap().done) {
                 if let Some(s) = self.child.try_wait()? {
                     let code = s.code().unwrap_or(-1);
                     self.status = Some(code);
@@ -159,8 +181,15 @@ pub(super) fn call(
                 return Err(invalid("input too large"));
             }
             let tx = c.input.as_ref().ok_or_else(|| invalid("closed stdin"))?;
+            let mut writes = c.writes.lock().unwrap();
+            if writes.failed {
+                return Err(io::Error::other("child stdin write failed"));
+            }
             match tx.try_send(b.to_vec()) {
-                Ok(()) => Ok(Value::Bool(true)),
+                Ok(()) => {
+                    writes.pending += 1;
+                    Ok(Value::Bool(true))
+                }
                 Err(mpsc::TrySendError::Full(_)) => Ok(Value::Bool(false)),
                 _ => Err(invalid("broken pipe")),
             }

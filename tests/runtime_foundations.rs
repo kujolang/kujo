@@ -3,6 +3,16 @@ use std::{
     process::{Command, Stdio},
 };
 fn script(code: &str, input: &[u8], flags: &[&str], success: bool) -> Vec<u8> {
+    script_with_error(code, input, flags, success, None)
+}
+
+fn script_with_error(
+    code: &str,
+    input: &[u8],
+    flags: &[&str],
+    success: bool,
+    expected: Option<&str>,
+) -> Vec<u8> {
     let mut result = vec![];
     for mode in ["--vm", "--interpreter"] {
         let dir = tempfile::tempdir().unwrap();
@@ -22,6 +32,10 @@ fn script(code: &str, input: &[u8], flags: &[&str], success: bool) -> Vec<u8> {
         child.stdin.take().unwrap().write_all(input).unwrap();
         let out = child.wait_with_output().unwrap();
         assert_eq!(out.status.success(), success, "{mode}: {:?}", out);
+        if let Some(message) = expected {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(stderr.contains(message), "{mode}: {stderr}");
+        }
         if mode == "--vm" {
             result = out.stdout
         } else {
@@ -209,7 +223,8 @@ write_file("source/item","a")
 let changes := watch_start("source")
 write_file("source/item","longer",true)
 assert_equal(watch_poll(changes),["item"])
-delete_file("source/item")
+assert_true(os_chdir("source"))
+delete_file("item")
 assert_equal(watch_poll(changes),["item"])
 watch_cancel(changes)
 "#;
@@ -251,4 +266,16 @@ assert_true(is_null(stream_read(r,8,0)))
 stream_close(r)
 "#;
     assert_eq!(script(code, b"\0a\0last", &[], true), b"let\0a\0last");
+}
+
+#[test]
+fn child_wait_reports_undelivered_input() {
+    let code = r#"
+let p := child_start([EXE,"--version"])
+assert_true(child_write(p,repeat("x",4194304)))
+child_eof(p)
+child_wait(p,20000)
+"#
+    .replace("EXE", &serde_json::to_string(env!("CARGO_BIN_EXE_kujo")).unwrap());
+    script_with_error(&code, b"", &[], false, Some("child stdin write failed"));
 }

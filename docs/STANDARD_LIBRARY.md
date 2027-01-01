@@ -1110,7 +1110,7 @@ At most 64 resources can be live. Closed IDs are never recycled in an interprete
   trees, reject detected links and special entries, and sort by native path.
   Limits are 128 levels, 32768 entries and an 8 MiB path budget. Copy creates
   a new destination and never replaces files. Errors may leave partial output.
-  Use confined APIs when other processes may replace entries. Poll compares
+  Use confined APIs when other processes may replace entries. Watch roots resolve at start and stay fixed across directory changes. Poll compares
   type, size and modification time against the last successful snapshot and
   returns changed relative paths. Intervening changes can coalesce or disappear.
   Overflow fails without advancing the snapshot. Cancel frees it immediately.
@@ -1119,8 +1119,10 @@ At most 64 resources can be live. Closed IDs are never recycled in an interprete
   stdout or stderr, returning empty bytes while pending and null at EOF. Drain
   regularly to stay below 8 MiB pending per pipe. Wait accepts 0–86400000 ms,
   returns null on timeout, exit code on completion or -1 for signal termination.
+  Wait reports failed queued writes before returning an exit status. Successful
+  writes indicate pipe delivery only.
   Call cancel to terminate and reap or release a completed handle.
 - `std.terminal` drops `terminal_`. Size returns [columns, rows] or null for
   redirected stdout. Key requires terminal stdin, temporarily enters raw mode
   and returns [key name, modifier bits] or null after 0–60000 ms. A concurrent
-  reader fails. Use is_tty on each stream before displaying interactive content.
+  reader fails. Raw-mode restoration failures surface as errors. Use is_tty on each stream before displaying interactive content.

@@ -43,32 +43,38 @@ pub(super) fn call(name: &str, a: &[Value], cancel: Option<&AtomicBool>) -> io::
             if !original {
                 terminal::enable_raw_mode()?
             }
-            let _restore = Restore(!original);
-            let start = Instant::now();
-            let timeout = Duration::from_millis(*ms as u64);
-            loop {
-                if system::process_cancel_signal().is_some()
-                    || cancel.is_some_and(|v| v.load(Ordering::Relaxed))
-                {
-                    return Err(io::Error::other("interrupted"));
-                }
-                if event::poll(
-                    timeout.saturating_sub(start.elapsed()).min(Duration::from_millis(20)),
-                )? {
-                    if let Event::Key(k) = event::read()? {
-                        if k.kind != KeyEventKind::Release {
-                            return Ok(Value::array(vec![
-                                Value::str(k.code.to_string()),
-                                Value::Int(k.modifiers.bits().into()),
-                            ]));
-                        }
-                    }
-                }
-                if start.elapsed() >= timeout {
-                    return Ok(Value::Null);
+            let mut restore = Restore(!original);
+            let result = read_key(Duration::from_millis(*ms as u64), cancel);
+            if restore.0 {
+                terminal::disable_raw_mode()?;
+                restore.0 = false;
+            }
+            result
+        }
+        _ => Err(invalid("invalid terminal arguments")),
+    }
+}
+
+fn read_key(timeout: Duration, cancel: Option<&AtomicBool>) -> io::Result<Value> {
+    let start = Instant::now();
+    loop {
+        if system::process_cancel_signal().is_some()
+            || cancel.is_some_and(|v| v.load(Ordering::Relaxed))
+        {
+            return Err(io::Error::other("interrupted"));
+        }
+        if event::poll(timeout.saturating_sub(start.elapsed()).min(Duration::from_millis(20)))? {
+            if let Event::Key(k) = event::read()? {
+                if k.kind != KeyEventKind::Release {
+                    return Ok(Value::array(vec![
+                        Value::str(k.code.to_string()),
+                        Value::Int(k.modifiers.bits().into()),
+                    ]));
                 }
             }
         }
-        _ => Err(invalid("invalid terminal arguments")),
+        if start.elapsed() >= timeout {
+            return Ok(Value::Null);
+        }
     }
 }

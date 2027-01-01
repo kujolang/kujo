@@ -105,7 +105,7 @@ pub(super) fn call(h: &mut Handles, n: &str, a: &[Value]) -> io::Result<Value> {
             Ok(Value::Int(snapshot.len() as i64))
         }
         ("watch_start", [Value::Str(p)]) => {
-            let root = PathBuf::from(p.as_str());
+            let root = std::path::absolute(p.as_str())?;
             let initial = scan(&root)?;
             Ok(h.insert(Resource::Watcher(Watch(root, initial))))
         }
