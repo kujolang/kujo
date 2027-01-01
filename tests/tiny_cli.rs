@@ -335,3 +335,23 @@ fn cat_tracks_partial_lines_across_files_and_buffers() {
     check(&["cat", "-v"], b"\t\r\n", b"\t^M\n");
     check(&["cat", "-T"], b"\t\0\xff", b"^I\0\xff");
 }
+
+#[test]
+fn byte_ranges_and_reused_group_buffers() {
+    check(
+        &["cut", "-b2-3,4,6-,99", "--output-delimiter=:"],
+        b"abcdefgh\nab\n\n",
+        b"bc:d:fgh\nb\n\n",
+    );
+    check(
+        &["cut", "-zb2,4-6,5-7,12", "--complement", "--output-delimiter=:"],
+        b"abcdefghij\0abc",
+        b"a:c:hij\0a:c\0",
+    );
+    check(
+        &["uniq", "-i", "-f1", "-s1", "-w2", "-c"],
+        b"a alpha\nlong AL\nx bb\nz BB\nq X",
+        b"      2 a alpha\n      2 x bb\n      1 q X\n",
+    );
+    check(&["uniq", "-D"], b"\n\nx\ny\ny\n", b"\n\ny\ny\n");
+}

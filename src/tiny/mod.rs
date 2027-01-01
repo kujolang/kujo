@@ -318,11 +318,15 @@ fn parse(tool: &str, raw: Vec<String>) -> Result<Opt> {
 }
 fn record(r: &mut dyn BufRead, sep: u8) -> Result<Option<Vec<u8>>> {
     let mut v = Vec::new();
-    let n = r.take(MAX as u64 + 1).read_until(sep, &mut v)?;
+    Ok(read_record(r, sep, &mut v)?.then_some(v))
+}
+fn read_record(r: &mut dyn BufRead, sep: u8, v: &mut Vec<u8>) -> Result<bool> {
+    v.clear();
+    let n = r.take(MAX as u64 + 1).read_until(sep, v)?;
     if n > MAX && v.last() != Some(&sep) {
         return Err(bad("record exceeds 8 MiB"));
     }
-    Ok((n != 0).then_some(v))
+    Ok(n != 0)
 }
 fn run(tool: &str, args: Vec<String>, out: &mut dyn Write) -> Result<u8> {
     let o = parse(tool, args)?;

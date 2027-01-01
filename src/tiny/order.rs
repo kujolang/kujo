@@ -20,8 +20,10 @@ fn uniq(o: &Opt, w: &mut dyn Write) -> Result<()> {
     let skip = o.num('s', 0)?;
     let width = o.num('w', usize::MAX)?;
     let mut r = o.input(&o.files()[0])?;
-    let mut prev: Option<Vec<u8>> = None;
-    let mut key = vec![];
+    let mut prev = Vec::new();
+    let mut v = Vec::new();
+    let mut key_range = 0..0;
+    let sep = o.sep();
     let mut count = 0;
     let flush = |w: &mut dyn Write, v: &[u8], n: usize| -> Result<()> {
         if o.has('D') || n > 1 && o.has('u') || n == 1 && o.has('d') {
@@ -32,7 +34,10 @@ fn uniq(o: &Opt, w: &mut dyn Write) -> Result<()> {
         }
         emit(w, v, o.sep())
     };
-    while let Some(v) = line(&mut *r, o.sep())? {
+    while read_record(&mut *r, sep, &mut v)? {
+        if v.last() == Some(&sep) {
+            v.pop();
+        }
         let mut s = v.as_slice();
         for _ in 0..fields {
             if s.is_empty() {
@@ -44,26 +49,28 @@ fn uniq(o: &Opt, w: &mut dyn Write) -> Result<()> {
             s = &s[s.iter().position(u8::is_ascii_whitespace).unwrap_or(s.len())..]
         }
         s = &s[s.len().min(skip)..];
+        let start = v.len() - s.len();
         s = &s[..s.len().min(width)];
-        if let Some(ref old) = prev {
-            if if o.has('i') { s.eq_ignore_ascii_case(&key) } else { s == key } {
+        if count != 0 {
+            let key = &prev[key_range.clone()];
+            if if o.has('i') { s.eq_ignore_ascii_case(key) } else { s == key } {
                 if o.has('D') {
                     if count == 1 {
-                        emit(w, old, o.sep())?
+                        emit(w, &prev, sep)?
                     }
                     emit(w, &v, o.sep())?
                 }
                 count += 1;
                 continue;
             }
-            flush(w, old, count)?
+            flush(w, &prev, count)?
         }
-        key = s.to_vec();
-        prev = Some(v);
+        key_range = start..start + s.len();
+        std::mem::swap(&mut prev, &mut v);
         count = 1;
     }
-    if let Some(v) = prev {
-        flush(w, &v, count)?
+    if count != 0 {
+        flush(w, &prev, count)?
     }
     Ok(())
 }

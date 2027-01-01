@@ -26,6 +26,45 @@ fn ranges(s: &str) -> Result<Vec<(usize, usize)>> {
     }
     Ok(out)
 }
+// Ranges are sorted and disjoint. Keep adjacent ranges separate for --output-delimiter.
+fn cut_bytes(
+    w: &mut dyn Write,
+    row: &[u8],
+    ranges: &[(usize, usize)],
+    complement: bool,
+    join: &[u8],
+) -> Result<()> {
+    let mut seen = false;
+    let mut emit = |part: &[u8]| -> Result<()> {
+        if !part.is_empty() {
+            if seen {
+                w.write_all(join)?;
+            }
+            seen = true;
+            w.write_all(part)?;
+        }
+        Ok(())
+    };
+    let mut cursor = 0;
+    for &(lo, hi) in ranges {
+        let start = (lo - 1).min(row.len());
+        let end = hi.min(row.len());
+        if complement {
+            emit(&row[cursor..start])?;
+        } else {
+            emit(&row[start..end])?;
+        }
+        cursor = end;
+        if cursor == row.len() {
+            break;
+        }
+    }
+    if complement {
+        emit(&row[cursor..])?;
+    }
+    Ok(())
+}
+
 fn cut(o: &Opt, w: &mut dyn Write) -> Result<()> {
     let fields = o.has('f');
     if o.flags.matches(['b', 'c', 'f']).count() != 1 || !fields && (o.has('s') || o.has('d')) {
@@ -44,13 +83,18 @@ fn cut(o: &Opt, w: &mut dyn Write) -> Result<()> {
         None if fields => &default,
         None => &[],
     };
+    let mut v = Vec::new();
+    let sep = o.sep();
+    let complement = o.has('!');
     for p in o.files() {
         let mut r = o.input(&p)?;
-        while let Some(mut v) = record(&mut *r, o.sep())? {
-            if v.last() == Some(&o.sep()) {
+        while read_record(&mut *r, sep, &mut v)? {
+            if v.last() == Some(&sep) {
                 v.pop();
             }
-            if fields && !v.contains(&delim) {
+            if !fields {
+                cut_bytes(w, &v, &a, complement, join)?;
+            } else if !v.contains(&delim) {
                 if o.has('s') {
                     continue;
                 }
@@ -58,32 +102,21 @@ fn cut(o: &Opt, w: &mut dyn Write) -> Result<()> {
             } else {
                 let mut next = 0;
                 let mut seen = false;
-                let mut prev = None;
-                let mut emit = |idx: usize, part: &[u8]| -> Result<()> {
+                for (i, part) in v.split(|&c| c == delim).enumerate() {
+                    let idx = i + 1;
                     while next < a.len() && a[next].1 < idx {
                         next += 1
                     }
-                    if (next < a.len() && a[next].0 <= idx) != o.has('!') {
-                        if seen && (fields || prev != Some(next)) {
-                            w.write_all(join)?
+                    if (next < a.len() && a[next].0 <= idx) != complement {
+                        if seen {
+                            w.write_all(join)?;
                         }
                         seen = true;
-                        prev = Some(next);
                         w.write_all(part)?
-                    }
-                    Ok(())
-                };
-                if fields {
-                    for (i, part) in v.split(|&c| c == delim).enumerate() {
-                        emit(i + 1, part)?
-                    }
-                } else {
-                    for (i, b) in v.iter().enumerate() {
-                        emit(i + 1, std::slice::from_ref(b))?
                     }
                 }
             }
-            w.write_all(&[o.sep()])?
+            w.write_all(&[sep])?
         }
     }
     Ok(())
