@@ -1,6 +1,6 @@
 # Unsafe Inventory
 
-Generated: 2026-12-31
+Generated: 2027-01-01
 Command: bash scripts/generate_unsafe_inventory.sh
 
 ## Summary
@@ -38,7 +38,7 @@ Executable matches include declarations and attributes. See UNSAFE_INVENTORY.jso
 | src/interpreter/native_functions/pdf.rs | 1133 | non_executable | src_comment_or_string |             let error = render_html(html).expect_err("unsafe HTML must fail closed"); |
 | src/interpreter/native_functions/pdf.rs | 1136 | non_executable | src_comment_or_string |                     \|\| error.contains("unsafe") |
 | src/interpreter/native_functions/tls.rs | 796 | non_executable | src_comment_or_string |             &[plain, string_value("unsafe")], |
-| src/module.rs | 1296 | non_executable | src_comment_or_string |             "expected unsafe traversal error, got: {}", |
+| src/module.rs | 1373 | non_executable | src_comment_or_string |             "expected unsafe traversal error, got: {}", |
 | src/upgrade.rs | 269 | non_executable | src_comment_or_string |             return Err("unsafe ZIP entry".into()); |
 | src/upgrade.rs | 288 | non_executable | src_comment_or_string |                 return Err("unsafe, duplicate, or oversized TAR entry".into()); |
 | src/upgrade.rs | 504 | non_executable | src_comment_or_string |         return Err("unsafe upgrade lock path".into()); |
