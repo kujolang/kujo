@@ -171,6 +171,9 @@ use super::{Interpreter, Value};
 
 /// Main dispatcher that routes native function calls to appropriate category modules
 pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Value {
+    if interp.module_loader.embedded_root.is_some() && !crate::embedding::allows_native(name) {
+        return Value::Error(format!("KUJO_CAPABILITY: {name} is unavailable in embedded modules"));
+    }
     // Legacy aliases and compatibility helpers.
     match name {
         "__vm_for_iterable" => {

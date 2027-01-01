@@ -170,6 +170,8 @@ impl ModuleSourceState {
 
 /// Manages module loading, caching, and resolution.
 pub struct ModuleLoader {
+    pub(crate) embedded_root: Option<PathBuf>,
+    pinned_sources: HashMap<PathBuf, String>,
     // Some(empty) also closes resolution. Never mix a sealed bundle with ambient modules.
     pub(crate) bundled: Option<std::collections::BTreeMap<String, String>>,
     /// Authority used to evaluate this loader's cached module initializers.
@@ -318,6 +320,8 @@ impl ModuleLoader {
     pub(crate) fn transfer_placeholder() -> Self {
         ModuleLoader {
             bundled: None,
+            embedded_root: None,
+            pinned_sources: HashMap::new(),
             capability_policy: RuntimeCapabilityPolicy::trusted(),
             loaded_modules: HashMap::new(),
             loading_stack: Vec::new(),
@@ -365,6 +369,26 @@ impl ModuleLoader {
         }
 
         roots.extend(self.search_paths.iter().cloned());
+        if let Some(root) = &self.embedded_root {
+            let mut projects = HashSet::new();
+            for start in &self.automatic_search_starts {
+                if let Some(project) = start
+                    .ancestors()
+                    .take_while(|p| p.starts_with(root))
+                    .find(|p| p.join("kennel.lock").is_file())
+                {
+                    if projects.insert(project)
+                        && project
+                            .join("kennel.lock")
+                            .canonicalize()
+                            .is_ok_and(|p| p.starts_with(root))
+                    {
+                        roots.extend(kennel_package_search_paths(project));
+                    }
+                }
+            }
+            return roots;
+        }
         let mut automatic_search_paths = self.automatic_search_paths.borrow_mut();
         let automatic_search_paths = automatic_search_paths.get_or_insert_with(|| {
             if isolated_imports_enabled() {
@@ -458,6 +482,13 @@ impl ModuleLoader {
                     Err(_) => continue,
                 };
 
+            if self
+                .embedded_root
+                .as_ref()
+                .is_some_and(|root| !canonical_search_root.starts_with(root))
+            {
+                continue;
+            }
             if !visited_roots.insert(canonical_search_root.clone()) {
                 continue;
             }
@@ -502,7 +533,14 @@ impl ModuleLoader {
                 return Ok(Some(ResolvedModulePath {
                     module_path: canonical_module_path.clone(),
                     cache_key: ModuleCacheKey {
-                        package_root: canonical_search_root.clone(),
+                        package_root: if self.embedded_root.is_some() {
+                            canonical_module_path
+                                .parent()
+                                .unwrap_or(&canonical_search_root)
+                                .to_owned()
+                        } else {
+                            canonical_search_root.clone()
+                        },
                         module_path: canonical_module_path,
                     },
                 }));
@@ -531,6 +569,36 @@ impl ModuleLoader {
                 help,
             )
         })?;
+        self.load_resolved(module_name, resolved_module, None)
+    }
+
+    pub(crate) fn load_entry(
+        &mut self,
+        path: &Path,
+        source: String,
+    ) -> Result<Arc<Module>, Box<KujoError>> {
+        let module_path = path.to_owned();
+        let cache_key = ModuleCacheKey {
+            package_root: path.parent().unwrap().to_owned(),
+            module_path: module_path.clone(),
+        };
+        self.load_resolved(
+            &path.to_string_lossy(),
+            ResolvedModulePath { module_path, cache_key },
+            Some(source),
+        )
+    }
+
+    pub(crate) fn pinned_source(&self, path: &Path) -> Option<&str> {
+        self.pinned_sources.get(path).map(String::as_str)
+    }
+
+    fn load_resolved(
+        &mut self,
+        module_name: &str,
+        resolved_module: ResolvedModulePath,
+        entry: Option<String>,
+    ) -> Result<Arc<Module>, Box<KujoError>> {
         let cache_key = resolved_module.cache_key.clone();
 
         if let Some(cycle_start) = self.loading_stack_index.get(&cache_key).copied() {
@@ -546,7 +614,8 @@ impl ModuleLoader {
         }
 
         if let Some(cached_module) = self.loaded_modules.get(&cache_key) {
-            if self.bundled.is_some()
+            if self.embedded_root.is_some()
+                || self.bundled.is_some()
                 || ModuleSourceState::from_path(&resolved_module.module_path).as_ref()
                     == Some(&cached_module.source_state)
             {
@@ -570,7 +639,9 @@ impl ModuleLoader {
 
         let load_result = (|| {
             let module_path = resolved_module.module_path.clone();
-            let (source, source_state) = if let Some(bundle) = &self.bundled {
+            let (source, source_state) = if let Some(source) = entry {
+                (source, None)
+            } else if let Some(bundle) = &self.bundled {
                 let source = bundle
                     .get(module_name)
                     .ok_or_else(|| Self::runtime_error("Missing bundled module".into()))?;
@@ -599,7 +670,7 @@ impl ModuleLoader {
                 })?;
             // Parsed declarations own their strings. Release the source
             // and token storage before a nested import starts another parse.
-            drop(source);
+            let pinned = self.embedded_root.is_some().then_some(source);
             let parse_output = Parser::new(tokens).parse_without_ast_spans();
             if !parse_output.diagnostics.is_empty() {
                 let first = parse_output
@@ -672,6 +743,11 @@ impl ModuleLoader {
 
             let module =
                 Arc::new(Module { name: module_name.to_string(), path: module_path, exports });
+            if let Some(source) = pinned {
+                let state = ModuleSourceState::embedded(&source);
+                self.pinned_sources.insert(module.path.clone(), source);
+                return Ok((module, Some(state)));
+            }
             Ok((module, source_state))
         })();
 
@@ -683,7 +759,8 @@ impl ModuleLoader {
         // Cache only the file actually read, and only while that identity
         // still describes the current path after initializer side effects.
         if let Some(source_state) = source_state {
-            if self.bundled.is_some()
+            if self.embedded_root.is_some()
+                || self.bundled.is_some()
                 || ModuleSourceState::from_path(&module.path).as_ref() == Some(&source_state)
             {
                 self.loaded_modules

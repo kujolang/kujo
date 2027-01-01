@@ -155,6 +155,9 @@ impl Interpreter {
         function: Value,
         args: Vec<Value>,
     ) -> Result<Arc<TaskState>, String> {
+        if self.module_loader.embedded_root.is_some() {
+            return Err("KUJO_CAPABILITY: embedded tasks disabled".into());
+        }
         // An AST body can be running with module globals while bytecode callbacks
         // still belong to the caller VM. Snapshot those namespaces independently.
         let (environment, callback_globals) = match &self.vm_globals {

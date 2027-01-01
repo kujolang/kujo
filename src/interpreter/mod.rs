@@ -5228,7 +5228,10 @@ impl Interpreter {
                 }
             }
             Stmt::Spawn { body } => {
-                if let Err(error) = self.spawn_detached_body(body) {
+                if self.module_loader.embedded_root.is_some() {
+                    self.return_value =
+                        Some(Value::Error("KUJO_CAPABILITY: embedded spawn disabled".into()));
+                } else if let Err(error) = self.spawn_detached_body(body) {
                     self.return_value = Some(Value::Error(error));
                 }
             }

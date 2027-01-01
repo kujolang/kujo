@@ -19,6 +19,7 @@ pub mod doc_generator;
 pub mod docgen;
 #[cfg(feature = "runtime-network")]
 mod ecosystem_golden_path;
+pub mod embedding;
 pub mod errors;
 pub mod find;
 pub mod formatter;
