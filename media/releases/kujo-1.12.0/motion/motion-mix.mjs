@@ -26,7 +26,7 @@ for (let [i, [name, line]] of lines.entries()) {
             i +
             ']',
     );
-    vtt += stamp(start) + ' --> ' + stamp(end - 0.03) + '\n' + line + '\n\n';
+    vtt += stamp(start) + ' --> ' + stamp(end - 0.03) + ' line:6%' + '\n' + line + '\n\n';
 }
 writeFileSync('motion.vtt', vtt);
 filters.push(
