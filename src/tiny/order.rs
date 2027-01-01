@@ -143,56 +143,97 @@ fn normalized(s: &[u8], dict: bool, printable: bool, fold: bool) -> impl Iterato
         })
         .map(move |c| if fold { c.to_ascii_uppercase() } else { c })
 }
-fn cmp(a: &[u8], b: &[u8], f: &str) -> Cmp {
-    let month = |s: &[u8]| {
-        b"JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC"
-            .chunks(3)
-            .position(|m| s.trim_ascii_start().get(..3).is_some_and(|s| s.eq_ignore_ascii_case(m)))
-    };
-    let (a, b) =
-        if f.contains('b') { (a.trim_ascii_start(), b.trim_ascii_start()) } else { (a, b) };
-    let result = if f.contains('n') {
-        decimal_cmp(a, b)
-    } else if f.contains(['g', 'h']) {
-        numeric(a, f.contains('h')).total_cmp(&numeric(b, f.contains('h')))
-    } else if f.contains('V') {
-        natural(a, b)
-    } else if f.contains('M') {
-        month(a).cmp(&month(b))
-    } else if f.contains(['d', 'i', 'f']) {
-        let (d, i, fold) = (f.contains('d'), f.contains('i'), f.contains('f'));
-        normalized(a, d, i, fold).cmp(normalized(b, d, i, fold))
-    } else {
-        a.cmp(b)
-    };
-    if f.contains('r') {
-        result.reverse()
-    } else {
-        result
+#[derive(Clone, Copy)]
+enum Mode {
+    Bytes,
+    Decimal,
+    Float { human: bool },
+    Version,
+    Month,
+    Text { dict: bool, printable: bool, fold: bool },
+}
+#[derive(Clone, Copy)]
+struct OrderingOptions {
+    mode: Mode,
+    trim: bool,
+    reverse: bool,
+}
+impl OrderingOptions {
+    fn parse(f: &str) -> Self {
+        let mode = if f.contains('n') {
+            Mode::Decimal
+        } else if f.contains(['g', 'h']) {
+            Mode::Float { human: f.contains('h') }
+        } else if f.contains('V') {
+            Mode::Version
+        } else if f.contains('M') {
+            Mode::Month
+        } else if f.contains(['d', 'i', 'f']) {
+            Mode::Text { dict: f.contains('d'), printable: f.contains('i'), fold: f.contains('f') }
+        } else {
+            Mode::Bytes
+        };
+        Self { mode, trim: f.contains('b'), reverse: f.contains('r') }
+    }
+    fn compare(self, a: &[u8], b: &[u8]) -> Cmp {
+        let (a, b) = if self.reverse { (b, a) } else { (a, b) };
+        let (a, b) = if self.trim { (a.trim_ascii_start(), b.trim_ascii_start()) } else { (a, b) };
+        match self.mode {
+            Mode::Bytes => a.cmp(b),
+            Mode::Decimal => decimal_cmp(a, b),
+            Mode::Float { human } => numeric(a, human).total_cmp(&numeric(b, human)),
+            Mode::Version => natural(a, b),
+            Mode::Month => {
+                let month = |s: &[u8]| {
+                    let name = s.trim_ascii_start().get(..3)?;
+                    b"JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC"
+                        .chunks(3)
+                        .position(|m| name.eq_ignore_ascii_case(m))
+                };
+                month(a).cmp(&month(b))
+            }
+            Mode::Text { dict, printable, fold } => {
+                normalized(a, dict, printable, fold).cmp(normalized(b, dict, printable, fold))
+            }
+        }
     }
 }
 struct Key {
     first: usize,
     last: usize,
-    flags: String,
+    order: OrderingOptions,
 }
 fn key<'a>(s: &'a [u8], k: &Key, delimiter: Option<u8>) -> &'a [u8] {
+    if let Some(d) = delimiter {
+        let mut boundaries = memchr::memchr_iter(d, s);
+        let start = if k.first == 1 {
+            0
+        } else {
+            let Some(pos) = boundaries.nth(k.first - 2) else {
+                return &[];
+            };
+            pos + 1
+        };
+        let end = if k.last == usize::MAX {
+            s.len()
+        } else {
+            boundaries.nth(k.last - k.first).unwrap_or(s.len())
+        };
+        return &s[start..end];
+    }
     let mut start = None;
     let mut count = 1;
     if k.first == 1 {
         start = Some(0)
     }
     for (i, &b) in s.iter().enumerate() {
-        if delimiter.map_or_else(
-            || b.is_ascii_whitespace() && i > 0 && !s[i - 1].is_ascii_whitespace(),
-            |d| b == d,
-        ) {
+        if b.is_ascii_whitespace() && i > 0 && !s[i - 1].is_ascii_whitespace() {
             if count == k.last {
                 return &s[start.unwrap_or(i)..i];
             }
             count += 1;
             if count == k.first {
-                start = Some(i + usize::from(delimiter.is_some()))
+                start = Some(i)
             }
         }
     }
@@ -210,23 +251,25 @@ fn temp(o: &Opt) -> Result<File> {
 fn merge(o: &Opt, mut a: File, mut b: File, compare: &Compare) -> Result<File> {
     a.rewind()?;
     b.rewind()?;
-    let mut a = BufReader::new(a);
-    let mut b = BufReader::new(b);
-    let mut w = BufWriter::new(temp(o)?);
+    let mut a = BufReader::with_capacity(65536, a);
+    let mut b = BufReader::with_capacity(65536, b);
+    let mut w = BufWriter::with_capacity(65536, temp(o)?);
     let d = o.sep();
-    let (mut x, mut y) = (line(&mut a, d)?, line(&mut b, d)?);
-    while let (Some(l), Some(r)) = (&x, &y) {
-        if compare(l, r) != Cmp::Greater {
-            emit(&mut w, l, d)?;
-            x = line(&mut a, d)?
+    let (mut x, mut y) = (Vec::new(), Vec::new());
+    let mut have_left = read_record(&mut a, d, &mut x)?;
+    let mut have_right = read_record(&mut b, d, &mut y)?;
+    // Both runs are internal and every record includes its separator.
+    while have_left && have_right {
+        if compare(&x[..x.len() - 1], &y[..y.len() - 1]) != Cmp::Greater {
+            w.write_all(&x)?;
+            have_left = read_record(&mut a, d, &mut x)?;
         } else {
-            emit(&mut w, r, d)?;
-            y = line(&mut b, d)?
+            w.write_all(&y)?;
+            have_right = read_record(&mut b, d, &mut y)?;
         }
     }
-    if let Some(v) = x.or(y) {
-        emit(&mut w, &v, d)?
-    }
+    w.write_all(&x)?;
+    w.write_all(&y)?;
     io::copy(&mut a, &mut w)?;
     io::copy(&mut b, &mut w)?;
     w.into_inner().map_err(|e| e.into_error())
@@ -238,6 +281,10 @@ fn sort(o: &Opt, w: &mut dyn Write) -> Result<u8> {
         Some([c]) => Some(*c),
         _ => return Err(bad("expected single separator")),
     };
+    let order = OrderingOptions::parse(&o.flags);
+    let unique = o.has('u');
+    let tie_break = !unique && !o.has('s');
+    let sep = o.sep();
     let mut keys = vec![];
     for token in o.values.get(&'k').into_iter().flatten() {
         let (l, r) = token.split_once(',').unwrap_or((token, ""));
@@ -254,28 +301,28 @@ fn sort(o: &Opt, w: &mut dyn Write) -> Result<u8> {
         keys.push(Key {
             first,
             last,
-            flags: if flags.is_empty() { o.flags.clone() } else { flags },
+            order: if flags.is_empty() { order } else { OrderingOptions::parse(&flags) },
         })
     }
-    let seed = std::collections::hash_map::RandomState::new();
+    let seed = o.has('R').then(std::collections::hash_map::RandomState::new);
     let compare = |a: &[u8], b: &[u8]| {
         use std::hash::BuildHasher;
-        if o.has('R') {
-            return seed.hash_one(a).cmp(&seed.hash_one(b)).then(a.cmp(b));
+        if let Some(seed) = &seed {
+            return seed.hash_one(a).cmp(&seed.hash_one(b)).then_with(|| a.cmp(b));
         }
         let mut c = Cmp::Equal;
         if keys.is_empty() {
-            c = cmp(a, b, &o.flags)
+            c = order.compare(a, b)
         } else {
             for k in &keys {
-                c = cmp(key(a, k, delim), key(b, k, delim), &k.flags);
+                c = k.order.compare(key(a, k, delim), key(b, k, delim));
                 if c != Cmp::Equal {
                     break;
                 }
             }
         }
-        if c == Cmp::Equal && !o.has('u') && !o.has('s') {
-            if o.has('r') {
+        if c == Cmp::Equal && tie_break {
+            if order.reverse {
                 b.cmp(a)
             } else {
                 a.cmp(b)
@@ -291,11 +338,11 @@ fn sort(o: &Opt, w: &mut dyn Write) -> Result<u8> {
     let mut runs: Vec<(usize, File)> = vec![];
     for path in o.files() {
         let mut r = o.input(&path)?;
-        while let Some(v) = line(&mut *r, o.sep())? {
+        while let Some(v) = line(&mut *r, sep)? {
             if checking {
                 if let Some(ref p) = prev {
                     let c = compare(p, &v);
-                    if c == Cmp::Greater || o.has('u') && c == Cmp::Equal {
+                    if c == Cmp::Greater || unique && c == Cmp::Equal {
                         if !o.has('C') {
                             eprintln!("kujo sort: disorder")
                         }
@@ -309,9 +356,9 @@ fn sort(o: &Opt, w: &mut dyn Write) -> Result<u8> {
             rows.push(v);
             if bytes >= limit {
                 rows.sort_by(|a, b| compare(a, b));
-                let mut writer = BufWriter::new(temp(o)?);
+                let mut writer = BufWriter::with_capacity(65536, temp(o)?);
                 for row in rows.drain(..) {
-                    emit(&mut writer, &row, o.sep())?
+                    emit(&mut writer, &row, sep)?
                 }
                 let mut file = writer.into_inner().map_err(|e| e.into_error())?;
                 let mut level = 0;
@@ -325,8 +372,8 @@ fn sort(o: &Opt, w: &mut dyn Write) -> Result<u8> {
         }
     }
     let mut output = |v: Vec<u8>| -> Result<()> {
-        if !o.has('u') || prev.as_ref().is_none_or(|p| compare(p, &v) != Cmp::Equal) {
-            emit(w, &v, o.sep())?;
+        if !unique || prev.as_ref().is_none_or(|p| compare(p, &v) != Cmp::Equal) {
+            emit(w, &v, sep)?;
             prev = Some(v)
         }
         Ok(())
@@ -340,9 +387,9 @@ fn sort(o: &Opt, w: &mut dyn Write) -> Result<u8> {
         let mut file = if rows.is_empty() {
             runs.pop().unwrap().1
         } else {
-            let mut writer = BufWriter::new(temp(o)?);
+            let mut writer = BufWriter::with_capacity(65536, temp(o)?);
             for v in rows {
-                emit(&mut writer, &v, o.sep())?
+                emit(&mut writer, &v, sep)?
             }
             writer.into_inner().map_err(|e| e.into_error())?
         };
@@ -350,9 +397,13 @@ fn sort(o: &Opt, w: &mut dyn Write) -> Result<u8> {
             file = merge(o, older, file, &compare)?
         }
         file.rewind()?;
-        let mut r = BufReader::new(file);
-        while let Some(v) = line(&mut r, o.sep())? {
-            output(v)?
+        if unique {
+            let mut r = BufReader::new(file);
+            while let Some(v) = line(&mut r, sep)? {
+                output(v)?
+            }
+        } else {
+            io::copy(&mut file, w)?;
         }
     }
     Ok(0)
@@ -364,8 +415,9 @@ pub(super) fn run(t: &str, o: &Opt, w: &mut dyn Write) -> Result<u8> {
         if o.flags.contains(['c', 'C']) && t == "sort" {
             return Err(bad("cannot combine check with output"));
         }
-        let mut f = temp(o)?;
-        let status = do_run(&mut f)?;
+        let mut writer = BufWriter::with_capacity(65536, temp(o)?);
+        let status = do_run(&mut writer)?;
+        let mut f = writer.into_inner().map_err(|e| e.into_error())?;
         f.rewind()?;
         io::copy(&mut f, &mut File::create(path)?)?;
         Ok(status)

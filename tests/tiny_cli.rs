@@ -378,3 +378,30 @@ fn diff_preserves_tie_order_and_cell_limit() {
     assert_eq!(o.status.code(), Some(1));
     assert_eq!(o.stdout, b"Files left and - differ\n");
 }
+
+#[test]
+fn spill_preserves_stable_keys_and_staged_outputs() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path();
+    let input = (0..300).map(|i| format!("{i}:{}:tail\0", i % 3)).collect::<String>();
+    let expected = (0..3)
+        .flat_map(|k| (k..300).step_by(3).map(move |i| format!("{i}:{k}:tail\0")))
+        .collect::<String>();
+    let output = invoke(dir, &["sort", "-zst:", "-k2,2", "-S1K"], input.as_bytes());
+    assert!(output.status.success());
+    assert_eq!(output.stdout, expected.as_bytes());
+    std::fs::write(dir.join("out"), &input).unwrap();
+    let output = invoke(dir, &["sort", "-zut:", "-k2,2r", "-S1K", "-o", "out", "out"], b"");
+    assert!(output.status.success());
+    assert_eq!(std::fs::read(dir.join("out")).unwrap(), b"2:2:tail\x001:1:tail\x000:0:tail\0");
+    std::fs::write(dir.join("out"), b"a\na\nb\n").unwrap();
+    assert!(invoke(dir, &["uniq", "out", "out"], b"").status.success());
+    assert_eq!(std::fs::read(dir.join("out")).unwrap(), b"a\nb\n");
+    assert!(!invoke(dir, &["sort", "-o", "out", "out", "missing"], b"").status.success());
+    assert_eq!(std::fs::read(dir.join("out")).unwrap(), b"a\nb\n");
+    check(
+        &["sort", "-st:", "-k2,3", "-k1,1r"],
+        b"a:b:z\nc:b:a\nb:b:a\nx\nz:",
+        b"z:\nx\nc:b:a\nb:b:a\na:b:z\n",
+    );
+}
