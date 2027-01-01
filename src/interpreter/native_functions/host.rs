@@ -39,6 +39,8 @@ pub(crate) const BUILTINS: &[(&str, usize)] = &[
 ];
 #[derive(Default)]
 pub(crate) struct Handles {
+    // One exact pattern per interpreter. No path or match results are retained.
+    last_glob: Option<Box<globset::GlobMatcher>>,
     next: i64,
     live: HashMap<i64, Resource>,
 }

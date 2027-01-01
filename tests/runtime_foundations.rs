@@ -279,3 +279,20 @@ child_wait(p,20000)
     .replace("EXE", &serde_json::to_string(env!("CARGO_BIN_EXE_kujo")).unwrap());
     script_with_error(&code, b"", &[], false, Some("child stdin write failed"));
 }
+
+#[test]
+fn glob_reuse_respects_pattern_and_path_changes() {
+    script(
+        r#"
+assert_true(glob_match("src/**/test_*.kujo","src/lib/test_one.kujo"))
+assert_false(glob_match("src/**/test_*.kujo","src/lib/skip.kujo"))
+assert_true(glob_match("*.txt","note.txt"))
+assert_false(glob_match("*.txt","dir/note.txt"))
+assert_true(glob_match("src/**/test_*.kujo","src/test_two.kujo"))
+"#,
+        b"",
+        &["--untrusted"],
+        true,
+    );
+    script("glob_match(\"*\",\"ok\")\nglob_match(\"[\",\"x\")", b"", &["--untrusted"], false);
+}

@@ -77,14 +77,19 @@ pub(super) fn call(h: &mut Handles, n: &str, a: &[Value]) -> io::Result<Value> {
         ("path_relative", [Value::Str(p), Value::Str(b)]) => {
             Ok(string(&relative(Path::new(p.as_str()), Path::new(b.as_str()))?))
         }
-        ("glob_match", [Value::Str(g), Value::Str(p)]) if g.len() <= 4096 => Ok(Value::Bool(
-            globset::GlobBuilder::new(g)
+        ("glob_match", [Value::Str(g), Value::Str(p)]) if g.len() <= 4096 => {
+            if let Some(matcher) = h.last_glob.as_ref().filter(|m| m.glob().glob() == g.as_str()) {
+                return Ok(Value::Bool(matcher.is_match(p.as_str())));
+            }
+            let matcher = globset::GlobBuilder::new(g)
                 .literal_separator(true)
                 .build()
                 .map_err(io::Error::other)?
-                .compile_matcher()
-                .is_match(p.as_str()),
-        )),
+                .compile_matcher();
+            let matched = matcher.is_match(p.as_str());
+            h.last_glob = Some(Box::new(matcher));
+            Ok(Value::Bool(matched))
+        }
         ("tree_list", [Value::Str(p)]) => {
             Ok(Value::array(scan(Path::new(p.as_str()))?.keys().map(|p| string(p)).collect()))
         }
