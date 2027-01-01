@@ -436,3 +436,7 @@ __pycache__/
 /reports/bfs/
 /.lab/
 /.lab-private/
+
+/npm/native/target/
+!/npm/native/Cargo.lock
+*.node

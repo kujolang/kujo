@@ -1,0 +1,2 @@
+func twice(n) { return n * 2 }
+export func calculate(n) { return twice(n) }

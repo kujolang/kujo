@@ -23,12 +23,20 @@
       "require": "./index.js",
       "default": "./index.js"
     },
+    "./register": {
+      "types": "./register.d.mts",
+      "import": "./register.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "bin/kujo.js",
     "index.js",
     "index.d.ts",
+    "register.d.mts",
+    "register.mjs",
+    "bridge.mjs",
+    "data.mjs",
     "README.md"
   ],
   "optionalDependencies": {
