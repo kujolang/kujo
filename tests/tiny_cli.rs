@@ -137,3 +137,34 @@ fn alias_conflict() {
     let o = invoke(d.path(), &["cat"], b"test");
     assert!(String::from_utf8_lossy(&o.stderr).contains("namespace conflicts"), "{o:?}");
 }
+#[test]
+fn nul_file_lists_and_totals() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("a b"), b"z\n").unwrap();
+    std::fs::write(d.path().join("c"), b"a\n").unwrap();
+    for (args, expected) in [
+        (vec!["wc", "--files0-from=-", "--total=only", "-l"], "2\n"),
+        (vec!["sort", "--files0-from=-"], "a\nz\n"),
+    ] {
+        let o = invoke(d.path(), &args, b"a b\0c\0");
+        assert!(o.status.success(), "{o:?}");
+        assert_eq!(o.stdout, expected.as_bytes())
+    }
+}
+#[test]
+fn discovery_predicates() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("data")).unwrap();
+    std::fs::write(dir.path().join("data/a.txt"), b"yes").unwrap();
+    std::fs::write(dir.path().join("data/b.log"), b"no").unwrap();
+    let out = invoke(
+        dir.path(),
+        &["find", "--tiny", "data", "-maxdepth", "1", "-type", "f", "-name", "*.txt", "-print0"],
+        b"",
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(String::from_utf8(out.stdout).unwrap().replace('\\', "/"), "data/a.txt\0");
+    let denied =
+        invoke(dir.path(), &["find", "--tiny", "data", "-exec", EXE, "echo", "{}", ";"], b"");
+    assert!(!denied.status.success())
+}

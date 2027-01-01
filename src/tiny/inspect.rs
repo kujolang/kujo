@@ -106,10 +106,14 @@ fn wc(o: &Opt, w: &mut dyn Write) -> Result<()> {
         rows.push((p, t))
     }
     let flags = if o.flags.is_empty() { "lwc" } else { &o.flags };
-    if rows.len() > 1 {
+    let mode = o.total.as_deref().unwrap_or("auto");
+    if mode == "only" {
+        rows.clear()
+    }
+    if matches!(mode, "always" | "only") || mode == "auto" && rows.len() > 1 {
         rows.push(("total".into(), total))
     }
-    if flags.len() > 1 || rows.len() > 1 {
+    if mode != "only" && (flags.len() > 1 || rows.len() > 1) {
         width = if rows.iter().any(|r| r.0 == "-") { 7 } else { total[3].to_string().len() }
     }
     for (p, t) in rows {
@@ -120,7 +124,7 @@ fn wc(o: &Opt, w: &mut dyn Write) -> Result<()> {
             .map(|(_, v)| format!("{v:width$}"))
             .collect::<Vec<_>>();
         write!(w, "{}", fields.join(" "))?;
-        if !o.args.is_empty() {
+        if mode != "only" && (!o.args.is_empty() || p == "total") {
             write!(w, " {p}")?
         }
         writeln!(w)?

@@ -23,6 +23,9 @@ fn main() -> ExitCode {
             return kujo::search::cli(args, "kujo grep");
         }
         Some(command) if command == "find" => {
+            if std::env::args_os().nth(2).is_some_and(|s| s == "--tiny") {
+                return tiny::find(args.skip(1));
+            }
             return kujo::find::cli_from_process_args(args, 2, "kujo find");
         }
         Some(command) if (command == "--version" || command == "-V") && args.next().is_none() => {

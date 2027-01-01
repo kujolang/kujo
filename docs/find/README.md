@@ -104,3 +104,14 @@ For Scout, Workcell, Dispatch, and Factory consumers, copy the bounded
 discovery pattern from the [workspace example](../../examples/native_find_workspace.kujo).
 The example requires only the Kujo runtime. No ecosystem package dependency
 is needed.
+
+### Tiny Builds spelling
+
+Use `kujo find --tiny src -type f -name '*.rs' -print0` for an explicit
+subset of the benchmark syntax. This maps roots, -name or -iname, -type,
+-mindepth, -maxdepth, -L, -xdev, -empty, -executable, -print and -print0
+onto the same discovery engine, with hidden entries included and ignore
+files disabled. Use --allow-process-exec before a final -exec command
+terminated with a quoted semicolon or plus. The native engine's type filters
+and root handling apply. Grouped expressions, printf and arbitrary predicates
+are unsupported. Ordinary find invocations retain their existing syntax.

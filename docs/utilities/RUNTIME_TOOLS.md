@@ -45,14 +45,14 @@ path with an empty PATH, including the two existing search commands and du.
 | Example | Implemented scope and differences |
 |---|---|
 | `kujo cat -n README.md` | -AbeEnstTuv, multiple files, byte-preserving default. Numbering spans files. |
-| `kujo wc -l README.md` | -clmwL, multiple files and total. UTF-8 scalar counts skip invalid sequences. Tabs use eight-column stops. Display width approximates one cell per non-control character. |
+| `kujo wc -l README.md` | -clmwL, --files0-from and --total=auto, always, never or only. UTF-8 scalar counts skip invalid sequences. Tabs use eight-column stops. Display width approximates one cell per non-control character. |
 | `kujo head -n 3 README.md` | -qvz, -n records or -c bytes. Negative counts omit the suffix. |
 | `kujo tail -n +3 README.md` | -qvz, -n or -c. Plus counts start at a one-based offset. -f polls an open file and -F checks identity by name. --pid on Unix. Initial file must exist. No inotify. |
 | `kujo base64 -w0 README.md` | One input. -d decodes, -i skips unrelated bytes. Default wrap 76, -w0 disables wrapping. |
 | `kujo hexdump -C -n 32 README.md` | Little-endian words or canonical bytes. -v keeps duplicate rows. -s skips initial bytes. |
 | `kujo cut -d, -f1,3` | -b or -c selects bytes, -f selects fields. -s, -z, --complement and --output-delimiter. One-byte input delimiter. |
 | `kujo tr -s '[:space:]' ' '` | -cCdst, byte ranges, octal escapes, repetitions and ASCII classes. No locale collation. |
-| `kujo sort -S 1M -u README.md` | -bcCdfghimMnrRsuVz, -T directory, -o output, -t delimiter and repeated -k start[,end] with field numbers and ordering flags. Numeric comparisons use floating point. -m sorts all input. Version, month and human modes approximate common ASCII inputs. No locale, key character offsets or parallel sorting. |
+| `kujo sort -S 1M -u README.md` | -bcCdfghimMnrRsuVz, -T directory, --files0-from, -o output, -t delimiter and repeated -k start[,end] with field numbers and ordering flags. Numeric comparisons use floating point. -m sorts all input. Version, month and human modes approximate common ASCII inputs. No locale, key character offsets or parallel sorting. |
 | `kujo uniq -c` | -cdiuDz, -f fields, -s bytes and -w width. Adjacent records only. Optional input and output file. |
 | `kujo diff -u README.md README.md` | Normal, -u/-U unified, -c/-C context and -D conditional output. -aqsibwBN, -I regex and -L labels. No timestamps or directory recursion. |
 | `kujo echo -e 'one\ttwo'` | -n, -e, -E. Common escapes, hex and octal bytes. |

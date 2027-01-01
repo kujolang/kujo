@@ -7,6 +7,8 @@ use std::{
     process::ExitCode,
 };
 mod compare;
+mod discovery;
+pub(crate) use discovery::find;
 mod execute;
 mod fields;
 mod inspect;
@@ -66,6 +68,8 @@ struct Opt {
     flags: String,
     values: HashMap<char, Vec<String>>,
     args: Vec<String>,
+    file_list: Option<String>,
+    total: Option<String>,
     restricted: bool,
     allow: bool,
     allow_read: bool,
@@ -89,7 +93,7 @@ impl Opt {
         }
     }
     fn files(&self) -> Vec<String> {
-        if self.args.is_empty() {
+        if self.args.is_empty() && self.file_list.is_none() {
             vec!["-".into()]
         } else {
             self.args.clone()
@@ -117,79 +121,76 @@ impl Opt {
 }
 fn long(tool: &str, k: &str) -> Result<char> {
     Ok(match k {
-        "number" => "n",
-        "number-nonblank" => "b",
-        "squeeze-blank" => "s",
-        "show-all" => "A",
-        "show-ends" => "E",
-        "show-tabs" => "T",
-        "show-nonprinting" => "v",
-        "lines" if tool == "wc" => "l",
-        "lines" | "max-args" => "n",
-        "bytes" => "c",
-        "chars" => "m",
-        "words" => "w",
-        "max-line-length" => "L",
-        "quiet" | "silent" | "brief" => "q",
-        "verbose" => "v",
-        "zero-terminated" => "z",
-        "pid" => "p",
-        "follow" => "f",
-        "decode" | "delete" | "delimiter" => "d",
-        "ignore-garbage" => "i",
-        "wrap" => "w",
-        "canonical" => "C",
-        "length" => "n",
-        "skip" => "s",
-        "bytes-list" => "b",
-        "characters" => "c",
-        "fields" => "f",
-        "only-delimited" | "squeeze-repeats" => "s",
-        "output-delimiter" => "o",
-        "complement" if tool == "cut" => "!",
-        "complement" => "c",
-        "truncate-set1" => "t",
-        "reverse" => "r",
-        "numeric-sort" => "n",
-        "unique" => "u",
-        "stable" => "s",
-        "key" => "k",
-        "field-separator" => "t",
-        "ignore-case" if tool == "sort" => "f",
-        "ignore-case" => "i",
-        "buffer-size" => "S",
-        "temporary-directory" => "T",
-        "output" => "o",
-        "check" => "c",
-        "merge" => "m",
-        "version-sort" => "V",
-        "human-numeric-sort" => "h",
-        "general-numeric-sort" => "g",
-        "count" => "c",
-        "repeated" => "d",
-        "all-repeated" => "D",
-        "skip-fields" => "f",
-        "skip-chars" => "s",
-        "check-chars" => "w",
-        "unified" => "u",
-        "context" => "c",
-        "text" => "a",
-        "report-identical-files" => "s",
-        "ignore-blank-lines" => "B",
-        "label" => "L",
-        "new-file" => "N",
-        "ignore-matching-lines" => "I",
-        "null" => "0",
-        "no-run-if-empty" => "r",
-        "max-procs" => "P",
-        "replace" => "I",
-        "max-chars" => "s",
-        "max-lines" => "L",
+        "number" => 'n',
+        "number-nonblank" => 'b',
+        "squeeze-blank" => 's',
+        "show-all" => 'A',
+        "show-ends" => 'E',
+        "show-tabs" => 'T',
+        "show-nonprinting" => 'v',
+        "lines" if tool == "wc" => 'l',
+        "lines" | "max-args" => 'n',
+        "bytes" => 'c',
+        "chars" => 'm',
+        "words" => 'w',
+        "max-line-length" => 'L',
+        "quiet" | "silent" | "brief" => 'q',
+        "verbose" => 'v',
+        "zero-terminated" => 'z',
+        "pid" => 'p',
+        "follow" => 'f',
+        "decode" | "delete" | "delimiter" => 'd',
+        "ignore-garbage" => 'i',
+        "wrap" => 'w',
+        "canonical" => 'C',
+        "length" => 'n',
+        "skip" => 's',
+
+        "characters" => 'c',
+        "fields" => 'f',
+        "only-delimited" | "squeeze-repeats" => 's',
+        "output-delimiter" => 'o',
+        "complement" if tool == "cut" => '!',
+        "complement" => 'c',
+        "truncate-set1" => 't',
+        "reverse" => 'r',
+        "numeric-sort" => 'n',
+        "unique" => 'u',
+        "stable" => 's',
+        "key" => 'k',
+        "field-separator" => 't',
+        "ignore-case" if tool == "sort" => 'f',
+        "ignore-case" => 'i',
+        "buffer-size" => 'S',
+        "temporary-directory" => 'T',
+        "output" => 'o',
+        "check" => 'c',
+        "merge" => 'm',
+        "version-sort" => 'V',
+        "human-numeric-sort" => 'h',
+        "general-numeric-sort" => 'g',
+        "count" => 'c',
+        "repeated" => 'd',
+        "all-repeated" => 'D',
+        "skip-fields" => 'f',
+        "skip-chars" => 's',
+        "check-chars" => 'w',
+        "unified" => 'u',
+        "context" => 'c',
+        "text" => 'a',
+        "report-identical-files" => 's',
+        "ignore-blank-lines" => 'B',
+        "label" => 'L',
+        "new-file" => 'N',
+        "ignore-matching-lines" => 'I',
+        "null" => '0',
+        "no-run-if-empty" => 'r',
+        "max-procs" => 'P',
+        "replace" => 'I',
+        "max-chars" => 's',
+        "max-lines" => 'L',
         _ => return Err(bad(format!("unknown option --{k}"))),
-    }
-    .chars()
-    .next()
-    .unwrap())
+    })
 }
 fn parse(tool: &str, raw: Vec<String>) -> Result<Opt> {
     let mut o = Opt::default();
@@ -245,6 +246,19 @@ fn parse(tool: &str, raw: Vec<String>) -> Result<Opt> {
             } else {
                 name
             };
+            if matches!(tool, "wc" | "sort") && k == "files0-from" {
+                o.file_list =
+                    Some(attached.or_else(|| it.next()).ok_or_else(|| bad("missing file list"))?);
+                continue;
+            }
+            if tool == "wc" && k == "total" {
+                let v = attached.or_else(|| it.next()).ok_or_else(|| bad("missing total mode"))?;
+                if !matches!(v.as_str(), "auto" | "always" | "only" | "never") {
+                    return Err(bad("invalid total mode"));
+                }
+                o.total = Some(v);
+                continue;
+            }
             let c = match (tool, k) {
                 ("cut", "bytes") => 'b',
                 ("xargs", "verbose") => 't',
@@ -271,6 +285,24 @@ fn parse(tool: &str, raw: Vec<String>) -> Result<Opt> {
         }
         if attached.is_some() {
             return Err(bad("unexpected option value"));
+        }
+    }
+    if let Some(path) = o.file_list.as_deref() {
+        if !o.args.is_empty() {
+            return Err(bad("cannot combine files with --files0-from"));
+        }
+        let mut r = o.input(path)?;
+        let mut budget = MAX;
+        while let Some(mut v) = record(&mut *r, 0)? {
+            if v.last() == Some(&0) {
+                v.pop();
+            }
+            if v.is_empty() || path == "-" && v == b"-" {
+                return Err(bad("invalid file list entry"));
+            }
+            budget =
+                budget.checked_sub(v.len() + 32).ok_or_else(|| bad("file list exceeds 8 MiB"))?;
+            o.args.push(String::from_utf8(v).map_err(|_| bad("expected UTF-8 path"))?);
         }
     }
     Ok(o)
