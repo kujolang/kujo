@@ -1,0 +1,1 @@
+{"private":true,"name":"kujo-motion","type":"module","dependencies":{"@napi-rs/canvas":"1.2.1","playwright-core":"1.66.1","three":"0.180.0","wawoff2":"2.0.1"}}

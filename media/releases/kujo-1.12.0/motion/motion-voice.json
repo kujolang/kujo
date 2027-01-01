@@ -1,0 +1,94 @@
+[
+  [
+    "cold",
+    "One order. Three requests. And the last one finishes first."
+  ],
+  [
+    "risk",
+    "Will the right result reach the right customer?"
+  ],
+  [
+    "go",
+    "Follow the order through Kujo 1.12."
+  ],
+  [
+    "load",
+    "Load the module once. Pick the functions you need."
+  ],
+  [
+    "read",
+    "Read the next batch. Filter out refunds. Index each payment by ID."
+  ],
+  [
+    "total",
+    "Group sales by store, then rank the totals."
+  ],
+  [
+    "path",
+    "Which warehouse is closest? Count the hops."
+  ],
+  [
+    "math",
+    "Score the matches with exact integer math."
+  ],
+  [
+    "net",
+    "Send the request over HTTP two."
+  ],
+  [
+    "ai",
+    "Fit the context. Stream the answer live. Stop when you have enough."
+  ],
+  [
+    "promise",
+    "Now watch those requests. Three. One. Two."
+  ],
+  [
+    "order",
+    "Kujo puts the results back in the order you asked for."
+  ],
+  [
+    "write",
+    "Writes stay in sequence. Bad batches stop before they hit disk."
+  ],
+  [
+    "pool",
+    "A connection gets abandoned. The pool takes it back."
+  ],
+  [
+    "pipe",
+    "Pipe the report through multiple commands."
+  ],
+  [
+    "vm",
+    "Behind the scenes, packed arrays cut peak memory in one sorting test by over ninety-six percent."
+  ],
+  [
+    "json",
+    "Counting a JSON array ran over nine times faster."
+  ],
+  [
+    "types",
+    "Need real booleans? Switch on typed built-ins."
+  ],
+  [
+    "check",
+    "Check types. Check the output. Check the exit code."
+  ],
+  [
+    "rust",
+    "The source scan found zero executable unsafe matches."
+  ],
+  [
+    "build",
+    "Precompile the bytecode. Run the next batch."
+  ],
+  [
+    "targets",
+    "Ship to Linux, Mac, and Windows."
+  ],
+  [
+    "end",
+    "Order delivered. Kujo 1.12 is here."
+  ]
+]
