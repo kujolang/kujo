@@ -443,3 +443,17 @@ fn binary_chunks_across_files_and_decode_blocks() {
     check(&["base64", "-d"], &b"YWJj\n".repeat(15000), &b"abc".repeat(15000));
     check(&["base64", "-di"], &b"YW!Jj".repeat(15000), &b"abc".repeat(15000));
 }
+
+#[test]
+fn xargs_keeps_empty_arguments_and_validates_before_dispatch() {
+    check(&["xargs", "-L1"], b"\"a b\" 'c d' x\\ y\n\"\" b\n", b"a b c d x y\n b\n");
+    check(&["xargs", "-d:", "-n2"], b"a::b::", b"a \nb \n");
+    check(&["xargs", "-0", "-n1"], b"\0a b\0\0z", b"\na b\n\nz\n");
+    check(&["xargs", "-I{}", EXE, "echo", "fixed", "<{}>"], b"a b\nc", b"fixed <a b>\nfixed <c>\n");
+    let d = tempfile::tempdir().unwrap();
+    for input in [&b"ok\n'broken"[..], b"ok\ninvalid\xff", b"ok\ntrailing\\"] {
+        let result = invoke(d.path(), &["xargs", "-n1", EXE, "echo"], input);
+        assert_eq!(result.status.code(), Some(2));
+        assert!(result.stdout.is_empty());
+    }
+}
