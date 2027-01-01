@@ -33,3 +33,81 @@ each row identifies the corresponding fixture in the reference harness.
 | find | roots, type/name/depth predicates | paths and NUL output, runtime uses fd syntax | batch3/tests |
 | du | roots -abcklms0 -d --inodes | sizes and totals, platform-specific metadata | batch3/tests |
 | xargs | S -0rt -n -P -I -d | argv batches, child failures 123–127 | batch3/tests |
+
+## Installed commands
+
+All examples use the default binary. Run from the repository root, with
+standard input available for the filters. No Tiny Builds compiler is needed.
+These 14 new commands are experimental. Tests in
+[tests/tiny_cli.rs](../../tests/tiny_cli.rs) run the commands by absolute
+path with an empty PATH, including the two existing search commands and du.
+
+| Example | Implemented scope and differences |
+|---|---|
+| `kujo cat -n README.md` | -AbeEnstTuv, multiple files, byte-preserving default. Numbering spans files. |
+| `kujo wc -l README.md` | -clmwL, multiple files and total. UTF-8 scalar counts skip invalid sequences. Tabs use eight-column stops. Display width approximates one cell per non-control character. |
+| `kujo head -n 3 README.md` | -qvz, -n records or -c bytes. Negative counts omit the suffix. |
+| `kujo tail -n +3 README.md` | -qvz, -n or -c. Plus counts start at a one-based offset. -f polls an open file and -F checks identity by name. --pid on Unix. Initial file must exist. No inotify. |
+| `kujo base64 -w0 README.md` | One input. -d decodes, -i skips unrelated bytes. Default wrap 76, -w0 disables wrapping. |
+| `kujo hexdump -C -n 32 README.md` | Little-endian words or canonical bytes. -v keeps duplicate rows. -s skips initial bytes. |
+| `kujo cut -d, -f1,3` | -b or -c selects bytes, -f selects fields. -s, -z, --complement and --output-delimiter. One-byte input delimiter. |
+| `kujo tr -s '[:space:]' ' '` | -cCdst, byte ranges, octal escapes, repetitions and ASCII classes. No locale collation. |
+| `kujo sort -S 1M -u README.md` | -bcCdfghimMnrRsuVz, -T directory, -o output, -t delimiter and repeated -k start[,end] with field numbers and ordering flags. Numeric comparisons use floating point. -m sorts all input. Version, month and human modes approximate common ASCII inputs. No locale, key character offsets or parallel sorting. |
+| `kujo uniq -c` | -cdiuDz, -f fields, -s bytes and -w width. Adjacent records only. Optional input and output file. |
+| `kujo diff -u README.md README.md` | Normal, -u/-U unified, -c/-C context and -D conditional output. -aqsibwBN, -I regex and -L labels. No timestamps or directory recursion. |
+| `kujo echo -e 'one\ttwo'` | -n, -e, -E. Common escapes, hex and octal bytes. |
+| `kujo yes ready` | Repeats text or y until the reader exits. Pipe into head for bounded output. |
+| `kujo xargs -0 -n 2` | Built-in echo by default. -rtx, -d byte, -P workers (up to 128), -I replacement, -L lines and -s bytes. Explicit command tails go directly to argv. A selected executable must be available. |
+
+Use `--` before option-like operands and `-` for standard input. Argument
+strings and filenames must be UTF-8. File failures stop the command. Data
+is binary unless an operation explicitly interprets text. The implementations
+use Rust for direct byte access, pipes, bounded buffers and temporary files.
+They run in the kujo process. No GNU or system utility is called implicitly.
+
+### Bounds and permissions
+
+- Records are limited to 8 MiB in cut, sort, uniq, diff and retained line
+  windows. Tail and negative head windows have a 64 MiB retention budget.
+- Sort spills sorted runs into private temporary files and merges pairs,
+  keeping logarithmically many runs open. -S sets the approximate run budget
+  (1 KiB to 64 MiB, default 16 MiB). One large record can exceed it.
+  Temporary files close on errors. Explicit output paths overwrite files.
+- Diff limits each side to 16 MiB including record overhead. After matching
+  the common prefix and suffix, the comparison matrix permits 16 million
+  cells. Xargs collects at most 8 MiB before dispatch and uses a default
+  128 KiB argument budget. OS limits may be smaller.
+- Trusted CLI operation is the default. Use --untrusted to restrict file
+  access and xargs execution. Any explicit --allow-fs-read, --allow-fs-write
+  or --allow-process-exec selects restricted mode. Grant writes for sort
+  spills and output paths. The command launched by xargs has its own
+  permissions. Use -- before untrusted operand strings.
+- Existing grep and find keep their search and fd-style discovery syntax.
+  Use `kujo find -g '*.kujo' src` instead of Unix find expressions. Use
+  `kujo grep -I` to suppress filenames. The installed du retains the
+  [documented platform limits](README.md#compatibility-boundaries). Unix
+  --inodes counts entries with hard-link deduplication, and -t or --threshold
+  filters by minimum size or a negative maximum. Inode mode rejects byte
+  event output. awk and jq are unchanged.
+
+### Pipeline example
+
+Save the following as pipeline.kujo. Run it with
+`kujo run --allow-process-exec pipeline.kujo -- /absolute/path/to/kujo`
+in a directory containing matching text files. The NUL separator preserves
+filenames containing spaces. Each matching file should contain lines such
+as `ok:apple` or `ok:pear`.
+
+```kujo
+let exe := args()[0]
+let p := pipe_bytes([
+    [exe, "find", "-0", "-e", "txt"],
+    [exe, "xargs", "-0", "-r", "--allow-process-exec", exe, "grep", "-I", "^ok:"],
+    [exe, "cut", "-d:", "-f2"],
+    [exe, "sort"],
+    [exe, "uniq", "-c"],
+    [exe, "head", "-n10"]
+])
+assert_true(p["success"])
+io_emit(p["stdout"])
+```

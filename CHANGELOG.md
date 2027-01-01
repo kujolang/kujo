@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add experimental cat, wc, head, tail, base64, hexdump, cut, tr, sort, uniq, diff, echo, yes and xargs commands. Reserve their workflow namespaces. Add du inode and threshold options.
+
 - Add std.stream, std.fs, std.process and std.terminal, with 25 new builtin names in the offline API catalog.
 
 ## [1.12.0] - 2026-12-31
