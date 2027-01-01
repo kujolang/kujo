@@ -471,3 +471,14 @@ fn field_selection_and_translation_modes() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("set too large"));
 }
+
+#[test]
+fn hexdump_partial_binary_rows() {
+    let input = b"\0\x7f\x80\xffa";
+    check(
+        &["hexdump", "-Cv"],
+        input,
+        b"00000000  00 7f 80 ff 61                                    |....a|\n00000005\n",
+    );
+    check(&["hexdump", "-v"], input, b"0000000 7f00 ff80 0061\n0000005\n");
+}

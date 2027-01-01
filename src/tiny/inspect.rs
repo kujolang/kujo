@@ -237,6 +237,41 @@ fn b64(o: &Opt, w: &mut dyn Write) -> Result<()> {
     }
     Ok(())
 }
+fn hex_pair(byte: u8) -> [u8; 2] {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    [DIGITS[(byte >> 4) as usize], DIGITS[(byte & 15) as usize]]
+}
+
+// Format one block after its offset. Canonical rows have two groups of
+// eight padded byte columns followed by the printable characters.
+fn hex_row(w: &mut dyn Write, row: &[u8], canonical: bool) -> Result<()> {
+    const COLUMNS: usize = 2 * (1 + 8 * 3);
+    let mut out = [b' '; COLUMNS + 3 + 16 + 2];
+    let mut pos = 0;
+    if canonical {
+        out[COLUMNS + 2] = b'|';
+        for (i, &byte) in row.iter().enumerate() {
+            if i % 8 == 0 {
+                pos += 1;
+            }
+            out[pos + 1..pos + 3].copy_from_slice(&hex_pair(byte));
+            pos += 3;
+            out[COLUMNS + 3 + i] = if (32..127).contains(&byte) { byte } else { b'.' };
+        }
+        pos = COLUMNS + 3 + row.len();
+        out[pos] = b'|';
+        pos += 1;
+    } else {
+        for pair in row.chunks(2) {
+            out[pos + 1..pos + 3].copy_from_slice(&hex_pair(pair.get(1).copied().unwrap_or(0)));
+            out[pos + 3..pos + 5].copy_from_slice(&hex_pair(pair[0]));
+            pos += 5;
+        }
+    }
+    out[pos] = b'\n';
+    w.write_all(&out[..=pos])
+}
+
 fn hex(o: &Opt, w: &mut dyn Write) -> Result<()> {
     let mut skip = o.num('s', 0)?;
     let mut left = o.num('n', usize::MAX)?;
@@ -281,32 +316,7 @@ fn hex(o: &Opt, w: &mut dyn Write) -> Result<()> {
             } else {
                 repeated = false;
                 write!(w, "{offset:0width$x}")?;
-                if canonical {
-                    for i in 0..16 {
-                        if i % 8 == 0 {
-                            write!(w, " ")?
-                        }
-                        if let Some(c) = row.get(i) {
-                            write!(w, " {c:02x}")?
-                        } else {
-                            write!(w, "   ")?
-                        }
-                    }
-                    write!(w, "  |")?;
-                    for &b in row {
-                        w.write_all(&[if (32..127).contains(&b) { b } else { 46 }])?
-                    }
-                    writeln!(w, "|")?
-                } else {
-                    for pair in row.chunks(2) {
-                        write!(
-                            w,
-                            " {:04x}",
-                            u16::from_le_bytes([pair[0], *pair.get(1).unwrap_or(&0)])
-                        )?
-                    }
-                    writeln!(w)?
-                }
+                hex_row(w, row, canonical)?;
             }
             offset += row.len();
             prev = Some(block);
