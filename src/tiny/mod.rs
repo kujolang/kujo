@@ -6,6 +6,7 @@ use std::{
     io::{self, BufRead, BufReader, BufWriter, Read, Write},
     process::ExitCode,
 };
+mod compare;
 mod execute;
 mod fields;
 mod inspect;
@@ -46,10 +47,11 @@ fn spec(tool: &str) -> Option<(&'static str, &'static str)> {
         "tail" => ("qvzfF:ncp", "[FILE]..."),
         "base64" => ("di:w", "[FILE]"),
         "hexdump" => ("Cv:ns", "[FILE]..."),
-        "cut" => ("szN!:bcfdo", "[FILE]..."),
+        "cut" => ("szn!:bcfdo", "[FILE]..."),
         "tr" => ("cCdst:", "SET1 [SET2]"),
         "sort" => ("bcCdfghimMnrRsuVz:STkto", "[FILE]..."),
         "uniq" => ("cdiuDz:fsw", "[INPUT [OUTPUT]]"),
+        "diff" => ("aqsibwBuNc:UCDIL", "FILE1 FILE2"),
         "echo" => ("neE:", "[TEXT]..."),
         "yes" => (":", "[TEXT]..."),
         "xargs" => ("0rtx:nPIdLs", "[COMMAND [ARG]...]"),
@@ -288,6 +290,7 @@ fn run(tool: &str, args: Vec<String>, out: &mut dyn Write) -> Result<u8> {
         "head" | "tail" => lines::run(tool, &o, out),
         "cut" | "tr" => fields::run(tool, &o, out),
         "sort" | "uniq" => order::run(tool, &o, out),
+        "diff" => compare::run(&o, out),
         _ => execute::run(tool, &o, out),
     }
 }
@@ -296,7 +299,8 @@ pub(super) fn cli(tool: &str, args: impl Iterator<Item = OsString>) -> ExitCode 
     let (flags, usage) = spec(tool).unwrap();
     if args.first().is_some_and(|v| v == "--help") {
         let (f, v) = flags.split_once(':').unwrap();
-        println!("Usage: kujo {tool} [-{f}] {} {usage}\nExperimental built-in utility. See docs/utilities/RUNTIME_TOOLS.md.",v.chars().map(|c|format!("[-{c} VALUE]")).collect::<Vec<_>>().join(" "));
+        let f = if f.is_empty() { String::new() } else { format!("[-{}]", f.replace('!', "")) };
+        println!("Usage: kujo {tool} {f} {} {usage}\nExperimental built-in utility. See docs/utilities/RUNTIME_TOOLS.md.",v.chars().map(|c|format!("[-{c} VALUE]")).collect::<Vec<_>>().join(" "));
         return ExitCode::SUCCESS;
     }
     if args.first().is_some_and(|v| v == "--version") {
@@ -306,10 +310,11 @@ pub(super) fn cli(tool: &str, args: impl Iterator<Item = OsString>) -> ExitCode 
     let mut out = BufWriter::new(io::stdout().lock());
     let result = (|| {
         if let Ok(dir) = std::env::current_dir() {
-            if kujo::workflow_pack::discovery::discover_all_packs(vec![], &dir)
-                .0
-                .iter()
-                .any(|p| p.manifest.namespace == tool)
+            let (packs, errors) = kujo::workflow_pack::discovery::discover_all_packs(vec![], &dir);
+            if packs.iter().any(|p| p.manifest.namespace == tool)
+                || errors
+                    .iter()
+                    .any(|e| e.message.starts_with(&format!("Namespace '{tool}' is reserved")))
             {
                 return Err(bad(
                     "workflow namespace conflicts with built-in utility. Rename the pack namespace",

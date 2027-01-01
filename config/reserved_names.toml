@@ -1,4 +1,6 @@
 core_commands = [
+  "cat", "wc", "head", "tail", "base64", "hexdump", "cut", "tr",
+  "sort", "uniq", "diff", "echo", "yes", "xargs",
   "run",
   "grep",
   "find",
