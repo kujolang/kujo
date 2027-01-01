@@ -61,3 +61,21 @@ fn fields_and_argv() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(!invoke(tmp.path(), &["xargs", "--untrusted", EXE, "echo"], b"x").status.success());
 }
+#[test]
+fn ordering() {
+    check(&["sort", "-t:", "-k2,2nr"], b"a:1\nb:12\nc:4", b"b:12\nc:4\na:1\n");
+    check(&["sort", "-uf"], b"x\nA\na\n", b"A\nx\n");
+    check(&["uniq", "-c"], b"x\nx\ny\n", b"      2 x\n      1 y\n");
+    check(&["uniq", "-iDz"], b"A\0a\0B\0", b"A\0a\0");
+    let tmp = tempfile::tempdir().unwrap();
+    let input = (0..5000).rev().map(|i| format!("{i}\n")).collect::<String>();
+    let output = invoke(tmp.path(), &["sort", "-nS4K", "-T", "."], input.as_bytes());
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let expected = (0..5000).map(|i| format!("{i}\n")).collect::<String>();
+    assert_eq!(output.stdout, expected.as_bytes());
+    assert_eq!(tmp.path().read_dir().unwrap().count(), 0);
+    assert!(!invoke(tmp.path(), &["sort", "-S4K", "-T", ".", "-", "missing"], input.as_bytes())
+        .status
+        .success());
+    assert_eq!(tmp.path().read_dir().unwrap().count(), 0);
+}

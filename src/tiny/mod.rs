@@ -10,6 +10,7 @@ mod execute;
 mod fields;
 mod inspect;
 mod lines;
+mod order;
 const MAX: usize = 8 * 1024 * 1024;
 type Result<T> = io::Result<T>;
 fn bad(s: impl Into<String>) -> io::Error {
@@ -47,6 +48,8 @@ fn spec(tool: &str) -> Option<(&'static str, &'static str)> {
         "hexdump" => ("Cv:ns", "[FILE]..."),
         "cut" => ("szN!:bcfdo", "[FILE]..."),
         "tr" => ("cCdst:", "SET1 [SET2]"),
+        "sort" => ("bcCdfghimMnrRsuVz:STkto", "[FILE]..."),
+        "uniq" => ("cdiuDz:fsw", "[INPUT [OUTPUT]]"),
         "echo" => ("neE:", "[TEXT]..."),
         "yes" => (":", "[TEXT]..."),
         "xargs" => ("0rtx:nPIdLs", "[COMMAND [ARG]...]"),
@@ -284,6 +287,7 @@ fn run(tool: &str, args: Vec<String>, out: &mut dyn Write) -> Result<u8> {
         "cat" | "wc" | "base64" | "hexdump" => inspect::run(tool, &o, out),
         "head" | "tail" => lines::run(tool, &o, out),
         "cut" | "tr" => fields::run(tool, &o, out),
+        "sort" | "uniq" => order::run(tool, &o, out),
         _ => execute::run(tool, &o, out),
     }
 }
