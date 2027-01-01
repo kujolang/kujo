@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add std.stream, std.fs, std.process and std.terminal, with 25 new builtin names in the offline API catalog.
+
 ## [1.12.0] - 2026-12-31
 
 - Update the VS Code extension to minimatch 11.0.31 and the nonrecursive glob matcher 1.1.14.

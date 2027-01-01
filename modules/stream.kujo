@@ -1,0 +1,8 @@
+export let input := stream_input
+export let output := stream_output
+export let standard := stream_standard
+export let read := stream_read
+export let write := stream_write
+export let seek := stream_seek
+export let flush := stream_flush
+export let close := stream_close

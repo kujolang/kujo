@@ -64,6 +64,10 @@ const FIND_MODULE_PATH: &str = "<stdlib>/std.find.kujo";
 
 pub(crate) fn embedded_module_path(name: &str) -> Option<PathBuf> {
     match name {
+        "std.stream" => Some(PathBuf::from("<stdlib>/std.stream.kujo")),
+        "std.fs" => Some(PathBuf::from("<stdlib>/std.fs.kujo")),
+        "std.process" => Some(PathBuf::from("<stdlib>/std.process.kujo")),
+        "std.terminal" => Some(PathBuf::from("<stdlib>/std.terminal.kujo")),
         "std.search" => Some(PathBuf::from(SEARCH_MODULE_PATH)),
         "std.du" => Some(PathBuf::from("<stdlib>/std.du.kujo")),
         "std.awk" => Some(PathBuf::from("<stdlib>/std.awk.kujo")),
@@ -74,6 +78,18 @@ pub(crate) fn embedded_module_path(name: &str) -> Option<PathBuf> {
 }
 
 fn embedded_module_source(path: &Path) -> Option<&'static str> {
+    if path == Path::new("<stdlib>/std.stream.kujo") {
+        return Some(include_str!("../modules/stream.kujo"));
+    }
+    if path == Path::new("<stdlib>/std.fs.kujo") {
+        return Some(include_str!("../modules/fs.kujo"));
+    }
+    if path == Path::new("<stdlib>/std.process.kujo") {
+        return Some(include_str!("../modules/process.kujo"));
+    }
+    if path == Path::new("<stdlib>/std.terminal.kujo") {
+        return Some(include_str!("../modules/terminal.kujo"));
+    }
     if path == Path::new("<stdlib>/std.du.kujo") {
         return Some(include_str!("../modules/du.kujo"));
     }

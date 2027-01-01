@@ -363,6 +363,9 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `child_read` | `child_read(id,pipe)` | exact 2 | bytes/null | Invalid arguments, limits or host error. See runtime foundations. | `process-exec` | `child_read(h,"stdout")` |
 | `child_wait` | `child_wait(id,timeout_ms)` | exact 2 | int/null | Invalid arguments, limits or host error. See runtime foundations. | `process-exec` | `child_wait(h,1000)` |
 | `child_cancel` | `child_cancel(id)` | exact 1 | null | Invalid arguments, limits or host error. See runtime foundations. | `process-exec` | `child_cancel(h)` |
+| `terminal_is_tty` | `terminal_is_tty(name)` | exact 1 | bool | Invalid arguments, limits or host error. See runtime foundations. | `env-read` | `terminal_is_tty("stdin")` |
+| `terminal_size` | `terminal_size()` | exact 0 | array/null | Invalid arguments, limits or host error. See runtime foundations. | `env-read` | `terminal_size()` |
+| `terminal_key` | `terminal_key(timeout_ms)` | exact 1 | array/null | Invalid arguments, limits or host error. See runtime foundations. | `env-read`, `clock` | `terminal_key(1000)` |
 | `io_emit` | `io_emit(data)` | handler-defined | null | Invalid string or bytes, write failure or over 8 MiB. | `none` | `io_emit("ok")` |
 | `io_record_fold` | `io_record_fold(path, separator, initial, callback)` | handler-defined | dynamic (Value) | Invalid record, over 8 MiB, callback or I/O error. File operands require filesystem-read. | `none` | `io_record_fold(null, "json", 0, count_record)` |
 | `io_file_metadata` | `io_file_metadata(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_file_metadata(...)` |
@@ -1088,3 +1091,36 @@ duplicates and preserves stored nulls. Only absent keys use the fallback.
 promoting mixed sums to finite floats. Empty input totals zero. Both record
 helpers require the field on every row. For example,
 `sum_field(where_eq(rows, "status", "ok"), "cost")` totals successful records.
+
+## Runtime foundations
+
+These modules export aliases to the same builtins on both runtimes. Handles
+are interpreter-local integers. Close resources before leaving their scope.
+At most 64 resources can be live. Closed IDs are never recycled in an interpreter.
+
+- `std.stream` drops the `stream_` prefix. Open input or output (append or
+  truncate), or use standard("stdin"), standard("stdout") or standard("stderr").
+  Read returns bytes through the delimiter byte inclusive, or a buffered chunk
+  for null. EOF returns null. Limits are 1 through 8 MiB in bytes. Oversized
+  records fail after consuming the first excess byte. Write accepts bytes or
+  UTF-8 strings up to 8 MiB. Seek is absolute on files. Close flushes writers
+  and releases the handle without closing global standard descriptors.
+- `std.fs` retains the full builtin names. Paths are lexical and globs respect
+  component boundaries. Tree operations take trusted, stable UTF-8 directory
+  trees, reject detected links and special entries, and sort by native path.
+  Limits are 128 levels, 32768 entries and an 8 MiB path budget. Copy creates
+  a new destination and never replaces files. Errors may leave partial output.
+  Use confined APIs when other processes may replace entries. Poll compares
+  type, size and modification time against the last successful snapshot and
+  returns changed relative paths. Intervening changes can coalesce or disappear.
+  Overflow fails without advancing the snapshot. Cancel frees it immediately.
+- `std.process` drops `child_`. Start takes an argv array. Write queues bytes
+  (false means retry later), eof closes stdin after queued writes. Read drains
+  stdout or stderr, returning empty bytes while pending and null at EOF. Drain
+  regularly to stay below 8 MiB pending per pipe. Wait accepts 0–86400000 ms,
+  returns null on timeout, exit code on completion or -1 for signal termination.
+  Call cancel to terminate and reap or release a completed handle.
+- `std.terminal` drops `terminal_`. Size returns [columns, rows] or null for
+  redirected stdout. Key requires terminal stdin, temporarily enters raw mode
+  and returns [key name, modifier bits] or null after 0–60000 ms. A concurrent
+  reader fails. Use is_tty on each stream before displaying interactive content.

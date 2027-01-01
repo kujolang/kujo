@@ -263,3 +263,7 @@ Phase V regression cases in `tests/phase5_recursion.rs` and
 depth errors, reordered labels, changed widths, aliases and COW writes.
 The [generated corpus](../benchmarks/cross-language/native-runtime/phase5/differential.kujo)
 compares six modes. No new language divergence is accepted.
+
+Both runtimes expose std.stream, std.fs, std.process and std.terminal through
+the same native handlers. See tests/runtime_foundations.rs for execution and
+capability checks. A handle cannot be transferred to a different interpreter.

@@ -593,3 +593,13 @@ permission check or supported protocol contract. Before admitting it, require
 server permission, loopback binding, exact routes, fragmented requests,
 header limits, idle deadlines, disconnects, occupied ports and repeated
 requests. No stable release or independent certification is implied.
+
+### Local runtime handles
+
+File opens require the corresponding read or write capability. Subsequent
+operations use only that handle's original direction. Standard streams retain
+ordinary console access. Tree copy requires both file permissions. Watches
+require read. Child operations require process-exec and use direct argv.
+Terminal inspection requires env-read and timed keys additionally require
+clock. Raw mode restoration runs on ordinary return, error and cooperative
+cancellation. Forced termination cannot guarantee restoration.

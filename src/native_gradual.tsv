@@ -67,3 +67,5 @@ partial	The cursor combines format-dependent rows, a byte offset and an end mark
 partial	JSON values and lines preserve the shape supplied by the caller.	read_json read_jsonl write_json write_jsonl print_json
 partial	Row fields and element types depend on the source collection.	group_by count_by index_by sum_by distinct_by pluck sort_by_key top_k weighted_rank batches
 partial	Lookup keys, row fields and numeric types depend on the supplied data.	lookup_many where_eq sum_field
+partial	Host operations use opaque local handles, byte buffers or platform-specific results.	stream_input stream_output stream_standard stream_read stream_write stream_seek stream_flush stream_close path_normalize path_relative glob_match tree_list tree_copy watch_start watch_poll watch_cancel child_start child_write child_eof child_read child_wait child_cancel terminal_is_tty terminal_key
+dynamic	Terminal dimensions are absent on redirected output.	terminal_size
