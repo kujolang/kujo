@@ -12,6 +12,7 @@
   ],
   "files": [
     "bin/kujo",
+    "bin/kujo.node",
     "metadata.json",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",

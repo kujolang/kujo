@@ -52,10 +52,13 @@ try {
   fs.mkdirSync(path.dirname(binaryDestination), { recursive: true });
   fs.copyFileSync(binarySource, binaryDestination);
   fs.chmodSync(binaryDestination, 0o755);
+  const addonPath = path.join(packageRoot, 'bin', 'kujo.node');
+  fs.copyFileSync(path.resolve(option('--addon')), addonPath);
   writeProvenanceMetadata(path.join(packageRoot, 'metadata.json'), {
     runtimeVersion: version,
     gitCommit,
     target,
+    addonPath,
     binaryPath: binaryDestination
   });
   fs.mkdirSync(output, { recursive: true });

@@ -233,7 +233,10 @@ jobs:
         run: |
           set -euo pipefail
           npm_version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+          addon="$(node npm/scripts/build-addon.js)"
+          node npm/scripts/test-imports.js "target/release/${{ matrix.binary_name }}" "$addon"
           node npm/scripts/pack-platform.js \
+            --addon "$addon" \
             --target "${{ matrix.npm_target }}" \
             --binary "target/release/${{ matrix.binary_name }}" \
             --version "${npm_version}" \

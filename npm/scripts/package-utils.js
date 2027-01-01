@@ -51,7 +51,7 @@ function assertNoLifecycleScripts(manifest, manifestPath) {
   }
 }
 
-function writeProvenanceMetadata(file, { runtimeVersion, gitCommit, target, binaryPath }) {
+function writeProvenanceMetadata(file, { runtimeVersion, gitCommit, target, binaryPath, addonPath }) {
   if (!/^[0-9a-f]{40}$/i.test(gitCommit)) {
     throw new Error(`git commit must be a 40-character hexadecimal SHA: ${gitCommit}`);
   }
@@ -59,6 +59,7 @@ function writeProvenanceMetadata(file, { runtimeVersion, gitCommit, target, bina
     runtimeVersion,
     gitCommit: gitCommit.toLowerCase(),
     target,
+    addonSha256: crypto.createHash('sha256').update(fs.readFileSync(addonPath)).digest('hex'),
     sha256: crypto.createHash('sha256').update(fs.readFileSync(binaryPath)).digest('hex')
   };
   writeJson(file, metadata);

@@ -40,10 +40,13 @@ try {
       const binaryPath = path.join(destination, entry.binary);
       fs.mkdirSync(path.dirname(binaryPath), { recursive: true });
       fs.writeFileSync(binaryPath, 'Kujo npm release dry-run fixture\n', { mode: 0o755 });
+      const addonPath = path.join(destination, 'bin', 'kujo.node');
+      fs.writeFileSync(addonPath, 'dry run addon');
       writeProvenanceMetadata(path.join(destination, 'metadata.json'), {
         runtimeVersion: manifest.version,
         gitCommit: '0000000000000000000000000000000000000000',
         target: path.basename(entry.source),
+        addonPath,
         binaryPath
       });
     }

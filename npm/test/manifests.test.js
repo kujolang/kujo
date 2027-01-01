@@ -58,12 +58,14 @@ test('writes deterministic provenance with a binary SHA-256', () => {
       runtimeVersion: '1.2.0',
       gitCommit: 'ABCDEF0123456789ABCDEF0123456789ABCDEF01',
       target: 'linux-x64',
+      addonPath: binaryPath,
       binaryPath
     });
     assert.deepEqual(metadata, {
       runtimeVersion: '1.2.0',
       gitCommit: 'abcdef0123456789abcdef0123456789abcdef01',
       target: 'linux-x64',
+      addonSha256: crypto.createHash('sha256').update(contents).digest('hex'),
       sha256: crypto.createHash('sha256').update(contents).digest('hex')
     });
     assert.equal(fs.readFileSync(metadataPath, 'utf8'), `${JSON.stringify(metadata, null, 2)}\n`);

@@ -31,6 +31,7 @@ test('packed runtime installs from local fixtures with lifecycle scripts disable
       path.join(npmRoot, 'scripts', 'pack-platform.js'),
       '--target', targetDirectory,
       '--binary', binary,
+      '--addon', binary,
       '--version', version,
       '--git-commit', '0000000000000000000000000000000000000000',
       '--output', packedRoot

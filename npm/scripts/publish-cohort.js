@@ -39,7 +39,11 @@ async function readCohort(root, version, expectedCommit) {
     } else {
       const metadata = readEntry(file, 'metadata.json');
       const target = name.slice('@kujolang/kujo-'.length);
-      if (metadata.target !== target || metadata.runtimeVersion !== version ||
+      const checksum = entry => createHash('sha256').update(execFileSync('tar',
+        ['-xOf', file, 'package/bin/' + entry], { maxBuffer: 256 * 1024 * 1024 })).digest('hex');
+      if (metadata.addonSha256 !== checksum('kujo.node') ||
+          metadata.sha256 !== checksum(target.startsWith('win32') ? 'kujo.exe' : 'kujo') ||
+          metadata.target !== target || metadata.runtimeVersion !== version ||
           metadata.gitCommit !== expectedCommit) {
         throw new Error(`Native package provenance differs from the cohort: ${archive}`);
       }

@@ -56,3 +56,6 @@ jobs:
           assert.equal(execFileSync(info.binaryPath, ['run', 'hello.kujo'], { encoding: 'utf8', timeout: 30000 }).trim(), 'npm-smoke');
           console.log(JSON.stringify({ ...info, versionOutput: output, lifecycleScriptsDisabled: true }));
           NODE
+          echo 'export func calculate(n) { return n * 2 }' > math.kujo
+          echo 'import { calculate } from "./math.kujo"; console.log(calculate(21))' > app.mjs
+          test "$(node --import @kujolang/kujo-runtime/register app.mjs)" = 42

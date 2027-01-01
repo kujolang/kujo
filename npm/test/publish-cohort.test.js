@@ -63,12 +63,18 @@ if (command === 'view') {
       manifest.optionalDependencies = Object.fromEntries(native.map((packageName) => [packageName, version]));
     } else {
       const target = name.slice('@kujolang/kujo-'.length);
-      fs.writeFileSync(path.join(stage, 'metadata.json'), JSON.stringify({ target, runtimeVersion: version, gitCommit: commit }));
+      fs.mkdirSync(path.join(stage, 'bin'), { recursive: true });
+      for (const file of ['kujo.node', 'kujo.exe', 'kujo']) fs.writeFileSync(path.join(stage, 'bin', file), file);
+      const hash = file => createHash('sha256').update(file).digest('hex');
+      fs.writeFileSync(path.join(stage, 'metadata.json'), JSON.stringify({
+        target, runtimeVersion: version, gitCommit: commit, addonSha256: hash('kujo.node'),
+        sha256: hash(target.startsWith('win32') ? 'kujo.exe' : 'kujo')
+      }));
     }
     fs.writeFileSync(path.join(stage, 'package.json'), JSON.stringify(manifest));
     const file = path.join(artifacts, `kujolang-${name.split('/')[1]}-${version}.tgz`);
     const entries = ['package/package.json'];
-    if (name !== resolver) entries.push('package/metadata.json');
+    if (name !== resolver) entries.push('package/metadata.json', 'package/bin');
     execFileSync('tar', ['-czf', file, '-C', root, ...entries]);
     const spec = `${name}@${version}`;
     const integrity = `sha512-${createHash('sha512').update(fs.readFileSync(file)).digest('base64')}`;
