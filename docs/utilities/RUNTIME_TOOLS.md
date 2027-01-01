@@ -137,3 +137,9 @@ per-record budget charge even when sharing storage.
 
 For tr, each expanded set is limited to 8 MiB, including class expansions.
 A literal closing bracket can be repeated with a set such as `[]*3]`.
+
+Run `node benchmarks/utility-comparison/filters.mjs target/release/kujo`
+to measure xargs batching, wide field selection, verbose dumps and byte
+translation. Supply two executable paths to alternate their run order.
+The JSON field `executable` is the zero-based position in that list.
+The xargs fixtures use built-in echo and exclude child process startup.
