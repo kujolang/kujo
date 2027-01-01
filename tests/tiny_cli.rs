@@ -250,3 +250,48 @@ fn usage_errors_and_capability_boundaries() {
     check(&["xargs", "-d:", "-n1"], b"one:two", b"one\ntwo\n");
     check(&["xargs", "-P2", "-n1", EXE, "echo"], b"same same", b"same\nsame\n");
 }
+
+#[test]
+fn long_options_belong_to_the_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("keep");
+    std::fs::write(&dest, b"original").unwrap();
+    for args in [["sort", "--output-delimiter=keep"], ["wc", "--count"], ["cat", "--lines"]] {
+        let o = invoke(dir.path(), &args, b"b\na\n");
+        assert_eq!(o.status.code(), Some(2), "{args:?}");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("unknown option"));
+    }
+    assert_eq!(std::fs::read(dest).unwrap(), b"original");
+    check(&["head", "--lines=1"], b"a\nb\n", b"a\n");
+    check(&["wc", "--lines"], b"a\nb\n", b"2\n");
+}
+
+#[test]
+fn exact_numeric_and_folded_order() {
+    check(&["sort","-nu"],b"9007199254740993\n9007199254740992\n-.05\n-2\n-0\n0.00\n.001\n0.00100\n.00100000000000001\n",
+        b"-2\n-.05\n-0\n.001\n.00100000000000001\n9007199254740992\n9007199254740993\n");
+    check(&["sort", "-dfiu"], b"Z\na!\nA\nB\xff\n", b"a!\nB\xff\nZ\n");
+}
+
+#[test]
+fn spill_separator_does_not_consume_record_budget() {
+    let mut input = vec![b'a'; 8 << 20];
+    let dir = tempfile::tempdir().unwrap();
+    let result = invoke(dir.path(), &["sort", "-S1K"], &input);
+    assert!(result.status.success());
+    input.push(b'\n');
+    assert!(result.stdout == input);
+    *input.last_mut().unwrap() = b'a';
+    assert_eq!(invoke(dir.path(), &["sort"], &input).status.code(), Some(2));
+}
+
+#[test]
+fn base64_padding_ends_the_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut data = b"YQ==".to_vec();
+    data.resize(49152, b'\n');
+    check(&["base64", "-d"], &data, b"a");
+    data.extend_from_slice(b"Yg==");
+    let result = invoke(dir.path(), &["base64", "-di"], &data);
+    assert_eq!(result.status.code(), Some(1));
+}

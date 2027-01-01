@@ -92,6 +92,21 @@ fn select(
     }
     Ok(())
 }
+fn initial_window(
+    file: File,
+    w: &mut dyn Write,
+    bytes: bool,
+    count: &str,
+    sep: u8,
+) -> Result<File> {
+    let mut r = BufReader::new(file);
+    if !count.starts_with('+') && number(count.strip_prefix('-').unwrap_or(count))? == 0 {
+        r.seek(SeekFrom::End(0))?;
+    } else {
+        select(&mut r, w, true, bytes, count, sep)?;
+    }
+    Ok(r.into_inner())
+}
 pub(super) fn run(t: &str, o: &Opt, w: &mut dyn Write) -> Result<u8> {
     let files = o.files();
     let headers = o.has('v') || files.len() > 1 && !o.has('q');
@@ -120,9 +135,8 @@ pub(super) fn run(t: &str, o: &Opt, w: &mut dyn Write) -> Result<u8> {
             if o.restricted && !o.allow_read {
                 return Err(bad("filesystem-read required"));
             }
-            let mut r = BufReader::new(File::open(p)?);
-            select(&mut r, w, true, bytes, count, o.sep())?;
-            watchers.push((p, r.into_inner()));
+            let file = initial_window(File::open(p)?, w, bytes, count, o.sep())?;
+            watchers.push((p, file));
         } else {
             select(&mut *o.input(p)?, w, t == "tail", bytes, count, o.sep())?
         }
@@ -165,4 +179,18 @@ pub(super) fn run(t: &str, o: &Opt, w: &mut dyn Write) -> Result<u8> {
         }
     }
     Ok(0)
+}
+
+#[test]
+fn follow_zero_starts_at_end() -> Result<()> {
+    for bytes in [true, false] {
+        let mut f = tempfile::tempfile()?;
+        f.write_all(b"history\n")?;
+        f.rewind()?;
+        let mut output = Vec::new();
+        let mut watched = initial_window(f, &mut output, bytes, "0", 10)?;
+        assert_eq!(watched.stream_position()?, 8);
+        assert!(output.is_empty());
+    }
+    Ok(())
 }

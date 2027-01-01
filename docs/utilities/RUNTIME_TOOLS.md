@@ -52,14 +52,14 @@ path with an empty PATH, including the two existing search commands and du.
 | `kujo hexdump -C -n 32 README.md` | Little-endian words or canonical bytes. -v keeps duplicate rows. -s skips initial bytes. |
 | `kujo cut -d, -f1,3` | -b or -c selects bytes, -f selects fields. -s, -z, --complement and --output-delimiter. One-byte input delimiter. |
 | `kujo tr -s '[:space:]' ' '` | -cCdst, byte ranges, octal escapes, repetitions and ASCII classes. No locale collation. |
-| `kujo sort -S 1M -u README.md` | -bcCdfghimMnrRsuVz, -T directory, --files0-from, -o output, -t delimiter and repeated -k start[,end] with field numbers and ordering flags. Numeric comparisons use floating point. -m sorts all input. Version, month and human modes approximate common ASCII inputs. No locale, key character offsets or parallel sorting. |
+| `kujo sort -S 1M -u README.md` | -bcCdfghimMnrRsuVz, -T directory, --files0-from, -o output, -t delimiter and repeated -k start[,end] with field numbers and ordering flags. Use -n for exact signed decimal prefixes and -g for floating point with exponents. -m sorts all input. Version, month and human modes approximate common ASCII inputs. No locale, key character offsets or parallel sorting. |
 | `kujo uniq -c` | -cdiuDz, -f fields, -s bytes and -w width. Adjacent records only. Optional input and output file. |
 | `kujo diff -u README.md README.md` | Normal, -u/-U unified, -c/-C context and -D conditional output. -aqsibwBN, -I regex and -L labels. No timestamps or directory recursion. |
 | `kujo echo -e 'one\ttwo'` | -n, -e, -E. Common escapes, hex and octal bytes. |
 | `kujo yes ready` | Repeats text or y until the reader exits. Pipe into head for bounded output. |
 | `kujo xargs -0 -n 2` | Built-in echo by default. -rtx, -d byte, -P workers (up to 128), -I replacement, -L lines and -s bytes. Explicit command tails go directly to argv. A selected executable must be available. |
 
-Use `--` before option-like operands and `-` for standard input. Argument
+Long options are command-specific. Use `--` before option-like operands and `-` for standard input. Argument
 strings and filenames must be UTF-8. File failures stop the command. Data
 is binary unless an operation explicitly interprets text. The implementations
 use Rust for direct byte access, pipes, bounded buffers and temporary files.
@@ -67,7 +67,7 @@ They run in the kujo process. No GNU or system utility is called implicitly.
 
 ### Bounds and permissions
 
-- Records are limited to 8 MiB in cut, sort, uniq, diff and retained line
+- Records are limited to 8 MiB excluding the delimiter in cut, sort, uniq, diff and retained line
   windows. Tail and negative head windows have a 64 MiB retention budget.
 - Sort spills sorted runs into private temporary files and merges pairs,
   keeping logarithmically many runs open. -S sets the approximate run budget

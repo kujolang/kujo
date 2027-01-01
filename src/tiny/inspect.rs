@@ -140,12 +140,16 @@ fn b64(o: &Opt, w: &mut dyn Write) -> Result<()> {
     let mut col = 0;
     let mut buf = [0; 49152];
     let mut rem = vec![];
+    let mut padded = false;
     loop {
         let n = r.read(&mut buf)?;
         if o.has('d') {
             rem.extend(buf[..n].iter().copied().filter(|b| {
                 *b != 10 && (!o.has('i') || b.is_ascii_alphanumeric() || b"+/=".contains(b))
             }));
+            if padded && !rem.is_empty() {
+                return Err(io::Error::other("invalid input"));
+            }
             let size = rem.len() / 4 * 4;
             if size > 0 {
                 w.write_all(
@@ -153,6 +157,7 @@ fn b64(o: &Opt, w: &mut dyn Write) -> Result<()> {
                         .decode(&rem[..size])
                         .map_err(|_| io::Error::other("invalid input"))?,
                 )?;
+                padded = rem[size - 1] == b'=';
                 rem.drain(..size);
             }
             if n == 0 && !rem.is_empty() {

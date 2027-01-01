@@ -101,17 +101,42 @@ fn numeric(s: &[u8], human: bool) -> f64 {
     }
     n
 }
+// Canonical decimal magnitude orders by digit count, whole digits, then fraction.
+// Trimming trailing fractional zeros makes a shorter prefix sort first.
+fn decimal(s: &[u8]) -> (bool, usize, &[u8], &[u8]) {
+    let s = s.trim_ascii_start();
+    let negative = s.starts_with(b"-");
+    let digits = s.strip_prefix(b"-").or_else(|| s.strip_prefix(b"+")).unwrap_or(s);
+    let end = digits.iter().take_while(|c| c.is_ascii_digit()).count();
+    let whole = &digits[..end];
+    let whole = &whole[whole.iter().take_while(|&&c| c == b'0').count()..];
+    let tail = digits[end..].strip_prefix(b".").unwrap_or_default();
+    let fraction = &tail[..tail.iter().take_while(|c| c.is_ascii_digit()).count()];
+    let fraction = &fraction[..fraction.iter().rposition(|&c| c != b'0').map_or(0, |i| i + 1)];
+    (negative && !(whole.is_empty() && fraction.is_empty()), whole.len(), whole, fraction)
+}
+fn decimal_cmp(a: &[u8], b: &[u8]) -> Cmp {
+    let (na, la, wa, fa) = decimal(a);
+    let (nb, lb, wb, fb) = decimal(b);
+    nb.cmp(&na).then_with(|| {
+        let magnitude = (la, wa, fa).cmp(&(lb, wb, fb));
+        if na {
+            magnitude.reverse()
+        } else {
+            magnitude
+        }
+    })
+}
+fn normalized(s: &[u8], dict: bool, printable: bool, fold: bool) -> impl Iterator<Item = u8> + '_ {
+    s.iter()
+        .copied()
+        .filter(move |c| {
+            (!dict || c.is_ascii_alphanumeric() || c.is_ascii_whitespace())
+                && (!printable || matches!(c, 32..=126))
+        })
+        .map(move |c| if fold { c.to_ascii_uppercase() } else { c })
+}
 fn cmp(a: &[u8], b: &[u8], f: &str) -> Cmp {
-    let norm = |s: &[u8]| -> Vec<u8> {
-        s.iter()
-            .copied()
-            .filter(|c| {
-                (!f.contains('d') || c.is_ascii_alphanumeric() || c.is_ascii_whitespace())
-                    && (!f.contains('i') || matches!(c, 32..=126))
-            })
-            .map(|c| if f.contains('f') { c.to_ascii_uppercase() } else { c })
-            .collect()
-    };
     let month = |s: &[u8]| {
         b"JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC"
             .chunks(3)
@@ -119,14 +144,17 @@ fn cmp(a: &[u8], b: &[u8], f: &str) -> Cmp {
     };
     let (a, b) =
         if f.contains('b') { (a.trim_ascii_start(), b.trim_ascii_start()) } else { (a, b) };
-    let result = if f.contains(['n', 'g', 'h']) {
+    let result = if f.contains('n') {
+        decimal_cmp(a, b)
+    } else if f.contains(['g', 'h']) {
         numeric(a, f.contains('h')).total_cmp(&numeric(b, f.contains('h')))
     } else if f.contains('V') {
         natural(a, b)
     } else if f.contains('M') {
         month(a).cmp(&month(b))
     } else if f.contains(['d', 'i', 'f']) {
-        norm(a).cmp(&norm(b))
+        let (d, i, fold) = (f.contains('d'), f.contains('i'), f.contains('f'));
+        normalized(a, d, i, fold).cmp(normalized(b, d, i, fold))
     } else {
         a.cmp(b)
     };
@@ -302,10 +330,15 @@ fn sort(o: &Opt, w: &mut dyn Write) -> Result<u8> {
             output(v)?
         }
     } else {
-        let mut file = temp(o)?;
-        for v in rows {
-            emit(&mut file, &v, o.sep())?
-        }
+        let mut file = if rows.is_empty() {
+            runs.pop().unwrap().1
+        } else {
+            let mut writer = BufWriter::new(temp(o)?);
+            for v in rows {
+                emit(&mut writer, &v, o.sep())?
+            }
+            writer.into_inner().map_err(|e| e.into_error())?
+        };
         while let Some((_, older)) = runs.pop() {
             file = merge(o, older, file, &compare)?
         }
