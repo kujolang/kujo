@@ -1,0 +1,20 @@
+// @shared
+// @pool_classes 64:32 256:64
+// @abi setup 1 heap_control i32 noticeargs
+export func setup_types(state,op) { return ["ptr"] }
+export func setup(state,op,items) {
+    if op==0 { return [state,0,"read",items[0]] }
+    return [state,0,"install",items[0]]
+}
+
+// @abi ink_begin 7 heap_start
+export func ink_begin(state) { return [state,0] }
+// @abi ink_end 7 heap_stop
+export func ink_end(state) { return [state,0] }
+
+// @abi ink_buffer 0 ->resize classed i32
+export func ink_buffer(state,n) { return [state,0,n] }
+// @abi ink_grow 0 ->resize classed handle i32
+export func ink_grow(state,p,n) { return [state,p,n] }
+// @abi ink_release 0 ->void release_owned
+export func ink_release(state,p) { return [state,0] }

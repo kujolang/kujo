@@ -1884,3 +1884,47 @@ Other nonzero statuses preserve it. Invalid and repeated codes are
 generation errors. See paint_chip in counter.kujo and the unrelated
 palette client in tools/exports/test for copy rejection, callback cleanup,
 static inputs, both clear codes and successful retry.
+
+### Native public-block allocator (experimental)
+
+Shared exports may declare `heap_control i32 noticeargs`. A selector
+returning `["ptr"]` consumes a pointer to a native table. Return
+`[state,0,"read",items[0]]` to copy out the table or
+`[state,0,"install",items[0]]` to copy it in. Other operations keep the
+normal two-element result. The caller provides a valid non-null table
+with the following C layout, in order:
+
+```c
+struct methods {
+    void *(*alloc)(int);
+    void (*release)(void *);
+    void *(*resize)(void *, int);
+    int (*size)(void *);
+    int (*roundup)(int);
+    int (*start)(void *);
+    void (*stop)(void *);
+    void *context;
+};
+```
+
+Hooks are trusted native code. Keep context and code valid through the
+last release and shutdown. Only stop may be null. Callers must serialize
+configuration and shutdown against every user. Do not reenter pool or
+lifecycle operations from a hook. Supply aligned blocks and sizes in
+multiples of eight. Roundup receives the original positive request.
+Allocation and successful resize must yield at least the rounded size.
+A failed resize must return null and leave the original block untouched.
+Returning an invalid address or extent on successful resize can terminate
+the process because ownership has already transferred.
+
+Mark entry points with `heap_start` before other modifiers. Initialization
+is idempotent and retryable on error. Direct integer exports return the
+hook error, resize exports return null. Successful `heap_stop` integer
+exports retire an initialized generation. Configuration survives shutdown.
+Restoring the original table restores normal native allocation classes.
+
+Public blocks created by resize and owned return operations track their
+own allocator, including through formatter transfers. This facility does
+not redirect private workspaces, VM values, byte imports or Rust containers.
+It is not a process-wide memory limit. Exercise an unrelated ink buffer with
+`tools/exports/test-heap --dynamic-only /absolute/path/to/libkujo.rlib`.

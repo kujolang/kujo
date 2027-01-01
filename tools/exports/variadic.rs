@@ -64,6 +64,7 @@ pub fn emit(source: &str) {
             println!("    case 12: return (uintptr_t)va_arg(*ap,unsigned long long *);");
             println!("    default: return 0;\n  }}\n}}");
         }
+        if args.first() == Some(&"heap_control") { args.remove(0); }
         if args.first() == Some(&"pool_reserve") { args.remove(0); }
         if args.first() == Some(&"classed") { args.remove(0); }
         let mut params = Vec::new();

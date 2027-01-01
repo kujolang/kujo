@@ -180,6 +180,17 @@ macro_rules! export_state {
         if fields.clone().next().is_some_and(|t| t.starts_with("->")) {
             fields.next();
         }
+        let heap = match fields.clone().next() {
+            Some("heap_start" | "heap_stop" | "heap_control") => {
+                assert!(shared && !private, "heap requires shared public exports");
+                let tag = fields.next().unwrap();
+                if tag == "heap_control" {
+                    assert!(kind=="i32" && fields.clone().collect::<Vec<_>>() == ["i32","noticeargs"]);
+                } else { assert!(kind=="i32" || (tag=="heap_start" && kind=="resize")); }
+                tag
+            }
+            _ => "",
+        };
         let measure = fields.clone().next() == Some("measure");
         if measure {
             fields.next();
@@ -353,6 +364,11 @@ macro_rules! export_state {
         let mut gather = String::new();
         let mut ordered = false;
         let mut prelude = String::new();
+        if heap=="heap_start" {
+            prelude += if kind=="resize" { "if start_heap()?!=0 {return None;}" }
+                else { "let status=start_heap()?; if status!=0 {return Some(status);}" };
+        }
+        if heap=="heap_stop" {store += "if code==0 { stop_heap()?; }";}
         let pair = pairs.remove(name);
         let managed = managed_pairs.remove(name);
         assert!(pair.is_none() || managed.is_none(), "duplicate loan selector");
@@ -1345,6 +1361,7 @@ macro_rules! export_state {
             inputs.push("Value::Bool(lease.copy_tag==Some(lease.release as isize))".into());
             if retire_input { r#""copy_room:retire_input""# } else { r#""copy_room:i32""# }
         } else { invoke_kind };
+        let invoke_kind = if heap=="heap_control" { r#""heap_control""# } else { invoke_kind };
         let measured_kind;
         let invoke_kind = if measure {
             assert_eq!(invoke, "invoke_once");

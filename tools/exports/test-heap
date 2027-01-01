@@ -1,0 +1,116 @@
+#!/bin/bash
+set -euo pipefail
+ulimit -c 0
+cd "$(dirname "$0")"
+test "${1:-}" = --dynamic-only
+rlib=${2:?supply an absolute path to the lean libkujo.rlib}
+test -s "$rlib"
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+cp heap.kujo "$d/program.kujo"
+rustc --edition=2021 generate.rs -o "$d/generate"
+"$d/generate" "$d/program.kujo" >"$d/lib.rs"
+sed "s/heap_control i32 noticeargs/heap_control i32 i32/" heap.kujo >"$d/bad.kujo"
+if "$d/generate" "$d/bad.kujo" >/dev/null 2>"$d/reason";then exit 1;fi
+"$d/generate" "$d/program.kujo" --variadic >"$d/variadic.c"
+ext=so
+if test "$(uname -s)" = Darwin; then ext=dylib; fi
+rustc --edition=2021 --crate-name kujo_exports --crate-type cdylib "$d/lib.rs" \
+    --extern "kujo=$rlib" -L "dependency=$(dirname "$rlib")/deps" \
+    -C link-arg=-Wl,-S -o "$d/libkujo_exports.$ext"
+cat >"$d/check.c" <<'C'
+#include <assert.h>
+#include <stdlib.h>
+
+typedef struct {
+    void *(*alloc)(int);
+    void (*release)(void *);
+    void *(*resize)(void *, int);
+    int (*size)(void *);
+    int (*roundup)(int);
+    int (*start)(void *);
+    void (*stop)(void *);
+    void *ctx;
+} Methods;
+extern int setup(int, ...);
+extern int ink_begin(void), ink_end(void);
+extern void *ink_buffer(int), *ink_grow(void *, int);
+extern void ink_release(void *);
+
+static int starts, stops, allocations, releases, resizes, capacity, fail;
+static void *live;
+static int start(void *ctx) {
+    assert(ctx == &starts);
+    ++starts;
+    return fail;
+}
+static void stop(void *ctx) {
+    assert(ctx == &starts && !live);
+    ++stops;
+}
+static int roundup(int n) { assert(n == 13 || n == 129); return (n+15) & ~15; }
+static int size(void *p) { assert(p && p == live); return capacity; }
+static void *allocate(int n) {
+    assert(!live && n > 0);
+    ++allocations;
+    if (fail) return NULL;
+    capacity = n;
+    return live = malloc(n);
+}
+static void *grow(void *p, int n) {
+    assert(p == live && n > capacity);
+    ++resizes;
+    if (fail) return NULL;
+    void *next = realloc(p, n);
+    assert(next);
+    capacity = n;
+    return live = next;
+}
+static void release(void *p) {
+    assert(p && p == live);
+    ++releases;
+    free(p);
+    live = NULL;
+}
+int main(void) {
+    Methods original = {0}, copy = {0};
+    Methods table = {allocate, release, grow, size, roundup, start, stop, &starts};
+    assert(setup(0, (void *)&original) == 0);
+    assert(setup(1, (void *)&table) == 0);
+    table = (Methods){0};
+    assert(setup(0, (void *)&copy) == 0);
+    assert(copy.alloc == allocate && copy.release == release && copy.resize == grow);
+    assert(copy.size == size && copy.roundup == roundup);
+    assert(copy.start == start && copy.stop == stop && copy.ctx == &starts);
+
+    fail = 19;
+    assert(ink_begin() == 19 && starts == 1 && stops == 0);
+    fail = 0;
+    assert(ink_begin() == 0 && starts == 2);
+    fail = 1;
+    assert(!ink_buffer(13) && allocations == 1);
+    fail = 0;
+    unsigned char *ink = ink_buffer(13);
+    assert(ink && ink == live && allocations == 2 && capacity >= 13);
+    ink[12] = 0xad;
+    fail = 1;
+    assert(!ink_grow(ink, 129) && resizes == 1 && ink[12] == 0xad);
+    fail = 0;
+    ink = ink_grow(ink, 129);
+    assert(ink && ink == live && resizes == 2 && capacity >= 129 && ink[12] == 0xad);
+    ink_release(ink);
+    assert(releases == 1 && !live);
+    assert(ink_end() == 0 && stops == 1);
+
+    assert(setup(1, (void *)&original) == 0);
+    assert(ink_begin() == 0 && starts == 2);
+    ink = ink_buffer(13);
+    assert(ink && allocations == 2);
+    ink_release(ink);
+    assert(ink_end() == 0 && stops == 1 && releases == 1);
+    return 0;
+}
+C
+cc "$d/check.c" "$d/variadic.c" -L"$d" -lkujo_exports -o "$d/check"
+DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"
+echo "native ink allocator passed"

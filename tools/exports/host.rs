@@ -305,13 +305,70 @@ impl Instance {
     }
 }
 export_state! {static INSTANCE:RefCell<Option<Instance>>=const{RefCell::new(None)};}
-// A foreign caller owns each allocation until release. Track the actual
-// Vec so resize never trusts caller-provided lengths or dereferences a
-// foreign address. Moving the Vec header does not move the backing store.
+// Keep the allocating methods with the storage across moves, consumption
+// by formatters and changes to the configured heap.
+enum OwnedBlock {
+    Native(Vec<u64>),
+    Custom { heap: HeapMethods, address: usize, bytes: usize },
+}
+
+impl Drop for OwnedBlock {
+    fn drop(&mut self) {
+        if let Self::Custom { heap, address, .. } = self {
+            heap.release(*address);
+        }
+    }
+}
+
+impl std::ops::Deref for OwnedBlock {
+    type Target = [u64];
+    fn deref(&self) -> &[u64] {
+        match self {
+            Self::Native(data) => data,
+            // HeapMethods supplies aligned, initialized words until release.
+            Self::Custom { address, bytes, .. } => unsafe {
+                std::slice::from_raw_parts(*address as *const u64, *bytes / 8)
+            },
+        }
+    }
+}
+
+impl OwnedBlock {
+    fn len(&self) -> usize {
+        match self {
+            Self::Native(data) => data.len(),
+            Self::Custom { bytes, .. } => *bytes / 8,
+        }
+    }
+
+    fn as_mut_ptr(&mut self) -> *mut u64 {
+        match self {
+            Self::Native(data) => data.as_mut_ptr(),
+            Self::Custom { address, .. } => *address as *mut u64,
+        }
+    }
+
+    fn resize(&mut self, requested: usize) -> Option<()> {
+        let words = requested.checked_add(7)? / 8;
+        match self {
+            Self::Native(data) => {
+                if words > data.len() {
+                    data.try_reserve_exact(words - data.len()).ok()?;
+                }
+                data.resize(words, 0);
+            }
+            Self::Custom { heap, address, bytes } => {
+                (*address, *bytes) = heap.grow(*address, *bytes, requested)?;
+            }
+        }
+        Some(())
+    }
+}
+
 struct OwnedPool {
     bound: u64,
     private: std::collections::BTreeMap<i64, Vec<u64>>,
-    blocks: std::collections::BTreeMap<usize, Vec<u64>>,
+    blocks: std::collections::BTreeMap<usize, OwnedBlock>,
     bytes: usize,
     retained: usize,
     workspaces: usize,
@@ -329,7 +386,7 @@ impl OwnedPool {
         self.peaks[1] = self.peaks[1].max(self.blocks.len() + self.private.len() + self.workspaces);
         self.peaks[2] = self.peaks[2].max(bytes);
     }
-    fn remove(&mut self, key: &usize) -> Option<Vec<u64>> {
+    fn remove(&mut self, key: &usize) -> Option<OwnedBlock> {
         let data = self.blocks.remove(key)?;
         self.bytes -= data.len() * 8;
         Some(data)
@@ -462,7 +519,12 @@ fn owned_sample(mask: i64) -> Option<Value> {
 
 fn owned_extent(address: usize) -> Option<Value> {
     let pool = OWNED.lock().ok()?;
-    Some(Value::Int(pool.blocks.get(&address).map_or(0, |v| (v.len() * 8) as i64)))
+    let bytes = match pool.blocks.get(&address) {
+        Some(OwnedBlock::Custom { heap, .. }) => heap.size(address),
+        Some(OwnedBlock::Native(data)) => data.len() * 8,
+        None => 0,
+    };
+    Some(Value::Int(bytes as i64))
 }
 
 fn owned_resize(address: usize, length: i64, initial: Option<&[u8]>) -> Option<i64> {
@@ -498,13 +560,18 @@ fn resize_block(
 ) -> Option<i64> {
     let bytes = usize::try_from(length).ok()?;
     let (request, words) = allocation_shape(bytes, classed)?;
+    let heap = if address == 0 && request != 0 { active_heap() } else { None };
     let mut pool = OWNED.lock().ok()?;
     let before = pool.blocks.get(&address).map_or(0, |v| v.len() * 8);
     if words == 0 {
-        pool.remove(&address);
+        let released = pool.remove(&address);
+        drop(pool);
+        drop(released);
         return Some(0);
     }
-    if retain_half && retain_extent(before, request, words) {
+    let custom = heap.is_some() || matches!(pool.blocks.get(&address), Some(OwnedBlock::Custom { .. }));
+    let words = if custom { request / 8 } else { words };
+    if !custom && retain_half && retain_extent(before, request, words) {
         if request != before { pool.record_peak(bytes); }
         return Some(address as i64);
     }
@@ -515,12 +582,33 @@ fn resize_block(
     if after > pool.bytes && u64::try_from(admission.checked_add(pool.retained)?).ok()? > pool.bound {
         return None;
     }
-    let mut fresh = Vec::new();
-    let data = if address == 0 { &mut fresh } else { pool.blocks.get_mut(&address)? };
-    if words > data.len() {
-        data.try_reserve_exact(words - data.len()).ok()?;
+    let mut block = if address == 0 { None } else { Some(pool.blocks.remove(&address)?) };
+    // Reserve growth while the allocator runs outside the pool lock. A
+    // failed realloc leaves both the old pointer and its charge intact.
+    if custom {
+        let reserved = request.max(before);
+        pool.bytes += reserved - before;
+        drop(pool);
+        let success = if let Some(heap) = heap {
+            block = heap.allocate(bytes).map(|(address, bytes)| OwnedBlock::Custom { heap, address, bytes });
+            block.is_some()
+        } else {
+            block.as_mut()?.resize(bytes).is_some()
+        };
+        pool = OWNED.lock().ok()?;
+        pool.bytes -= reserved - before;
+        if !success {
+            if let Some(old) = block { pool.blocks.insert(address, old); }
+            return None;
+        }
+    } else {
+        let data = block.get_or_insert_with(|| OwnedBlock::Native(Vec::new()));
+        if data.resize(words * 8).is_none() {
+            if address != 0 { pool.blocks.insert(address, block?); }
+            return None;
+        }
     }
-    data.resize(words, 0u64);
+    let mut data = block?;
     if let Some(src) = initial {
         // Fresh binary packets use the full extent. Strings reserve a trailing NUL.
         assert_eq!(address, 0);
@@ -530,13 +618,8 @@ fn resize_block(
         }
     }
     let key = data.as_mut_ptr() as usize;
-    if address == 0 {
-        pool.blocks.insert(key, fresh);
-    } else if key != address {
-        let moved = pool.blocks.remove(&address)?;
-        pool.blocks.insert(key, moved);
-    }
-    pool.bytes = after;
+    pool.bytes = pool.bytes - before + data.len() * 8;
+    pool.blocks.insert(key, data);
     pool.record_peak(bytes);
     Some(key as i64)
 }
@@ -609,14 +692,14 @@ fn take_private(key: i64, payload: &Value, retire: i64) -> Option<i64> {
         ptr.add(src.len()).write(0);
     }
     pool.retire(retire);
-    pool.blocks.insert(ptr as usize, data);
+    pool.blocks.insert(ptr as usize, OwnedBlock::Native(data));
     Some(ptr as usize as i64)
 }
 
 // Hide consumed addresses immediately, but keep each block charged as a
 // workspace until it is discarded or transferred back to the caller.
 #[derive(Default)]
-struct TakenBlocks(std::collections::BTreeMap<usize, Vec<u64>>);
+struct TakenBlocks(std::collections::BTreeMap<usize, OwnedBlock>);
 
 impl TakenBlocks {
     fn take(&mut self, slot: usize, address: usize) -> Option<&[u64]> {
@@ -624,7 +707,7 @@ impl TakenBlocks {
         let block = pool.blocks.remove(&address)?;
         pool.workspaces += 1;
         self.0.insert(slot, block);
-        self.0.get(&slot).map(Vec::as_slice)
+        self.0.get(&slot).map(|block| &**block)
     }
 
     fn discard(&mut self) {
@@ -634,6 +717,7 @@ impl TakenBlocks {
                 pool.bytes -= block.len() * 8;
                 pool.workspaces -= 1;
             }
+            drop(pool);
             self.0.clear();
         }
     }
@@ -651,16 +735,24 @@ impl TakenBlocks {
         let growth = words > block.len();
         if growth {
             if u64::try_from(after.checked_add(pool.retained)?).ok()? > pool.bound { return None; }
-            block.try_reserve_exact(words - block.len()).ok()?;
-            block.resize(words, 0);
+            if matches!(block, OwnedBlock::Custom { .. }) {
+                pool.bytes = after;
+                drop(pool);
+                let result = block.resize(size);
+                pool = OWNED.lock().ok()?;
+                pool.bytes -= words * 8;
+                result?;
+            } else {
+                block.resize(words * 8)?;
+            }
         }
         let ptr = block.as_mut_ptr().cast::<u8>();
         unsafe {
             std::ptr::copy_nonoverlapping(text.as_bytes().as_ptr(), ptr, text.len());
             ptr.add(text.len()).write(0);
         }
+        pool.bytes += block.len() * 8;
         pool.blocks.insert(ptr as usize, block);
-        pool.bytes = after;
         if growth { pool.record_peak(size); }
         Some(ptr as usize as i64)
     }
@@ -725,6 +817,13 @@ fn invoke_ordered(
         let function = host.globals.lock().ok()?.get(name)?;
         // Snapshot room under the same host serialization as the setter.
         // Never hold the pool lock while executing the caller's policy.
+        let heap_arg = if kind=="heap_control" {
+            match args.last() {
+                Some(Value::Array(items)) => match items.as_slice() {
+                    [Value::Int(p)] => Some(*p), _ => None,
+                }, _ => None,
+            }
+        } else {None};
         let kind = if let Some(inner) = kind.strip_prefix("copy_room:") {
             let Value::Bool(copy) = args.pop()? else { return None };
             if copy && matches!(args.get(2), Some(Value::Bytes(_))) {
@@ -743,6 +842,14 @@ fn invoke_ordered(
         else {
             return None;
         };
+        let kind = if kind=="heap_control" {
+            if let [_,Value::Int(0),Value::Str(action),Value::Int(p)] = result.as_slice() {
+                if Some(*p)!=heap_arg {return None}
+                unsafe {control_heap(action.as_str(),*p as usize)?};
+                Arc::make_mut(&mut result).truncate(2);
+            }
+            "i32"
+        } else {kind};
         let kind = if let Some(inner) = kind.strip_prefix("measure:") {
             for (index, field) in Arc::make_mut(&mut result).iter_mut().enumerate().skip(1) {
                 let Value::Array(marker) = field else { continue };
@@ -1930,8 +2037,9 @@ fn dispatch_frame(callback: Frame, owner: i64, ctx: i64, items: &[Value]) -> Opt
                 let end = bytes.iter().position(|&b| b == 0)?;
                 Some(Value::Bytes(bytes[..end].to_vec().into()))
             });
-            if transfer { pool.remove(&address); }
+            let released = if transfer { pool.remove(&address) } else { None };
             drop(pool);
+            drop(released);
             if foreign {
                 frame_borrow(owner,batch?,address).unwrap_or(Value::Bool(false))
             } else {
@@ -3051,4 +3159,145 @@ unsafe fn invoke_yield_fill(
         }
     }
     None
+}
+
+// Optional allocator for native public blocks. The caller owns the code
+// and context through shutdown and the last release. Hooks must not reenter
+// this pool. The VM and its private containers use Rust's own allocator.
+type HeapPtr = *mut std::ffi::c_void;
+#[derive(Clone,Copy)]
+#[repr(C)]
+struct HeapMethods {
+    alloc: Option<unsafe extern "C" fn(i32)->HeapPtr>,
+    free: Option<unsafe extern "C" fn(HeapPtr)>,
+    resize: Option<unsafe extern "C" fn(HeapPtr,i32)->HeapPtr>,
+    size_of: Option<unsafe extern "C" fn(HeapPtr)->i32>,
+    round: Option<unsafe extern "C" fn(i32)->i32>,
+    start: Option<unsafe extern "C" fn(HeapPtr)->i32>,
+    stop: Option<unsafe extern "C" fn(HeapPtr)>,
+    context: usize,
+}
+
+extern "C" fn heap_round(n:i32)->i32 {
+    if n<=0 { return 0; }
+    n.checked_add(7).map_or(0,|v|v & !7)
+}
+fn heap_layout(n:i32)->Option<std::alloc::Layout> {
+    if n<=0 { return None; }
+    std::alloc::Layout::from_size_align(n as usize + 8,8).ok()
+}
+unsafe extern "C" fn heap_alloc(n:i32)->HeapPtr {
+    let Some(layout)=heap_layout(n) else {return std::ptr::null_mut()};
+    let p=unsafe {std::alloc::alloc(layout)};
+    if p.is_null() {return p.cast()}
+    unsafe {p.cast::<i32>().write(n);p.add(8).cast()}
+}
+unsafe extern "C" fn heap_size(p:HeapPtr)->i32 {
+    if p.is_null() {return 0}
+    unsafe {p.cast::<u8>().sub(8).cast::<i32>().read()}
+}
+unsafe extern "C" fn heap_release(p:HeapPtr) {
+    if let Some(layout)=heap_layout(unsafe{heap_size(p)}) {
+        unsafe {std::alloc::dealloc(p.cast::<u8>().sub(8),layout)}
+    }
+}
+unsafe extern "C" fn heap_resize(p:HeapPtr,n:i32)->HeapPtr {
+    if p.is_null() {return unsafe{heap_alloc(n)}}
+    let Some(layout)=heap_layout(unsafe{heap_size(p)}) else {return std::ptr::null_mut()};
+    let Some(next)=heap_layout(n) else {return std::ptr::null_mut()};
+    let q=unsafe {std::alloc::realloc(p.cast::<u8>().sub(8),layout,next.size())};
+    if q.is_null() {return q.cast()}
+    unsafe {q.cast::<i32>().write(n);q.add(8).cast()}
+}
+extern "C" fn heap_begin(_:HeapPtr)->i32 {0}
+extern "C" fn heap_end(_:HeapPtr) {}
+const BASE_HEAP:HeapMethods=HeapMethods {
+    alloc:Some(heap_alloc),free:Some(heap_release),resize:Some(heap_resize),
+    size_of:Some(heap_size),round:Some(heap_round),start:Some(heap_begin),
+    stop:Some(heap_end),context:0,
+};
+impl HeapMethods {
+    fn request(self,n:usize)->Option<i32> {
+        let count=i32::try_from(n).ok()?;
+        let rounded=unsafe{self.round?(count)};
+        (rounded>=count && rounded%8==0).then_some(rounded)
+    }
+    fn size(self,address:usize)->usize {
+        unsafe {self.size_of.unwrap()(address as HeapPtr).max(0) as usize}
+    }
+    fn allocate(self,n:usize)->Option<(usize,usize)> {
+        let request=self.request(n)?;
+        let p=unsafe{self.alloc?(request)};
+        if p.is_null() {return None}
+        let bytes=self.size(p as usize);
+        if bytes<n || bytes%8!=0 || p as usize%8!=0 { self.release(p as usize);return None }
+        unsafe {p.cast::<u8>().write_bytes(0,bytes)}
+        Some((p as usize,bytes))
+    }
+    fn grow(self,ptr:usize,old:usize,n:usize)->Option<(usize,usize)> {
+        let request=self.request(n)?;
+        if old==request as usize {return Some((ptr,old))}
+        let p=unsafe{self.resize?(ptr as HeapPtr,request)};
+        if p.is_null() {return None}
+        // A successful resize consumes ptr. A broken native allocator
+        // cannot be rolled back after returning an invalid new block.
+        let bytes=self.size(p as usize);
+        if bytes<n || bytes%8!=0 || p as usize%8!=0 {std::process::abort()}
+        if bytes>old {unsafe{p.cast::<u8>().add(old).write_bytes(0,bytes-old)}}
+        Some((p as usize,bytes))
+    }
+    fn release(self,ptr:usize) {unsafe{self.free.unwrap()(ptr as HeapPtr)}}
+}
+static HEAP_TABLE:Mutex<(Option<HeapMethods>,bool)>=Mutex::new((None,false));
+static HEAP_ON:std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
+fn active_heap()->Option<HeapMethods> {
+    if !HEAP_ON.load(std::sync::atomic::Ordering::Acquire) {return None}
+    HEAP_TABLE.lock().ok()?.0
+}
+fn start_heap()->Option<i32> {
+    let mut table=HEAP_TABLE.lock().ok()?;
+    if table.1 {return Some(0)}
+    if let Some(methods)=table.0 {
+        let code=unsafe{methods.start?(methods.context as HeapPtr)};
+        if code!=0 {return Some(code)}
+        HEAP_ON.store(true,std::sync::atomic::Ordering::Release);
+    }
+    table.1=true;
+    Some(0)
+}
+fn stop_heap()->Option<()> {
+    let mut table=HEAP_TABLE.lock().ok()?;
+    if table.1 {
+        HEAP_ON.store(false,std::sync::atomic::Ordering::Release);
+        if let Some(methods)=table.0 {
+            if let Some(stop)=methods.stop {unsafe{stop(methods.context as HeapPtr)}}
+        }
+        table.1=false;
+    }
+    Some(())
+}
+unsafe fn control_heap(action:&str,address:usize)->Option<()> {
+    if address==0 {return None}
+    let mut table=HEAP_TABLE.lock().ok()?;
+    if table.1 {return None}
+    let ptr=address as *mut HeapMethods;
+    match action {
+        "read"=>unsafe {ptr.write_unaligned(table.0.unwrap_or(BASE_HEAP))},
+        "install"=>{
+            let m=unsafe{ptr.read_unaligned()};
+            m.alloc?;m.free?;m.resize?;m.size_of?;m.round?;m.start?;
+            // Restoring the built-in table returns to native storage classes.
+            let original=m.alloc.map(|f|f as usize)==BASE_HEAP.alloc.map(|f|f as usize)
+                && m.free.map(|f|f as usize)==BASE_HEAP.free.map(|f|f as usize)
+                && m.resize.map(|f|f as usize)==BASE_HEAP.resize.map(|f|f as usize)
+                && m.size_of.map(|f|f as usize)==BASE_HEAP.size_of.map(|f|f as usize)
+                && m.round.map(|f|f as usize)==BASE_HEAP.round.map(|f|f as usize)
+                && m.start.map(|f|f as usize)==BASE_HEAP.start.map(|f|f as usize)
+                && m.stop.map(|f|f as usize)==BASE_HEAP.stop.map(|f|f as usize)
+                && m.context==0;
+            table.0=(!original).then_some(m);
+        }
+        _=>return None,
+    }
+    Some(())
 }
