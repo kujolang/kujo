@@ -3301,3 +3301,51 @@ unsafe fn control_heap(action:&str,address:usize)->Option<()> {
     }
     Some(())
 }
+
+// Snapshot the caller's input in a scoped native block before decoding it
+// into a VM value. The native address never escapes into Kujo. Native
+// refusal is an explicit input so the owner can enforce error precedence.
+unsafe fn heap_input(heap: HeapMethods, p: *const u8, n: i32, mode: &str) -> Option<Value> {
+    let mut terminated = false;
+    let len = match mode {
+        "utf8" => unsafe { std::ffi::CStr::from_ptr(p.cast()).to_bytes().len() },
+        "boundedspan" => {
+            terminated = n > 0 && unsafe { p.add(n as usize - 1).read() } == 0;
+            let mut end = 0;
+            while (n < 0 || end < n as usize) && unsafe { p.add(end).read() } != 0 {
+                end += 1;
+            }
+            end
+        }
+        "units16span" if n >= 0 => {
+            let mut i = 0;
+            while i + 1 < n as usize && unsafe { p.add(i).cast::<u16>().read_unaligned() } != 0 {
+                i += 2;
+            }
+            if i + 1 < n as usize { i } else { n as usize }
+        }
+        "units16" | "units16span" | "lease16z" if n < 0 => unsafe { measure_pairs(p)? },
+        "leasez" if n < 0 => unsafe { std::ffi::CStr::from_ptr(p.cast()).to_bytes().len() },
+        _ => usize::try_from(n).ok()?,
+    };
+    let suffix = match mode {
+        "utf8" | "boundedspan" | "leasez" => 1,
+        "units16" | "units16span" | "lease16z" => 2,
+        _ => 0,
+    };
+    let Some((address, bytes)) = heap.allocate(len.checked_add(suffix)?.max(1)) else {
+        return Some(Value::dict([("heap_failed".into(),Value::Int(i64::try_from(len).ok()?))].into_iter().collect()));
+    };
+    let mut snapshot = OwnedBlock::Custom {heap, address, bytes};
+    let dest = snapshot.as_mut_ptr().cast::<u8>();
+    unsafe { std::ptr::copy_nonoverlapping(p, dest, len); }
+    let payload = unsafe { std::slice::from_raw_parts(dest, len) };
+    if mode == "utf8" {
+        return Some(Value::Str(std::str::from_utf8(payload).ok()?.to_owned().into()));
+    }
+    let value = Value::bytes(payload.to_vec());
+    if mode == "boundedspan" {
+        return Some(Value::Array(vec![value, Value::Int(i64::from(n)), Value::Bool(terminated)].into()));
+    }
+    Some(value)
+}

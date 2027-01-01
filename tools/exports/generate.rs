@@ -191,6 +191,11 @@ macro_rules! export_state {
             }
             _ => "",
         };
+        let heap_input = fields.clone().next() == Some("heap_input");
+        if heap_input {
+            fields.next();
+            assert!(shared && !private && kind=="i32" && matches!(heap,"" | "heap_start"));
+        }
         let measure = fields.clone().next() == Some("measure");
         if measure {
             fields.next();
@@ -355,6 +360,12 @@ macro_rules! export_state {
         let mut init = String::new();
         let mut store = String::new();
         let arguments = fields.clone().collect::<Vec<_>>();
+        if heap_input {
+            assert!(copy_room || matches!(arguments.as_slice(),
+                ["utf8" | "units16", "out", ..] |
+                ["handle", "boundedspan" | "units16span", ..]),
+                "heap_input requires a string, bounded span or numbered copy");
+        }
         let refresh = if let Some(selector) = readers.remove(name) {
             assert!(shared && arguments.iter().any(|a| matches!(*a, "owned_sample" | "owned_bytes")),
                 "observation reader requires shared pool statistics");
@@ -1230,6 +1241,22 @@ macro_rules! export_state {
                 } else {
                     inputs.push(format!("Value::Array(vec![{payload}, Value::Int(lease.needs_release() as i64){scanned}].into())"));
                 }
+            }
+            if heap_input && ((copy_room && i==2) ||
+                (!copy_room && i==0 && matches!(ty,"utf8"|"units16")) ||
+                (!copy_room && i==1 && matches!(ty,"boundedspan"|"units16span"))) {
+                let fallback = inputs.pop().unwrap();
+                let mode = ty.split(':').next().unwrap();
+                let length = if i==0 { "-1".to_string() } else {format!("n{i} as i32")};
+                let mut check = format!("!{arg}.is_null()");
+                if copy_room {
+                    check += " && lease.copy_tag==Some(lease.release as isize)";
+                    if mode=="lease64" {
+                        let max=ty.rsplit(':').next().unwrap().parse::<i32>().unwrap();
+                        check += &format!(" && n{i}<={max}u64");
+                    }
+                }
+                inputs.push(format!("if let Some(heap)=({check}).then(active_heap).flatten() {{unsafe {{heap_input(heap,{arg}.cast(),{length},{mode:?})?}}}} else {{{fallback}}}"));
             }
             params.push(format!("{arg}:{native}"));
             if ty.starts_with("lease64:") || ty.starts_with("copy64:") {

@@ -20,6 +20,7 @@ rustc --edition=2021 --crate-name kujo_exports --crate-type cdylib "$d/lib.rs" \
     -C link-arg=-Wl,-S -o "$d/libkujo_exports.$ext"
 cat >"$d/check.c" <<'C'
 #include <assert.h>
+#include <stdint.h>
 #include <stdlib.h>
 
 typedef struct {
@@ -36,6 +37,9 @@ extern int setup(int, ...);
 extern int ink_begin(void), ink_end(void);
 extern void *ink_buffer(int), *ink_grow(void *, int);
 extern void ink_release(void *);
+extern int ink_caption(const char *, void **);
+extern int ink_count(void *, const char *, int, void **);
+extern int ink_copy(void *, int, const void *, int, void (*)(void *));
 
 static int starts, stops, allocations, releases, resizes, capacity, fail;
 static void *live;
@@ -71,6 +75,50 @@ static void release(void *p) {
     ++releases;
     free(p);
     live = NULL;
+}
+static int input_rounds, borrowed_releases;
+static char borrowed[] = "abc";
+static void release_borrowed(void *p) {
+    assert(p == borrowed);
+    ++borrowed_releases;
+}
+static int input_roundup(int n) {
+    assert(n > 0);
+    ++input_rounds;
+    return (n+15) & ~15;
+}
+static void check_inputs(Methods *original) {
+    Methods table = {allocate, release, grow, size, input_roundup, start, stop, &starts};
+    assert(setup(1, (void *)&table) == 0);
+    starts = stops = allocations = releases = 0;
+    void *owner = &starts, *out = NULL;
+    void (*temporary)(void *) = (void (*)(void *))-1;
+    assert(ink_caption("café", &out) == 0 && (uintptr_t)out == 1);
+    assert(starts == 1 && allocations == 1 && releases == 1 && !live);
+    fail = 1;
+    assert(ink_caption("café", &out) == 7 && (uintptr_t)out == 5);
+    assert(allocations == 2 && releases == 1 && !live);
+
+    fail = 0;
+    assert(ink_count(owner, "paint!", 6, &out) == 0 && out == owner);
+    assert(allocations == 3 && releases == 2 && !live);
+    fail = 1;
+    assert(ink_count(owner, "paint!", 6, &out) == 7 && (uintptr_t)out == 6);
+    assert(allocations == 4 && releases == 2 && !live);
+
+    fail = 0;
+    assert(ink_copy(owner, 2, "abc", 3, temporary) == 0);
+    assert(allocations == 5 && releases == 3 && !live);
+    fail = 1;
+    assert(ink_copy(owner, 2, "abc", 3, temporary) == 7);
+    assert(allocations == 6 && releases == 3 && !live);
+    int rounds = input_rounds;
+    assert(ink_copy(owner, 3, borrowed, 3, release_borrowed) == 0 && !borrowed_releases);
+    assert(ink_copy(owner, 3, "abc", 3, NULL) == 0 && borrowed_releases == 1);
+    assert(input_rounds == rounds && allocations == 6 && releases == 3 && !live);
+    fail = 0;
+    assert(ink_end() == 0 && starts == 1 && stops == 1);
+    assert(setup(1, (void *)original) == 0);
 }
 int main(void) {
     Methods original = {0}, copy = {0};
@@ -108,6 +156,7 @@ int main(void) {
     assert(ink && allocations == 2);
     ink_release(ink);
     assert(ink_end() == 0 && stops == 1 && releases == 1);
+    check_inputs(&original);
     return 0;
 }
 C

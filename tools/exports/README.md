@@ -1928,3 +1928,22 @@ own allocator, including through formatter transfers. This facility does
 not redirect private workspaces, VM values, byte imports or Rust containers.
 It is not a process-wide memory limit. Exercise an unrelated ink buffer with
 `tools/exports/test-heap --dynamic-only /absolute/path/to/libkujo.rlib`.
+
+### Allocator-backed input snapshots
+
+Use `heap_input` after optional `heap_start` and before dispatch or
+`copy_room` on shared integer exports. It selects the first string in
+`utf8 out` or `units16 out`, the span in `handle boundedspan` or
+`handle units16span`, or a numbered copy-tagged lease. With a custom
+allocator active, snapshot the readable payload in an aligned native
+block, convert that snapshot to the normal VM input, then release the
+block. The VM owns its converted value separately. The snapshot incurs
+one extra copy and temporary storage, including terminator space for
+strings. A refused snapshot replaces that argument with
+`{"heap_failed": byte_count}` so the Kujo handler can apply its own
+error rules and retire resources. Null inputs, borrowed leases, rejected
+oversized 64-bit counts and the normal allocator keep the existing path.
+
+The ink fixture in `test-heap` checks success, refusal and release for
+UTF-8, bounded bytes and numbered copies. The host does not route VM
+allocations or retained values through the application allocator.

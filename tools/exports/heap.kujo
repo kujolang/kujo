@@ -18,3 +18,31 @@ export func ink_buffer(state,n) { return [state,0,n] }
 export func ink_grow(state,p,n) { return [state,p,n] }
 // @abi ink_release 0 ->void release_owned
 export func ink_release(state,p) { return [state,0] }
+
+// @abi ink_caption 21 heap_start heap_input utf8 out
+export func ink_caption(state,caption) {
+    if type_of(caption)=="dict" { return [state,7,caption["heap_failed"]] }
+    if caption!="café" { return [state,22,0] }
+    return [state,0,1]
+}
+
+// @abi ink_count 21 heap_input handle boundedspan out
+export func ink_count(state,owner,strip) {
+    if type_of(strip)=="dict" { return [state,7,strip["heap_failed"]] }
+    if strip[1]!=6 || strip[2] || strip[0][5]!=33 { return [state,22,0] }
+    return [state,0,owner]
+}
+
+// @abi ink_copy 21 heap_input copy_room handle slot-clear:7 lease:-1
+export func ink_copy(state,owner,slot,payload) {
+    if type_of(payload)=="dict" {
+        if payload["heap_failed"]==3 { return [state,7] }
+        return [state,22]
+    }
+    if type_of(payload)=="array" {
+        if payload[1]<3 || payload[0][2]!=99 { return [state,22] }
+        return [state,0]
+    }
+    if slot==3 && type_of(payload)=="bytes" && payload[2]==99 { return [state,0] }
+    return [state,22]
+}
