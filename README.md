@@ -90,6 +90,8 @@ kujo check hello.kujo
 kujo run hello.kujo
 ```
 
+For development builds, see [experimental Node.js imports](npm/IMPORTS.md) to call Kujo functions directly from JavaScript.
+
 ## Add packages with Kennel
 
 [Kennel](https://kennel.kujolang.ai/) is Kujo's package manager and official

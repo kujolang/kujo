@@ -65,3 +65,9 @@ Before promoting the automatic execution trial, verify the [five-host decision](
 - [ ] Rebuild [Phase XII evidence](audits/native-runtime-phase-12.md) for the exact candidate and verify the [approval command](../benchmarks/cross-language/native-runtime/phase12/README.md) exits zero.
 - [ ] Check the Windows executable mapping lifetime test after any backend update.
 - [ ] Verify packaged trusted and restricted execution, explicit `--vm`, `--interpreter` and `DISABLE_JIT=1`. Keep the VM default while any required gate is open.
+
+## Future releases with Node imports
+
+- [ ] Run the [packed consumer](../npm/IMPORTS.md) on each supported OS/CPU and Node engine floor.
+- [ ] Verify CLI and addon checksums, version, commit, native linkage, notices and packed size change for all five platform tarballs.
+- [ ] Confirm the six-package dry run, optional dependency failures, installed CLI and no-CLI import demo before publication. Check the published smoke workflow afterward.

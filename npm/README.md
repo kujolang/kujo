@@ -1,8 +1,7 @@
 # Kujo npm distribution
 
 This directory contains the lifecycle-script-free npm packaging for the Kujo
-runtime. The public `@kujolang/kujo-runtime` package contains only a small Node.js
-launcher. Exact-version optional dependencies provide the native binary for
+runtime. The public `@kujolang/kujo-runtime` package provides the CLI launcher and opt-in [ESM imports](IMPORTS.md). Exact-version optional dependencies provide the native binary for
 each supported platform.
 
 No package has `preinstall`, `install`, or `postinstall` scripts. Installation

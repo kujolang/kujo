@@ -531,3 +531,14 @@ array semantics. The VM checks operand types, aliasing and arithmetic before
 committing fused updates. A failed guard resumes ordinary bytecode at the
 current operation, including the usual error path. Branch fusion never
 evaluates the skipped half of a logical expression.
+
+## Node embedding
+
+The opt-in [Node loader](../npm/IMPORTS.md) uses synchronous ESM hooks. Linking
+calls the Rust parser to inspect declarations without evaluation. Generated ESM
+contains quoted file and digest data and fixed aliases. During evaluation the
+per-environment Node-API owner checks the digest and initializes through the
+same module loader used by VM imports. The loader pins sources only for
+embedded sessions. Calls enter the interpreter's captured function path.
+Tagged data carries signed integers, floats and bytes across the addon boundary.
+The separate cdylib has its own lockfile and does not affect CLI build tooling.

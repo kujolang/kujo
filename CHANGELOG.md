@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add experimental Node ESM imports of local Kujo functions through an opt-in preload and a bundled Node-API addon. See [Node imports](npm/IMPORTS.md).
+
 ## [1.12.0] - 2026-12-31
 
 - Update the VS Code extension to minimatch 11.0.31 and the nonrecursive glob matcher 1.1.14.

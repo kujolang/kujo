@@ -54,3 +54,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Node addon
+
+The optional Node-API addon uses the MIT-licensed napi-rs project
+(https://github.com/napi-rs/napi-rs). Its crate versions and transitive
+dependencies are recorded in npm/native/Cargo.lock.

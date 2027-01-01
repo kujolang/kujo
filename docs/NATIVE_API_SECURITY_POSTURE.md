@@ -593,3 +593,12 @@ permission check or supported protocol contract. Before admitting it, require
 server permission, loopback binding, exact routes, fragmented requests,
 header limits, idle deadlines, disconnects, occupied ports and repeated
 requests. No stable release or independent certification is implied.
+
+## Node imports
+
+The [Node embedding](../npm/IMPORTS.md) runs trusted local code in-process.
+The session applies restricted capabilities and a builtin allowlist at
+initialization and invocation. Source resolution stays under the application's
+canonical working directory. Native exit, task creation and interactive input
+are disabled. Calls are synchronous and cannot preempt unbounded computation.
+Use external isolation for resource control. CLI capability defaults are unchanged.
