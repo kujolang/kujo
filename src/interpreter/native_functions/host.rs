@@ -18,6 +18,14 @@ pub(crate) const BUILTINS: &[(&str, usize)] = &[
     ("stream_seek", 2),
     ("stream_flush", 1),
     ("stream_close", 1),
+    ("path_normalize", 1),
+    ("path_relative", 2),
+    ("glob_match", 2),
+    ("tree_list", 1),
+    ("tree_copy", 2),
+    ("watch_start", 1),
+    ("watch_poll", 1),
+    ("watch_cancel", 1),
     // entries
 ];
 #[derive(Default)]
@@ -26,6 +34,7 @@ pub(crate) struct Handles {
     live: HashMap<i64, Resource>,
 }
 enum Resource {
+    Watcher(tree::Watch),
     Input(BufReader<File>),
     Output(File),
     Stdin,
@@ -84,6 +93,11 @@ fn run(i: &mut Interpreter, name: &str, args: &[Value]) -> io::Result<Value> {
         return Err(invalid("handle limit"));
     }
     match (name, args) {
+        (
+            "path_normalize" | "path_relative" | "glob_match" | "tree_list" | "tree_copy"
+            | "watch_start" | "watch_poll" | "watch_cancel",
+            _,
+        ) => tree::call(h, name, args),
         ("stream_input", [Value::Str(p)]) => {
             Ok(h.insert(Input(BufReader::new(File::open(p.as_str())?))))
         }
@@ -158,3 +172,4 @@ pub(super) fn handle(i: &mut Interpreter, name: &str, args: &[Value]) -> Option<
     }
     Some(run(i, name, args).unwrap_or_else(error))
 }
+mod tree;

@@ -63,3 +63,31 @@ stream_close(s)
         script(code, b"xx", &["--untrusted"], false);
     }
 }
+#[test]
+fn tree_snapshot() {
+    assert_eq!(
+        script(
+            r#"
+assert_equal(path_normalize("a/../b"),"b")
+assert_equal(path_relative("a/b","a"),"b")
+assert_true(glob_match("*.txt","test.txt"))
+create_dir("src")
+let w := watch_start("src")
+write_file("src/x","ok")
+assert_equal(watch_poll(w),["x"])
+assert_equal(watch_poll(w),[])
+watch_cancel(w)
+assert_equal(tree_list("src"),["x"])
+assert_equal(tree_copy("src","dest"),1)
+io_emit(read_file("dest/x"))
+"#,
+            b"",
+            &[],
+            true
+        ),
+        b"ok"
+    );
+    script("tree_copy(\".\",\"b\")", b"", &["--allow-fs-read"], false);
+    script("watch_start(\".\")", b"", &["--untrusted"], false);
+    script("watch_cancel(999)", b"", &[], false);
+}

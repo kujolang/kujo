@@ -349,6 +349,14 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `stream_seek` | `stream_seek(id,offset)` | exact 2 | null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_seek(h,0)` |
 | `stream_flush` | `stream_flush(id)` | exact 1 | null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_flush(h)` |
 | `stream_close` | `stream_close(id)` | exact 1 | null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_close(h)` |
+| `path_normalize` | `path_normalize(path)` | exact 1 | string | Invalid arguments, limits or host error. See runtime foundations. | `none` | `path_normalize("a/../b")` |
+| `path_relative` | `path_relative(path,base)` | exact 2 | string | Invalid arguments, limits or host error. See runtime foundations. | `none` | `path_relative("a/b","a")` |
+| `glob_match` | `glob_match(pattern,path)` | exact 2 | bool | Invalid arguments, limits or host error. See runtime foundations. | `none` | `glob_match("*.txt","x.txt")` |
+| `tree_list` | `tree_list(root)` | exact 1 | array | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-read` | `tree_list(".")` |
+| `tree_copy` | `tree_copy(source,dest)` | exact 2 | int | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-read`, `filesystem-write` | `tree_copy("a","b")` |
+| `watch_start` | `watch_start(root)` | exact 1 | int | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-read` | `watch_start(".")` |
+| `watch_poll` | `watch_poll(id)` | exact 1 | array | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-read` | `watch_poll(w)` |
+| `watch_cancel` | `watch_cancel(id)` | exact 1 | null | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-read` | `watch_cancel(w)` |
 | `io_emit` | `io_emit(data)` | handler-defined | null | Invalid string or bytes, write failure or over 8 MiB. | `none` | `io_emit("ok")` |
 | `io_record_fold` | `io_record_fold(path, separator, initial, callback)` | handler-defined | dynamic (Value) | Invalid record, over 8 MiB, callback or I/O error. File operands require filesystem-read. | `none` | `io_record_fold(null, "json", 0, count_record)` |
 | `io_file_metadata` | `io_file_metadata(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_file_metadata(...)` |
