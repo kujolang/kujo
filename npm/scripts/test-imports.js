@@ -38,11 +38,17 @@ try {
   const preload = ['--import', '@kujolang/kujo-runtime/register'];
   assert.equal(run('node_modules/@kujolang/kujo-runtime/bin/kujo.js', '--version').trim(), 'kujo ' + version);
   assert.equal(run('-p', 'require("@kujolang/kujo-runtime").getKujoRuntimeInfo().runtimeVersion').trim(), version);
+  const oracle = path.join(cwd, 'oracle.kujo');
+  fs.writeFileSync(oracle, 'from math import calculate print(calculate(21))');
+  for (const flags of [[], ['--interpreter']]) {
+    assert.equal(execFileSync(cli, ['run', ...flags, oracle], options).trim(), '42');
+  }
   fs.rmSync(cli);
   assert.equal(run(...preload, 'app.mjs'), '42\n');
   const check = run(...preload, 'check.mjs');
   assert.match(check, /survived/);
   console.log(check, { version, key, node: process.version, addonBytes: fs.statSync(native).size,
+    compressedAddonBytes: require('node:zlib').gzipSync(fs.readFileSync(native), { level: 9 }).length,
     packedBytes: fs.statSync(platform).size });
   function fails(pattern) {
     const result = spawnSync(process.execPath, [...preload, 'app.mjs'], options);

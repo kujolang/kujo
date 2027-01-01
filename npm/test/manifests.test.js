@@ -44,6 +44,11 @@ test('platform constraints agree with their resolver keys', () => {
     assert.deepEqual(manifest.os, [platform]);
     assert.deepEqual(manifest.cpu, [arch]);
     assert.ok(manifest.files.includes('metadata.json'));
+    assert.ok(manifest.files.includes('bin/kujo.node'));
+    assert.deepEqual(main.exports['./register'], { types: './register.d.mts', import: './register.mjs' });
+    for (const file of ['register.mjs', 'register.d.mts', 'bridge.mjs', 'data.mjs']) {
+      assert.ok(main.files.includes(file));
+    }
   }
 });
 

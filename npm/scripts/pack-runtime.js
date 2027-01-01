@@ -38,6 +38,11 @@ try {
   writeJson(manifestPath, manifest);
   fs.mkdirSync(output, { recursive: true });
   const report = pack(packageRoot, output, false);
+  for (const required of manifest.files) {
+    if (!report.files.some(file => file.path === required)) {
+      throw new Error('Missing runtime file ' + required);
+    }
+  }
   process.stdout.write(`${path.join(output, report.filename)}\n`);
 } finally {
   fs.rmSync(stagingRoot, { recursive: true, force: true });
