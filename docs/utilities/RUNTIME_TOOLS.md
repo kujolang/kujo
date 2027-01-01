@@ -127,3 +127,10 @@ Byte and line counting can skip text decoding. Formatted cat writes unchanged
 spans together. Cut and uniq reuse bounded record buffers. Diff stores one
 row of scores and one traceback bit per matrix cell. Its comparison limit
 still applies even when the packed representation would fit in memory.
+
+The benchmark also checks staged file output for sort and uniq, keyed and
+disk-backed sorting, retained head and tail windows, Base64 decoding and
+duplicate hexdump rows. Output files are recreated and compared on each run.
+Sort keeps the same -S run budget and uses 64 KiB buffers for temporary
+file writes and merge reads. Line windows keep the original 32-byte
+per-record budget charge even when sharing storage.
