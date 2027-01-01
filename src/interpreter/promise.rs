@@ -10,6 +10,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
+#[cfg(not(target_family = "wasm"))]
 use std::time::Duration;
 use tokio::sync::oneshot::{self, error::TryRecvError};
 
@@ -58,6 +59,7 @@ impl Future for PromiseReceiver {
 
 impl PromiseReceiver {
     // Cancellation belongs to this waiter, not the shared producer result.
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) async fn wait(mut self, cancellation: Option<&AtomicBool>) -> Option<Completion> {
         let Some(cancellation) = cancellation else {
             return Some(self.await);
@@ -71,6 +73,15 @@ impl PromiseReceiver {
                 _ = tokio::time::sleep(Duration::from_millis(2)) => {}
             }
         }
+    }
+
+    /// No other thread can complete a promise here, so waiting would never end.
+    #[cfg(target_family = "wasm")]
+    pub(crate) async fn wait(mut self, _cancellation: Option<&AtomicBool>) -> Option<Completion> {
+        if matches!(self.try_recv(), Err(TryRecvError::Empty)) {
+            return Some(Ok(Err("Waiting for a pending promise is unavailable on wasm32".into())));
+        }
+        Some(self.await)
     }
 
     pub fn try_recv(&mut self) -> Result<Result<Value, String>, TryRecvError> {

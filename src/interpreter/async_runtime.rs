@@ -13,7 +13,9 @@
 
 use once_cell::sync::Lazy;
 use std::time::Duration;
-use tokio::runtime::{Builder, Runtime, RuntimeFlavor};
+#[cfg(not(target_family = "wasm"))]
+use tokio::runtime::RuntimeFlavor;
+use tokio::runtime::{Builder, Runtime};
 use tokio::task::JoinHandle;
 
 use crate::interpreter::Value;
@@ -22,6 +24,7 @@ use crate::interpreter::Value;
 const KUJO_ASYNC_WORKER_STACK_BYTES: usize = 8 * 1024 * 1024;
 const KUJO_ASYNC_WORKER_THREADS: usize = 1;
 
+#[cfg(not(target_family = "wasm"))]
 fn build_runtime() -> Runtime {
     Builder::new_multi_thread()
         .worker_threads(KUJO_ASYNC_WORKER_THREADS)
@@ -29,6 +32,11 @@ fn build_runtime() -> Runtime {
         .enable_all()
         .build()
         .expect("Failed to create tokio runtime")
+}
+
+#[cfg(target_family = "wasm")]
+fn build_runtime() -> Runtime {
+    Builder::new_current_thread().build().expect("Failed to create tokio runtime")
 }
 
 static RUNTIME: Lazy<Runtime> = Lazy::new(build_runtime);
@@ -91,6 +99,7 @@ impl AsyncRuntime {
     ///
     /// # Returns
     /// The result of the future
+    #[cfg(not(target_family = "wasm"))]
     pub fn block_on<F>(future: F) -> F::Output
     where
         F: std::future::Future + Send,
@@ -118,6 +127,17 @@ impl AsyncRuntime {
             }
             Err(_) => Self::runtime().block_on(future),
         }
+    }
+
+    /// Every future that reaches this point on wasm32 is already complete, so
+    /// one poll is enough and the host's own executor is never blocked.
+    #[cfg(target_family = "wasm")]
+    pub fn block_on<F>(future: F) -> F::Output
+    where
+        F: std::future::Future + Send,
+        F::Output: Send,
+    {
+        futures::FutureExt::now_or_never(future).expect("wasm32 cannot wait for a pending future")
     }
 
     /// Create a future that completes after a duration

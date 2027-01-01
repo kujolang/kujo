@@ -8,11 +8,17 @@ pub const DEFAULT_MAX_COLLECTION_LITERAL_ITEMS: usize = 4_096;
 
 pub const DEFAULT_MAX_EXPRESSION_DEPTH: usize = 256;
 pub const DEFAULT_MAX_BLOCK_DEPTH: usize = 128;
-pub const DEFAULT_MAX_VALUE_NESTING_DEPTH: usize = 4096;
+/// Comparing, printing and dropping a value recurse into it, and a wasm32 stack
+/// holds far fewer levels than a native one.
+pub const DEFAULT_MAX_VALUE_NESTING_DEPTH: usize =
+    if cfg!(target_family = "wasm") { 512 } else { 4096 };
 pub const MAX_GENERATED_SEQUENCE_ITEMS: usize = 1_000_000;
 pub const MAX_GENERATED_STRING_CHARS: usize = MAX_FILE_IO_BYTES + 1;
 
-pub const DEFAULT_MAX_INTERPRETER_CALL_DEPTH: usize = 256;
+/// AST calls recurse on the stack, which cannot grow on wasm32. In Node an
+/// unoptimized build overflowed it after 38 nested calls.
+pub const DEFAULT_MAX_INTERPRETER_CALL_DEPTH: usize =
+    if cfg!(target_family = "wasm") { 32 } else { 256 };
 pub const DEFAULT_MAX_VM_CALL_DEPTH: usize = 256;
 
 thread_local! {
@@ -44,6 +50,7 @@ pub const MAX_FILE_IO_BYTES: usize = 8 * 1024 * 1024;
 pub(crate) const MAX_TLS_PEM_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_NETWORK_BODY_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_PARALLEL_HTTP_REQUESTS: usize = 128;
+pub const MAX_ROUTED_HTTP_UPLOAD_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Read a regular file, returning no content if it exceeds the byte limit.
 /// Check the opened handle and cap the read so growth cannot bypass the limit.

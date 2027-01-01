@@ -9,6 +9,7 @@ use crate::interpreter::{DictMap, Value};
 use crate::network_policy;
 use crate::runtime_limits;
 use base64::{engine::general_purpose, Engine as _};
+#[cfg(not(target_family = "wasm"))]
 use jsonwebtoken::{
     decode_with_provider, encode_with_provider, Algorithm, DecodingKey, EncodingKey, Header,
     Validation,
@@ -40,13 +41,16 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::{Date, OffsetDateTime, UtcDateTime};
+#[cfg(not(target_family = "wasm"))]
 use uuid::Uuid;
 
 pub(crate) mod json_count;
 mod json_decode;
 pub(crate) use json_decode::short_integers;
 mod json_serialize;
+#[cfg(not(target_family = "wasm"))]
 mod jwt_crypto;
+#[cfg(not(target_family = "wasm"))]
 mod kv_store;
 
 /// The CLI runs one program per process. Worker threads and imported modules
@@ -68,6 +72,20 @@ pub(crate) fn membership_result(present: bool) -> Value {
 /// Global seeded RNG for deterministic testing
 /// When set, all random functions use this instead of thread_rng()
 static SEEDED_RNG: Mutex<Option<StdRng>> = Mutex::new(None);
+
+#[cfg(not(target_family = "wasm"))]
+use rand::thread_rng;
+
+/// wasm32 has no entropy source. The dispatcher rejects unseeded draws first.
+#[cfg(target_family = "wasm")]
+fn thread_rng() -> StdRng {
+    panic!("random numbers on wasm32 need set_random_seed() first")
+}
+
+#[cfg(target_family = "wasm")]
+pub(crate) fn random_is_seeded() -> bool {
+    lock_seeded_rng().is_some()
+}
 
 fn lock_seeded_rng() -> std::sync::MutexGuard<'static, Option<StdRng>> {
     SEEDED_RNG.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -157,7 +175,7 @@ pub fn random() -> f64 {
         rng.gen::<f64>()
     } else {
         drop(seeded); // Release lock before using thread_rng
-        let mut rng = rand::thread_rng();
+        let mut rng = thread_rng();
         rng.gen::<f64>()
     }
 }
@@ -172,7 +190,7 @@ pub fn random_int(min: f64, max: f64) -> f64 {
         rng.gen_range(min_i..=max_i) as f64
     } else {
         drop(seeded); // Release lock before using thread_rng
-        let mut rng = rand::thread_rng();
+        let mut rng = thread_rng();
         rng.gen_range(min_i..=max_i) as f64
     }
 }
@@ -188,7 +206,7 @@ pub fn random_choice(arr: &[Value]) -> Value {
         rng.gen_range(0..arr.len())
     } else {
         drop(seeded); // Release lock before using thread_rng
-        let mut rng = rand::thread_rng();
+        let mut rng = thread_rng();
         rng.gen_range(0..arr.len())
     };
 
@@ -196,6 +214,7 @@ pub fn random_choice(arr: &[Value]) -> Value {
 }
 
 /// Generate a RFC 4122 version 4 UUID string.
+#[cfg(not(target_family = "wasm"))]
 pub fn uuid_v4() -> String {
     Uuid::new_v4().to_string()
 }
@@ -211,7 +230,7 @@ pub fn random_id(length: usize) -> String {
         (0..length).map(|_| make_char(rng.gen_range(0..ALPHABET.len()))).collect()
     } else {
         drop(seeded);
-        let mut rng = rand::thread_rng();
+        let mut rng = thread_rng();
         (0..length).map(|_| make_char(rng.gen_range(0..ALPHABET.len()))).collect()
     }
 }
@@ -1433,6 +1452,7 @@ pub fn parse_datetime(value: &str) -> Result<f64, String> {
     Ok(nanos.div_euclid(1_000_000) as f64 / 1000.0)
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn kv_store_path() -> Result<PathBuf, String> {
     if let Ok(path) = env::var("KUJO_KV_PATH") {
         let trimmed = path.trim();
@@ -1448,11 +1468,13 @@ fn kv_store_path() -> Result<PathBuf, String> {
 }
 
 /// Persist a key/value pair in a lightweight local JSON store.
+#[cfg(not(target_family = "wasm"))]
 pub fn kv_set(key: &str, value: &str) -> Result<bool, String> {
     kv_store::set(&kv_store_path()?, key, value)
 }
 
 /// Retrieve a value by key from the lightweight local JSON store.
+#[cfg(not(target_family = "wasm"))]
 pub fn kv_get(key: &str) -> Result<Option<String>, String> {
     kv_store::get(&kv_store_path()?, key)
 }
@@ -2219,6 +2241,7 @@ pub fn decode_charset(bytes: &[u8], label: &str, max_output_bytes: i64) -> Resul
 
 /// JWT Authentication Functions
 /// JWT Claims structure for encoding/decoding
+#[cfg(not(target_family = "wasm"))]
 #[derive(Debug, Serialize, Deserialize)]
 struct Claims {
     #[serde(flatten)]
@@ -2227,6 +2250,7 @@ struct Claims {
 
 /// Encode a JWT token from a dictionary payload and secret key
 /// jwt_encode(payload_dict, secret_key) -> token string
+#[cfg(not(target_family = "wasm"))]
 pub fn jwt_encode(payload: &DictMap, secret: &str) -> Result<String, String> {
     // Convert Kujo dictionary to JSON claims
     let mut claims_data = HashMap::new();
@@ -2250,6 +2274,7 @@ pub fn jwt_encode(payload: &DictMap, secret: &str) -> Result<String, String> {
 
 /// Decode a JWT token and return the payload as a dictionary
 /// jwt_decode(token, secret_key) -> payload dictionary
+#[cfg(not(target_family = "wasm"))]
 pub fn jwt_decode(token: &str, secret: &str) -> Result<DictMap, String> {
     // Create validation without requiring expiry
     let mut validation = Validation::new(Algorithm::HS256);
@@ -2275,6 +2300,7 @@ pub fn jwt_decode(token: &str, secret: &str) -> Result<DictMap, String> {
 }
 
 /// Verify a JWT token signature and basic validity checks.
+#[cfg(not(target_family = "wasm"))]
 pub fn jwt_verify(token: &str, secret: &str) -> bool {
     let mut validation = Validation::new(Algorithm::HS256);
     validation.required_spec_claims.clear();
@@ -2292,6 +2318,7 @@ pub fn jwt_verify(token: &str, secret: &str) -> bool {
 /// OAuth2 Helper Functions
 /// Create an OAuth2 authorization URL
 /// oauth2_auth_url(client_id, redirect_uri, auth_url, scope) -> authorization URL
+#[cfg(not(target_family = "wasm"))]
 pub fn oauth2_auth_url(client_id: &str, redirect_uri: &str, auth_url: &str, scope: &str) -> String {
     // Generate a simple state parameter for CSRF protection
     let state = format!("{:x}", rand::random::<u64>());

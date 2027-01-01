@@ -105,7 +105,7 @@ pub enum HttpRequestBodyError {
     SpoolFailed,
 }
 
-pub const MAX_ROUTED_HTTP_UPLOAD_BYTES: u64 = 64 * 1024 * 1024;
+pub use crate::runtime_limits::MAX_ROUTED_HTTP_UPLOAD_BYTES;
 const ROUTED_HTTP_UPLOAD_CHUNK_BYTES: usize = 64 * 1024;
 const MAX_ROUTED_HTTP_UPLOAD_PATH_BYTES: usize = 4096;
 

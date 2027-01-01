@@ -12,7 +12,7 @@ path,line,kind,classification,text
 "scripts/unsafe-inventory/tests/gate.rs",19,"non_executable","scripts_comment_or_string","            Command::new(env!(""CARGO_BIN_EXE_kujo-unsafe-inventory""))"
 "scripts/unsafe-inventory/tests/gate.rs",27,"non_executable","scripts_comment_or_string","        fs::write(&new_file, ""macro_rules! m { () => { unsafe {} } }"").unwrap();"
 "src/interpreter/native_functions/compression.rs",241,"non_executable","src_comment_or_string","        writer.write_all(b""unsafe"").unwrap();"
-"src/interpreter/native_functions/crypto.rs",2375,"non_executable","src_comment_or_string","        fs::write(&invalid_path, b""unsafe \r\n"").unwrap();"
+"src/interpreter/native_functions/crypto.rs",2403,"non_executable","src_comment_or_string","        fs::write(&invalid_path, b""unsafe \r\n"").unwrap();"
 "src/interpreter/native_functions/io.rs",767,"non_executable","src_comment_or_string","                                    ""Refusing unsafe private spool directory '{}' (must be a directory without group/other write permission)"","
 "src/interpreter/native_functions/io.rs",1581,"non_executable","src_comment_or_string","            matches!(refused, Value::Error(message) if message.contains(""unsafe private spool directory""))"
 "src/interpreter/native_functions/pdf.rs",667,"non_executable","src_comment_or_string","                        ""unsupported or unsafe pdf HTML attribute '{key}' on '{name}'"""

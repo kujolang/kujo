@@ -58,6 +58,9 @@ pub(crate) fn submit(
     output: Option<Arc<Mutex<Vec<u8>>>>,
     jit_requested: bool,
 ) -> Result<Arc<TaskState>, String> {
+    if cfg!(target_family = "wasm") {
+        return Err("Async functions and tasks are unavailable on wasm32".to_owned());
+    }
     let params = match &function {
         Value::Function(params, ..) | Value::AsyncFunction(params, ..) => params,
         Value::BytecodeFunction { chunk, .. } if !chunk.is_generator => &chunk.params,

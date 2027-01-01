@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add an experimental, opt-in `wasm32-unknown-unknown` build of the Rust library
+  behind the `runtime-wasm` feature. Operations that need an operating system
+  return runtime errors there. See [WebAssembly library](docs/WASM_LIBRARY.md).
+
 - Fix user-defined enum variants falling through VM match cases (#39). Both
   runtimes now print positional fields in constructor order.
 

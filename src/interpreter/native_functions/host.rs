@@ -1,4 +1,5 @@
 //! Per-interpreter handles. No global lookup and no handle reuse.
+use super::os_builtins::HOST as BUILTINS;
 use super::{
     records::{self, error, LIMIT},
     Interpreter, Value,
@@ -9,34 +10,6 @@ use std::{
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
     sync::atomic::Ordering,
 };
-pub(crate) const BUILTINS: &[(&str, usize)] = &[
-    ("stream_input", 1),
-    ("stream_output", 2),
-    ("stream_standard", 1),
-    ("stream_read", 3),
-    ("stream_write", 2),
-    ("stream_seek", 2),
-    ("stream_flush", 1),
-    ("stream_close", 1),
-    ("path_normalize", 1),
-    ("path_relative", 2),
-    ("glob_match", 2),
-    ("tree_list", 1),
-    ("tree_copy", 2),
-    ("watch_start", 1),
-    ("watch_poll", 1),
-    ("watch_cancel", 1),
-    ("child_start", 1),
-    ("child_write", 2),
-    ("child_eof", 1),
-    ("child_read", 2),
-    ("child_wait", 2),
-    ("child_cancel", 1),
-    ("terminal_is_tty", 1),
-    ("terminal_size", 0),
-    ("terminal_key", 1),
-    // entries
-];
 #[derive(Default)]
 pub(crate) struct Handles {
     // One exact pattern per interpreter. No path or match results are retained.

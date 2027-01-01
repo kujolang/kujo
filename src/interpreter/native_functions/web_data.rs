@@ -252,6 +252,7 @@ fn normalize(input: &str, base: &str, opts: Json) -> Result<Value, String> {
     }
     Ok(Value::Str(Arc::new(u.to_string())))
 }
+#[cfg(not(target_family = "wasm"))]
 fn write_jsonl(path: &Path, rows: &[Value], append: bool, maximum: u64) -> Result<(), String> {
     use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt, OpenOptionsSyncExt};
     use std::io::ErrorKind;
@@ -1026,6 +1027,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, args: &[Value]) -> Option<Va
                     ("eof".into(), Json::Bool(next_offset >= total)),
                 ])))
             }
+            #[cfg(not(target_family = "wasm"))]
             "jsonl_write" => {
                 let path = Path::new(text(&args[0])?);
                 let rows = match &args[1] {

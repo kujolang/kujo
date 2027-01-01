@@ -4,10 +4,13 @@
 // This module is part of Phase 3 modularization to split the massive
 // call_native_function_impl into manageable category-based modules.
 
+#[cfg(not(target_family = "wasm"))]
 pub mod async_ops;
 pub(crate) mod authoring;
 mod callbacks;
+#[cfg(not(target_family = "wasm"))]
 mod record_plan;
+#[cfg(not(target_family = "wasm"))]
 mod records;
 pub(crate) use callbacks::Callback;
 pub mod collections;
@@ -51,7 +54,9 @@ pub mod database {
     }
 }
 mod file_stream;
+#[cfg(not(target_family = "wasm"))]
 pub mod filesystem;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod host;
 #[cfg(feature = "runtime-network")]
 pub mod http;
@@ -87,8 +92,10 @@ pub mod json;
 pub mod math;
 #[cfg(feature = "runtime-network")]
 pub mod network;
+pub(crate) mod os_builtins;
 #[cfg(feature = "runtime-pdf")]
 pub mod pdf;
+#[cfg(not(target_family = "wasm"))]
 pub mod platform;
 #[cfg(not(feature = "runtime-pdf"))]
 pub mod pdf {
@@ -104,8 +111,10 @@ pub mod pdf {
         }
     }
 }
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod find;
 pub mod schema;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod search;
 pub mod strings;
 pub mod system;
@@ -185,6 +194,17 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
                 ));
             }
             return match &arg_values[0] {
+                // A longer list may not fit the 32-bit address space, and a
+                // failed allocation stops the module.
+                #[cfg(target_family = "wasm")]
+                Value::Int(_) | Value::Float(_)
+                    if matches!(arg_values[0], Value::Int(n) if n > MAX_LOOP_ITEMS)
+                        || matches!(arg_values[0], Value::Float(n) if n as i64 > MAX_LOOP_ITEMS) =>
+                {
+                    Value::Error(format!(
+                        "Loops over more than {MAX_LOOP_ITEMS} numbers are unavailable on wasm32"
+                    ))
+                }
                 Value::Int(n) => {
                     let upper = (*n).max(0);
                     let values: Vec<Value> = (0..upper).map(Value::Int).collect();
@@ -276,11 +296,17 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         }
     }
 
+    #[cfg(target_family = "wasm")]
+    if needs_operating_system(canonical_name) {
+        return unavailable_on_wasm(name);
+    }
+
     // Common valid calls need neither allocated parameter names nor a scan
     // through unrelated handlers. Keep capability checks above and let the
     // normal dispatcher diagnose arity errors and unsupported overloads.
     let direct = match (canonical_name, arg_values.len()) {
         ("args", 0) => Some(system::cli_args()),
+        #[cfg(not(target_family = "wasm"))]
         ("read_file" | "read_file_sync", 1) => match &arg_values[0] {
             Value::Str(path) => Some(filesystem::read_text_value(path)),
             _ => None,
@@ -302,6 +328,7 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
             .or_else(|| collections::handle(interp, canonical_name, arg_values)),
         ("to_json" | "parse_json" | "parse_yaml", 1) => json::handle(canonical_name, arg_values),
         ("json_schema_validate", 2) => schema::handle(canonical_name, arg_values),
+        #[cfg(not(target_family = "wasm"))]
         ("path_is_file" | "path_is_symlink" | "path_exists" | "basename" | "create_dir", 1)
         | ("path_join" | "write_file" | "append_file", 2) => {
             filesystem::handle(interp, canonical_name, arg_values)
@@ -329,6 +356,7 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     let io_result = match canonical_name {
         "pipe_bytes" => Some(system::pipeline::run(interp, arg_values).unwrap_or_else(|e| e)),
         "args" => system::handle(canonical_name, arg_values),
+        #[cfg(not(target_family = "wasm"))]
         "read_file" | "read_file_sync" => filesystem::handle(interp, canonical_name, arg_values),
         "print" | "eprint" => io::handle(interp, canonical_name, arg_values),
         _ => None,
@@ -336,11 +364,11 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(value) = io_result {
         return value;
     }
-    #[cfg(not(kujo_data))]
+    #[cfg(not(any(kujo_data, target_family = "wasm")))]
     if let Some(result) = find::handle(interp, canonical_name, arg_values) {
         return result;
     }
-    #[cfg(not(kujo_data))]
+    #[cfg(not(any(kujo_data, target_family = "wasm")))]
     if let Some(result) = search::handle(interp, canonical_name, arg_values) {
         return result;
     }
@@ -349,6 +377,7 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = callbacks::handle(interp, canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(target_family = "wasm"))]
     if let Some(result) = async_ops::handle(interp, canonical_name, arg_values) {
         return result;
     }
@@ -356,9 +385,11 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         return v;
     }
     // Try each category in order
+    #[cfg(not(target_family = "wasm"))]
     if let Some(result) = host::handle(interp, canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(target_family = "wasm"))]
     if let Some(result) = records::handle(interp, canonical_name, arg_values) {
         return result;
     }
@@ -388,6 +419,7 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = type_ops::handle(canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(target_family = "wasm"))]
     if let Some(result) = filesystem::handle(interp, canonical_name, arg_values) {
         return result;
     }
@@ -395,7 +427,7 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = http::handle_with_interpreter(interp, canonical_name, arg_values) {
         return result;
     }
-    #[cfg(not(feature = "runtime-network"))]
+    #[cfg(not(any(feature = "runtime-network", target_family = "wasm")))]
     if let Some(result) =
         network_disabled::handle_with_interpreter(interp, canonical_name, arg_values)
     {
@@ -404,10 +436,11 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = json::handle(canonical_name, arg_values) {
         return result;
     }
-    #[cfg(not(kujo_data))]
+    #[cfg(not(any(kujo_data, target_family = "wasm")))]
     if let Some(result) = platform::handle(interp, canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(target_family = "wasm"))]
     if canonical_name.starts_with("pdf_") {
         if let Some(result) = pdf::handle(canonical_name, arg_values) {
             return result;
@@ -434,6 +467,7 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = concurrency::handle(interp, canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(target_family = "wasm"))]
     if canonical_name.starts_with("db_") {
         if let Some(result) = database::handle(canonical_name, arg_values) {
             return result;
@@ -451,7 +485,7 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = network::handle(interp, canonical_name, arg_values) {
         return result;
     }
-    #[cfg(not(feature = "runtime-network"))]
+    #[cfg(not(any(feature = "runtime-network", target_family = "wasm")))]
     if let Some(result) = network_disabled::handle(interp, canonical_name, arg_values) {
         return result;
     }
@@ -460,8 +494,46 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if Interpreter::is_builtin_name(canonical_name) {
         return Value::Error(format!("{name} is unavailable in kujo-data"));
     }
+    // Modules this target leaves out end up here.
+    #[cfg(target_family = "wasm")]
+    if Interpreter::is_builtin_name(canonical_name) {
+        return unavailable_on_wasm(name);
+    }
     // Unknown function
     Value::Error(format!("Unknown native function: {}", name))
+}
+
+#[cfg(target_family = "wasm")]
+const MAX_LOOP_ITEMS: i64 = crate::runtime_limits::MAX_GENERATED_SEQUENCE_ITEMS as i64;
+
+#[cfg(target_family = "wasm")]
+fn unavailable_on_wasm(name: &str) -> Value {
+    Value::Error(format!("{name} is unavailable on wasm32"))
+}
+
+/// Builtins that compile for wasm32 but would panic there, because the standard
+/// library has no clock, entropy, environment, threads or process to offer.
+#[cfg(target_family = "wasm")]
+fn needs_operating_system(name: &str) -> bool {
+    use super::NativeCapability::*;
+    match name {
+        "now" | "now_utc" | "now_unix" | "current_timestamp" | "performance_now" | "time_us"
+        | "time_ns" | "rate_limit_wait" | "process_usage" | "sleep" | "exit" | "env_list" => true,
+        "random" | "random_int" | "random_choice" | "random_id" => {
+            !crate::builtins::random_is_seeded()
+        }
+        _ => matches!(
+            Interpreter::native_function_capability(name),
+            Some(
+                FilesystemRead
+                    | FilesystemWrite
+                    | FilesystemDelete
+                    | ProcessExec
+                    | ShellExec
+                    | EnvWrite
+            )
+        ),
+    }
 }
 
 #[cfg(test)]
