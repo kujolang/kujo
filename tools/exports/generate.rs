@@ -223,6 +223,17 @@ macro_rules! export_state {
             assert!(kind=="void" && matches!(args.as_slice(),["slot0",ty] if ty.starts_with("leasez:") || ty.starts_with("lease16z:")),
                 "scan_flag requires slot0 leasez");
         }
+        let copy_room = fields.clone().next() == Some("copy_room");
+        if copy_room {
+            fields.next();
+            let mut args = fields.clone();
+            if args.clone().next() == Some("retire_input") { args.next(); }
+            assert!(shared && kind == "i32" && matches!(args.collect::<Vec<_>>().as_slice(),
+                ["handle",slot,data] | ["handle",slot,data,"u8"]
+                if slot.starts_with("slot-clear:") &&
+                ["lease:", "leasez:", "lease16z:", "lease64:"].iter().any(|prefix| data.starts_with(prefix))),
+                "copy_room requires a shared numbered lease");
+        }
         let retire_input = fields.clone().next() == Some("retire_input");
         if retire_input {
             fields.next();
@@ -783,9 +794,13 @@ macro_rules! export_state {
                 }
                 s if s == "slot" || s.starts_with("slot-clear:") => {
                     if let Some(raw) = s.strip_prefix("slot-clear:") {
-                        let status = raw.parse::<i32>().expect("invalid slot-clear status");
-                        assert!(status != 0 && kind == "i32" && arguments[0] == "handle", "invalid slot-clear signature");
-                        clear_status = Some(status);
+                        let mut statuses = Vec::new();
+                        for text in raw.split(',') {
+                            let status = text.parse::<i32>().expect("invalid slot-clear status");
+                            assert!(status != 0 && !statuses.contains(&status) && kind == "i32" && arguments[0] == "handle", "invalid slot-clear signature");
+                            statuses.push(status);
+                        }
+                        clear_status = Some(statuses);
                     }
                     assert_eq!(i, 1);
                     assert!(slot.is_none());
@@ -1233,9 +1248,10 @@ macro_rules! export_state {
             if arguments.first() == Some(&"slot0") && lease.is_some() {
                 store += "else if code == -1 { drop(lease); replace_lease((a0 as usize as i64,0),None); }";
             }
-            if let Some(status) = clear_status {
+            if let Some(statuses) = clear_status {
+                let check = statuses.iter().map(|n| format!("code=={n}")).collect::<Vec<_>>().join(" || ");
                 store += &format!(
-                    "else if code=={status} {{replace_lease((a0 as usize as i64,{index} as i64),None);}}"
+                    "else if {check} {{replace_lease((a0 as usize as i64,{index} as i64),None);}}"
                 );
             }
         }
@@ -1324,6 +1340,11 @@ macro_rules! export_state {
             typed = format!("{kind:?}");
             typed.as_str()
         };
+        let invoke_kind = if copy_room {
+            assert!(invoke == "invoke_once" && lease.is_some() && !measure && outputs.is_empty());
+            inputs.push("Value::Bool(lease.copy_tag==Some(lease.release as isize))".into());
+            if retire_input { r#""copy_room:retire_input""# } else { r#""copy_room:i32""# }
+        } else { invoke_kind };
         let measured_kind;
         let invoke_kind = if measure {
             assert_eq!(invoke, "invoke_once");

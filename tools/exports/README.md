@@ -1858,3 +1858,29 @@ the dispatcher's resume handler is independent of the method owner.
 Only the token's registered owner is accepted. The same 1–8388608 byte
 bound and zero initialization apply. The answer is the pair
 `[method_status, buffer]`. See the read_palette checks in test-owner-fill.
+
+### Copy-only lease capacity
+
+A shared numbered setter may put `copy_room` before `retire_input` or
+directly before `handle`. The signature requires a slot-clear argument
+and a lease, leasez, lease16z or bounded lease64 input. A trailing u8 is
+optional. This does not change the foreign signature.
+
+When the caller supplies the declaration's copy tag and the imported
+value is bytes, the Kujo setter receives `[bytes, remaining]` instead of
+the bare payload. Other inputs retain their ordinary representation,
+including null and an oversized import sentinel. Remaining is the inclusive
+pool bound minus owned and observed resident bytes, clamped to zero through
+the maximum signed 64-bit integer. The bridge reads it under the host's
+serialization immediately before the setter and releases the pool lock
+before running Kujo. This snapshot does not reserve space, account for
+transient marshaling allocations or impose a process memory limit.
+The application decides whether to retain a copy. The existing observer
+can account for the resulting state without a separate reservation.
+
+A slot may also declare multiple distinct nonzero i32 clear statuses,
+for example `slot-clear:8,12`. Each drops the old lease on that error.
+Other nonzero statuses preserve it. Invalid and repeated codes are
+generation errors. See paint_chip in counter.kujo and the unrelated
+palette client in tools/exports/test for copy rejection, callback cleanup,
+static inputs, both clear codes and successful retry.

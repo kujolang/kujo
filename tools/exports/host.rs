@@ -723,6 +723,20 @@ fn invoke_ordered(
     let mut retired = None;
     let call = |host: &mut Instance| {
         let function = host.globals.lock().ok()?.get(name)?;
+        // Snapshot room under the same host serialization as the setter.
+        // Never hold the pool lock while executing the caller's policy.
+        let kind = if let Some(inner) = kind.strip_prefix("copy_room:") {
+            let Value::Bool(copy) = args.pop()? else { return None };
+            if copy && matches!(args.get(2), Some(Value::Bytes(_))) {
+                let room = {
+                    let pool = OWNED.lock().ok()?;
+                    pool.bound.saturating_sub(pool.bytes.checked_add(pool.retained)? as u64)
+                };
+                let value = std::mem::replace(&mut args[2], Value::Null);
+                args[2] = Value::Array(vec![value, Value::Int(room.min(i64::MAX as u64) as i64)].into());
+            }
+            inner
+        } else { kind };
         args.insert(0, host.state.clone());
         let Value::Array(mut result) =
             host.vm.call_bytecode_function_from_interpreter(function, args).ok()?

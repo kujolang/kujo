@@ -107,7 +107,7 @@ for schedule in 64:24 64:8192 64:0 64:128 '64:32 32:16'; do
     if "$d/generate" "$d/class.kujo" >/dev/null 2>"$d/class.err"; then exit 1; fi
     grep -Fq 'invalid pool class' "$d/class.err"
 done
-for status in 0 bad 2147483648; do
+for status in 0 bad 2147483648 2,2 8,0 8,; do
     sed "s/slot-clear:8/slot-clear:$status/" "$d/program.kujo" >"$d/bad-slot.kujo"
     if "$d/generate" "$d/bad-slot.kujo" >/dev/null 2>"$d/bad-slot.err"; then exit 1; fi
     grep -Fq "invalid slot-clear" "$d/bad-slot.err"
@@ -221,6 +221,7 @@ static void caption_release(void *p) {
     captions_released++;
     caption[0]='!';
 }
+extern int paint_chip(void*,int,const void*,int,void(*)(void*));
 extern int paint_replace(void*,int,const void*,unsigned long long,void(*)(void*),unsigned char);
 static unsigned char paint_inputs[4];
 static int paint_order;
@@ -1721,6 +1722,17 @@ int main(void) {
     assert(!paint_replace(key,2,paint_inputs,1,release_input,0));
     assert(!paint_replace(key,2,paint_inputs+1,1,release_input,3));
     assert(paint_order==12);
+    assert(!label_drop(key) && paint_order==12);
+    paint_order=0;
+    assert(!paint_chip(key,2,paint_inputs,1,release_input));
+    assert(paint_bound(0)==0);
+    assert(paint_chip(key,2,paint_inputs,1,(void(*)(void*))-1)==12);
+    assert(paint_order==1);
+    assert(!paint_chip(key,2,paint_inputs,1,NULL));
+    assert(!paint_chip(key,2,paint_inputs+1,1,release_input));
+    assert(paint_chip(key,2,NULL,0,NULL)==8 && paint_order==12);
+    assert(paint_bound(1000000)==1000000);
+    assert(!paint_chip(key,2,paint_inputs,1,(void(*)(void*))-1));
     assert(!label_drop(key) && paint_order==12);
     paint_order=0;
     paint_inputs[1]=9;

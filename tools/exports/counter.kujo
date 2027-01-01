@@ -1414,3 +1414,13 @@ export func pigment_replace(state) {return [[state[0],null],0]}
 // @observe_read pigment_roots pigment_payload
 // @abi pigment_payload -1 ->i64 owned_bytes
 export func pigment_payload(state,n) { return [state,n] }
+
+// @abi paint_chip -1 copy_room handle slot-clear:8,12 lease:-1
+export func paint_chip(state,owner,slot,payload) {
+    if payload==null { return [state,8] }
+    if type_of(payload)=="array" {
+        if len(payload[0])>payload[1] { return [state,12] }
+        return [state,0]
+    }
+    return [state,0]
+}
