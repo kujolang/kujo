@@ -191,7 +191,8 @@ macro_rules! export_state {
             }
             _ => "",
         };
-        let heap_input = fields.clone().next() == Some("heap_input");
+        let heap_slot = fields.clone().next() == Some("heap_slot");
+        let heap_input = heap_slot || fields.clone().next() == Some("heap_input");
         if heap_input {
             fields.next();
             assert!(shared && !private && kind=="i32" && matches!(heap,"" | "heap_start"));
@@ -361,6 +362,7 @@ macro_rules! export_state {
         let mut store = String::new();
         let arguments = fields.clone().collect::<Vec<_>>();
         if heap_input {
+            assert!(!heap_slot || copy_room, "heap_slot requires a numbered copy");
             assert!(copy_room || matches!(arguments.as_slice(),
                 ["utf8" | "units16", "out", ..] |
                 ["handle", "boundedspan" | "units16span", ..]),
@@ -772,7 +774,7 @@ macro_rules! export_state {
                         format!("copy{i}")
                     };
                     init += &format!(
-                        "let {binding}=Lease{{loan:None,data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
+                        "let {binding}=Lease{{snapshot:None,loan:None,data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
                     );
                     inputs.push(format!(
                         "if {arg}.is_null() {{Value::Null}} else if n{i}>{max}u64 {{Value::Int(-1)}} else {{unsafe {{{binding}.copy(n{i} as i32,false)?}}}}"
@@ -784,7 +786,7 @@ macro_rules! export_state {
                     let wide = s.starts_with("copy16z:");
                     let guard = if wide { "_copy" } else { "copy" };
                     init += &format!(
-                        "let {guard}{i}=Lease{{loan:None,data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
+                        "let {guard}{i}=Lease{{snapshot:None,loan:None,data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
                     );
                     if wide {
                         inputs.push(format!("unsafe {{ units16({arg}, n{i})? }}"));
@@ -809,7 +811,7 @@ macro_rules! export_state {
                     }
                     lease = Some("Some(lease)");
                     init += &format!(
-                        "let lease=Lease{{loan:None,data:{arg} as usize,release:a{end}.map_or(0, |f| f as usize),copy_tag:None}};"
+                        "let lease=Lease{{snapshot:None,loan:None,data:{arg} as usize,release:a{end}.map_or(0, |f| f as usize),copy_tag:None}};"
                     );
                     inputs.push(format!("Value::Int({arg} as usize as i64)"));
                     "*mut std::ffi::c_void"
@@ -866,7 +868,7 @@ macro_rules! export_state {
                     assert!(slot.is_some() && lease.is_none());
                     let tag = s.split_once(':').unwrap().1.parse::<isize>().unwrap();
                     init += &format!(
-                        "let lease=Lease{{loan:None,data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
+                        "let lease=Lease{{snapshot:None,loan:None,data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
                     );
                     if s.starts_with("lease16z:") {
                         inputs.push(format!("unsafe {{units16({arg}, n{i})?}}"));
@@ -1256,7 +1258,11 @@ macro_rules! export_state {
                         check += &format!(" && n{i}<={max}u64");
                     }
                 }
-                inputs.push(format!("if let Some(heap)=({check}).then(active_heap).flatten() {{unsafe {{heap_input(heap,{arg}.cast(),{length},{mode:?})?}}}} else {{{fallback}}}"));
+                let retain = if heap_slot {
+                    prelude += "let mut lease=lease;";
+                    "Some(&mut lease)"
+                } else { "None" };
+                inputs.push(format!("if let Some(heap)=({check}).then(active_heap).flatten() {{unsafe {{heap_input(heap,{arg}.cast(),{length},{mode:?},{retain})?}}}} else {{{fallback}}}"));
             }
             params.push(format!("{arg}:{native}"));
             if ty.starts_with("lease64:") || ty.starts_with("copy64:") {

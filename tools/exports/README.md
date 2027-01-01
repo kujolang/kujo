@@ -1947,3 +1947,17 @@ oversized 64-bit counts and the normal allocator keep the existing path.
 The ink fixture in `test-heap` checks success, refusal and release for
 UTF-8, bounded bytes and numbered copies. The host does not route VM
 allocations or retained values through the application allocator.
+
+Use `heap_slot` instead of `heap_input` for numbered copy-tagged leases
+when the native snapshot must live with the slot. A successful setter
+transfers that block to the slot. Replacement, clearing and owner retirement
+drop it, and a slot transfer moves it without reallocating. Rejected inputs
+drop the staged snapshot and honor the setter's declared clear statuses.
+A conversion that requests immediate retirement also drops the snapshot.
+The VM still owns a separate converted value. Budget for both copies and
+for the brief overlap of old and new blocks during replacement. This does
+not change borrowed buffers, custom destructors or ordinary heap_input.
+See ink_hold in heap.kujo and run test-heap with the lean library.
+Quiesce setters and retire all retained snapshots before stopping the heap.
+If a successful stop handler leaves a snapshot installed, the wrapper
+returns its declared failure value and does not call the allocator stop hook.

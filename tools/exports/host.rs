@@ -1074,6 +1074,7 @@ fn detach_callback(owner: i64) -> Option<Lease> {
 // Never hold a RefCell borrow while invoking a foreign release callback.
 type Key = (i64, i64);
 struct Lease {
+    snapshot: Option<OwnedBlock>,
     loan: Option<(i64, usize)>,
     data: usize,
     release: usize,
@@ -1295,7 +1296,7 @@ fn replace_lease(key: Key, next: Option<Lease>) {
     let old = LEASES.with(|cell| {
         let mut map = cell.borrow_mut();
         if let Some(item) = next {
-            if item.needs_release() || item.loan.is_some() {
+            if item.needs_release() || item.loan.is_some() || item.snapshot.is_some() {
                 return map.insert(key, item);
             }
         }
@@ -3266,6 +3267,11 @@ fn start_heap()->Option<i32> {
     Some(0)
 }
 fn stop_heap()->Option<()> {
+    // The caller must quiesce setters before shutdown. Never stop a
+    // generation with native snapshots still committed to shared slots.
+    if LEASES.with(|cell| cell.borrow().values().any(|item| item.snapshot.is_some())) {
+        return None;
+    }
     let mut table=HEAP_TABLE.lock().ok()?;
     if table.1 {
         HEAP_ON.store(false,std::sync::atomic::Ordering::Release);
@@ -3305,7 +3311,7 @@ unsafe fn control_heap(action:&str,address:usize)->Option<()> {
 // Snapshot the caller's input in a scoped native block before decoding it
 // into a VM value. The native address never escapes into Kujo. Native
 // refusal is an explicit input so the owner can enforce error precedence.
-unsafe fn heap_input(heap: HeapMethods, p: *const u8, n: i32, mode: &str) -> Option<Value> {
+unsafe fn heap_input(heap: HeapMethods, p: *const u8, n: i32, mode: &str, retain: Option<&mut Lease>) -> Option<Value> {
     let mut terminated = false;
     let len = match mode {
         "utf8" => unsafe { std::ffi::CStr::from_ptr(p.cast()).to_bytes().len() },
@@ -3344,6 +3350,10 @@ unsafe fn heap_input(heap: HeapMethods, p: *const u8, n: i32, mode: &str) -> Opt
         return Some(Value::Str(std::str::from_utf8(payload).ok()?.to_owned().into()));
     }
     let value = Value::bytes(payload.to_vec());
+    if let Some(lease) = retain {
+        // Staged with the lease. The wrapper commits the slot only on success.
+        lease.snapshot = Some(snapshot);
+    }
     if mode == "boundedspan" {
         return Some(Value::Array(vec![value, Value::Int(i64::from(n)), Value::Bool(terminated)].into()));
     }

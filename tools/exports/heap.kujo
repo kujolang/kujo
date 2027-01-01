@@ -46,3 +46,13 @@ export func ink_copy(state,owner,slot,payload) {
     if slot==3 && type_of(payload)=="bytes" && payload[2]==99 { return [state,0] }
     return [state,22]
 }
+
+// @abi ink_hold 21 heap_slot copy_room handle slot-clear:7 lease:-1
+export func ink_hold(state,owner,slot,payload) {
+    return ink_copy(state,owner,slot,payload)
+}
+
+// @abi ink_move 21 handle takeleases
+export func ink_move(state,source,destination) {
+    return [state,0]
+}

@@ -39,6 +39,8 @@ extern void *ink_buffer(int), *ink_grow(void *, int);
 extern void ink_release(void *);
 extern int ink_caption(const char *, void **);
 extern int ink_count(void *, const char *, int, void **);
+extern int ink_move(void *, void *);
+extern int ink_hold(void *, int, const void *, int, void (*)(void *));
 extern int ink_copy(void *, int, const void *, int, void (*)(void *));
 
 static int starts, stops, allocations, releases, resizes, capacity, fail;
@@ -117,6 +119,15 @@ static void check_inputs(Methods *original) {
     assert(ink_copy(owner, 3, "abc", 3, NULL) == 0 && borrowed_releases == 1);
     assert(input_rounds == rounds && allocations == 6 && releases == 3 && !live);
     fail = 0;
+    assert(ink_hold(owner, 3, "abc", 3, temporary) == 0);
+    assert(live && allocations == 7 && releases == 3 && ((char *)live)[2] == 99);
+    assert(ink_hold(owner, 3, borrowed, 3, NULL) == 0 && !live && releases == 4);
+    assert(ink_hold(owner, 3, "abd", 3, temporary) == 22 && !live && releases == 5);
+    assert(ink_hold(owner, 3, "abc", 3, temporary) == 0 && live);
+    assert(ink_end() == 7 && stops == 0 && live);
+    assert(ink_move(owner, &stops) == 0 && live);
+    assert(ink_hold(owner, 3, borrowed, 3, NULL) == 0 && live);
+    assert(ink_move(&stops, &stops) == 0 && !live && releases == 6);
     assert(ink_end() == 0 && starts == 1 && stops == 1);
     assert(setup(1, (void *)original) == 0);
 }
