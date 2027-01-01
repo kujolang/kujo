@@ -168,3 +168,85 @@ fn discovery_predicates() {
         invoke(dir.path(), &["find", "--tiny", "data", "-exec", EXE, "echo", "{}", ";"], b"");
     assert!(!denied.status.success())
 }
+
+#[test]
+fn binary_boundaries_and_multiple_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    std::fs::write(d.join("a"), b"a\n\n").unwrap();
+    std::fs::write(d.join("b"), b"\nb\n").unwrap();
+    for (a, expected) in [
+        (vec!["cat", "-ns", "a", "b"], "     1\ta\n     2\t\n     3\tb\n"),
+        (vec!["head", "-n1", "a", "b"], "==> a <==\na\n\n==> b <==\n\n"),
+        (vec!["tail", "-q", "-n1", "a", "b"], "\nb\n"),
+        (vec!["wc", "-c", "a", "b"], "3 a\n3 b\n6 total\n"),
+        (vec!["wc", "--total=never", "-l", "a", "b"], "2 a\n2 b\n"),
+        (vec!["sort", "-u", "a", "b"], "\na\nb\n"),
+    ] {
+        let out = invoke(d, &a, b"");
+        assert!(out.status.success(), "{a:?} {out:?}");
+        assert_eq!(out.stdout, expected.as_bytes(), "{a:?}");
+    }
+    let source = (0..131073).map(|v| v as u8).collect::<Vec<_>>();
+    let encoded = invoke(d, &["base64", "-w0"], &source);
+    assert!(encoded.status.success());
+    assert!(!encoded.stdout.contains(&10));
+    let decoded = invoke(d, &["base64", "--decode"], &encoded.stdout);
+    assert!(decoded.status.success());
+    assert!(decoded.stdout == source);
+    check(&["head", "-zn-1"], b"abc\0d\0last", b"abc\0d\0");
+    check(&["tail", "-c+3"], b"abcdef", b"cdef");
+    check(&["cut", "-s", "-d:", "-f2-"], b"one\na:b:c\n", b"b:c\n");
+    check(&["tr", "-cd", "[:digit:]"], b"a1b2\n", b"12");
+    check(&["tr", "-t", "abc", "xy"], b"cab", b"cxy");
+    check(&["echo", "-e", "a\\x21\\0101\\c", "more"], b"", b"a!A");
+}
+#[test]
+fn order_and_comparison_modes() {
+    check(&["sort", "-V"], b"v10\nv2\n", b"v2\nv10\n");
+    check(&["sort", "-h"], b"1M\n2K\n", b"2K\n1M\n");
+    check(&["sort", "-M"], b"dec\nJan\n", b"Jan\ndec\n");
+    check(&["sort", "-sn"], b"2 b\n2 a\n1 c", b"1 c\n2 b\n2 a\n");
+    check(&["sort", "-zru"], b"ab\0aa\0aa\0", b"ab\0aa\0");
+    check(&["uniq", "-df1"], b"a x\nb x\nc y", b"a x\n");
+    check(&["uniq", "-us1", "-w1"], b"ax\nbx\ncy", b"cy\n");
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    std::fs::write(d.join("a"), b"b\na\n").unwrap();
+    assert_eq!(invoke(d, &["sort", "-C", "a"], b"").status.code(), Some(1));
+    assert!(invoke(d, &["sort", "-o", "a", "a"], b"").status.success());
+    assert_eq!(std::fs::read(d.join("a")).unwrap(), b"a\nb\n");
+    let out = invoke(d, &["diff", "-D", "NEW", "a", "-"], b"a\nc\n");
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.stdout, b"a\n#ifndef NEW\nb\n#else /* NEW */\nc\n#endif /* NEW */\n");
+    let out = invoke(d, &["diff", "a", "-"], b"a\0b");
+    assert_eq!(out.stdout, b"Binary files a and - differ\n");
+    assert!(invoke(d, &["diff", "-w", "a", "-"], b" a \nb\n").status.success());
+}
+#[test]
+fn usage_errors_and_capability_boundaries() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    std::fs::write(d.join("input"), b"abc").unwrap();
+    for a in [
+        vec!["cat", "--untrusted", "input"],
+        vec!["sort", "--allow-fs-read", "-o", "out", "input"],
+        vec!["cut", "-b0"],
+        vec!["head", "--lines=bad"],
+        vec!["tr", "z-a", "x"],
+        vec!["xargs", "-P129"],
+        vec!["xargs", "-n0"],
+        vec!["xargs", "-s2"],
+    ] {
+        let out = invoke(d, &a, b"abc");
+        assert_eq!(out.status.code(), Some(2), "{a:?} {out:?}");
+        assert!(out.stdout.is_empty());
+        assert!(!out.stderr.is_empty());
+    }
+    assert!(!d.join("out").exists());
+    assert_eq!(invoke(d, &["base64", "-d"], b"Zg").status.code(), Some(1));
+    assert_eq!(invoke(d, &["xargs", "nonexistent-kujo-fixture"], b"abc").status.code(), Some(127));
+    check(&["xargs", "-r"], b"", b"");
+    check(&["xargs", "-d:", "-n1"], b"one:two", b"one\ntwo\n");
+    check(&["xargs", "-P2", "-n1", EXE, "echo"], b"same same", b"same\nsame\n");
+}

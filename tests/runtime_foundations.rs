@@ -200,3 +200,55 @@ fn resource_limits_and_stale_handles() {
         script(code, b"", &[], false);
     }
 }
+
+#[test]
+fn polling_delta_and_copy_failures() {
+    let code = r#"
+create_dir("source")
+write_file("source/item","a")
+let changes := watch_start("source")
+write_file("source/item","longer",true)
+assert_equal(watch_poll(changes),["item"])
+delete_file("source/item")
+assert_equal(watch_poll(changes),["item"])
+watch_cancel(changes)
+"#;
+    script(code, b"", &[], true);
+    script("tree_copy(\".\",\"out\")", b"", &["--allow-fs-write"], false);
+    script("tree_list(\"main.kujo\")", b"", &[], false);
+    script("glob_match(repeat(\"a\",4097),\"x\")", b"", &[], false);
+}
+#[test]
+fn incremental_child_and_dual_drain() {
+    let code = r#"
+write_file("worker.kujo","io_emit(read_stdin(1048576))\neprint(repeat(\"z\",131072))")
+let p := child_start([EXE,"run","worker.kujo"])
+assert_true(child_write(p,repeat("a",65536)))
+assert_true(child_write(p,repeat("b",65536)))
+child_eof(p)
+assert_equal(child_wait(p,20000),0)
+assert_equal(byte_length(child_read(p,"stdout")),131072)
+assert_true(byte_length(child_read(p,"stderr")) >= 131072)
+child_cancel(p)
+"#
+    .replace("EXE", &serde_json::to_string(env!("CARGO_BIN_EXE_kujo")).unwrap());
+    script(&code, b"", &[], true);
+}
+#[test]
+fn buffered_stream_records() {
+    let code = r#"
+let s := stream_input("main.kujo")
+stream_seek(s,1)
+let out := stream_standard("stdout")
+stream_write(out,stream_read(s,3,null))
+stream_close(s)
+stream_close(out)
+let r := stream_standard("stdin")
+io_emit(stream_read(r,8,0))
+io_emit(stream_read(r,8,0))
+io_emit(stream_read(r,8,0))
+assert_true(is_null(stream_read(r,8,0)))
+stream_close(r)
+"#;
+    assert_eq!(script(code, b"\0a\0last", &[], true), b"let\0a\0last");
+}
