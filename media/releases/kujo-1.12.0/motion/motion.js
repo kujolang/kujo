@@ -466,9 +466,9 @@ const lines = [
     ],
     [[0, 'DELIVERED']],
 ];
-function paint(s, x, y, n, w = 1710) {
+function paint(s, x, y, n, w = 1710, color = 'white') {
     c.font = '400 ' + n + 'px Departure';
-    c.fillStyle = 'white';
+    c.fillStyle = color;
     c.textBaseline = 'middle';
     c.fillText(s, x, y, w);
 }
@@ -544,14 +544,12 @@ window.draw = (time, small) => {
         let f = S((u - 1.24) / 0.46);
         c.save();
         c.globalAlpha = f;
-        c.fillStyle = '#090909';
+        c.fillStyle = 'white';
         c.fillRect(0, 0, W, H);
         let w = 312 + 60 * (1 - E((u - 1.24) / 1.15));
-        c.fillStyle = 'white';
-        c.fillRect(476 - w / 2 - 7, 504 - w / 2 - 7, w + 14, w + 14);
         c.drawImage(K, 476 - w / 2, 504 - w / 2, (w * 1527) / 1536, w);
-        paint('KUJO 1.12', 714, 494, 157);
-        paint('kujolang.ai', 721, 635, 53);
+        paint('KUJO v1.12.0', 714, 475, 126, 915, 'black');
+        paint('kujolang.ai', 721, 610, 53, 915, 'black');
         c.restore();
     }
     if (small) {
