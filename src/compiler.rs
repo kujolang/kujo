@@ -1895,16 +1895,10 @@ impl Compiler {
                     return Ok(());
                 }
 
-                // Compile tag values for other tags
                 for value in values {
                     self.compile_expr(value)?;
                 }
-
-                // For now, treat as array with tag name
-                // Deferred post-v1 optimization backlog: specialized enum value layout/handling.
-                let tag_index = self.chunk.add_constant(Constant::String(tag.clone()));
-                self.chunk.emit(OpCode::LoadConst(tag_index));
-                self.chunk.emit(OpCode::MakeArray(values.len() + 1));
+                self.chunk.emit(OpCode::MakeTagged(tag.clone(), values.len()));
 
                 Ok(())
             }

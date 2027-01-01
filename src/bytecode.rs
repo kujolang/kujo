@@ -331,6 +331,9 @@ pub enum OpCode {
     /// End a match case branch
     EndCase,
 
+    /// Pop the given number of positional fields and push a user enum variant.
+    MakeTagged(String, usize),
+
     // === Result/Option Operations ===
     /// Create an Ok(value) Result
     /// Stack: [value] -> [Result::Ok(value)]

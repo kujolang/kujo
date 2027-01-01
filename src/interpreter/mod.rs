@@ -7861,7 +7861,9 @@ impl Interpreter {
                 text.push_str(tag);
                 if !fields.is_empty() {
                     text.push('(');
-                    Self::write_value_list(text, fields.values(), ",")?;
+                    // Positional tag fields must print in constructor order.
+                    let values = (0..fields.len()).filter_map(|i| fields.get(&format!("${i}")));
+                    Self::write_value_list(text, values, ",")?;
                     text.push(')');
                 }
             }

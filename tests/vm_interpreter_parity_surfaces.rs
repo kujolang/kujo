@@ -529,6 +529,29 @@ fn vm_and_interpreter_match_enum_match_binding_surface() {
 }
 
 #[test]
+fn vm_and_interpreter_match_user_enum_payloads() {
+    let script = r#"
+        enum Status { Success, Failure }
+        func status_for(code) {
+            if code == 200 { return Status::Success("ok") }
+            return Status::Failure("not ok")
+        }
+        match status_for(200) {
+            case Status::Success(m): { success := m }
+            case Status::Failure(e): { success := "wrong case" }
+            default: { success := "miss" }
+        }
+        match status_for(500) {
+            case Status::Success(m): { failure := "wrong case" }
+            case Status::Failure(e): { failure := e }
+            default: { failure := "miss" }
+        }
+        variants_ok := success == "ok" && failure == "not ok"
+    "#;
+    assert_interpreter_and_vm_bool(script, "variants_ok");
+}
+
+#[test]
 fn vm_and_interpreter_match_custom_enum_constructor_calls_without_recursion() {
     let script = r#"
         enum Result {

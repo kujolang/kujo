@@ -6587,6 +6587,26 @@ impl VM {
                     // These are markers for debugging/disassembly
                 }
 
+                OpCode::MakeTagged(tag, count) => {
+                    let start = self
+                        .stack
+                        .len()
+                        .checked_sub(count)
+                        .ok_or("Stack underflow in MakeTagged")?;
+                    let fields = self
+                        .stack
+                        .drain(start..)
+                        .enumerate()
+                        .map(|(i, value)| (format!("${i}"), value))
+                        .collect();
+                    if !self.push_checked_value(
+                        Value::Tagged { tag, fields },
+                        "building enum variant",
+                    )? {
+                        continue;
+                    }
+                }
+
                 // Result/Option operations
                 OpCode::MakeOk => {
                     let value = self.stack.pop().ok_or("Stack underflow")?;
@@ -11077,9 +11097,12 @@ impl VM {
             Value::Tagged { tag, fields } => {
                 if case_tag == *tag {
                     if let Some(name) = binding_name {
-                        if let Some(bound) = fields.get("$0") {
+                        // Match the interpreter's positional bindings: name, name_1, ...
+                        for i in 0..fields.len() {
+                            let Some(bound) = fields.get(&format!("${i}")) else { break };
+                            let binding = if i == 0 { name.clone() } else { format!("{name}_{i}") };
                             self.bind_pattern_name(
-                                name.as_str(),
+                                &binding,
                                 bound.clone(),
                                 BytecodeBindingKind::Mutable,
                             );
