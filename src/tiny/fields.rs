@@ -86,6 +86,7 @@ fn cut(o: &Opt, w: &mut dyn Write) -> Result<()> {
     let mut v = Vec::new();
     let sep = o.sep();
     let complement = o.has('!');
+    let last = a.last().map(|r| r.1).unwrap_or(0);
     for p in o.files() {
         let mut r = o.input(&p)?;
         while read_record(&mut *r, sep, &mut v)? {
@@ -94,7 +95,7 @@ fn cut(o: &Opt, w: &mut dyn Write) -> Result<()> {
             }
             if !fields {
                 cut_bytes(w, &v, &a, complement, join)?;
-            } else if !v.contains(&delim) {
+            } else if memchr::memchr(delim, &v).is_none() {
                 if o.has('s') {
                     continue;
                 }
@@ -113,6 +114,9 @@ fn cut(o: &Opt, w: &mut dyn Write) -> Result<()> {
                         }
                         seen = true;
                         w.write_all(part)?
+                    }
+                    if !complement && idx == last {
+                        break;
                     }
                 }
             }
@@ -176,11 +180,15 @@ fn set(mut s: &[u8], target: usize) -> Result<Vec<u8>> {
                     out.push(b)
                 }
             }
+            if out.len() > MAX {
+                return Err(bad("set too large"));
+            }
             s = &s[i + 2..];
             continue;
         }
         if s.len() >= 4 && s[0] == 91 && s[2] == 42 {
-            let end = s.iter().position(|&c| c == 93).ok_or_else(|| bad("bad repetition"))?;
+            let end =
+                3 + s[3..].iter().position(|&c| c == 93).ok_or_else(|| bad("bad repetition"))?;
             let count = if end == 3 {
                 target.saturating_sub(out.len())
             } else {
@@ -220,21 +228,30 @@ fn tr(o: &Opt, w: &mut dyn Write) -> Result<()> {
     }
     let mut first = set(o.args[0].as_bytes(), 0)?;
     if o.has('c') || o.has('C') {
-        first = (0..=255).filter(|c| !first.contains(c)).collect()
+        let mut present = [false; 256];
+        for &c in &first {
+            present[c as usize] = true;
+        }
+        first = (0..=255u8).filter(|&c| !present[c as usize]).collect()
     }
-    let second = if two { set(o.args[1].as_bytes(), first.len())? } else { first.clone() };
-    let mut map: [Option<u8>; 256] = std::array::from_fn(|i| Some(i as u8));
+    let replacement = if two { Some(set(o.args[1].as_bytes(), first.len())?) } else { None };
+    let second = replacement.as_deref().unwrap_or(&first);
+    let mut map: [u8; 256] = std::array::from_fn(|i| i as u8);
+    let mut deleted = [false; 256];
     let mut squeeze = [false; 256];
-    for &c in &second {
-        squeeze[c as usize] = sq
+    if sq {
+        for &c in second {
+            squeeze[c as usize] = true;
+        }
     }
+    let truncate = o.has('t');
     for (i, &c) in first.iter().enumerate() {
         if del {
-            map[c as usize] = None
+            deleted[c as usize] = true;
         } else if let Some(&v) = second.get(i) {
-            map[c as usize] = Some(v)
-        } else if !o.has('t') {
-            map[c as usize] = Some(*second.last().ok_or_else(|| bad("empty set"))?)
+            map[c as usize] = v;
+        } else if !truncate {
+            map[c as usize] = *second.last().ok_or_else(|| bad("empty set"))?;
         }
     }
     let mut prev = None;
@@ -245,9 +262,18 @@ fn tr(o: &Opt, w: &mut dyn Write) -> Result<()> {
         if n == 0 {
             break;
         }
+        if !del && !sq {
+            for c in &mut bytes[..n] {
+                *c = map[*c as usize];
+            }
+            w.write_all(&bytes[..n])?;
+            continue;
+        }
         let mut used = 0;
         for j in 0..n {
-            if let Some(c) = map[bytes[j] as usize] {
+            let idx = bytes[j] as usize;
+            if !deleted[idx] {
+                let c = map[idx];
                 if !squeeze[c as usize] || prev != Some(c) {
                     bytes[used] = c;
                     used += 1;

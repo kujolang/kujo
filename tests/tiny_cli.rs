@@ -457,3 +457,17 @@ fn xargs_keeps_empty_arguments_and_validates_before_dispatch() {
         assert!(result.stdout.is_empty());
     }
 }
+
+#[test]
+fn field_selection_and_translation_modes() {
+    check(&["cut", "-d,", "-f1,2"], b"a,,c,d\nplain\n", b"a,\nplain\n");
+    check(&["cut", "-d,", "-f1,2", "--complement"], b"a,,c,d\nplain\n", b"c,d\nplain\n");
+    check(&["tr", "a-z", "A-Z"], b"a\0z\xff", b"A\0Z\xff");
+    check(&["tr", "-cd", "[a*4096]b"], b"a1b2a", b"aba");
+    check(&["tr", "abc", "[]*3]"], b"aba", b"]]]");
+    check(&["tr", "-ds", "0-9", "x"], &b"x1x2".repeat(20000), b"x");
+    let dir = tempfile::tempdir().unwrap();
+    let out = invoke(dir.path(), &["tr", "-d", "[a*8M][:digit:]"], b"");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("set too large"));
+}

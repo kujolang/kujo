@@ -134,3 +134,6 @@ duplicate hexdump rows. Output files are recreated and compared on each run.
 Sort keeps the same -S run budget and uses 64 KiB buffers for temporary
 file writes and merge reads. Line windows keep the original 32-byte
 per-record budget charge even when sharing storage.
+
+For tr, each expanded set is limited to 8 MiB, including class expansions.
+A literal closing bracket can be repeated with a set such as `[]*3]`.

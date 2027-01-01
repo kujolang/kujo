@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Apply the tr set limit to character classes and accept repetitions of a literal closing bracket.
+
 - Report child stdin and terminal restoration failures and keep filesystem watches anchored across working directory changes.
 
 - Reject unrelated utility flags, preserve exact decimal sort keys and full-size spill records, and correct Base64 padding and zero-length tail follow behavior.
