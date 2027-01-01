@@ -112,3 +112,18 @@ let p := pipe_bytes([
 assert_true(p["success"])
 io_emit(p["stdout"])
 ```
+
+### Checking throughput
+
+Run `node benchmarks/utility-comparison/throughput.mjs target/release/kujo`
+after a release build. This optional developer benchmark uses Node built-ins
+to generate temporary inputs and check stdout, stderr and exit status on
+every invocation. It prints one JSON record per workload with five timed
+runs after warmup. Compare the same build profile and host across revisions.
+Timing includes process startup and output capture. No benchmark dependency
+is required to run Kujo.
+
+Byte and line counting can skip text decoding. Formatted cat writes unchanged
+spans together. Cut and uniq reuse bounded record buffers. Diff stores one
+row of scores and one traceback bit per matrix cell. Its comparison limit
+still applies even when the packed representation would fit in memory.
