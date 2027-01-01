@@ -1,0 +1,37 @@
+00:00:00   Kujo 1.12 is here. Let's follow a single order report, from five numbers to a tested release.
+
+00:00:07   Two of these amounts are refunds. One array comprehension keeps just the payments. If another payment arrives, append it to the mutable array.
+
+00:00:16   Now take the first three payments. Group them by store, and New York gets seventeen. Or ask for the two largest orders.
+
+00:00:23   A dictionary comprehension gives every order a key. The same release adds graph traversal, shortest paths, text chunks, and exact integer dot products.
+
+00:00:34   Forgot a function's arguments? Open the language reference offline. Check which permissions a file reader needs, then run strict checks before you ship.
+
+00:00:44   Under the hood, Kujo removed executable unsafe Rust from its inventoried source. Continuous integration checks that count on every release.
+
+00:00:53   The virtual machine now runs checked Rust execution plans. If an operation doesn't qualify, ordinary bytecode takes over. The old JIT flags still work, but no longer generate native code.
+
+00:01:06   What does that work buy you? In one sorting benchmark, peak memory fell from five hundred and thirty-eight mebibytes to nineteen, on the same Mac.
+
+00:01:15   Counting the items in a JSON array can skip building each item in memory. In that benchmark, the count ran over nine times faster.
+
+00:01:24   For an AI summary, opt into live streaming. Your callback receives text as it arrives, and can stop the stream early. Buffered delivery remains the default.
+
+00:01:34   Suppose three requests finish out of order. Even with a mix of cached and pending results, awaiting them together now preserves your original order.
+
+00:01:44   When you save the report, writes to the same path stay in order. Copying a file onto itself through a link now stops before it can erase the original.
+
+00:01:53   Database pools recover abandoned connections. SQLite rolls back unfinished transactions, and MySQL resets the session before the next borrower gets it.
+
+00:02:03   The standard runtime still uses the virtual machine. For repeat jobs, try precompiled bytecode. A separate preview compiles a subset of Kujo to standalone Linux executables.
+
+00:02:15   Upgrading an existing project? Check your fixtures. Correct output alone no longer passes a test. If a script should exit with code four, put a four in its matching .exit file.
+
+00:02:28   Typed built-ins are optional. Turn them on for exact integer minimums and maximums, and Boolean membership checks. Review code that expects a zero or one.
+
+00:02:38   Check these new input limits before upgrading your automation. If you build Kujo from source on Windows, update your Rust toolchain, too.
+
+00:02:47   We verified clean installs and upgrades from 1.11 on all five targets. Every native package on npm matched its GitHub binary, byte for byte.
+
+00:02:57   Run Kujo upgrade for a standalone install, or update the runtime with npm. Get Kujo 1.12 today.

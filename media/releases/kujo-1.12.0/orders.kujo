@@ -1,0 +1,13 @@
+let amounts := [-2, 8, -3, 5, 9]
+mut paid := [x for x in amounts if x > 0]
+print_json(paid)
+paid.append(7)
+print_json(paid)
+let orders := [
+    {"id": "A", "shop": "NY", "total": 8},
+    {"id": "B", "shop": "LA", "total": 5},
+    {"id": "C", "shop": "NY", "total": 9}
+]
+let by_id := {r["id"]: r for r in orders}
+print_json(sum_by(orders, "shop", "total"))
+print_json(top_k(orders, "total", 2))

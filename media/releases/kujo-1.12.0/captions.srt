@@ -1,0 +1,277 @@
+1
+00:00:00,580 --> 00:00:02,541
+Kujo 1.12 is here.
+
+2
+00:00:02,542 --> 00:00:05,478
+Let's follow a single order
+report, from five numbers to
+
+3
+00:00:05,479 --> 00:00:06,864
+a tested release.
+
+4
+00:00:07,568 --> 00:00:09,576
+Two of these amounts are refunds.
+
+5
+00:00:09,577 --> 00:00:12,443
+One array comprehension
+keeps just the payments.
+
+6
+00:00:12,444 --> 00:00:15,663
+If another payment arrives,
+append it to the mutable array.
+
+7
+00:00:16,402 --> 00:00:18,026
+Now take the first three payments.
+
+8
+00:00:18,027 --> 00:00:20,859
+Group them by store, and
+New York gets seventeen.
+
+9
+00:00:20,860 --> 00:00:22,964
+Or ask for the two largest orders.
+
+10
+00:00:23,693 --> 00:00:26,838
+A dictionary comprehension
+gives every order a key.
+
+11
+00:00:26,839 --> 00:00:30,797
+The same release adds graph
+traversal, shortest paths, text
+
+12
+00:00:30,798 --> 00:00:33,970
+chunks, and exact integer dot products.
+
+13
+00:00:34,693 --> 00:00:36,782
+Forgot a function's arguments?
+
+14
+00:00:36,783 --> 00:00:39,208
+Open the language reference offline.
+
+15
+00:00:39,209 --> 00:00:42,738
+Check which permissions a file
+reader needs, then run strict checks
+
+16
+00:00:42,739 --> 00:00:43,902
+before you ship.
+
+17
+00:00:44,610 --> 00:00:48,266
+Under the hood, Kujo removed
+executable unsafe Rust from its
+
+18
+00:00:48,267 --> 00:00:51,807
+inventoried source. Continuous
+integration checks that count
+
+19
+00:00:51,808 --> 00:00:53,169
+on every release.
+
+20
+00:00:53,902 --> 00:00:57,767
+The virtual machine now runs
+checked Rust execution plans.
+
+21
+00:00:57,768 --> 00:01:01,831
+If an operation doesn't qualify,
+ordinary bytecode takes over.
+
+22
+00:01:01,832 --> 00:01:05,898
+The old JIT flags still work, but
+no longer generate native code.
+
+23
+00:01:06,610 --> 00:01:08,095
+What does that work buy you?
+
+24
+00:01:08,096 --> 00:01:12,042
+In one sorting benchmark, peak
+memory fell from five hundred and
+
+25
+00:01:12,043 --> 00:01:15,587
+thirty-eight mebibytes to
+nineteen, on the same Mac.
+
+26
+00:01:16,318 --> 00:01:19,498
+Counting the items in a JSON array
+can skip building each item in
+
+27
+00:01:19,499 --> 00:01:22,598
+memory. In that benchmark,
+the count ran over
+
+28
+00:01:22,599 --> 00:01:24,134
+nine times faster.
+
+29
+00:01:25,235 --> 00:01:28,055
+For an AI summary, opt
+into live streaming.
+
+30
+00:01:28,056 --> 00:01:31,016
+Your callback receives text as it
+arrives, and can stop the stream
+
+31
+00:01:31,017 --> 00:01:34,259
+early. Buffered delivery
+remains the default.
+
+32
+00:01:34,985 --> 00:01:37,898
+Suppose three requests
+finish out of order.
+
+33
+00:01:37,899 --> 00:01:41,880
+Even with a mix of cached and pending
+results, awaiting them together
+
+34
+00:01:41,881 --> 00:01:44,241
+now preserves your original order.
+
+35
+00:01:44,943 --> 00:01:48,413
+When you save the report, writes
+to the same path stay in order.
+
+36
+00:01:48,414 --> 00:01:51,734
+Copying a file onto itself through
+a link now stops before it can
+
+37
+00:01:51,735 --> 00:01:53,038
+erase the original.
+
+38
+00:01:53,777 --> 00:01:56,504
+Database pools recover
+abandoned connections.
+
+39
+00:01:56,505 --> 00:02:00,742
+SQLite rolls back unfinished
+transactions, and MySQL
+
+40
+00:02:00,743 --> 00:02:03,544
+resets the session before
+the next borrower gets it.
+
+41
+00:02:04,277 --> 00:02:07,248
+The standard runtime still
+uses the virtual machine.
+
+42
+00:02:07,249 --> 00:02:10,290
+For repeat jobs, try
+precompiled bytecode.
+
+43
+00:02:10,291 --> 00:02:13,227
+A separate preview compiles
+a subset of Kujo to
+
+44
+00:02:13,228 --> 00:02:15,437
+standalone Linux executables.
+
+45
+00:02:16,152 --> 00:02:18,113
+Upgrading an existing project?
+
+46
+00:02:18,114 --> 00:02:22,432
+Check your fixtures. Correct output
+alone no longer passes a test.
+
+47
+00:02:22,433 --> 00:02:25,683
+If a script should exit with
+code four, put a four in its
+
+48
+00:02:25,684 --> 00:02:27,683
+matching .exit file.
+
+49
+00:02:28,402 --> 00:02:30,351
+Typed built-ins are optional.
+
+50
+00:02:30,352 --> 00:02:34,310
+Turn them on for exact integer
+minimums and maximums, and Boolean
+
+51
+00:02:34,311 --> 00:02:38,494
+membership checks. Review code
+that expects a zero or one.
+
+52
+00:02:39,235 --> 00:02:42,636
+Check these new input limits
+before upgrading your automation.
+
+53
+00:02:42,637 --> 00:02:45,411
+If you build Kujo from
+source on Windows, update
+
+54
+00:02:45,412 --> 00:02:47,098
+your Rust toolchain, too.
+
+55
+00:02:47,818 --> 00:02:50,998
+We verified clean installs
+and upgrades from 1.11 on all
+
+56
+00:02:50,999 --> 00:02:55,213
+five targets. Every native
+package on npm matched its GitHub
+
+57
+00:02:55,214 --> 00:02:56,981
+binary, byte for byte.
+
+58
+00:02:57,693 --> 00:03:01,488
+Run Kujo upgrade for a standalone
+install, or update the runtime
+
+59
+00:03:01,489 --> 00:03:02,800
+with npm.
+
+60
+00:03:02,801 --> 00:03:05,323
+Get Kujo 1.12 today.

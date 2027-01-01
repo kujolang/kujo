@@ -1,0 +1,14 @@
+{
+  "name": "kujo-release-film",
+  "version": "1.12.0",
+  "private": true,
+  "scripts": {
+    "prepareFilm": "node prepare.mjs",
+    "render": "bash render.sh",
+    "audio": "bash audio.sh"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "wawoff2": "^2.0.1"
+  }
+}

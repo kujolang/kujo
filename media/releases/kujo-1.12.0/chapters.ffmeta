@@ -1,0 +1,96 @@
+;FFMETADATA1
+[CHAPTER]
+TIMEBASE=1/24
+START=0
+END=173
+title=Kujo 1.12.0
+[CHAPTER]
+TIMEBASE=1/24
+START=173
+END=385
+title=Filter payments
+[CHAPTER]
+TIMEBASE=1/24
+START=385
+END=560
+title=Aggregate orders
+[CHAPTER]
+TIMEBASE=1/24
+START=560
+END=824
+title=New builtins
+[CHAPTER]
+TIMEBASE=1/24
+START=824
+END=1062
+title=Offline tools
+[CHAPTER]
+TIMEBASE=1/24
+START=1062
+END=1285
+title=Rust source inventory
+[CHAPTER]
+TIMEBASE=1/24
+START=1285
+END=1590
+title=Checked VM plans
+[CHAPTER]
+TIMEBASE=1/24
+START=1590
+END=1823
+title=Sorting memory
+[CHAPTER]
+TIMEBASE=1/24
+START=1823
+END=2037
+title=JSON array length
+[CHAPTER]
+TIMEBASE=1/24
+START=2037
+END=2271
+title=Live AI replies
+[CHAPTER]
+TIMEBASE=1/24
+START=2271
+END=2510
+title=Promise ordering
+[CHAPTER]
+TIMEBASE=1/24
+START=2510
+END=2722
+title=File safety
+[CHAPTER]
+TIMEBASE=1/24
+START=2722
+END=2974
+title=Database pools
+[CHAPTER]
+TIMEBASE=1/24
+START=2974
+END=3259
+title=Deployment options
+[CHAPTER]
+TIMEBASE=1/24
+START=3259
+END=3553
+title=Fixture exit codes
+[CHAPTER]
+TIMEBASE=1/24
+START=3553
+END=3813
+title=Typed builtins
+[CHAPTER]
+TIMEBASE=1/24
+START=3813
+END=4019
+title=Input limits
+[CHAPTER]
+TIMEBASE=1/24
+START=4019
+END=4256
+title=Five platforms
+[CHAPTER]
+TIMEBASE=1/24
+START=4256
+END=4502
+title=Install and upgrade

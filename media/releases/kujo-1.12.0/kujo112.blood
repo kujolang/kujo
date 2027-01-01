@@ -1,0 +1,114 @@
+namespace bloodshot.kujo112
+
+priv const BG: ui.Color = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+priv const PAPER: ui.Color = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+priv const INK: ui.Color = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+priv const GRAPHITE: ui.Color = ui.Color.srgb(78u8, 78u8, 78u8, 1.0)
+priv const DIM: ui.Color = ui.Color.srgb(201u8, 201u8, 201u8, 1.0)
+
+priv fn panel(mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
+    let _ = bloodshot.draw_panel_spec(mut v, key, ui.Rect.new(x, y, w, h), bloodshot.PanelSpec { fill: ink })
+}
+
+@derive(Copy)
+pub struct Trace { pub left: f32 }
+
+impl bloodshot.Painter for Trace {
+    fn draw(r: Trace, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let root = v.style(ui.Style { bg: .Some(BG) })
+        v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            // Four six-second motion plates. The crop is 400 by 360 points.
+            let x = r.left
+            if t < bloodshot.ms(6000) {
+                for i in 0..5 {
+                    let n = i.to_f32()
+                    let p = bloodshot.ramp(t, bloodshot.ms(500), bloodshot.ms(1600))
+                    let f = bloodshot.ramp(t, bloodshot.ms(2450), bloodshot.ms(1000))
+                    let g = bloodshot.ramp(t, bloodshot.ms(3750), bloodshot.ms(1150))
+                    let keep = i == 1 || i == 3 || i == 4
+                    let index = if i == 1 { 0.0 } else if i == 3 { 1.0 } else { 2.0 }
+                    let dx = if keep { g * (62.0 + 90.0 * index - n * 72.0) } else { 0.0 }
+                    let dy = if keep { g * 68.0 } else { f * 108.0 }
+                    let color = if keep { INK } else { bloodshot.mix_color(GRAPHITE,BG,f) }
+                    let xx = x + 28.0 + n * 72.0 + dx
+                    let yy = 150.0 + p * 69.0 + dy
+                    panel(mut v, "cell$i", xx, yy, 54.0, 54.0, color)
+                    panel(mut v, "signal$i", xx+12.0, yy+23.0, 30.0, 8.0, BG)
+                    if keep { panel(mut v, "plus$i", xx+23.0, yy+12.0, 8.0, 30.0, BG) }
+                }
+                panel(mut v, "sieve",x+14.0, 290.0, 372.0, 2.0, bloodshot.mix_color(INK,BG,bloodshot.ramp(t,bloodshot.ms(3300),bloodshot.ms(350))))
+            } else if t < bloodshot.ms(12000) {
+                for j in 0..3 {
+                    let y = 156.0 + j.to_f32() * 99.0
+                    panel(mut v,"track$j", x+21.0, y+18.0, 358.0, 2.0, DIM)
+                    for i in 0..9 {
+                        let n = i.to_f32()
+                        let threshold = 0.035 * n + j.to_f32()*0.21
+                        let act = bloodshot.ramp(t,bloodshot.ms(6400),bloodshot.ms(4400))
+                        let u = if act < threshold { 0.0 } else if act > threshold+0.22 { 1.0 } else { (act-threshold)/0.22 }
+                        let ink = bloodshot.mix_color(DIM, INK, u)
+                        let xx = x+26.0+40.0*n
+                        panel(mut v,"op$j-$i",xx,y+14.0-14.0*u,26.0,10.0+28.0*u,ink)
+                        if j == 1 && i == 4 { panel(mut v,"fallback",xx+4.0,y+5.0,18.0,28.0,BG) }
+                    }
+                }
+            } else if t < bloodshot.ms(18000) {
+                for i in 0..3 {
+                    let n = i.to_f32()
+                    let y = 147.0 + n * 97.0
+                    let start = if i == 0 { bloodshot.ms(12800) } else if i == 1 { bloodshot.ms(12200) } else { bloodshot.ms(12500) }
+                    let dur = if i == 0 { bloodshot.ms(3100) } else if i == 1 { bloodshot.ms(800) } else { bloodshot.ms(1600) }
+                    let a = bloodshot.ramp(t, start, dur)
+                    let b = bloodshot.ramp(t,bloodshot.ms(16100),bloodshot.ms(1050))
+                    let xx = x + 22.0 + 294.0*a + b*(n*90.0 - 237.0)
+                    let yy = y + (237.0-y)*b
+                    panel(mut v,"line$i",x+24.0,y+30.0,344.0,2.0,bloodshot.mix_color(DIM,BG,b))
+                    panel(mut v,"job$i",xx,yy,60.0,60.0,INK)
+                    for k in 0..3 {
+                        if k <= i { panel(mut v,"pin$i-$k",xx+10.0+15.0*k.to_f32(),yy+24.0,10.0,12.0,BG) }
+                    }
+                }
+            } else {
+                for i in 0..5 {
+                    let n = i.to_f32()
+                    let y = 129.0 + n*62.0
+                    let a = bloodshot.ramp(t,bloodshot.ms(18200),bloodshot.ms(4800))
+                    let u = if a < n*0.15 { 0.0 } else if a > n*0.15+0.34 { 1.0 } else { (a-n*0.15)/0.34 }
+                    panel(mut v,"lane$i",x+15.0,y,370.0,36.0,DIM)
+                    panel(mut v,"verified$i",x+15.0,y,1.0+369.0*u*(2.0-u),36.0,INK)
+                    for j in 0..12 {
+                        panel(mut v,"tick$i-$j",x+23.0+30.0*j.to_f32(),y+9.0,2.0,18.0,BG)
+                    }
+                }
+            }
+        }
+    }
+}
+priv fn index_scene() -> bloodshot.Scene<Trace> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Filter")
+    let end = bloodshot.ms(24000)
+    seq.seek(end)
+    let track = audio.sfx.Track.new(end, 48000u32)
+    track.add_harmonic_tick(2.45, 494.0, -0.25, -17.0)
+    track.add_harmonic_tick(6.4, 392.0, 0.25, -17.0)
+    track.add_harmonic_tick(16.1, 587.0, -0.25, -17.0)
+    track.add_harmonic_tick(22.8, 740.0, 0.22, -15.0)
+    let path = "target/kujo112.wav"
+    bloodshot.write_wav_i16(path, track.master_clean(-21.5, -2.5))?
+    bloodshot.Scene<Trace> {
+        title: "Kujo 1.12.0", duration_ns: end, tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec { fps: bloodshot.Fps(24u32), ..bloodshot.CanvasSpec.hd1080p60() }
+        cuts: [bloodshot.ms(6000), bloodshot.ms(12000), bloodshot.ms(18000)]
+        rig: Trace { left: 280.0 }
+        audio: [bloodshot.AudioClip.single(path)]
+    }
+}
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(index_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln(e.detail); 1u8 }
+        }
+    }
+}
