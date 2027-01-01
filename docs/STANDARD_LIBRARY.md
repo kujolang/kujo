@@ -1126,3 +1126,18 @@ At most 64 resources can be live. Closed IDs are never recycled in an interprete
   redirected stdout. Key requires terminal stdin, temporarily enters raw mode
   and returns [key name, modifier bits] or null after 0–60000 ms. A concurrent
   reader fails. Raw-mode restoration failures surface as errors. Use is_tty on each stream before displaying interactive content.
+
+### Filesystem workload measurements
+
+Each interpreter can reuse its most recently compiled glob for consecutive
+calls with the same pattern. Every path is matched independently. Tree
+listing needs entry types only. Watches still take a fresh snapshot at
+each poll and compare paths in native component order. An unchanged tree
+therefore still incurs directory and metadata reads.
+
+To compare two builds, run
+`node benchmarks/runtime-fs/measure.mjs path/to/old/kujo path/to/new/kujo`.
+The optional Node harness creates a temporary 4,128-entry tree, runs Kujo
+scripts in the VM and validates the results. It alternates executable order
+and prints one JSON record per build and workload. The executable index is
+zero-based. Timings include startup. Use the same build profile for both.
