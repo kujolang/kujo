@@ -311,3 +311,27 @@ fn xargs_counts_final_item_and_expanded_argv() {
     check(&args, b"x\n", b"xx\n");
     assert_eq!(invoke(dir.path(), &args, b"xx\n").status.code(), Some(2));
 }
+
+#[test]
+fn count_bytes_and_words_across_chunk_boundaries() {
+    let mut input = vec![b'x'; 65535];
+    input.extend_from_slice("é\u{2003}a\u{b}b\n".as_bytes());
+    input.extend_from_slice(b"\xffc");
+    check(&["wc", "-lc"], &input, b"      1   65546\n");
+    check(&["wc", "-lwmc"], &input, b"      1       4   65542   65546\n");
+    check(&["wc", "-w"], b"a\x0bb\tc\rd\x0ce", b"5\n");
+}
+
+#[test]
+fn cat_tracks_partial_lines_across_files_and_buffers() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("first"), vec![b'a'; 65536]).unwrap();
+    let mut expected = b"     1\t".to_vec();
+    expected.extend(vec![b'a'; 65536]);
+    expected.extend_from_slice(b"b^I^@M-^?$$\n$\n     2\tc");
+    let o = invoke(d.path(), &["cat", "-bsA", "first", "-"], b"b\t\0\xff$\n\n\nc");
+    assert!(o.status.success());
+    assert!(o.stdout == expected);
+    check(&["cat", "-v"], b"\t\r\n", b"\t^M\n");
+    check(&["cat", "-T"], b"\t\0\xff", b"^I\0\xff");
+}

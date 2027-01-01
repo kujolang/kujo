@@ -1,10 +1,16 @@
 use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
 fn cat(o: &Opt, w: &mut dyn Write) -> Result<()> {
-    let (mut line, mut start, mut blank) = (0, true, false);
+    let (mut line, mut start, mut blank) = (0u64, true, false);
+    let number_nonblank = o.has('b');
+    let number = o.has('n');
+    let squeeze = o.has('s');
+    let ends = o.flags.contains(['A', 'e', 'E']);
+    let tabs = o.flags.contains(['A', 't', 'T']);
+    let visible = o.flags.contains(['A', 'e', 't', 'v']);
     for path in o.files() {
         let mut r = o.input(&path)?;
-        if o.flags.is_empty() {
+        if !number_nonblank && !number && !squeeze && !ends && !tabs && !visible {
             io::copy(&mut r, w)?;
             continue;
         }
@@ -14,34 +20,46 @@ fn cat(o: &Opt, w: &mut dyn Write) -> Result<()> {
             if n == 0 {
                 break;
             }
-            for &c in &b[..n] {
-                if start && blank && c == 10 && o.has('s') {
+            let mut rest = &b[..n];
+            while !rest.is_empty() {
+                let len = memchr::memchr(b'\n', rest).unwrap_or(rest.len());
+                let (text, tail) = rest.split_at(len);
+                let terminated = !tail.is_empty();
+                rest = tail.get(1..).unwrap_or_default();
+                let empty = start && text.is_empty();
+                if squeeze && blank && empty {
                     continue;
                 }
-                if start && if o.has('b') { c != 10 } else { o.has('n') } {
+                if start && if number_nonblank { !empty } else { number } {
                     line += 1;
-                    write!(w, "{line:6}\t")?
+                    write!(w, "{line:6}\t")?;
                 }
-                blank = start && c == 10;
-                start = c == 10;
-                if c == 10 {
-                    if o.flags.contains(['A', 'e', 'E']) {
-                        w.write_all(b"$")?
-                    }
-                    w.write_all(b"\n")?
-                } else if c == 9 {
-                    w.write_all(if o.flags.contains(['A', 't', 'T']) { b"^I" } else { b"\t" })?
-                } else if o.flags.contains(['A', 'e', 't', 'v']) {
-                    if c >= 128 {
-                        w.write_all(b"M-")?
-                    }
-                    match c & 127 {
-                        127 => w.write_all(b"^?")?,
-                        b @ 0..=31 => w.write_all(&[94, b + 64])?,
-                        b => w.write_all(&[b])?,
-                    }
+                blank = empty;
+                start = terminated;
+                if !visible && !tabs {
+                    w.write_all(text)?;
                 } else {
-                    w.write_all(&[c])?
+                    let mut from = 0;
+                    for (idx, &c) in text.iter().enumerate() {
+                        if c == b'\t' && !tabs || c != b'\t' && (!visible || (32..127).contains(&c))
+                        {
+                            continue;
+                        }
+                        w.write_all(&text[from..idx])?;
+                        from = idx + 1;
+                        if c >= 128 {
+                            w.write_all(b"M-")?;
+                        }
+                        match c & 127 {
+                            127 => w.write_all(b"^?")?,
+                            b @ 0..=31 => w.write_all(&[94, b + 64])?,
+                            b => w.write_all(&[b])?,
+                        }
+                    }
+                    w.write_all(&text[from..])?;
+                }
+                if terminated {
+                    w.write_all(if ends { b"$\n" } else { b"\n" })?;
                 }
             }
         }
@@ -49,6 +67,11 @@ fn cat(o: &Opt, w: &mut dyn Write) -> Result<()> {
     Ok(())
 }
 fn wc(o: &Opt, w: &mut dyn Write) -> Result<()> {
+    let flags = if o.flags.is_empty() { "lwc" } else { &o.flags };
+    let lines = flags.contains('l');
+    let words = flags.contains('w');
+    let columns = flags.contains('L');
+    let byte_only = !words && !columns && !flags.contains('m');
     let mut rows = vec![];
     let mut total = [0u64; 5];
     let mut width = 1;
@@ -65,7 +88,25 @@ fn wc(o: &Opt, w: &mut dyn Write) -> Result<()> {
                 break;
             }
             t[3] += n as u64;
-            pending.extend_from_slice(&buf[..n]);
+            let chunk = &buf[..n];
+            if byte_only || !columns && pending.is_empty() && chunk.is_ascii() {
+                if lines {
+                    t[0] += memchr::memchr_iter(b'\n', chunk).count() as u64;
+                }
+                if !byte_only {
+                    t[2] += n as u64;
+                    if words {
+                        for &c in chunk {
+                            // Unicode whitespace includes ASCII vertical tab.
+                            let next = !matches!(c, 9..=13 | 32);
+                            t[1] += u64::from(!word && next);
+                            word = next;
+                        }
+                    }
+                }
+                continue;
+            }
+            pending.extend_from_slice(chunk);
             let mut offset = 0;
             while offset < pending.len() {
                 let s = &pending[offset..];
@@ -105,7 +146,6 @@ fn wc(o: &Opt, w: &mut dyn Write) -> Result<()> {
         total[4] = total[4].max(t[4]);
         rows.push((p, t))
     }
-    let flags = if o.flags.is_empty() { "lwc" } else { &o.flags };
     let mode = o.total.as_deref().unwrap_or("auto");
     if mode == "only" {
         rows.clear()
