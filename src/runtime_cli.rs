@@ -26,6 +26,7 @@ const VM_EXECUTION_STACK_SIZE: usize = 64 * 1024 * 1024;
 #[command(
     name = "kujo",
     about = "Kujo: A modern programming language",
+    after_help = "Built-in utilities (experimental)\n  cat wc head tail base64 hexdump cut tr sort uniq diff echo yes xargs\n  Use kujo <utility> --help for options.",
     version = env!("CARGO_PKG_VERSION"),
     long_about = None,
     allow_external_subcommands = true

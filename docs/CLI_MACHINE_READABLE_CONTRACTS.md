@@ -653,3 +653,14 @@ Either form accepts `--json` to print one object with integer `version` 1,
 `examples` (an array of source lines, empty without agent mode).
 This command requires no files or network. The full inventory remains
 in [the standard library](STANDARD_LIBRARY.md).
+
+## Experimental built-in utility commands
+
+The [runtime utility matrix](utilities/RUNTIME_TOOLS.md) describes byte-stream
+output. These filters write data to stdout and diagnostics to stderr. Success
+and a downstream reader closing a pipe return 0. Usage or configured limits
+return 2 and ordinary I/O errors return 1. Diff returns 1 for differences and
+2 for trouble. Sort checking returns 1 for disorder and 2 for trouble. Xargs
+returns 123 for ordinary child failures, 124 for exit 255, 125 for a signal,
+126 for launch failure or 127 for a missing program. No JSON envelope is
+added. Existing search, discovery and event contracts remain independent.

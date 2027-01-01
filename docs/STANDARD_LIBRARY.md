@@ -341,6 +341,31 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `io_write_at` | `io_write_at(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-write` | `result := io_write_at(...)` |
 | `io_seek_read` | `io_seek_read(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_seek_read(...)` |
 | `io_entry` | `io_entry(path, follow, children)` | handler-defined | dict | Path, metadata or directory budget error. | `filesystem-read` | `io_entry(".", false, true)` |
+| `stream_input` | `stream_input(path)` | exact 1 | int | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-read` | `stream_input("input")` |
+| `stream_output` | `stream_output(path,append)` | exact 2 | int | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-write` | `stream_output("out",false)` |
+| `stream_standard` | `stream_standard(name)` | exact 1 | int | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_standard("stdin")` |
+| `stream_read` | `stream_read(id,limit,delimiter)` | exact 3 | bytes/null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_read(h,4096,10)` |
+| `stream_write` | `stream_write(id,data)` | exact 2 | null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_write(h,"ok")` |
+| `stream_seek` | `stream_seek(id,offset)` | exact 2 | null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_seek(h,0)` |
+| `stream_flush` | `stream_flush(id)` | exact 1 | null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_flush(h)` |
+| `stream_close` | `stream_close(id)` | exact 1 | null | Invalid arguments, limits or host error. See runtime foundations. | `none` | `stream_close(h)` |
+| `path_normalize` | `path_normalize(path)` | exact 1 | string | Invalid arguments, limits or host error. See runtime foundations. | `none` | `path_normalize("a/../b")` |
+| `path_relative` | `path_relative(path,base)` | exact 2 | string | Invalid arguments, limits or host error. See runtime foundations. | `none` | `path_relative("a/b","a")` |
+| `glob_match` | `glob_match(pattern,path)` | exact 2 | bool | Invalid arguments, limits or host error. See runtime foundations. | `none` | `glob_match("*.txt","x.txt")` |
+| `tree_list` | `tree_list(root)` | exact 1 | array | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-read` | `tree_list(".")` |
+| `tree_copy` | `tree_copy(source,dest)` | exact 2 | int | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-read`, `filesystem-write` | `tree_copy("a","b")` |
+| `watch_start` | `watch_start(root)` | exact 1 | int | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-read` | `watch_start(".")` |
+| `watch_poll` | `watch_poll(id)` | exact 1 | array | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-read` | `watch_poll(w)` |
+| `watch_cancel` | `watch_cancel(id)` | exact 1 | null | Invalid arguments, limits or host error. See runtime foundations. | `filesystem-read` | `watch_cancel(w)` |
+| `child_start` | `child_start(argv)` | exact 1 | int | Invalid arguments, limits or host error. See runtime foundations. | `process-exec` | `child_start(["kujo","--version"])` |
+| `child_write` | `child_write(id,data)` | exact 2 | bool | Invalid arguments, limits or host error. See runtime foundations. | `process-exec` | `child_write(h,"ok")` |
+| `child_eof` | `child_eof(id)` | exact 1 | null | Invalid arguments, limits or host error. See runtime foundations. | `process-exec` | `child_eof(h)` |
+| `child_read` | `child_read(id,pipe)` | exact 2 | bytes/null | Invalid arguments, limits or host error. See runtime foundations. | `process-exec` | `child_read(h,"stdout")` |
+| `child_wait` | `child_wait(id,timeout_ms)` | exact 2 | int/null | Invalid arguments, limits or host error. See runtime foundations. | `process-exec` | `child_wait(h,1000)` |
+| `child_cancel` | `child_cancel(id)` | exact 1 | null | Invalid arguments, limits or host error. See runtime foundations. | `process-exec` | `child_cancel(h)` |
+| `terminal_is_tty` | `terminal_is_tty(name)` | exact 1 | bool | Invalid arguments, limits or host error. See runtime foundations. | `env-read` | `terminal_is_tty("stdin")` |
+| `terminal_size` | `terminal_size()` | exact 0 | array/null | Invalid arguments, limits or host error. See runtime foundations. | `env-read` | `terminal_size()` |
+| `terminal_key` | `terminal_key(timeout_ms)` | exact 1 | array/null | Invalid arguments, limits or host error. See runtime foundations. | `env-read`, `clock` | `terminal_key(1000)` |
 | `io_emit` | `io_emit(data)` | handler-defined | null | Invalid string or bytes, write failure or over 8 MiB. | `none` | `io_emit("ok")` |
 | `io_record_fold` | `io_record_fold(path, separator, initial, callback)` | handler-defined | dynamic (Value) | Invalid record, over 8 MiB, callback or I/O error. File operands require filesystem-read. | `none` | `io_record_fold(null, "json", 0, count_record)` |
 | `io_file_metadata` | `io_file_metadata(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_file_metadata(...)` |
@@ -1066,3 +1091,53 @@ duplicates and preserves stored nulls. Only absent keys use the fallback.
 promoting mixed sums to finite floats. Empty input totals zero. Both record
 helpers require the field on every row. For example,
 `sum_field(where_eq(rows, "status", "ok"), "cost")` totals successful records.
+
+## Runtime foundations
+
+These modules export aliases to the same builtins on both runtimes. Handles
+are interpreter-local integers. Close resources before leaving their scope.
+At most 64 resources can be live. Closed IDs are never recycled in an interpreter.
+
+- `std.stream` drops the `stream_` prefix. Open input or output (append or
+  truncate), or use standard("stdin"), standard("stdout") or standard("stderr").
+  Read returns bytes through the delimiter byte inclusive, or a buffered chunk
+  for null. EOF returns null. Limits are 1 through 8 MiB in bytes. Oversized
+  records fail after consuming the first excess byte. Write accepts bytes or
+  UTF-8 strings up to 8 MiB. Seek is absolute on files. Close flushes writers
+  and releases the handle without closing global standard descriptors.
+- `std.fs` retains the full builtin names. Paths are lexical and globs respect
+  component boundaries. Tree operations take trusted, stable UTF-8 directory
+  trees, reject detected links and special entries, and sort by native path.
+  Limits are 128 levels, 32768 entries and an 8 MiB path budget. Copy creates
+  a new destination and never replaces files. Errors may leave partial output.
+  Use confined APIs when other processes may replace entries. Watch roots resolve at start and stay fixed across directory changes. Poll compares
+  type, size and modification time against the last successful snapshot and
+  returns changed relative paths. Intervening changes can coalesce or disappear.
+  Overflow fails without advancing the snapshot. Cancel frees it immediately.
+- `std.process` drops `child_`. Start takes an argv array. Write queues bytes
+  (false means retry later), eof closes stdin after queued writes. Read drains
+  stdout or stderr, returning empty bytes while pending and null at EOF. Drain
+  regularly to stay below 8 MiB pending per pipe. Wait accepts 0–86400000 ms,
+  returns null on timeout, exit code on completion or -1 for signal termination.
+  Wait reports failed queued writes before returning an exit status. Successful
+  writes indicate pipe delivery only.
+  Call cancel to terminate and reap or release a completed handle.
+- `std.terminal` drops `terminal_`. Size returns [columns, rows] or null for
+  redirected stdout. Key requires terminal stdin, temporarily enters raw mode
+  and returns [key name, modifier bits] or null after 0–60000 ms. A concurrent
+  reader fails. Raw-mode restoration failures surface as errors. Use is_tty on each stream before displaying interactive content.
+
+### Filesystem workload measurements
+
+Each interpreter can reuse its most recently compiled glob for consecutive
+calls with the same pattern. Every path is matched independently. Tree
+listing needs entry types only. Watches still take a fresh snapshot at
+each poll and compare paths in native component order. An unchanged tree
+therefore still incurs directory and metadata reads.
+
+To compare two builds, run
+`node benchmarks/runtime-fs/measure.mjs path/to/old/kujo path/to/new/kujo`.
+The optional Node harness creates a temporary 4,128-entry tree, runs Kujo
+scripts in the VM and validates the results. It alternates executable order
+and prints one JSON record per build and workload. The executable index is
+zero-based. Timings include startup. Use the same build profile for both.

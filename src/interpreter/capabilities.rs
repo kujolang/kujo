@@ -250,6 +250,22 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         // Filesystem delete
         "delete_file" | "os_rmdir" => Some(NativeCapability::FilesystemDelete),
 
+        "stream_input" => Some(NativeCapability::FilesystemRead),
+        "stream_output" => Some(NativeCapability::FilesystemWrite),
+        "tree_list" => Some(NativeCapability::FilesystemRead),
+        "tree_copy" => Some(NativeCapability::FilesystemRead),
+        "watch_start" => Some(NativeCapability::FilesystemRead),
+        "watch_poll" => Some(NativeCapability::FilesystemRead),
+        "watch_cancel" => Some(NativeCapability::FilesystemRead),
+        "child_start" => Some(NativeCapability::ProcessExec),
+        "child_write" => Some(NativeCapability::ProcessExec),
+        "child_eof" => Some(NativeCapability::ProcessExec),
+        "child_read" => Some(NativeCapability::ProcessExec),
+        "child_wait" => Some(NativeCapability::ProcessExec),
+        "child_cancel" => Some(NativeCapability::ProcessExec),
+        "terminal_is_tty" => Some(NativeCapability::EnvRead),
+        "terminal_size" => Some(NativeCapability::EnvRead),
+        "terminal_key" => Some(NativeCapability::EnvRead),
         // Process execution
         "exec_process" | "spawn_process" | "pipe_commands" | "pipe_bytes" => {
             Some(NativeCapability::ProcessExec)
@@ -348,7 +364,8 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
 /// merely because network access (or the reverse) was granted.
 pub fn additional_capabilities_for_native_function(name: &str) -> &'static [NativeCapability] {
     match name {
-        "copy_file_beneath" => &[NativeCapability::FilesystemWrite],
+        "terminal_key" => &[NativeCapability::Clock],
+        "tree_copy" | "copy_file_beneath" => &[NativeCapability::FilesystemWrite],
         "publish_directory_noreplace" | "publish_file_noreplace" | "symlink_atomic" => {
             &[NativeCapability::FilesystemDelete]
         }

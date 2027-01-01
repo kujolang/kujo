@@ -273,6 +273,8 @@ This first-ten-minutes path gives you a normal script, a replay-only AI example,
 and a least-privilege execution example. The longer contributor workflow lives in
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
+The default CLI includes [17 runtime utilities](docs/utilities/RUNTIME_TOOLS.md), including experimental byte filters, sorting, comparison and argv batching.
+
 [Tiny Builds](benchmarks/tiny-builds/) contains a standalone benchmark compiler, the HTTP pong server and 17 command-line tools with reproducible measurements.
 
 ## Core Reference Links

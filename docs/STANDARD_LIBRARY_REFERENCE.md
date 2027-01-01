@@ -1,7 +1,7 @@
 # Standard Library Reference (v1.0.0)
 
 Status: stable v1.0.0 reference
-Last updated: 2026-12-28
+Last updated: 2027-01-01
 
 This is the canonical native standard library reference for the builtins that
 are registered in the stable v1 release. The exhaustive
@@ -61,6 +61,41 @@ Readiness summary:
 `print` and `println` write newline-terminated text to stdout. `eprint`
 writes to stderr so scripts can keep stdout reserved for machine-readable JSON.
 All three are variadic.
+
+## Streams, filesystem watches, child processes and terminals
+
+Use the corresponding embedded modules for shorter names. The [runtime
+foundations guide](STANDARD_LIBRARY.md#runtime-foundations) describes the
+permissions, bounds, EOF and cancellation contracts. The examples refer
+to handles returned by the corresponding open or start operation.
+
+| Function | Tier | Example |
+| --- | --- | --- |
+| `stream_input` | preview | `stream_input("input")` |
+| `stream_output` | preview | `stream_output("out",false)` |
+| `stream_standard` | preview | `stream_standard("stdin")` |
+| `stream_read` | preview | `stream_read(h,4096,10)` |
+| `stream_write` | preview | `stream_write(h,"ok")` |
+| `stream_seek` | preview | `stream_seek(h,0)` |
+| `stream_flush` | preview | `stream_flush(h)` |
+| `stream_close` | preview | `stream_close(h)` |
+| `path_normalize` | preview | `path_normalize("a/../b")` |
+| `path_relative` | preview | `path_relative("a/b","a")` |
+| `glob_match` | preview | `glob_match("*.txt","x.txt")` |
+| `tree_list` | preview | `tree_list(".")` |
+| `tree_copy` | preview | `tree_copy("a","b")` |
+| `watch_start` | preview | `watch_start(".")` |
+| `watch_poll` | preview | `watch_poll(w)` |
+| `watch_cancel` | preview | `watch_cancel(w)` |
+| `child_start` | preview | `child_start(["kujo","--version"])` |
+| `child_write` | preview | `child_write(h,"ok")` |
+| `child_eof` | preview | `child_eof(h)` |
+| `child_read` | preview | `child_read(h,"stdout")` |
+| `child_wait` | preview | `child_wait(h,1000)` |
+| `child_cancel` | preview | `child_cancel(h)` |
+| `terminal_is_tty` | preview | `terminal_is_tty("stdin")` |
+| `terminal_size` | preview | `terminal_size()` |
+| `terminal_key` | preview | `terminal_key(1000)` |
 
 ## Strings and Text
 

@@ -1,0 +1,6 @@
+export let start := child_start
+export let write := child_write
+export let eof := child_eof
+export let read := child_read
+export let wait := child_wait
+export let cancel := child_cancel

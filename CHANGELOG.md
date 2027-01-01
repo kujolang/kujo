@@ -11,6 +11,16 @@ This file records user-visible changes to Kujo, following
 
 - Add experimental Node ESM imports of local Kujo functions through an opt-in preload and a bundled Node-API addon. See [Node imports](npm/IMPORTS.md).
 
+- Apply the tr set limit to character classes and accept repetitions of a literal closing bracket.
+
+- Report child stdin and terminal restoration failures and keep filesystem watches anchored across working directory changes.
+
+- Reject unrelated utility flags, preserve exact decimal sort keys and full-size spill records, and correct Base64 padding and zero-length tail follow behavior.
+
+- Add experimental cat, wc, head, tail, base64, hexdump, cut, tr, sort, uniq, diff, echo, yes and xargs commands. Reserve their workflow namespaces. Add du inode and threshold options.
+
+- Add std.stream, std.fs, std.process and std.terminal, with 25 new builtin names in the offline API catalog.
+
 ## [1.12.0] - 2026-12-31
 
 - Update the VS Code extension to minimatch 11.0.31 and the nonrecursive glob matcher 1.1.14.

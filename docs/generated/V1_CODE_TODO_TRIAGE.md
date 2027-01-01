@@ -1,6 +1,6 @@
 # V1 Code TODO/FIXME/HACK Triage
 
-Generated: 2026-12-28
+Generated: 2027-01-01
 Source root: `src`
 
 | ID | File | Line | Marker | Summary | Severity | Owner | Target Release Bucket | Scope | Rationale |
@@ -18,6 +18,6 @@ Source root: `src`
 | V1TODO-011 | `src/benchmarks/profiler.rs` | 311 | TODO |     /// TODO: Call from JIT-compiled code when type guards pass | low | perf-owner | post-v1 | non-production | benchmark/profiler integration backlog outside production execution path |
 | V1TODO-012 | `src/benchmarks/profiler.rs` | 320 | TODO |     /// TODO: Call from JIT-compiled code when type guards fail | low | perf-owner | post-v1 | non-production | benchmark/profiler integration backlog outside production execution path |
 | V1TODO-013 | `src/benchmarks/profiler.rs` | 52 | TODO |     /// TODO: Integrate into VM execution loop for automatic tracking | low | perf-owner | post-v1 | non-production | benchmark/profiler integration backlog outside production execution path |
-| V1TODO-014 | `src/type_checker.rs` | 5262 | TODO |     /// TODO: This will be used when adding "Did you mean?" suggestions to interpreter | medium | typing-owner | post-v1 | production | optional typing/type-inference backlog outside runtime enforcement path |
+| V1TODO-014 | `src/type_checker.rs` | 5265 | TODO |     /// TODO: This will be used when adding "Did you mean?" suggestions to interpreter | medium | typing-owner | post-v1 | production | optional typing/type-inference backlog outside runtime enforcement path |
 
 Summary: `14` markers triaged, `0` unclassified.

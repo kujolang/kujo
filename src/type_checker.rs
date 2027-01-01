@@ -2966,7 +2966,10 @@ impl TypeChecker {
             },
         );
 
-        for (name, count) in [("io_entry", 3), ("io_emit", 1), ("io_record_fold", 4)] {
+        for (name, count) in [("io_entry", 3), ("io_emit", 1), ("io_record_fold", 4)]
+            .into_iter()
+            .chain(crate::interpreter::native_functions::host::BUILTINS.iter().copied())
+        {
             self.functions.insert(
                 name.to_string(),
                 FunctionSignature { param_types: vec![None; count], return_type: None },

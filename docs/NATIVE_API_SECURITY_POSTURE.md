@@ -602,3 +602,13 @@ initialization and invocation. Source resolution stays under the application's
 canonical working directory. Native exit, task creation and interactive input
 are disabled. Calls are synchronous and cannot preempt unbounded computation.
 Use external isolation for resource control. CLI capability defaults are unchanged.
+
+## Local runtime handles
+
+File opens require the corresponding read or write capability. Subsequent
+operations use only that handle's original direction. Standard streams retain
+ordinary console access. Tree copy requires both file permissions. Watches
+require read. Child operations require process-exec and use direct argv.
+Terminal inspection requires env-read and timed keys additionally require
+clock. Raw mode restoration runs on ordinary return, error and cooperative
+cancellation. Forced termination cannot guarantee restoration.

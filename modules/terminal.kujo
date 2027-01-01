@@ -1,0 +1,3 @@
+export let is_tty := terminal_is_tty
+export let size := terminal_size
+export let key := terminal_key
