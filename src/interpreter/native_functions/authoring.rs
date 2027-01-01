@@ -1,5 +1,7 @@
 //! Small data transformations shared by the interpreter and bytecode VM.
-use super::{collections::sort_value_order, filesystem, io, Interpreter, Value};
+#[cfg(not(target_family = "wasm"))]
+use super::filesystem;
+use super::{collections::sort_value_order, io, Interpreter, Value};
 use crate::{
     builtins,
     interpreter::DictMap,
@@ -279,6 +281,7 @@ fn run(interp: &mut Interpreter, name: &str, args: &[Value]) -> Result<Value, St
         ("sum_field", [Array(rows), Str(key)]) => {
             rows.iter().try_fold(Int(0), |sum, row| add(&sum, &field(row, key)?))
         }
+        #[cfg(not(target_family = "wasm"))]
         ("read_json" | "read_jsonl", [Str(path)]) => {
             let data = filesystem::read_text_value(path);
             let Str(text) = data else { return Ok(data) };
@@ -297,6 +300,7 @@ fn run(interp: &mut Interpreter, name: &str, args: &[Value]) -> Result<Value, St
         ("print_json", [v]) => {
             Ok(io::handle(interp, "print", &[Value::str(builtins::to_json(v)?)]).unwrap())
         }
+        #[cfg(not(target_family = "wasm"))]
         ("write_json" | "write_jsonl", [p @ Str(_), v]) => {
             let text = if name == "write_jsonl" {
                 let Array(rows) = v else { return Err("expected array".into()) };

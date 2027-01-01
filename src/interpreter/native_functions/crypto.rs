@@ -7,12 +7,19 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
 use hmac::{Hmac, Mac};
 use md5::Md5;
+#[cfg(not(target_family = "wasm"))]
 use openssl::encrypt::{Decrypter, Encrypter};
+#[cfg(not(target_family = "wasm"))]
 use openssl::error::ErrorStack;
+#[cfg(not(target_family = "wasm"))]
 use openssl::hash::MessageDigest;
+#[cfg(not(target_family = "wasm"))]
 use openssl::pkey::{PKey, Private, Public};
+#[cfg(not(target_family = "wasm"))]
 use openssl::rand::rand_bytes;
+#[cfg(not(target_family = "wasm"))]
 use openssl::rsa::{Padding, Rsa};
+#[cfg(not(target_family = "wasm"))]
 use openssl::sign::{Signer, Verifier};
 use sha2::{Digest, Sha256};
 
@@ -763,6 +770,7 @@ fn decode_file_range(
     Ok(Value::Dict(Arc::new(result)))
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn rsa_public_key_info(value: &Value) -> Result<Value, String> {
     let (key, format) = match value {
         Value::Str(pem) => (
@@ -820,6 +828,7 @@ fn hmac_sha256_verify(secret: &[u8], message: &[u8], expected_hex: &[u8]) -> boo
     mac.verify_slice(&expected).is_ok()
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn rsa_encrypt_oaep_sha256(key: &PKey<Public>, plaintext: &[u8]) -> Result<Vec<u8>, ErrorStack> {
     let mut encrypter = Encrypter::new(key)?;
     encrypter.set_rsa_padding(Padding::PKCS1_OAEP)?;
@@ -831,6 +840,7 @@ fn rsa_encrypt_oaep_sha256(key: &PKey<Public>, plaintext: &[u8]) -> Result<Vec<u
     Ok(ciphertext)
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn rsa_decrypt_oaep_sha256(key: &PKey<Private>, ciphertext: &[u8]) -> Result<Vec<u8>, ErrorStack> {
     let mut decrypter = Decrypter::new(key)?;
     decrypter.set_rsa_padding(Padding::PKCS1_OAEP)?;
@@ -842,12 +852,14 @@ fn rsa_decrypt_oaep_sha256(key: &PKey<Private>, ciphertext: &[u8]) -> Result<Vec
     Ok(plaintext)
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn rsa_sign_sha256(key: &PKey<Private>, message: &[u8]) -> Result<Vec<u8>, ErrorStack> {
     let mut signer = Signer::new(MessageDigest::sha256(), key)?;
     signer.update(message)?;
     signer.sign_to_vec()
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn rsa_verify_sha256(
     key: &PKey<Public>,
     message: &[u8],
@@ -873,6 +885,7 @@ fn md5_hex(bytes: &[u8]) -> String {
     format!("{:x}", hasher.finalize())
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn stream_temp_path(output: &Path) -> PathBuf {
     let name = output.file_name().and_then(|value| value.to_str()).unwrap_or("output");
     output.with_file_name(format!(".{}.kujo-stream-{}", name, uuid::Uuid::new_v4()))
@@ -931,6 +944,7 @@ fn publish_stream_output(temp: &Path, output: &Path) -> Result<bool, String> {
     Ok(fs::remove_file(temp).is_ok())
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn encrypt_file_stream(
     input_path: &str,
     output_path: &str,
@@ -1037,6 +1051,7 @@ fn encrypt_file_stream(
     result
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn decrypt_file_stream(input_path: &str, output_path: &str, key: &str) -> Result<Value, String> {
     if Path::new(output_path).exists() {
         return Err(format!("stream AEAD output already exists: {}", output_path));
@@ -1176,6 +1191,7 @@ fn decrypt_file_stream(input_path: &str, output_path: &str, key: &str) -> Result
 
 pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
     let result = match name {
+        #[cfg(not(target_family = "wasm"))]
         "secure_random_token" => {
             const MIN_BYTES: i64 = 16;
             const MAX_BYTES: i64 = 128;
@@ -1499,6 +1515,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "hash_password" => {
             if arg_values.len() != 1 {
                 return Some(Value::Error(
@@ -1516,6 +1533,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "verify_password" => {
             if arg_values.len() != 2 {
                 return Some(Value::Error(
@@ -1536,6 +1554,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "aes_encrypt" => {
             if arg_values.len() != 2 {
                 return Some(Value::Error(
@@ -1622,6 +1641,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "aes_encrypt_bytes" => {
             if arg_values.len() != 2 {
                 return Some(Value::Error(
@@ -1710,6 +1730,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "aes_encrypt_file_stream" => {
             if arg_values.len() != 4 {
                 return Some(Value::Error(
@@ -1739,6 +1760,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "aes_decrypt_file_stream" => {
             if arg_values.len() != 3 {
                 return Some(Value::Error(
@@ -1760,6 +1782,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "rsa_generate_keypair" => {
             if arg_values.len() != 1 {
                 return Some(Value::Error(
@@ -1813,6 +1836,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "rsa_public_key_info" => {
             if arg_values.len() != 1 {
                 return Some(Value::Error(
@@ -1825,6 +1849,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "rsa_encrypt" => {
             if arg_values.len() != 2 {
                 return Some(Value::Error(
@@ -1852,6 +1877,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "rsa_decrypt" => {
             if arg_values.len() != 2 {
                 return Some(Value::Error(
@@ -1894,6 +1920,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "rsa_sign" => {
             if arg_values.len() != 2 {
                 return Some(Value::Error(
@@ -1921,6 +1948,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "rsa_verify" => {
             if arg_values.len() != 3 {
                 return Some(Value::Error(

@@ -12,6 +12,25 @@
 use crate::ast::Stmt;
 use crate::interpreter::{Interpreter, Value};
 
+/// Measures test durations. wasm32 has no clock, so there they are all 0.
+struct Stopwatch(#[cfg(not(target_family = "wasm"))] std::time::Instant);
+
+impl Stopwatch {
+    fn start() -> Self {
+        Self(
+            #[cfg(not(target_family = "wasm"))]
+            std::time::Instant::now(),
+        )
+    }
+
+    fn elapsed_ms(&self) -> u128 {
+        #[cfg(not(target_family = "wasm"))]
+        return self.0.elapsed().as_millis();
+        #[cfg(target_family = "wasm")]
+        0
+    }
+}
+
 /// Test runner for executing Kujo test suites
 pub struct TestRunner {
     pub tests: Vec<TestCase>,
@@ -66,26 +85,26 @@ impl TestRunner {
 
     /// Run all collected tests and return a report
     pub fn run_all(&mut self, base_interp: &Interpreter) -> TestReport {
-        let start_time = std::time::Instant::now();
+        let start_time = Stopwatch::start();
 
         for test in &self.tests {
             let result = self.run_single_test(&test.name, &test.body, base_interp);
             self.results.push(result);
         }
 
-        let duration = start_time.elapsed();
+        let duration = start_time.elapsed_ms();
         TestReport {
             total: self.results.len(),
             passed: self.results.iter().filter(|r| r.passed).count(),
             failed: self.results.iter().filter(|r| !r.passed).count(),
-            duration_ms: duration.as_millis(),
+            duration_ms: duration,
             results: self.results.clone(),
         }
     }
 
     /// Run a single test in isolation
     fn run_single_test(&self, name: &str, body: &[Stmt], base_interp: &Interpreter) -> TestResult {
-        let start_time = std::time::Instant::now();
+        let start_time = Stopwatch::start();
 
         // Create fresh interpreter for this test
         let mut test_interp =
@@ -106,7 +125,7 @@ impl TestRunner {
                     name: name.to_string(),
                     passed: false,
                     message: Some(format!("Setup failed: {}", msg)),
-                    duration_ms: start_time.elapsed().as_millis(),
+                    duration_ms: start_time.elapsed_ms(),
                 };
             }
 
@@ -127,7 +146,7 @@ impl TestRunner {
                             name: name.to_string(),
                             passed: false,
                             message: Some(msg.clone()),
-                            duration_ms: start_time.elapsed().as_millis(),
+                            duration_ms: start_time.elapsed_ms(),
                         };
                     }
                     Value::ErrorObject { message, .. } => {
@@ -136,7 +155,7 @@ impl TestRunner {
                             name: name.to_string(),
                             passed: false,
                             message: Some(message.clone()),
-                            duration_ms: start_time.elapsed().as_millis(),
+                            duration_ms: start_time.elapsed_ms(),
                         };
                     }
                     _ => {}
@@ -157,18 +176,13 @@ impl TestRunner {
                     name: name.to_string(),
                     passed: false,
                     message: Some(format!("Teardown failed: {}", message)),
-                    duration_ms: start_time.elapsed().as_millis(),
+                    duration_ms: start_time.elapsed_ms(),
                 };
             }
         }
 
-        let duration = start_time.elapsed();
-        TestResult {
-            name: name.to_string(),
-            passed: true,
-            message: None,
-            duration_ms: duration.as_millis(),
-        }
+        let duration = start_time.elapsed_ms();
+        TestResult { name: name.to_string(), passed: true, message: None, duration_ms: duration }
     }
 }
 

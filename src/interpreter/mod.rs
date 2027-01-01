@@ -83,6 +83,7 @@ use control_flow::ControlFlow;
 use crate::ast::{Expr, Stmt};
 use crate::builtins;
 use crate::errors::KujoError;
+#[cfg(not(any(kujo_data, target_family = "wasm")))]
 use crate::http_request_utils;
 use crate::module::ModuleLoader;
 use crate::runtime_limits;
@@ -123,6 +124,9 @@ use std::sync::{Arc, Mutex};
 use zip::{write::FileOptions, ZipArchive, ZipWriter};
 
 pub const DEFAULT_ASYNC_TASK_POOL_SIZE: usize = 256;
+
+pub(crate) const EMPTY_CHANNEL_ON_WASM: &str =
+    "Waiting on an empty channel is unavailable on wasm32";
 
 fn lock_or_runtime_error<'a, T>(
     mutex: &'a Mutex<T>,
@@ -438,6 +442,7 @@ enum GlobalCallEnvironment {
 }
 
 pub struct Interpreter {
+    #[cfg(not(target_family = "wasm"))]
     host: native_functions::host::Handles,
     #[cfg(feature = "runtime-network")]
     loopback_get: Option<Box<crate::network_policy::LoopbackGet>>,
@@ -604,6 +609,7 @@ impl Interpreter {
             vm_globals: None,
             vm_jit_requested: false,
             task_cancellation: None,
+            #[cfg(not(target_family = "wasm"))]
             host: Default::default(),
             task_capture_globals: None,
         }
@@ -2356,6 +2362,7 @@ impl Interpreter {
         Some(kind.as_str())
     }
 
+    #[cfg(not(target_family = "wasm"))]
     fn respond_incremental_http(
         &mut self,
         request: tiny_http::Request,
@@ -2424,6 +2431,7 @@ impl Interpreter {
         let _ = response_thread.join();
     }
 
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn routed_upload_request_fields(
         method: &str,
         path: &str,
@@ -2485,7 +2493,7 @@ impl Interpreter {
     }
 
     /// Starts an HTTP server with registered routes
-    #[cfg(kujo_data)]
+    #[cfg(any(kujo_data, target_family = "wasm"))]
     #[allow(unused_variables)]
     fn start_http_server(
         &mut self,
@@ -2494,10 +2502,11 @@ impl Interpreter {
         routes: Vec<(String, String, Value)>,
         upload_routes: Vec<crate::interpreter::HttpUploadRoute>,
     ) -> Value {
-        Value::Error("HTTP serving is unavailable in kujo-data".into())
+        let build = if cfg!(kujo_data) { "in kujo-data" } else { "on wasm32" };
+        Value::Error(format!("HTTP serving is unavailable {build}"))
     }
 
-    #[cfg(not(kujo_data))]
+    #[cfg(not(any(kujo_data, target_family = "wasm")))]
     fn start_http_server(
         &mut self,
         host: &str,
@@ -3744,10 +3753,10 @@ impl Interpreter {
         }
         if let Some((_, n)) = native_functions::web_data::BUILTINS
             .iter()
-            .chain(native_functions::platform::BUILTINS)
-            .chain(native_functions::host::BUILTINS)
-            .chain(native_functions::find::BUILTINS)
-            .chain(native_functions::search::BUILTINS)
+            .chain(native_functions::os_builtins::PLATFORM)
+            .chain(native_functions::os_builtins::HOST)
+            .chain(native_functions::os_builtins::FIND)
+            .chain(native_functions::os_builtins::SEARCH)
             .find(|(key, _)| *key == name)
         {
             return Some(CallableArity::exact(name, (0..*n).map(|i| format!("arg{i}")).collect()));
@@ -5651,7 +5660,7 @@ impl Interpreter {
                                     ) {
                                         if *maximum > 0
                                             && (*maximum as u64)
-                                                <= http_request_utils::MAX_ROUTED_HTTP_UPLOAD_BYTES
+                                                <= runtime_limits::MAX_ROUTED_HTTP_UPLOAD_BYTES
                                         {
                                             let mut next = upload_routes.clone();
                                             next.push(crate::interpreter::HttpUploadRoute {
@@ -6630,6 +6639,19 @@ impl Interpreter {
                 )
             }
         };
+        // The VM checks every value it builds. Native stacks have room for the
+        // deeper literals this engine accepts, a wasm32 host does not.
+        #[cfg(target_family = "wasm")]
+        if matches!(
+            expr,
+            Expr::ArrayLiteral(_) | Expr::DictLiteral(_) | Expr::StructInstance { .. }
+        ) {
+            if let Err(message) =
+                crate::vm::VM::ensure_value_nesting_depth(&result, "evaluating a literal")
+            {
+                return Value::Error(message);
+            }
+        }
         result
     }
 
@@ -6985,6 +7007,12 @@ impl Interpreter {
         };
         let sender = chan_lock.0.clone();
         drop(chan_lock);
+        if cfg!(target_family = "wasm") {
+            return match sender.try_send(value) {
+                Ok(()) => Value::Bool(true),
+                Err(_) => Value::Error("Waiting on a full channel is unavailable on wasm32".into()),
+            };
+        }
         let Some(cancellation) = self.task_cancellation.as_deref() else {
             return match sender.send(value) {
                 Ok(()) => Value::Bool(true),
@@ -7028,6 +7056,9 @@ impl Interpreter {
 
             match receive_result {
                 Ok(value) => return value,
+                Err(std::sync::mpsc::TryRecvError::Empty) if cfg!(target_family = "wasm") => {
+                    return Value::Error(EMPTY_CHANNEL_ON_WASM.into());
+                }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
@@ -7352,7 +7383,7 @@ impl Interpreter {
                             handler,
                         ) if *maximum > 0
                             && (*maximum as u64)
-                                <= http_request_utils::MAX_ROUTED_HTTP_UPLOAD_BYTES
+                                <= runtime_limits::MAX_ROUTED_HTTP_UPLOAD_BYTES
                             && matches!(authorize, Value::Function(_, _, _) | Value::NativeFunction(_))
                             && matches!(handler, Value::Function(_, _, _) | Value::NativeFunction(_)) =>
                         {

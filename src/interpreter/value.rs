@@ -1659,7 +1659,10 @@ pub enum Value {
     /// Binary data for files, HTTP downloads, etc.
     Bytes(Arc<Vec<u8>>),
     /// Owned cursor over a native filesystem discovery stream.
+    #[cfg(not(target_family = "wasm"))]
     FindStream(Arc<Mutex<Option<crate::find::Discovery>>>),
+    #[cfg(target_family = "wasm")]
+    FindStream(Arc<Mutex<Option<std::convert::Infallible>>>),
     /// Function: parameters, body, optional captured environment
     Function(Vec<String>, LeakyFunctionBody, Option<Arc<Mutex<Environment>>>),
     /// Async function: parameters, body, optional captured environment
@@ -1770,7 +1773,10 @@ pub enum Value {
     /// TLS stream for verified client connections or server-side accepted sessions.
     #[cfg(not(kujo_data))]
     TlsStream {
+        #[cfg(not(target_family = "wasm"))]
         stream: Arc<Mutex<Option<openssl::ssl::SslStream<super::tls_socket::TlsSocket>>>>,
+        #[cfg(target_family = "wasm")]
+        stream: Arc<Mutex<Option<std::convert::Infallible>>>,
         peer_addr: String,
         server_name: String,
         protocol: String,
@@ -1781,7 +1787,10 @@ pub enum Value {
     /// Reusable server TLS configuration loaded from a certificate chain and private key.
     #[cfg(not(kujo_data))]
     TlsAcceptor {
+        #[cfg(not(target_family = "wasm"))]
         acceptor: Arc<openssl::ssl::SslAcceptor>,
+        #[cfg(target_family = "wasm")]
+        acceptor: Arc<std::convert::Infallible>,
         certificate_sha256: String,
         min_protocol: String,
     },

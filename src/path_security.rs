@@ -1,9 +1,11 @@
+#[cfg(not(target_family = "wasm"))]
 use cap_fs_ext::OpenOptionsSyncExt;
 use std::fs::{File, Metadata};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
 /// Open an ambient input without blocking on special files, then validate the opened handle.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn open_regular_file(path: &Path) -> io::Result<(File, Metadata)> {
     let mut options = cap_std::fs::OpenOptions::new();
     options.read(true).nonblock(true);
@@ -13,6 +15,14 @@ pub(crate) fn open_regular_file(path: &Path) -> io::Result<(File, Metadata)> {
     if !metadata.is_file() {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "Input must be a regular file"));
     }
+    Ok((file, metadata))
+}
+
+/// The standard library has no filesystem here and reports it as unsupported.
+#[cfg(target_family = "wasm")]
+pub(crate) fn open_regular_file(path: &Path) -> io::Result<(File, Metadata)> {
+    let file = File::open(path)?;
+    let metadata = file.metadata()?;
     Ok((file, metadata))
 }
 
@@ -88,6 +98,7 @@ pub(crate) fn open_search_leaf(
 }
 
 /// Stage a complete generated file without following an existing final symlink.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn write_generated_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
     use std::io::{ErrorKind, Write};
@@ -139,6 +150,11 @@ pub(crate) fn write_generated_file(path: &Path, bytes: &[u8]) -> io::Result<()> 
         staged.persist_noclobber(path).map_err(|error| error.error)?;
     }
     Ok(())
+}
+
+#[cfg(target_family = "wasm")]
+pub(crate) fn write_generated_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    std::fs::write(path, bytes)
 }
 
 fn unsafe_path_message(context: &str, raw_path: &str, reason: &str) -> String {

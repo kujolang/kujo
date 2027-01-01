@@ -1,0 +1,46 @@
+name: wasm32 library
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wasm32-library.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.rs'
+      - 'scripts/wasm-smoke.mjs'
+      - 'src/**'
+  pull_request:
+    paths:
+      - '.github/workflows/wasm32-library.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.rs'
+      - 'scripts/wasm-smoke.mjs'
+      - 'src/**'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Build and run on wasm32-unknown-unknown
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.1'
+      - name: Build the library and its smoke test
+        run: cargo build --release --locked --no-default-features --features runtime-wasm --bin kujo-wasm-smoke --target wasm32-unknown-unknown
+      - name: Run Kujo programs in both engines
+        run: node scripts/wasm-smoke.mjs target/wasm32-unknown-unknown/release/kujo-wasm-smoke.wasm

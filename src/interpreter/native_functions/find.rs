@@ -10,14 +10,6 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-pub(crate) const BUILTINS: &[(&str, usize)] = &[
-    ("find_open", 2),
-    ("find_next", 1),
-    ("find_close", 1),
-    ("find_visit", 3),
-    ("find_collect", 3),
-];
-
 const DEFAULT_MAX_VISITS: u64 = 1_000_000;
 const MAX_COLLECT: i64 = 10_000;
 const COLLECT_BYTES: usize = 8 << 20;

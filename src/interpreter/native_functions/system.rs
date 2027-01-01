@@ -1156,6 +1156,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "uuid_v4" => {
             if !arg_values.is_empty() {
                 return Some(Value::Error(format!(
@@ -1457,6 +1458,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "kv_set" => {
             if arg_values.len() != 2 {
                 return Some(Value::Error(format!(
@@ -1477,6 +1479,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
+        #[cfg(not(target_family = "wasm"))]
         "kv_get" => {
             if arg_values.len() != 1 {
                 return Some(Value::Error(format!(

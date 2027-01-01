@@ -424,8 +424,9 @@ generator methods and measured generator-resume optimization. Kujo 1.8.2 is
 published with the accumulated maintenance fixes. Use the numbered 1.9 sequence
 above. Continue VM/interpreter compatibility, security, fuzzing and release reliability as
 ongoing gates rather than reopening completed 1.8 implementation work.
-Generics, macros, WASM, broad FFI and async generators remain deferred and
-unscheduled. `yield from` is now the conditional design candidate in item 5,
+Generics, macros, broad FFI and async generators remain deferred and
+unscheduled. So is WASM beyond the experimental
+[library build](docs/WASM_LIBRARY.md). `yield from` is now the conditional design candidate in item 5,
 not a committed syntax change.
 
 ## Current direction
@@ -472,8 +473,9 @@ syntax. The explicit candidates from the v1 scope are:
   project-import and repeated-request performance gates;
 - compiler and VM optimizations that do not change program behavior.
 
-Generics, FFI, a WASM target, and macros remain possible post-v1 projects. None is
-scheduled or promised here.
+Generics, FFI, a supported WASM target, and macros remain possible post-v1
+projects. None is scheduled or promised here. The opt-in
+[wasm32 library build](docs/WASM_LIBRARY.md) is an experiment.
 
 ### Keep AI features composable
 

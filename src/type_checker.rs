@@ -1222,9 +1222,9 @@ impl TypeChecker {
 
         for (name, n) in crate::interpreter::native_functions::web_data::BUILTINS
             .iter()
-            .chain(crate::interpreter::native_functions::platform::BUILTINS)
-            .chain(crate::interpreter::native_functions::find::BUILTINS)
-            .chain(crate::interpreter::native_functions::search::BUILTINS)
+            .chain(crate::interpreter::native_functions::os_builtins::PLATFORM)
+            .chain(crate::interpreter::native_functions::os_builtins::FIND)
+            .chain(crate::interpreter::native_functions::os_builtins::SEARCH)
         {
             self.functions.insert(
                 name.to_string(),
@@ -2968,7 +2968,7 @@ impl TypeChecker {
 
         for (name, count) in [("io_entry", 3), ("io_emit", 1), ("io_record_fold", 4)]
             .into_iter()
-            .chain(crate::interpreter::native_functions::host::BUILTINS.iter().copied())
+            .chain(crate::interpreter::native_functions::os_builtins::HOST.iter().copied())
         {
             self.functions.insert(
                 name.to_string(),

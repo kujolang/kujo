@@ -16,15 +16,6 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-pub(crate) const BUILTINS: &[(&str, usize)] = &[
-    ("search_compile", 2),
-    ("search_scan", 4),
-    ("search_scan_file", 4),
-    ("search_scan_files", 5),
-    ("search_scan_stdin", 3),
-    ("search_walk", 3),
-];
-
 const PATTERN_CACHE_SIZE: usize = 4;
 const MAX_PATTERN_BYTES: usize = 1 << 20;
 const MAX_PATTERN_COUNT: usize = 1024;

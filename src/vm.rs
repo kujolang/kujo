@@ -26,6 +26,7 @@ mod script_slots;
 mod string_map;
 use crate::ast::Pattern;
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constant, OpCode};
+#[cfg(not(any(kujo_data, target_family = "wasm")))]
 use crate::http_request_utils;
 use crate::interpreter::{
     BindingKind, DenseIntDict, DenseIntDictInt, DictMap, Environment, IntDictMap, Interpreter,
@@ -2604,6 +2605,9 @@ impl VM {
     ) -> Result<(), String> {
         if timeout.is_zero() {
             return Err("Scheduler timeout must be greater than 0ms".to_string());
+        }
+        if cfg!(target_family = "wasm") {
+            return Err("Scheduler timeouts are unavailable on wasm32".to_string());
         }
 
         let start = std::time::Instant::now();
@@ -8060,7 +8064,7 @@ impl VM {
         }
     }
 
-    #[cfg(kujo_data)]
+    #[cfg(any(kujo_data, target_family = "wasm"))]
     #[allow(unused_variables)]
     fn start_http_server_vm(
         &mut self,
@@ -8069,10 +8073,11 @@ impl VM {
         routes: Vec<(String, String, Value)>,
         upload_routes: Vec<crate::interpreter::HttpUploadRoute>,
     ) -> Result<Value, String> {
-        Err("HTTP serving is unavailable in kujo-data".into())
+        let build = if cfg!(kujo_data) { "in kujo-data" } else { "on wasm32" };
+        Err(format!("HTTP serving is unavailable {build}"))
     }
 
-    #[cfg(not(kujo_data))]
+    #[cfg(not(any(kujo_data, target_family = "wasm")))]
     fn start_http_server_vm(
         &mut self,
         host: String,
@@ -8486,6 +8491,7 @@ impl VM {
         Ok(Value::Int(0))
     }
 
+    #[cfg(not(target_family = "wasm"))]
     fn respond_incremental_http_vm(
         &mut self,
         request: tiny_http::Request,
@@ -8664,6 +8670,11 @@ impl VM {
                                 };
                                 match received {
                                     Ok(value) => break Ok(value),
+                                    Err(std::sync::mpsc::TryRecvError::Empty)
+                                        if cfg!(target_family = "wasm") =>
+                                    {
+                                        break Err(crate::interpreter::EMPTY_CHANNEL_ON_WASM.into());
+                                    }
                                     Err(std::sync::mpsc::TryRecvError::Empty) => {
                                         std::thread::sleep(std::time::Duration::from_millis(1));
                                     }
@@ -8766,7 +8777,7 @@ impl VM {
                                         handler @ (Value::BytecodeFunction { .. } | Value::NativeFunction(_)),
                                     ) if *maximum > 0
                                         && (*maximum as u64)
-                                            <= http_request_utils::MAX_ROUTED_HTTP_UPLOAD_BYTES =>
+                                            <= runtime_limits::MAX_ROUTED_HTTP_UPLOAD_BYTES =>
                                     {
                                         let mut next = upload_routes;
                                         next.push(crate::interpreter::HttpUploadRoute {

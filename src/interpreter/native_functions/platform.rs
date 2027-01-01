@@ -8,13 +8,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-pub const BUILTINS: &[(&str, usize)] = &[
-    ("file_lock", 2),
-    ("file_unlock", 1),
-    ("symlink_atomic", 2),
-    ("exec_process", 2),
-    ("path_owned", 1),
-];
+use super::os_builtins::PLATFORM as BUILTINS;
 static LOCKS: OnceLock<Mutex<HashMap<i64, File>>> = OnceLock::new();
 static NEXT: AtomicI64 = AtomicI64::new(1);
 fn text(v: &Value) -> Result<&str, String> {
