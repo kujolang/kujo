@@ -6,6 +6,8 @@ use std::{
     io::{self, BufRead, BufReader, BufWriter, Read, Write},
     process::ExitCode,
 };
+mod execute;
+mod fields;
 mod inspect;
 mod lines;
 const MAX: usize = 8 * 1024 * 1024;
@@ -43,6 +45,11 @@ fn spec(tool: &str) -> Option<(&'static str, &'static str)> {
         "tail" => ("qvzfF:ncp", "[FILE]..."),
         "base64" => ("di:w", "[FILE]"),
         "hexdump" => ("Cv:ns", "[FILE]..."),
+        "cut" => ("szN!:bcfdo", "[FILE]..."),
+        "tr" => ("cCdst:", "SET1 [SET2]"),
+        "echo" => ("neE:", "[TEXT]..."),
+        "yes" => (":", "[TEXT]..."),
+        "xargs" => ("0rtx:nPIdLs", "[COMMAND [ARG]...]"),
         _ => return None,
     })
 }
@@ -276,7 +283,8 @@ fn run(tool: &str, args: Vec<String>, out: &mut dyn Write) -> Result<u8> {
     match tool {
         "cat" | "wc" | "base64" | "hexdump" => inspect::run(tool, &o, out),
         "head" | "tail" => lines::run(tool, &o, out),
-        _ => unreachable!(),
+        "cut" | "tr" => fields::run(tool, &o, out),
+        _ => execute::run(tool, &o, out),
     }
 }
 pub(super) fn cli(tool: &str, args: impl Iterator<Item = OsString>) -> ExitCode {
