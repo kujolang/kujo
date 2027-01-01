@@ -18,7 +18,7 @@ func du_units(text) {
 }
 
 func du_options(argv) {
-    mut o := {"unit":1024,"all":false,"summary":false,"total":false,"apparent":false,"links":false,"one":false,"follow":"P","end":"\n","depth":256,"exclude":[],"roots":[],"list":null}
+    mut o := {"inodes":false,"threshold":0,"unit":1024,"all":false,"summary":false,"total":false,"apparent":false,"links":false,"one":false,"follow":"P","end":"\n","depth":256,"exclude":[],"roots":[],"list":null}
     mut flags := true
     mut i := 0
     while i < len(argv) {
@@ -29,6 +29,19 @@ func du_options(argv) {
             continue
         }
         if a == "--" { flags = false; continue }
+        if a == "--inodes" { o["inodes"] = true; continue }
+        if a == "-t" || a == "--threshold" || starts_with(a,"--threshold=") || starts_with(a,"-t") {
+            mut limit := ""
+            if a == "-t" || a == "--threshold" {
+                if i >= len(argv) { throw("missing threshold") }
+                limit = argv[i]
+                i += 1
+            } else if starts_with(a,"--threshold=") { limit = substr(a,12,len(a)) }
+            else { limit = substr(a,2,len(a)) }
+            if starts_with(limit,"-") { o["threshold"] = 0 - du_units(substr(limit,1,len(limit))) }
+            else if limit != "0" { o["threshold"] = du_units(limit) }
+            continue
+        }
         if a == "--apparent-size" { o["apparent"] = true; continue }
         if starts_with(a,"--") {
             let key := split(a,"=")[0]
@@ -73,6 +86,7 @@ func du_options(argv) {
             } else { throw("unknown option -" + f) }
         }
     }
+    if o["inodes"] { o["unit"] = 1 }
     if o["depth"] < 0 { throw("negative depth") }
     if o["summary"] {
         if o["all"] || (o["depth"] != 256 && o["depth"] != 0) { throw("conflicting summary options") }
@@ -102,6 +116,8 @@ func du_format(n,unit) {
 }
 
 func du_notify(s,path,n,problem) {
+    let threshold := s["opts"]["threshold"]
+    if problem == null && ((threshold > 0 && n < threshold) || (threshold < 0 && n > 0-threshold)) { return s }
     let visit := s["visitor"]
     if problem != null { s["status"] = 1 } else { s["count"] += 1 }
     if visit(path,n,problem,s["opts"],s["events"]) == false { s["stop"] = true }
@@ -123,7 +139,7 @@ func du_walk(s,path,depth,device,ancestors) {
     if has_key(m,"id") == 0 {
         # A single leaf or explicit link counting needs no identity for apparent size.
         let single := o["list"] == null && len(o["roots"]) == 1
-        if !o["apparent"] || m["directory"] || (!single && !o["links"]) {
+        if o["inodes"] || !o["apparent"] || m["directory"] || (!single && !o["links"]) {
             return du_notify(s,path,0,"filesystem identity unavailable")
         }
         s["amount"] = m["size"]
@@ -139,11 +155,12 @@ func du_walk(s,path,depth,device,ancestors) {
     mut amount := m["size"]
     if m["directory"] { amount = 0 }
     if !o["apparent"] { amount = m["blocks"] * 512 }
+    if o["inodes"] { amount = 1 }
     if m["directory"] {
         ancestors[id] = true
         mut children := []
         # Collapse single-link leaves only when none can require an individual visit.
-        let summarize := !o["all"] && o["follow"] == "P" && !o["one"] && len(o["exclude"]) == 0 && depth < 256
+        let summarize := !o["inodes"] && !o["all"] && o["follow"] == "P" && !o["one"] && len(o["exclude"]) == 0 && depth < 256
         try {
             if summarize {
                 let listing := io_entry(path,false,"leaves")
@@ -173,6 +190,7 @@ func du_root(s,path) {
 
 export func visit_usage(argv,visitor,events) {
     let o := du_options(argv)
+    if events && o["inodes"] { throw("inode counts are unavailable in byte events") }
     mut s := {"opts":o,"visitor":visitor,"seen":{},"total":0,"count":0,"status":0,"stop":false,"events":events}
     if o["list"] != null {
         mut file := o["list"]
@@ -205,7 +223,7 @@ func du_output(path,n,problem,o,events) {
 
 export func utility_main(argv,events) {
     if argv == ["--help"] {
-        print("Usage: kujo du [-aschkmblxHLP0] [-d DEPTH] [-B SIZE] [PATH...]\nkujo du -sh .\nkujo du -ak src\nkujo du -b Cargo.toml")
+        print("Usage: kujo du [-aschkmblxHLP0] [-d DEPTH] [-B SIZE] [--inodes] [-t SIZE] [PATH...]\nkujo du -sh .\nkujo du -ak src\nkujo du -b Cargo.toml")
         return 0
     }
     mut result := {"status":1,"count":0,"stopped":false}

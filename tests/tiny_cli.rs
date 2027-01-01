@@ -79,3 +79,61 @@ fn ordering() {
         .success());
     assert_eq!(tmp.path().read_dir().unwrap().count(), 0);
 }
+#[test]
+fn diff_hunks() {
+    let d = tempfile::tempdir().unwrap();
+    for (p, b) in [("a", "one\ntwo\n"), ("b", "one\nthree\n")] {
+        std::fs::write(d.path().join(p), b).unwrap()
+    }
+    for (flag,expected) in [("--","2c2\n< two\n---\n> three\n"),("-u","--- a\n+++ b\n@@ -1,2 +1,2 @@\n one\n-two\n+three\n"),("-q","Files a and b differ\n"),("-c","*** a\n--- b\n***************\n*** 1,2 ****\n  one\n! two\n--- 1,2 ----\n  one\n! three\n")]{let o=invoke(d.path(),&["diff",flag,"a","b"],b"");assert_eq!(o.status.code(),Some(1));assert_eq!(o.stdout,expected.as_bytes())}
+    assert_eq!(invoke(d.path(), &["diff", "a", "missing"], b"").status.code(), Some(2));
+    assert!(invoke(d.path(), &["diff", "-i", "a", "-"], b"ONE\nTWO\n").status.success());
+}
+#[test]
+fn pipeline_without_external_executables() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path();
+    std::fs::create_dir(dir.join("input")).unwrap();
+    std::fs::write(dir.join("input/a.txt"), b"ok:y\nok:x\nignore:a\n").unwrap();
+    std::fs::write(dir.join("input/b space.txt"), b"ok:x\nok:z\n").unwrap();
+    let du = invoke(dir, &["du", "-b", "input/a.txt"], b"");
+    assert!(du.status.success(), "{du:?}");
+    assert!(du.stdout.starts_with(b"19\t"), "{du:?}");
+    std::fs::write(dir.join("bytes"), [0, 10, 255, 128, 13, 0]).unwrap();
+    std::fs::write(dir.join("pipe.kujo"),r#"
+let exe := args()[0]
+func pipeline(stages) {
+ let p := pipe_bytes(stages,{"timeout_ms":15000})
+ assert_true(p["success"])
+ for stage in p["stages"] { assert_equal(stage["exitcode"],0) }
+ io_emit(p["stdout"])
+}
+pipeline([[exe,"find","-0","-e","txt",".","input"],[exe,"xargs","-0","--allow-process-exec",exe,"grep","-I","^ok:"],[exe,"cut","-d:","-f2"],[exe,"sort"],[exe,"uniq","-c"],[exe,"head","-n2"]])
+pipeline([[exe,"cat","bytes"],[exe,"base64"],[exe,"base64","-d"]])
+pipeline([[exe,"yes","ok"],[exe,"head","-n2"]])
+"#).unwrap();
+    for mode in ["--vm", "--interpreter"] {
+        let o = invoke(dir, &["run", mode, "--allow-process-exec", "pipe.kujo", "--", EXE], b"");
+        assert!(o.status.success(), "{o:?}");
+        assert_eq!(o.stdout, b"      2 x\n      1 y\n\0\n\xff\x80\r\0ok\nok\n")
+    }
+}
+#[cfg(unix)]
+#[test]
+fn inode_and_threshold() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir(d.path().join("data")).unwrap();
+    std::fs::write(d.path().join("data/a"), b"a").unwrap();
+    let out = invoke(d.path(), &["du", "--inodes", "--threshold=2", "data"], b"");
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"2\tdata\n");
+}
+#[test]
+fn alias_conflict() {
+    let d = tempfile::tempdir().unwrap();
+    let pack = d.path().join(".kujo/packs/local");
+    std::fs::create_dir_all(&pack).unwrap();
+    std::fs::write(pack.join("kujo-pack.yaml"),"id: local-tools\nnamespace: cat\nname: Local\nversion: 1.0.0\ndescription: Local commands\ncommands: []\n").unwrap();
+    let o = invoke(d.path(), &["cat"], b"test");
+    assert!(String::from_utf8_lossy(&o.stderr).contains("namespace conflicts"), "{o:?}");
+}
