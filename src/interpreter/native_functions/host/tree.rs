@@ -1,12 +1,18 @@
 use super::*;
 use std::{
-    collections::BTreeMap,
+    cmp::Ordering as Cmp,
     fs,
     path::{Component, Path, PathBuf},
     time::SystemTime,
 };
-type Snapshot = BTreeMap<PathBuf, (bool, u64, SystemTime)>;
-pub(super) struct Watch(pub PathBuf, pub Snapshot);
+type Snapshot = Vec<(PathBuf, Stamp)>;
+#[derive(PartialEq)]
+struct Stamp {
+    directory: bool,
+    size: u64,
+    modified: SystemTime,
+}
+pub(super) struct Watch(PathBuf, Snapshot);
 fn norm(p: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for c in p.components() {
@@ -41,32 +47,86 @@ fn relative(p: &Path, base: &Path) -> io::Result<PathBuf> {
     out.extend(a);
     Ok(norm(&out))
 }
-fn scan(root: &Path) -> io::Result<Snapshot> {
+// Sort siblings once, then visit each directory before its descendants.
+// This gives native component order without comparing entire paths at every insertion.
+fn scan<T>(
+    root: &Path,
+    inspect: impl Fn(&fs::DirEntry) -> io::Result<(fs::FileType, T)>,
+) -> io::Result<Vec<(PathBuf, T)>> {
     if !fs::symlink_metadata(root)?.is_dir() {
         return Err(invalid("expected real directory"));
     }
-    let mut pending = vec![PathBuf::new()];
     let mut budget = LIMIT;
-    let mut map = Snapshot::new();
-    while let Some(dir) = pending.pop() {
-        for e in fs::read_dir(root.join(&dir))? {
-            let path = dir.join(e?.file_name());
+    let mut count = 0;
+    let mut children = |dir: &Path, pending: &mut Vec<(PathBuf, bool, T)>| -> io::Result<()> {
+        let first = pending.len();
+        let depth = dir.components().count() + 1;
+        for entry in fs::read_dir(root.join(dir))? {
+            let entry = entry?;
+            let path = dir.join(entry.file_name());
             budget = budget
                 .checked_sub(path.as_os_str().len() + 128)
                 .ok_or_else(|| invalid("tree budget exceeded"))?;
-            if path.to_str().is_none() || path.components().count() > 128 || map.len() >= 32768 {
+            if path.to_str().is_none() || depth > 128 || count >= 32768 {
                 return Err(invalid("tree limit or invalid UTF-8 path"));
             }
-            let m = fs::symlink_metadata(root.join(&path))?;
-            if m.is_dir() {
-                pending.push(path.clone())
-            } else if !m.is_file() {
+            let (kind, data) = inspect(&entry)?;
+            if !kind.is_dir() && !kind.is_file() {
                 return Err(invalid("link or special file in tree"));
             }
-            map.insert(path, (m.is_dir(), m.len(), m.modified()?));
+            count += 1;
+            pending.push((path, kind.is_dir(), data));
+        }
+        // These paths all have the same parent and one normal final component.
+        pending[first..].sort_unstable_by(|a, b| b.0.as_os_str().cmp(a.0.as_os_str()));
+        Ok(())
+    };
+    let mut pending = Vec::new();
+    children(Path::new(""), &mut pending)?;
+    let mut entries = Vec::with_capacity(pending.len());
+    while let Some((path, directory, data)) = pending.pop() {
+        if directory {
+            children(&path, &mut pending)?;
+        }
+        entries.push((path, data));
+    }
+    Ok(entries)
+}
+
+fn snapshot(root: &Path) -> io::Result<Snapshot> {
+    scan(root, |entry| {
+        // DirEntry::metadata describes the entry itself without following links.
+        let meta = entry.metadata()?;
+        Ok((
+            meta.file_type(),
+            Stamp { directory: meta.is_dir(), size: meta.len(), modified: meta.modified()? },
+        ))
+    })
+}
+
+fn changes(mut old: &[(PathBuf, Stamp)], mut now: &[(PathBuf, Stamp)]) -> Vec<Value> {
+    let mut paths = Vec::new();
+    while let (Some((a, before)), Some((b, after))) = (old.first(), now.first()) {
+        match a.cmp(b) {
+            Cmp::Less => {
+                paths.push(string(a));
+                old = &old[1..];
+            }
+            Cmp::Greater => {
+                paths.push(string(b));
+                now = &now[1..];
+            }
+            Cmp::Equal => {
+                if before != after {
+                    paths.push(string(b));
+                }
+                old = &old[1..];
+                now = &now[1..];
+            }
         }
     }
-    Ok(map)
+    paths.extend(old.iter().chain(now).map(|(p, _)| string(p)));
+    paths
 }
 fn string(p: &Path) -> Value {
     Value::str(p.to_string_lossy().into_owned())
@@ -91,15 +151,16 @@ pub(super) fn call(h: &mut Handles, n: &str, a: &[Value]) -> io::Result<Value> {
             Ok(Value::Bool(matched))
         }
         ("tree_list", [Value::Str(p)]) => {
-            Ok(Value::array(scan(Path::new(p.as_str()))?.keys().map(|p| string(p)).collect()))
+            let entries = scan(Path::new(p.as_str()), |entry| Ok((entry.file_type()?, ())))?;
+            Ok(Value::array(entries.into_iter().map(|(p, _)| string(&p)).collect()))
         }
         ("tree_copy", [Value::Str(src), Value::Str(dst)]) => {
             let (root, target) = (Path::new(src.as_str()), Path::new(dst.as_str()));
-            let snapshot = scan(root)?;
+            let snapshot = snapshot(root)?;
             fs::create_dir(target)?;
-            for (p, (dir, _, _)) in &snapshot {
+            for (p, stamp) in &snapshot {
                 let to = target.join(p);
-                if *dir {
+                if stamp.directory {
                     fs::create_dir(to)?
                 } else {
                     let mut f = File::open(root.join(p))?;
@@ -111,19 +172,15 @@ pub(super) fn call(h: &mut Handles, n: &str, a: &[Value]) -> io::Result<Value> {
         }
         ("watch_start", [Value::Str(p)]) => {
             let root = std::path::absolute(p.as_str())?;
-            let initial = scan(&root)?;
+            let initial = snapshot(&root)?;
             Ok(h.insert(Resource::Watcher(Watch(root, initial))))
         }
         ("watch_poll", [Value::Int(id)]) => {
             let Resource::Watcher(Watch(root, old)) = h.get(*id)? else {
                 return Err(invalid("not a watcher"));
             };
-            let now = scan(root)?;
-            let mut paths: Vec<_> =
-                old.keys().chain(now.keys()).filter(|k| old.get(*k) != now.get(*k)).collect();
-            paths.sort();
-            paths.dedup();
-            let changed = Value::array(paths.into_iter().map(|p| string(p)).collect());
+            let now = snapshot(root)?;
+            let changed = Value::array(changes(old, &now));
             *old = now;
             Ok(changed)
         }
@@ -133,4 +190,23 @@ pub(super) fn call(h: &mut Handles, n: &str, a: &[Value]) -> io::Result<Value> {
         }
         _ => Err(invalid("invalid filesystem arguments")),
     }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn failed_scan_preserves_last_successful_watch() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let argument = Value::str(root.to_str().unwrap().to_owned());
+    let mut handles = Handles::default();
+    let id = call(&mut handles, "watch_start", std::slice::from_ref(&argument)).unwrap();
+    fs::write(root.join("added"), "ok").unwrap();
+    symlink("added", root.join("link")).unwrap();
+    assert!(call(&mut handles, "tree_list", &[argument]).is_err());
+    assert!(call(&mut handles, "watch_poll", std::slice::from_ref(&id)).is_err());
+    fs::remove_file(root.join("link")).unwrap();
+    let result = call(&mut handles, "watch_poll", &[id]).unwrap();
+    let Value::Array(v) = result else { panic!("expected paths") };
+    assert!(matches!(v.as_slice(),[Value::Str(path)] if path.as_str()=="added"));
 }

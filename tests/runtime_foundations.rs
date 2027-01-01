@@ -296,3 +296,39 @@ assert_true(glob_match("src/**/test_*.kujo","src/test_two.kujo"))
     );
     script("glob_match(\"*\",\"ok\")\nglob_match(\"[\",\"x\")", b"", &["--untrusted"], false);
 }
+
+#[test]
+fn tree_walk_and_watch_use_native_component_order() {
+    script(
+        r#"
+create_dir("source")
+write_file("source/a.txt","file")
+create_dir("source/a")
+write_file("source/a/z","last")
+write_file("source/a/b","first")
+write_file("source/m","old")
+write_file("source/x","old")
+let expected := ["a",path_normalize("a/b"),path_normalize("a/z"),"a.txt","m","x"]
+assert_equal(tree_list("source"),expected)
+assert_equal(tree_copy("source","dest"),6)
+assert_equal(tree_list("dest"),expected)
+assert_equal(read_file("dest/a/z"),"last")
+let w := watch_start("source")
+assert_equal(watch_poll(w),[])
+delete_file("source/a.txt")
+write_file("source/b","new")
+write_file("source/m","longer",true)
+delete_file("source/x")
+create_dir("source/x")
+write_file("source/z","new")
+assert_equal(watch_poll(w),["a.txt","b","m","x","z"])
+assert_equal(watch_poll(w),[])
+delete_file("source/z")
+assert_equal(watch_poll(w),["z"])
+watch_cancel(w)
+"#,
+        b"",
+        &[],
+        true,
+    );
+}
