@@ -52,6 +52,10 @@ for (const delta of [-1, 0, 1]) {
 }
 const large = ['a'.repeat(524289)]
 assert.throws(() => identity([large, large]), { code: 'KUJO_LIMIT' })
+write('unsupported', 'export func f() { return f }')
+assert.throws((await import('./unsupported.kujo')).f, { code: 'KUJO_CONVERSION' })
+write('noEffects', 'export func read() { return read_file("math.kujo") }')
+assert.throws((await import('./noEffects.kujo')).read, { code: 'KUJO_CAPABILITY' })
 write('empty', '')
 assert.deepEqual(Object.keys(await import('./empty.kujo')), [])
 write('bad', 'export func invalid(')
@@ -92,6 +96,11 @@ const hook = registerHooks({ load(url, context, next) { return next(url, context
 assert.equal((await import('./math.kujo')).calculate(2), 4)
 assert.equal((await import('./package.json', { with: { type: 'json' } })).default.private, true)
 hook.deregister()
+write('pinned', 'export func answer() { return 7 }')
+const pinned = await import('./pinned.kujo')
+write('pinned', 'exit(1)')
+assert.equal((await import('./pinned.kujo')).answer, pinned.answer)
+assert.equal(pinned.answer(), 7)
 const warm = performance.now()
 for (let i = 0; i < 1000; i++) assert.equal(identity(i), i)
 const elapsed = performance.now() - warm

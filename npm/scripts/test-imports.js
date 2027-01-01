@@ -43,12 +43,22 @@ try {
   for (const flags of [[], ['--interpreter']]) {
     assert.equal(execFileSync(cli, ['run', ...flags, oracle], options).trim(), '42');
   }
+  // Pack the same CLI without the addon to isolate its actual tarball cost.
+  const baseline = path.join(root, 'baseline');
+  fs.mkdirSync(baseline);
+  const parked = path.join(root, 'parked.node');
+  fs.renameSync(native, parked);
+  const launcher = 'node_modules/@kujolang/kujo-runtime/bin/kujo.js';
+  assert.equal(run(launcher, '--version').trim(), 'kujo ' + version);
+  const report = require('./package-utils').pack(dir, baseline);
+  assert.ok(!report.files.some(file => file.path.endsWith('.node')));
+  fs.renameSync(parked, native);
   fs.rmSync(cli);
   assert.equal(run(...preload, 'app.mjs'), '42\n');
   const check = run(...preload, 'check.mjs');
   assert.match(check, /survived/);
   console.log(check, { version, key, node: process.version, addonBytes: fs.statSync(native).size,
-    compressedAddonBytes: require('node:zlib').gzipSync(fs.readFileSync(native), { level: 9 }).length,
+    packedIncreaseBytes: fs.statSync(platform).size - report.size,
     packedBytes: fs.statSync(platform).size });
   function fails(pattern) {
     const result = spawnSync(process.execPath, [...preload, 'app.mjs'], options);
