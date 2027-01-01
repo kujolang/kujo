@@ -1,0 +1,152 @@
+[
+  [
+    "KUJO",
+    "1.12.0",
+    "The release tour",
+    "Language / runtime / developer tools"
+  ],
+  [
+    "LIST TO",
+    "LOOKUP",
+    "{x: x * x for x in ids}",
+    "Comprehensions + mutable array append"
+  ],
+  [
+    "IMPORT",
+    "ONCE",
+    "One evaluation per selective import",
+    "Cached exports refresh on source replacement"
+  ],
+  [
+    "READ IN",
+    "BATCHES",
+    "read_records",
+    "CSV + JSONL  /  row and byte limits"
+  ],
+  [
+    "GROUP.",
+    "RANK.",
+    "group_by   sum_by   top_k",
+    "Record filters + weighted ranking"
+  ],
+  [
+    "FIND A",
+    "ROUTE",
+    "graph_bfs   shortest_path",
+    "Directed graphs"
+  ],
+  [
+    "EXACT",
+    "DOT PRODUCT",
+    "vec_dot_int([3, 4], [2, 5])",
+    "Checked integer arithmetic"
+  ],
+  [
+    "FIT THE",
+    "BUDGET",
+    "text_chunks  /  fit_budget",
+    "Keep the prefix. Fit the newest text."
+  ],
+  [
+    "LIVE AI",
+    "ON DEMAND",
+    "ai_stream_chat",
+    "Opt in to live callbacks + cancellation"
+  ],
+  [
+    "FINISH IN",
+    "ANY ORDER",
+    "Ordered promise results",
+    "Cancel waits and blocked channel sends"
+  ],
+  [
+    "CONNECT",
+    "COMMANDS",
+    "pipe_bytes",
+    "Concurrent processes / bounded capture"
+  ],
+  [
+    "CHECK",
+    "THEN WRITE",
+    "JSONL batch validation",
+    "ZIP streaming + file alias protection"
+  ],
+  [
+    "RECLAIM",
+    "CONNECTIONS",
+    "SQLite rollback / MySQL reset",
+    "Postgres uses supplied trust roots"
+  ],
+  [
+    "HTTP/2",
+    "OVER TLS",
+    "runtime-http2  /  opt in",
+    "HTTP callbacks get a private VM stack"
+  ],
+  [
+    "BUILD",
+    "A CLI",
+    "Typed command helpers",
+    "Generated help + Bash completion"
+  ],
+  [
+    "SHELL",
+    "TOOLS",
+    "du   /   awk   /   jq",
+    "Kujo-written utilities   /   preview"
+  ],
+  [
+    "LOOK UP.",
+    "CHECK.",
+    "kujo api   /   kujo reference",
+    "kujo check --strict"
+  ],
+  [
+    "OPT IN TO",
+    "BOOLEANS",
+    "kujo run --typed-builtins",
+    "Membership checks + exact integer min/max"
+  ],
+  [
+    "TEST THE",
+    "EXIT CODE",
+    "Expected failure? Add a .exit file.",
+    "Output and status must match"
+  ],
+  [
+    "ZERO",
+    "UNSAFE HITS",
+    "Executable Rust in inventoried source",
+    "Checked by continuous integration"
+  ],
+  [
+    "96.5% LESS",
+    "PEAK MEMORY",
+    "Sort benchmark / 538 to 19 MiB",
+    "Packed arrays + checked VM loops"
+  ],
+  [
+    "9.62x",
+    "FASTER",
+    "JSON array count / 777 to 81 ms",
+    "Same Mac / median of three runs"
+  ],
+  [
+    "BUILD",
+    "AHEAD",
+    "build-bytecode  /  run-bytecode",
+    "Linux x86-64 native preview / VM default"
+  ],
+  [
+    "FIVE",
+    "TARGETS",
+    "Linux + macOS  /  x64 and arm64",
+    "Windows x64  /  native + npm"
+  ],
+  [
+    "KUJO",
+    "1.12.0",
+    "kujolang.ai",
+    "kujo upgrade"
+  ]
+]

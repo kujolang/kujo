@@ -1,0 +1,102 @@
+[
+  [
+    "start",
+    "What can you build with Kujo 1.12?"
+  ],
+  [
+    "arrays",
+    "Turn a list into a lookup in one line."
+  ],
+  [
+    "imports",
+    "Selective imports now evaluate a module once."
+  ],
+  [
+    "records",
+    "Read huge files a batch at a time."
+  ],
+  [
+    "rank",
+    "Group orders by store. Rank the biggest sales."
+  ],
+  [
+    "graph",
+    "Trace a network. Find the shortest route."
+  ],
+  [
+    "vectors",
+    "Score integer vectors without rounding."
+  ],
+  [
+    "budget",
+    "Split text into chunks that fit your budget."
+  ],
+  [
+    "ai",
+    "Stream live AI replies, or replay them offline."
+  ],
+  [
+    "async",
+    "Cancel blocked tasks. Keep results in order."
+  ],
+  [
+    "pipe",
+    "Run commands together with bounded output."
+  ],
+  [
+    "files",
+    "Stream archives. Catch bad records before writing."
+  ],
+  [
+    "db",
+    "Database pools now reclaim abandoned connections."
+  ],
+  [
+    "http",
+    "Opt into HTTP two for secure connections."
+  ],
+  [
+    "cli",
+    "Build a command line with help and completion."
+  ],
+  [
+    "utils",
+    "Try three familiar tools written in Kujo."
+  ],
+  [
+    "tools",
+    "Look up functions offline. Catch type errors early."
+  ],
+  [
+    "typed",
+    "Want true or false? Turn on typed built-ins."
+  ],
+  [
+    "test",
+    "Tests now check the exit code, too."
+  ],
+  [
+    "safety",
+    "Zero executable unsafe matches in our source scan."
+  ],
+  [
+    "vm",
+    "Underneath it all, a faster virtual machine."
+  ],
+  [
+    "json",
+    "Count a JSON array over nine times faster."
+  ],
+  [
+    "cache",
+    "Precompile bytecode, or try native Linux builds."
+  ],
+  [
+    "ship",
+    "Five targets. One release."
+  ],
+  [
+    "close",
+    "Get Kujo 1.12 today."
+  ]
+]
