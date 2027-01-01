@@ -41,6 +41,60 @@ fn write_fixture(path: &Path, content: &str) {
 }
 
 #[test]
+fn user_enum_matching_preserves_output_in_default_vm_and_interpreter() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("variants.kujo");
+    write_fixture(
+        &file,
+        r#"
+        enum Status { Success, Failure, Pending }
+        enum Other { Failure }
+        func failed() { return Status::Failure("bad", 503) }
+        match failed() {
+            case Other::Failure(m): { print("wrong enum") }
+            case Status::Failure(m): { print(m) print(m_1) }
+            default: { print("miss") }
+        }
+        match Status::Pending {
+            case Status::Pending: { print("pending") }
+        }
+        match ["ok", "Status::Success"] {
+            case Status::Success(m): { print("wrong array") }
+            default: { print("array") }
+        }
+        print(failed())
+        print(type(Status::Success("ok")))
+        print(Status::Success("ok"))
+    "#,
+    );
+
+    for (path, expected) in [
+        ("examples/pattern_matching.kujo", "success: ok\nvalue: 42\n"),
+        (
+            file.to_str().unwrap(),
+            "bad\n503\npending\narray\nStatus::Failure(bad,503)\ntagged\nStatus::Success(ok)\n",
+        ),
+    ] {
+        for runtime in [None, Some("--vm"), Some("--interpreter")] {
+            let mut args = vec!["run"];
+            args.extend(runtime);
+            args.push(path);
+            let output = run_kujo(&args);
+            assert!(
+                output.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert_eq!(
+                String::from_utf8(output.stdout).unwrap().replace("\r\n", "\n"),
+                expected,
+                "{args:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn format_check_and_write_conflict_before_file_mutation() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("format_input.kujo");

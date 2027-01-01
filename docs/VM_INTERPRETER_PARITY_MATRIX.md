@@ -1,6 +1,6 @@
 # VM/Interpreter/Compiler Parity Matrix
 
-Last updated: 2026-12-31
+Last updated: 2027-01-01
 
 **Kujo 1.12.0** uses checked Rust execution plans with bytecode fallback.
 References to Cranelift, native JIT tiers and executable memory below record
@@ -132,6 +132,7 @@ equivalence for every native and input combination.
 | Struct generator methods (`func*` inside `struct`) | lowers methods through the ordinary generator-function representation | creates owned continuations with explicit `self` or snapshotted legacy field bindings | matching receiver snapshot, shared alias progress, completion and cached-error behavior | supported | `vm_and_interpreter_support_struct_generator_methods`, `vm_and_interpreter_support_legacy_struct_generator_field_bindings`, `vm_struct_generator_method_snapshots_receiver_and_aliases_share_progress`, `interpreter_struct_generator_method_snapshots_receiver_and_aliases_share_progress` |
 | Collections/indexing/mutation | lowers array/dict/index ops and in-place updates | runtime checked index/map semantics | matching checked index/map semantics | supported | `vm_and_interpreter_match_valid_index_assignment_success_path`, `vm_and_interpreter_error_on_invalid_index_assignment_target`, `vm_and_interpreter_error_on_out_of_bounds_array_index`, `vm_and_interpreter_error_on_missing_string_map_key`, `vm_and_interpreter_match_successful_local_map_update` |
 | Spread literals + destructuring bindings | emits marker-based spread/dict construction | spread + destructuring execution | matching marker-based spread/dict execution | supported | `vm_and_interpreter_match_spread_destructuring_surface` |
+| User-defined enum variants | constructs tagged values | binds positional fields | binds positional fields | supported | `vm_and_interpreter_match_user_enum_payloads`, `user_enum_matching_preserves_output_in_default_vm_and_interpreter` |
 | Match/tag bindings (`Result::`/`Option::`) | lowers tag pattern checks | tag-style binding support | matching tag pattern checks | supported | `vm_and_interpreter_match_enum_match_binding_surface` |
 | Imports (`import`, `from ... import ...`) | emits VM import native opcodes (`__vm_import_all`, `__vm_import_symbol`) | module-loader-backed import resolution | VM import handlers bind into active scope and retain escaped import captures | supported for selected/unqualified imports and namespace member calls | `vm_and_interpreter_match_import_export_surface`, `vm_and_interpreter_match_dotted_from_import_surface`, `closures_retain_function_local_imports_after_return` |
 | Control flow (`if`/`while`/`loop`/`break`/`continue`/top-level `return`) | control-flow opcodes with validation | matching runtime semantics | matching runtime semantics | supported | `vm_and_interpreter_allow_break_and_continue_inside_loop`, `vm_and_interpreter_error_on_break_outside_loop`, `vm_and_interpreter_allow_top_level_return_for_script_exit` |

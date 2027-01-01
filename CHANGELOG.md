@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Fix user-defined enum variants falling through VM match cases (#39). Both
+  runtimes now print positional fields in constructor order.
+
 - Add experimental Node ESM imports of local Kujo functions through an opt-in preload and a bundled Node-API addon. See [Node imports](npm/IMPORTS.md).
 
 ## [1.12.0] - 2026-12-31
