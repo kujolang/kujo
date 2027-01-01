@@ -405,3 +405,41 @@ fn spill_preserves_stable_keys_and_staged_outputs() {
         b"z:\nx\nc:b:a\nb:b:a\na:b:z\n",
     );
 }
+
+#[test]
+fn retained_windows_wrap_and_preserve_unterminated_records() {
+    for (flag, sep) in [("-n", '\n'), ("-zn", '\0')] {
+        let mut rows =
+            (0..2000).map(|i| format!("{i}{}{sep}", "a".repeat(i % 41))).collect::<Vec<_>>();
+        rows.push("final".to_owned());
+        let input = rows.concat();
+        let split = rows.len() - 37;
+        check(&["tail", flag, "37"], input.as_bytes(), rows[split..].concat().as_bytes());
+        check(&["head", flag, "-37"], input.as_bytes(), rows[..split].concat().as_bytes());
+    }
+    let d = tempfile::tempdir().unwrap();
+    let long = vec![b'a'; (8 << 20) + 1];
+    for args in [["tail", "-n1"], ["head", "-n-1"]] {
+        let o = invoke(d.path(), &args, &long);
+        assert_eq!(o.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&o.stderr).contains("record exceeds"));
+    }
+}
+#[test]
+fn binary_chunks_across_files_and_decode_blocks() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("a"), b"aaaaa").unwrap();
+    let o = invoke(d.path(), &["hexdump", "a", "-"], &[b'a'; 28]);
+    assert!(o.status.success());
+    assert_eq!(
+        o.stdout,
+        b"0000000 6161 6161 6161 6161 6161 6161 6161 6161\n*\n0000020 0061\n0000021\n"
+    );
+    check(
+        &["hexdump", "-v", "-s1", "-n19"],
+        &[b'a'; 33],
+        b"0000001 6161 6161 6161 6161 6161 6161 6161 6161\n0000011 6161 0061\n0000014\n",
+    );
+    check(&["base64", "-d"], &b"YWJj\n".repeat(15000), &b"abc".repeat(15000));
+    check(&["base64", "-di"], &b"YW!Jj".repeat(15000), &b"abc".repeat(15000));
+}

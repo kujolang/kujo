@@ -179,24 +179,32 @@ fn b64(o: &Opt, w: &mut dyn Write) -> Result<()> {
     let wrap = o.num('w', 76)?;
     let mut col = 0;
     let mut buf = [0; 49152];
-    let mut rem = vec![];
+    let mut rem = Vec::with_capacity(buf.len() + 3);
+    let decode = o.has('d');
+    let ignore = o.has('i');
+    let mut output = Vec::new();
     let mut padded = false;
     loop {
         let n = r.read(&mut buf)?;
-        if o.has('d') {
-            rem.extend(buf[..n].iter().copied().filter(|b| {
-                *b != 10 && (!o.has('i') || b.is_ascii_alphanumeric() || b"+/=".contains(b))
-            }));
+        if decode {
+            let chunk = &buf[..n];
+            if !ignore && !chunk.contains(&10) {
+                rem.extend_from_slice(chunk);
+            } else {
+                rem.extend(chunk.iter().copied().filter(|b| {
+                    *b != 10 && (!ignore || b.is_ascii_alphanumeric() || b"+/=".contains(b))
+                }));
+            }
             if padded && !rem.is_empty() {
                 return Err(io::Error::other("invalid input"));
             }
             let size = rem.len() / 4 * 4;
             if size > 0 {
-                w.write_all(
-                    &STANDARD
-                        .decode(&rem[..size])
-                        .map_err(|_| io::Error::other("invalid input"))?,
-                )?;
+                output.clear();
+                STANDARD
+                    .decode_vec(&rem[..size], &mut output)
+                    .map_err(|_| io::Error::other("invalid input"))?;
+                w.write_all(&output)?;
                 padded = rem[size - 1] == b'=';
                 rem.drain(..size);
             }
@@ -233,8 +241,10 @@ fn hex(o: &Opt, w: &mut dyn Write) -> Result<()> {
     let mut skip = o.num('s', 0)?;
     let mut left = o.num('n', usize::MAX)?;
     let mut offset = 0;
-    let mut row = vec![];
-    let mut prev = vec![];
+    let mut block = [0u8; 16];
+    let mut used = 0;
+    let mut prev = None;
+    let verbose = o.has('v');
     let mut repeated = false;
     let canonical = o.has('C');
     let width = if canonical { 8 } else { 7 };
@@ -247,13 +257,23 @@ fn hex(o: &Opt, w: &mut dyn Write) -> Result<()> {
         skip -= skipped;
         offset += skipped;
         loop {
-            let before = row.len();
-            r.by_ref().take((16 - before).min(left) as u64).read_to_end(&mut row)?;
-            left -= row.len() - before;
-            if row.is_empty() || row.len() < 16 && path.is_some() {
+            while used < block.len() && left > 0 {
+                let take = left.min(block.len() - used);
+                match r.read(&mut block[used..used + take]) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        used += n;
+                        left -= n;
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(e),
+                }
+            }
+            if used == 0 || used < 16 && path.is_some() {
                 break;
             }
-            if !o.has('v') && row == prev {
+            let row = &block[..used];
+            if !verbose && used == 16 && prev == Some(block) {
                 if !repeated {
                     writeln!(w, "*")?
                 }
@@ -273,7 +293,7 @@ fn hex(o: &Opt, w: &mut dyn Write) -> Result<()> {
                         }
                     }
                     write!(w, "  |")?;
-                    for &b in &row {
+                    for &b in row {
                         w.write_all(&[if (32..127).contains(&b) { b } else { 46 }])?
                     }
                     writeln!(w, "|")?
@@ -289,7 +309,8 @@ fn hex(o: &Opt, w: &mut dyn Write) -> Result<()> {
                 }
             }
             offset += row.len();
-            prev = std::mem::take(&mut row)
+            prev = Some(block);
+            used = 0;
         }
     }
     if offset > 0 {

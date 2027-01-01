@@ -21,6 +21,39 @@ fn take_lines(r: &mut dyn BufRead, w: &mut dyn Write, mut n: usize, d: u8) -> Re
     }
     Ok(())
 }
+// Keep record lengths separately so a window of short lines does not
+// allocate a new vector for every input record.
+fn line_window(r: &mut dyn BufRead, w: &mut dyn Write, tail: bool, n: usize, d: u8) -> Result<()> {
+    let mut row = Vec::new();
+    let mut lengths = VecDeque::new();
+    let mut data: VecDeque<u8> = VecDeque::new();
+    while read_record(r, d, &mut row)? {
+        if lengths.len() == n {
+            let len: usize = lengths.pop_front().unwrap();
+            if !tail {
+                let (a, b) = data.as_slices();
+                w.write_all(&a[..a.len().min(len)])?;
+                if len > a.len() {
+                    w.write_all(&b[..len - a.len()])?;
+                }
+            }
+            data.drain(..len);
+        }
+        // Preserve the original per-record charge and window limit.
+        if data.len() + row.len() + (lengths.len() + 1) * 32 > 64 * 1024 * 1024 {
+            return Err(bad("retained window exceeds 64 MiB"));
+        }
+        lengths.push_back(row.len());
+        data.extend(row.iter().copied());
+    }
+    if tail {
+        let (a, b) = data.as_slices();
+        w.write_all(a)?;
+        w.write_all(b)?;
+    }
+    Ok(())
+}
+
 fn select(
     r: &mut dyn BufRead,
     w: &mut dyn Write,
@@ -51,27 +84,23 @@ fn select(
         }
         return Ok(());
     }
+    if !bytes {
+        return line_window(r, w, tail, n, d);
+    }
     let mut ring = VecDeque::new();
     let mut size = 0;
     loop {
-        let mut data = if bytes {
-            let b = r.fill_buf()?;
-            if b.is_empty() {
-                break;
-            }
-            let v = b.to_vec();
-            r.consume(v.len());
-            v
-        } else if let Some(v) = record(r, d)? {
-            v
-        } else {
+        let b = r.fill_buf()?;
+        if b.is_empty() {
             break;
-        };
-        size += data.len();
-        ring.push_back(std::mem::take(&mut data));
-        while if bytes { size > n } else { ring.len() > n } {
+        }
+        let len = b.len();
+        size += len;
+        ring.push_back(b.to_vec());
+        r.consume(len);
+        while size > n {
             let mut oldest = ring.pop_front().unwrap();
-            let cut = if bytes { oldest.len().min(size - n) } else { oldest.len() };
+            let cut = oldest.len().min(size - n);
             if !tail {
                 w.write_all(&oldest[..cut])?
             }
