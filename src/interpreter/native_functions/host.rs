@@ -26,6 +26,12 @@ pub(crate) const BUILTINS: &[(&str, usize)] = &[
     ("watch_start", 1),
     ("watch_poll", 1),
     ("watch_cancel", 1),
+    ("child_start", 1),
+    ("child_write", 2),
+    ("child_eof", 1),
+    ("child_read", 2),
+    ("child_wait", 2),
+    ("child_cancel", 1),
     // entries
 ];
 #[derive(Default)]
@@ -34,6 +40,7 @@ pub(crate) struct Handles {
     live: HashMap<i64, Resource>,
 }
 enum Resource {
+    Process(Box<child::Managed>),
     Watcher(tree::Watch),
     Input(BufReader<File>),
     Output(File),
@@ -93,6 +100,9 @@ fn run(i: &mut Interpreter, name: &str, args: &[Value]) -> io::Result<Value> {
         return Err(invalid("handle limit"));
     }
     match (name, args) {
+        (n, _) if n.starts_with("child_") => {
+            child::call(h, name, args, i.task_cancellation.as_deref())
+        }
         (
             "path_normalize" | "path_relative" | "glob_match" | "tree_list" | "tree_copy"
             | "watch_start" | "watch_poll" | "watch_cancel",
@@ -167,9 +177,13 @@ fn run(i: &mut Interpreter, name: &str, args: &[Value]) -> io::Result<Value> {
     }
 }
 pub(super) fn handle(i: &mut Interpreter, name: &str, args: &[Value]) -> Option<Value> {
+    if name == "exit" && matches!(args, [] | [Value::Int(_)]) {
+        i.host.live.clear();
+    }
     if !BUILTINS.iter().any(|e| e.0 == name) {
         return None;
     }
     Some(run(i, name, args).unwrap_or_else(error))
 }
+mod child;
 mod tree;

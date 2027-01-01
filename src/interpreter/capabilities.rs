@@ -257,6 +257,12 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         "watch_start" => Some(NativeCapability::FilesystemRead),
         "watch_poll" => Some(NativeCapability::FilesystemRead),
         "watch_cancel" => Some(NativeCapability::FilesystemRead),
+        "child_start" => Some(NativeCapability::ProcessExec),
+        "child_write" => Some(NativeCapability::ProcessExec),
+        "child_eof" => Some(NativeCapability::ProcessExec),
+        "child_read" => Some(NativeCapability::ProcessExec),
+        "child_wait" => Some(NativeCapability::ProcessExec),
+        "child_cancel" => Some(NativeCapability::ProcessExec),
         // Process execution
         "exec_process" | "spawn_process" | "pipe_commands" | "pipe_bytes" => {
             Some(NativeCapability::ProcessExec)

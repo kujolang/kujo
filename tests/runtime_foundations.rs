@@ -91,3 +91,24 @@ io_emit(read_file("dest/x"))
     script("watch_start(\".\")", b"", &["--untrusted"], false);
     script("watch_cancel(999)", b"", &[], false);
 }
+#[test]
+fn children() {
+    let exe = serde_json::to_string(env!("CARGO_BIN_EXE_kujo")).unwrap();
+    let code = r#"
+write_file("worker.kujo","io_emit(read_stdin(1024))")
+let h := child_start([EXE,"run","worker.kujo"])
+assert_true(is_null(child_wait(h,2)))
+assert_true(child_write(h,"abc"))
+child_eof(h)
+assert_equal(child_wait(h,10000),0)
+io_emit(child_read(h,"stdout"))
+assert_true(is_null(child_read(h,"stderr")))
+child_cancel(h)
+let blocked := child_start([EXE,"run","worker.kujo"])
+child_cancel(blocked)
+"#
+    .replace("EXE", &exe);
+    assert_eq!(script(&code, b"", &[], true), b"abc");
+    script("child_start([])", b"", &[], false);
+    script("child_start([\"kujo\"])", b"", &["--untrusted"], false);
+}
